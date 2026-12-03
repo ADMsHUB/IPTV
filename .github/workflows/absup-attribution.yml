@@ -1,4 +1,6 @@
-name: ABsUP Primary Author Attribution
+# Primary Author Identity & Attribution Sync (authored & maintained with @ABsUP)
+name: "🧬 ADMxTV // NEXUS Author Attribution"
+run-name: "🧬 NEXUS AUTHOR • @ABsUP • IDENTITY SYNC"
 
 on:
   workflow_dispatch:
@@ -18,6 +20,7 @@ concurrency:
 
 jobs:
   credit-absup:
+    name: 🧬 01 // PRIMARY AUTHOR SYNC (@ABsUP)
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'schedule' ||
@@ -26,18 +29,22 @@ jobs:
        !contains(github.event.head_commit.message, 'chore(contributors):'))
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: ⏱️ Mark attribution sync start timestamp
+        id: timer
+        run: echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: 📥 Checkout repository
         uses: actions/checkout@v4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           fetch-depth: 0
 
-      - name: Set up Node.js 20
+      - name: 🟢 Set up Node.js 20
         uses: actions/setup-node@v4
         with:
           node-version: "20"
 
-      - name: Sync AUTHORS.md attributed to @ABsUP
+      - name: 🧬 Sync AUTHORS.md attributed to @ABsUP
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
@@ -74,6 +81,7 @@ jobs:
           git config user.email "$ABSUP_EMAIL"
           git add AUTHORS.md
           if [ -n "$(git status --porcelain AUTHORS.md)" ]; then
+            echo "AUTHORS_CHANGED=true" >> "$GITHUB_ENV"
             git commit \
               -m "chore(contributors): credit @ABsUP as primary author [skip ci]" \
               -m "Primary-Author: @ABsUP <https://github.com/ABsUP>" \
@@ -81,4 +89,15 @@ jobs:
               --author="ABsUP <$ABSUP_EMAIL>"
             git pull --rebase origin "$TARGET_BRANCH" || true
             git push origin "HEAD:${TARGET_BRANCH}"
+          else
+            echo "AUTHORS_CHANGED=false" >> "$GITHUB_ENV"
           fi
+
+      - name: 📊 Publish NEXUS attribution telemetry
+        if: ${{ always() }}
+        continue-on-error: true
+        run: |
+          node .github/scripts/nexus-workflow-ui.js \
+            --mode=attribution-summary \
+            --status="${{ job.status }}" \
+            --started="${{ steps.timer.outputs.started }}"

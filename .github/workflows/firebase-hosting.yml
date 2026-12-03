@@ -1,4 +1,6 @@
-name: Deploy ADMxTV to Firebase Hosting
+# Firebase Hosting Cloud Edge Deployment (authored & maintained with @ABsUP)
+name: "🔥 ADMxTV // NEXUS Firebase Hosting"
+run-name: "🔥 NEXUS FIREBASE • ${{ github.ref_name }} • CLOUD EDGE DEPLOY"
 
 on:
   push:
@@ -10,12 +12,17 @@ on:
 
 jobs:
   deploy_firebase_hosting:
+    name: 🔥 01 // FIREBASE HOSTING DEPLOY
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: ⏱️ Mark deployment start timestamp
+        id: timer
+        run: echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: 📥 Checkout repository
         uses: actions/checkout@v4
 
-      - name: Inject runtime Firebase Web config (if secret provided)
+      - name: 🔧 Inject runtime Firebase Web config
         env:
           FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
         run: |
@@ -28,7 +35,7 @@ jobs:
             "
           fi
 
-      - name: Deploy to Firebase Hosting (livefyiptv.web.app & livefyiptv.firebaseapp.com)
+      - name: 🚀 Deploy to Firebase Hosting (livefyiptv.web.app)
         if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
@@ -36,3 +43,17 @@ jobs:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           channelId: live
           projectId: gen-lang-client-0569752142
+
+      - name: 📊 Publish NEXUS Firebase Hosting telemetry
+        if: ${{ always() }}
+        continue-on-error: true
+        env:
+          SA_CONFIGURED: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+          FB_CONFIGURED: ${{ secrets.FIREBASE_WEB_API_KEY != '' }}
+        run: |
+          if command -v node >/dev/null 2>&1; then
+            node .github/scripts/nexus-workflow-ui.js \
+              --mode=firebase-deploy \
+              --status="${{ job.status }}" \
+              --started="${{ steps.timer.outputs.started }}"
+          fi

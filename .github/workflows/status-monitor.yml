@@ -1,4 +1,6 @@
-name: ADMxTV Status & Analytics Monitor
+# Endpoint Health & Release Analytics Pulse (authored & maintained with @ABsUP)
+name: "📡 ADMxTV // NEXUS Status & Analytics Pulse"
+run-name: "📡 NEXUS TELEMETRY • ${{ github.ref_name }} • ENDPOINT PULSE"
 
 on:
   schedule:
@@ -22,26 +24,30 @@ concurrency:
 
 jobs:
   monitor:
-    name: Probe Endpoints & Update Status Feed
+    name: 📡 01 // ENDPOINT PULSE & ANALYTICS
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: ⏱️ Mark status probe start timestamp
+        id: timer
+        run: echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: 📥 Checkout repository
         uses: actions/checkout@v4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           fetch-depth: 0
 
-      - name: Set up Node.js 20
+      - name: 🟢 Set up Node.js 20
         uses: actions/setup-node@v4
         with:
           node-version: "20"
 
-      - name: Run status & release analytics probe
+      - name: 📡 Run endpoint health & download analytics probe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node .github/scripts/update-status.js
 
-      - name: Resolve @ABsUP Git author identity & commit status snapshot
+      - name: 🔐 Sync status snapshot attributed to @ABsUP
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -64,3 +70,12 @@ jobs:
           else
             echo "No changes to public/data/status.json"
           fi
+
+      - name: 📊 Publish NEXUS live status pulse report
+        if: ${{ always() }}
+        continue-on-error: true
+        run: |
+          node .github/scripts/nexus-workflow-ui.js \
+            --mode=status-summary \
+            --status="${{ job.status }}" \
+            --started="${{ steps.timer.outputs.started }}"
