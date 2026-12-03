@@ -100,49 +100,55 @@
         key: 'android',
         title: 'Android & Android TV',
         icon: 'fab fa-android',
-        formats: ['APK Universal', 'Google Play AAB', 'XAPK Bundle', 'TV D-Pad Ready'],
-        desc: 'Native Jetpack Compose shell with Google Sign-In Cloud Sync, Gemini AI Channel Finder, Picture-in-Picture, and remote support.',
-        fallbackName: 'ADMxTV-android-universal.apk',
+        formats: ['Direct .APK (Recommended)', '.XAPK Bundle', 'TV D-Pad Ready', 'Play .AAB (Dev Only)'],
+        desc: 'Native Jetpack Compose app for Android phones, tablets & TV. Use .APK for direct phone/TV installation; .AAB is only for Google Play Console.',
+        primaryLabel: 'Download .APK',
+        fallbackName: 'ADMxTV-android.apk',
       },
       {
         key: 'windows',
         title: 'Windows Desktop',
         icon: 'fab fa-windows',
-        formats: ['EXE Installer', 'x64 / ARM64', 'Auto-Updater'],
+        formats: ['Setup .EXE Installer', 'Portable .EXE', 'x64'],
         desc: 'Dedicated Electron streaming client for Windows 10/11 with hardware decoding, background updater, and low-latency HLS.',
+        primaryLabel: 'Download .EXE',
         fallbackName: 'ADMxTV-win-setup.exe',
       },
       {
         key: 'macos',
         title: 'macOS',
         icon: 'fab fa-apple',
-        formats: ['Universal DMG', 'Apple Silicon + Intel', 'ZIP'],
-        desc: 'Signed desktop bundle optimized for M-series Macs and Intel MacBooks with native keyboard shortcuts and PiP.',
+        formats: ['Universal .DMG', 'Apple Silicon + Intel', 'Archive .ZIP'],
+        desc: 'Desktop bundle optimized for M-series Macs and Intel MacBooks with native keyboard shortcuts and Picture-in-Picture.',
+        primaryLabel: 'Download .DMG',
         fallbackName: 'ADMxTV-mac-universal.dmg',
       },
       {
         key: 'linux',
         title: 'Linux Desktop',
         icon: 'fab fa-linux',
-        formats: ['AppImage', 'DEB Package', 'x64'],
+        formats: ['Universal .AppImage', 'Debian .DEB', 'x64'],
         desc: 'Portable AppImage and Debian package built for Ubuntu, Fedora, Arch, and SteamOS desktop streaming.',
+        primaryLabel: 'Download .AppImage',
         fallbackName: 'ADMxTV-linux-x86_64.AppImage',
       },
       {
         key: 'ios',
         title: 'iPhone & iPad (iOS)',
         icon: 'fas fa-mobile-alt',
-        formats: ['iOS Package', 'WKWebView Server', 'Safari PWA'],
+        formats: ['Unsigned .IPA', 'AltStore / Sideloadly', 'Safari PWA'],
         desc: 'Embedded local WebServer host for iOS devices with AirPlay, background audio resilience, and cloud favorites sync.',
-        fallbackName: 'ADMxTV-ios.ipa',
+        primaryLabel: 'Download .IPA',
+        fallbackName: 'ADMxTV-ios-unsigned.ipa',
       },
       {
         key: 'web',
         title: 'Web Suite & PWA Bundle',
         icon: 'fas fa-globe',
-        formats: ['Instant /WEB App', 'PWA ZIP', 'Offline Cache'],
+        formats: ['Instant /WEB App', 'Standalone .ZIP', 'Offline Cache'],
         desc: 'Run directly in Chrome, Edge, Safari, or Firefox at /WEB or download the standalone static Web Suite archive.',
-        fallbackName: 'ADMxTV-web-bundle.zip',
+        primaryLabel: 'Download Web .ZIP',
+        fallbackName: 'ADMxTV-web.zip',
         isWeb: true,
       },
     ];
@@ -151,9 +157,67 @@
     let statusFeed = null;
     let latestFsMetrics = {};
 
-    function getAssetForPlatform(key) {
+    function getAssetsForPlatform(key) {
       const list = (ghSummary.latestAssets && ghSummary.latestAssets[key]) || [];
-      return list[0] || null;
+      return list.filter((a) => a && a.url);
+    }
+
+    function getPrimaryAssetForPlatform(key) {
+      const list = getAssetsForPlatform(key);
+      if (list.length === 0) return null;
+      if (key === 'android') {
+        return list.find((a) => /\.apk$/i.test(a.name))
+          || list.find((a) => /\.xapk$/i.test(a.name))
+          || list[0];
+      }
+      if (key === 'windows') {
+        return list.find((a) => /setup.*\.exe$/i.test(a.name))
+          || list.find((a) => /\.exe$/i.test(a.name) && !/portable/i.test(a.name))
+          || list.find((a) => /\.exe$/i.test(a.name))
+          || list[0];
+      }
+      if (key === 'macos') {
+        return list.find((a) => /\.dmg$/i.test(a.name)) || list[0];
+      }
+      if (key === 'linux') {
+        return list.find((a) => /\.appimage$/i.test(a.name))
+          || list.find((a) => /\.deb$/i.test(a.name))
+          || list[0];
+      }
+      if (key === 'ios') {
+        return list.find((a) => /\.ipa$/i.test(a.name)) || list[0];
+      }
+      if (key === 'web') {
+        return list.find((a) => /-web\.zip$/i.test(a.name)) || list[0];
+      }
+      return list[0];
+    }
+
+    function formatShortBadge(platformKey, assetName) {
+      const n = String(assetName || '').toLowerCase();
+      if (platformKey === 'android') {
+        if (n.endsWith('.apk')) return '.APK';
+        if (n.endsWith('.xapk')) return '.XAPK';
+        if (n.endsWith('.aab')) return '.AAB (Play Dev)';
+      }
+      if (platformKey === 'windows') {
+        if (n.includes('portable')) return 'Portable .EXE';
+        if (n.includes('setup')) return 'Setup .EXE';
+        if (n.endsWith('.exe')) return '.EXE';
+        if (n.endsWith('.msi')) return '.MSI';
+      }
+      if (platformKey === 'macos') {
+        if (n.endsWith('.dmg')) return '.DMG';
+        if (n.endsWith('.zip')) return '.ZIP';
+      }
+      if (platformKey === 'linux') {
+        if (n.endsWith('.appimage')) return '.AppImage';
+        if (n.endsWith('.deb')) return '.DEB';
+      }
+      if (platformKey === 'ios' && n.endsWith('.ipa')) return '.IPA';
+      if (platformKey === 'web' && n.endsWith('.zip')) return 'Web .ZIP';
+      const parts = String(assetName || '').split('.');
+      return parts.length > 1 ? `.${parts.pop()}` : 'Build';
     }
 
     function escapeHtml(v) {
@@ -167,9 +231,16 @@
       grid.innerHTML = PLATFORMS.map((p) => {
         const count = combined.perDevice[p.key] || 0;
         const pct = Math.min(100, Math.round((count / total) * 100));
-        const asset = getAssetForPlatform(p.key);
-        const dlUrl = (asset && asset.url) || ghSummary.latestUrl || 'https://github.com/ADMsHUB/IPTV/releases/latest';
-        const sizeLabel = asset ? P.formatBytes(asset.size) : 'GitHub Release';
+        const allAssets = getAssetsForPlatform(p.key);
+        const primaryAsset = getPrimaryAssetForPlatform(p.key);
+        const secondaryAssets = allAssets.filter((a) => !primaryAsset || a.name !== primaryAsset.name);
+        const dlUrl = (primaryAsset && primaryAsset.url) || ghSummary.latestUrl || 'https://github.com/ADMsHUB/IPTV/releases/latest';
+        const sizeLabel = primaryAsset
+          ? `${formatShortBadge(p.key, primaryAsset.name)} · ${P.formatBytes(primaryAsset.size)}${primaryAsset.releaseTag ? ` (${primaryAsset.releaseTag})` : ''}`
+          : 'GitHub Release';
+        const primaryBtnText = primaryAsset
+          ? `${p.primaryLabel} (${P.formatBytes(primaryAsset.size)})`
+          : 'Open Releases';
 
         return `
           <article class="panel-card" data-platform="${p.key}">
@@ -203,10 +274,24 @@
                  class="btn btn-primary download-trigger-btn"
                  data-device="${p.key}"
                  style="flex:1;min-height:44px;padding:10px 14px;font-size:13px;">
-                <i class="fas fa-download"></i> ${asset ? 'Download Build' : 'Get Release'}
+                <i class="fas fa-download"></i> ${escapeHtml(primaryBtnText)}
               </a>
               ${p.isWeb ? `<a href="../WEB/" class="btn btn-cyan" style="min-height:44px;padding:10px 14px;font-size:13px;"><i class="fas fa-play"></i> Open /WEB</a>` : ''}
             </div>
+            ${secondaryAssets.length > 0 ? `
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <span style="font-size:11px;color:var(--text-muted);">Other formats:</span>
+                ${secondaryAssets.map((alt) => `
+                  <a href="${escapeHtml(alt.url)}" target="_blank" rel="noopener noreferrer"
+                     class="chip download-trigger-btn"
+                     data-device="${p.key}"
+                     title="${escapeHtml(alt.name)} (${escapeHtml(P.formatBytes(alt.size))})"
+                     style="text-decoration:none;cursor:pointer;${/\.aab$/i.test(alt.name) ? 'opacity:0.7;' : 'color:var(--cyan);border-color:rgba(34,211,238,0.35);'}">
+                    <i class="fas fa-arrow-down" style="font-size:10px;"></i> ${escapeHtml(formatShortBadge(p.key, alt.name))}
+                  </a>
+                `).join('')}
+              </div>
+            ` : ''}
           </article>
         `;
       }).join('');
@@ -220,11 +305,43 @@
       });
     }
 
+    function describeAssetRole(name) {
+      const n = String(name || '').toLowerCase();
+      if (n.endsWith('.apk')) return '🟢 Recommended · Direct Android Phone & TV Installer (.APK)';
+      if (n.endsWith('.xapk')) return '📦 Packaged Android Bundle (.XAPK)';
+      if (n.endsWith('.aab')) return '🛠️ Developer Play Store Bundle (.AAB — phones cannot install directly; use .APK)';
+      if (n.endsWith('.exe') && n.includes('setup')) return '🪟 Windows Installer (.EXE)';
+      if (n.endsWith('.exe')) return '🪟 Windows Portable Executable (.EXE)';
+      if (n.endsWith('.dmg')) return '🍎 macOS Universal Disk Image (.DMG)';
+      if (n.endsWith('.zip') && (n.includes('mac') || n.includes('darwin'))) return '🍎 macOS Universal Archive (.ZIP)';
+      if (n.endsWith('.appimage')) return '🐧 Linux Portable AppImage';
+      if (n.endsWith('.deb')) return '🐧 Debian / Ubuntu Package (.DEB)';
+      if (n.endsWith('.ipa')) return '📱 iOS Unsigned Package (.IPA — Sideloadly / AltStore)';
+      if (n.includes('-web') && n.endsWith('.zip')) return '🌐 Standalone Web Suite Archive (.ZIP)';
+      return '📦 Release Artifact';
+    }
+
+    function assetSortRank(name) {
+      const n = String(name || '').toLowerCase();
+      if (n.endsWith('.apk')) return 10;
+      if (n.endsWith('.xapk')) return 20;
+      if (n.endsWith('.exe') && n.includes('setup')) return 30;
+      if (n.endsWith('.exe')) return 35;
+      if (n.endsWith('.dmg')) return 40;
+      if (n.endsWith('.zip') && (n.includes('mac') || n.includes('darwin'))) return 45;
+      if (n.endsWith('.appimage')) return 50;
+      if (n.endsWith('.deb')) return 55;
+      if (n.endsWith('.ipa')) return 60;
+      if (n.includes('-web') && n.endsWith('.zip')) return 70;
+      if (n.endsWith('.aab')) return 95;
+      return 80;
+    }
+
     function renderReleaseAssets() {
       const card = document.getElementById('releaseAssetsCard');
       const sub = document.getElementById('releasePackagesSub');
-      const rel = (ghSummary.releases && ghSummary.releases[0]) || null;
-      if (!rel || !Array.isArray(rel.assets) || rel.assets.length === 0) {
+      const rel = (ghSummary.releases && ghSummary.releases.find((r) => Array.isArray(r.assets) && r.assets.length > 0)) || null;
+      if (!rel) {
         sub.textContent = `Showing release archive for ${ghSummary.latestTag || 'v1.1.02'}`;
         card.innerHTML = `
           <div class="endpoint-row">
@@ -238,28 +355,36 @@
         return;
       }
 
-      sub.textContent = `Tag ${rel.tag_name} • ${rel.assets.length} downloadable assets`;
-      card.innerHTML = rel.assets.map((asset) => {
+      const visibleAssets = rel.assets
+        .filter((asset) => !/\.blockmap$|\.sig$|\.ya?ml$/i.test(String(asset.name || '')))
+        .slice()
+        .sort((a, b) => assetSortRank(a.name) - assetSortRank(b.name));
+
+      sub.textContent = `Tag ${rel.tag_name} • ${visibleAssets.length} downloadable assets`;
+      card.innerHTML = visibleAssets.map((asset) => {
         const plat = (function () {
           const n = String(asset.name || '').toLowerCase();
           if (n.endsWith('.apk') || n.endsWith('.aab') || n.endsWith('.xapk')) return 'android';
           if (n.endsWith('.exe') || n.endsWith('.msi') || n.includes('-win-')) return 'windows';
-          if (n.endsWith('.dmg') || n.includes('-mac-') || n.includes('macos')) return 'macos';
+          if (n.endsWith('.dmg') || n.includes('-mac-') || n.includes('macos') || (n.endsWith('.zip') && n.includes('mac'))) return 'macos';
           if (n.endsWith('.appimage') || n.endsWith('.deb') || n.includes('-linux-')) return 'linux';
           if (n.endsWith('.ipa') || n.includes('-ios-')) return 'ios';
           if (n.includes('-web') && n.endsWith('.zip')) return 'web';
           return 'web';
         })();
 
+        const isAab = /\.aab$/i.test(String(asset.name || ''));
         return `
-          <div class="endpoint-row">
+          <div class="endpoint-row" style="${isAab ? 'opacity:0.78;' : ''}">
             <div style="display:flex;flex-direction:column;gap:2px;">
               <strong style="font-size:13.5px;">${escapeHtml(asset.name)}</strong>
-              <span style="font-size:12px;color:var(--text-muted);">${P.formatBytes(asset.size)} &bull; ${P.formatNumber(asset.download_count)} GitHub downloads</span>
+              <span style="font-size:12px;color:var(--text-muted);">${escapeHtml(describeAssetRole(asset.name))}</span>
+              <span style="font-size:11.5px;color:var(--text-muted);">${P.formatBytes(asset.size)} &bull; ${P.formatNumber(asset.download_count)} GitHub downloads</span>
             </div>
             <a href="${escapeHtml(asset.browser_download_url)}" target="_blank" rel="noopener noreferrer"
-               class="btn btn-cyan asset-dl-btn" data-device="${plat}" style="min-height:40px;padding:8px 14px;font-size:12.5px;">
-              <i class="fas fa-download"></i> Download
+               class="btn ${/\.apk$/i.test(String(asset.name || '')) ? 'btn-primary' : 'btn-cyan'} asset-dl-btn"
+               data-device="${plat}" style="min-height:40px;padding:8px 14px;font-size:12.5px;">
+              <i class="fas fa-download"></i> ${isAab ? 'Play .AAB' : 'Download'}
             </a>
           </div>
         `;

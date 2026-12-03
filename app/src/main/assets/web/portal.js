@@ -15,7 +15,7 @@
   const ABSUP_USER_API = 'https://api.github.com/users/ABsUP';
   const CONTRIBUTORS_API = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contributors?per_page=20`;
   const TELEMETRY_VISITOR_KEY = 'admxtv_telemetry_visitor_v1';
-  const RELEASES_CACHE_KEY = 'admxtv_gh_releases_cache_v1';
+  const RELEASES_CACHE_KEY = 'admxtv_gh_releases_cache_v2';
 
   const depthMeta = document.querySelector('meta[name="admxtv-depth"]');
   const DEPTH = depthMeta ? Number(depthMeta.getAttribute('content') || 0) : 0;
@@ -282,13 +282,42 @@
 
   function classifyAssetPlatform(name) {
     const lower = String(name || '').toLowerCase();
+    if (!lower || lower.endsWith('.blockmap') || lower.endsWith('.sig') || lower.endsWith('.yml') || lower.endsWith('.yaml')) {
+      return null;
+    }
     if (lower.endsWith('.apk') || lower.endsWith('.aab') || lower.endsWith('.xapk')) return 'android';
     if (lower.endsWith('.exe') || lower.endsWith('.msi') || lower.includes('-win-')) return 'windows';
-    if (lower.endsWith('.dmg') || lower.includes('-mac-') || lower.includes('macos')) return 'macos';
-    if (lower.endsWith('.appimage') || lower.endsWith('.deb') || lower.includes('-linux-')) return 'linux';
+    if (lower.endsWith('.dmg') || lower.includes('-mac-') || lower.includes('macos') || (lower.endsWith('.zip') && lower.includes('mac'))) return 'macos';
+    if (lower.endsWith('.appimage') || lower.endsWith('.deb') || lower.endsWith('.rpm') || lower.includes('-linux-')) return 'linux';
     if (lower.endsWith('.ipa') || lower.includes('-ios-')) return 'ios';
     if (lower.includes('-web') && lower.endsWith('.zip')) return 'web';
     return null;
+  }
+
+  function assetPriorityScore(platform, name) {
+    const lower = String(name || '').toLowerCase();
+    if (platform === 'android') {
+      if (lower.endsWith('.apk')) return 100;
+      if (lower.endsWith('.xapk')) return 70;
+      if (lower.endsWith('.aab')) return 10;
+    }
+    if (platform === 'windows') {
+      if (lower.endsWith('.exe') && lower.includes('setup')) return 100;
+      if (lower.endsWith('.exe') && !lower.includes('portable')) return 90;
+      if (lower.endsWith('.exe')) return 75;
+      if (lower.endsWith('.msi')) return 70;
+    }
+    if (platform === 'macos') {
+      if (lower.endsWith('.dmg')) return 100;
+      if (lower.endsWith('.zip')) return 60;
+    }
+    if (platform === 'linux') {
+      if (lower.endsWith('.appimage')) return 100;
+      if (lower.endsWith('.deb')) return 80;
+    }
+    if (platform === 'ios' && lower.endsWith('.ipa')) return 100;
+    if (platform === 'web' && lower.endsWith('.zip')) return 100;
+    return 50;
   }
 
   async function fetchGitHubReleasesSummary() {
@@ -308,10 +337,11 @@
       const releases = await res.json();
       const perPlatform = { android: 0, windows: 0, macos: 0, linux: 0, ios: 0, web: 0 };
       const latestAssets = { android: [], windows: [], macos: [], linux: [], ios: [], web: [] };
+      const latestTagByPlatform = {};
       let totalDownloads = 0;
 
-      const list = Array.isArray(releases) ? releases : [];
-      list.forEach((rel, idx) => {
+      const list = (Array.isArray(releases) ? releases : []).filter((rel) => !rel.draft);
+      list.forEach((rel) => {
         const assets = Array.isArray(rel.assets) ? rel.assets : [];
         assets.forEach((asset) => {
           const count = Number(asset.download_count) || 0;
@@ -319,16 +349,24 @@
           const plat = classifyAssetPlatform(asset.name);
           if (plat) {
             perPlatform[plat] += count;
-            if (idx === 0) {
+            if (!latestTagByPlatform[plat]) {
+              latestTagByPlatform[plat] = rel.tag_name;
+            }
+            if (latestTagByPlatform[plat] === rel.tag_name) {
               latestAssets[plat].push({
                 name: asset.name,
                 size: asset.size,
                 downloads: count,
                 url: asset.browser_download_url,
+                releaseTag: rel.tag_name,
               });
             }
           }
         });
+      });
+
+      Object.keys(latestAssets).forEach((plat) => {
+        latestAssets[plat].sort((a, b) => assetPriorityScore(plat, b.name) - assetPriorityScore(plat, a.name));
       });
 
       const summary = {
