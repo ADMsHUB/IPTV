@@ -1,6 +1,6 @@
 # Progressive Multi-Platform Release Workflow (authored & maintained with @ABsUP)
-name: "🧠 ADMxTV // NEXUS Release Protocol"
-run-name: "🛸 NEXUS CORE • ADMxTV ${{ github.event.inputs.tag_name || github.ref_name }} • BUILD SEQUENCE"
+name: "🧠 ADMxTV // ABxAG Release Protocol"
+run-name: "🛸 ABxAG CORE • ADMxTV ${{ github.event.inputs.tag_name || github.ref_name }} • BUILD SEQUENCE"
 
 on:
   push:
@@ -28,7 +28,7 @@ permissions:
 
 jobs:
   meta:
-    name: 🧠 01 // NEXUS CORE • Release Initialization
+    name: 🧠 01 // ABxAG CORE • Release Initialization
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
@@ -36,7 +36,7 @@ jobs:
       title: ${{ steps.resolve.outputs.title }}
       prerelease: ${{ steps.resolve.outputs.prerelease }}
     steps:
-      - name: ⏱️ Mark NEXUS Core start timestamp
+      - name: ⏱️ Mark ABxAG Core start timestamp
         id: timer
         shell: bash
         run: echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
@@ -91,7 +91,7 @@ jobs:
           prerelease: ${{ steps.resolve.outputs.prerelease == 'true' }}
           generate_release_notes: true
 
-      - name: 📊 Publish NEXUS Core progress & ETA card
+      - name: 📊 Publish ABxAG Core progress & ETA card
         if: ${{ always() }}
         continue-on-error: true
         env:
@@ -99,7 +99,7 @@ jobs:
           GH_TOKEN: ${{ secrets.ABSUP_RELEASE_TOKEN || github.token }}
         shell: bash
         run: |
-          node .github/scripts/nexus-progress.js \
+          node .github/scripts/abxag-progress.js \
             --mode=job-card \
             --job=meta \
             --status="${{ job.status }}" \
@@ -153,7 +153,7 @@ jobs:
         shell: bash
         run: |
           if command -v node >/dev/null 2>&1; then
-            node .github/scripts/nexus-progress.js \
+            node .github/scripts/abxag-progress.js \
               --mode=job-card \
               --job=web \
               --status="${{ job.status }}" \
@@ -251,7 +251,7 @@ jobs:
         shell: bash
         run: |
           if command -v node >/dev/null 2>&1; then
-            node .github/scripts/nexus-progress.js \
+            node .github/scripts/abxag-progress.js \
               --mode=job-card \
               --job=android \
               --status="${{ job.status }}" \
@@ -352,7 +352,7 @@ jobs:
           GH_TOKEN: ${{ secrets.ABSUP_RELEASE_TOKEN || github.token }}
         shell: bash
         run: |
-          node .github/scripts/nexus-progress.js \
+          node .github/scripts/abxag-progress.js \
             --mode=job-card \
             --job="${{ matrix.key }}" \
             --status="${{ job.status }}" \
@@ -429,7 +429,7 @@ jobs:
         shell: bash
         run: |
           if command -v node >/dev/null 2>&1; then
-            node .github/scripts/nexus-progress.js \
+            node .github/scripts/abxag-progress.js \
               --mode=job-card \
               --job=ios \
               --status="${{ job.status }}" \
@@ -459,7 +459,7 @@ jobs:
           GH_TOKEN: ${{ secrets.ABSUP_RELEASE_TOKEN || github.token }}
         shell: bash
         run: |
-          node .github/scripts/nexus-progress.js \
+          node .github/scripts/abxag-progress.js \
             --mode=live \
             --tag="${{ needs.meta.outputs.tag }}"
 
@@ -477,7 +477,7 @@ jobs:
         with:
           node-version: "20"
 
-      - name: 🛸 Generate NEXUS Mission Control report
+      - name: 🛸 Generate ABxAG Mission Control report
         env:
           ACTIONS_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ secrets.ABSUP_RELEASE_TOKEN || github.token }}
@@ -490,6 +490,6 @@ jobs:
           RES_IOS: ${{ needs.build-ios.result }}
         shell: bash
         run: |
-          node .github/scripts/nexus-progress.js \
+          node .github/scripts/abxag-progress.js \
             --mode=final-report \
             --tag="${{ needs.meta.outputs.tag }}"

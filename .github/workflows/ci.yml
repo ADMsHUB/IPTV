@@ -1,6 +1,6 @@
 # Continuous Integration Matrix (authored & maintained with @ABsUP)
-name: "🧪 ADMxTV // NEXUS Continuous Integration"
-run-name: "🧪 NEXUS CI • ${{ github.head_ref || github.ref_name }} • VERIFICATION MATRIX"
+name: "🧪 ADMxTV // ABxAG Continuous Integration"
+run-name: "🧪 ABxAG CI • ${{ github.head_ref || github.ref_name }} • VERIFICATION MATRIX"
 
 on:
   pull_request:
@@ -43,11 +43,11 @@ jobs:
           node --check desktop/preload.js
           node --check desktop/scripts/copy-web.js
           node --check .github/scripts/update-status.js
-          node --check .github/scripts/nexus-progress.js
-          node --check .github/scripts/nexus-workflow-ui.js
+          node --check .github/scripts/abxag-progress.js
+          node --check .github/scripts/abxag-workflow-ui.js
           node .github/scripts/resolve-version.js --self-test
-          node .github/scripts/nexus-progress.js --self-test
-          node .github/scripts/nexus-workflow-ui.js --self-test
+          node .github/scripts/abxag-progress.js --self-test
+          node .github/scripts/abxag-workflow-ui.js --self-test
           node -e "JSON.parse(require('fs').readFileSync('public/firebase-config.example.json', 'utf8'))"
 
       - name: 📦 Verify Electron Desktop package
@@ -60,10 +60,10 @@ jobs:
         if: ${{ always() }}
         continue-on-error: true
         run: |
-          node .github/scripts/nexus-workflow-ui.js \
+          node .github/scripts/abxag-workflow-ui.js \
             --mode=ci-checkpoint \
             --module="🌐 01 // WEB & DESKTOP" \
-            --target="JS Syntax + Electron Pack" \
+            --target="JS Lint + Self-Tests + Electron Pack" \
             --status="${{ job.status }}" \
             --started="${{ steps.timer.outputs.started }}" \
             --pct=33
@@ -117,7 +117,7 @@ jobs:
         continue-on-error: true
         run: |
           if command -v node >/dev/null 2>&1; then
-            node .github/scripts/nexus-workflow-ui.js \
+            node .github/scripts/abxag-workflow-ui.js \
               --mode=ci-checkpoint \
               --module="🤖 02 // ANDROID CI" \
               --target="APK · AAB · XAPK Debug" \
@@ -167,7 +167,7 @@ jobs:
         continue-on-error: true
         run: |
           if command -v node >/dev/null 2>&1; then
-            node .github/scripts/nexus-workflow-ui.js \
+            node .github/scripts/abxag-workflow-ui.js \
               --mode=ci-checkpoint \
               --module="📱 03 // iOS CI" \
               --target="XcodeGen · Unsigned IPA" \
@@ -192,10 +192,10 @@ jobs:
         with:
           node-version: "20"
 
-      - name: 🛰️ Publish NEXUS CI diagnostics report
+      - name: 🛰️ Publish ABxAG CI diagnostics report
         env:
           RES_WEB: ${{ needs.web-desktop-ci.result }}
           RES_ANDROID: ${{ needs.android-ci.result }}
           RES_IOS: ${{ needs.ios-ci.result }}
           CI_STARTED: ${{ needs.web-desktop-ci.outputs.started }}
-        run: node .github/scripts/nexus-workflow-ui.js --mode=ci-summary
+        run: node .github/scripts/abxag-workflow-ui.js --mode=ci-summary
