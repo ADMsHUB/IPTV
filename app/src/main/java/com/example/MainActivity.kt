@@ -84,11 +84,15 @@ import com.example.data.ChannelStatsRepository
 import com.example.data.FavoritesSyncRepository
 import com.example.data.M3uRepository
 import com.example.data.PreferencesRepository
+import com.example.data.resolveFirestoreInstance
 import com.example.model.AppExperienceMode
+import com.example.model.PreviewPlacement
 import com.example.player.ADMxTVPlayerManager
+import com.example.player.ChannelPreviewPlayer
 import com.example.ui.ADMxTVViewModel
 import com.example.ui.components.AddAndSettingsDialog
 import com.example.ui.components.AppUpdateBanner
+import com.example.ui.components.CenterPreviewPopup
 import com.example.ui.components.ChannelBrowserPanel
 import com.example.ui.components.NativePlayerStage
 import com.example.ui.components.NowPlayingBroadcastBar
@@ -108,7 +112,6 @@ import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.flowOf
 
 class MainActivity : ComponentActivity() {
@@ -182,13 +185,7 @@ class MainActivity : ComponentActivity() {
                             initializer {
                                 val app = checkNotNull(this[APPLICATION_KEY])
                                 val hasFirebase = FirebaseApp.getApps(app).isNotEmpty()
-                                val db = if (hasFirebase) {
-                                    FirebaseFirestore.getInstance(
-                                        app.getString(R.string.firestore_database_id)
-                                    )
-                                } else {
-                                    null
-                                }
+                                val db = resolveFirestoreInstance(app)
                                 val auth = if (hasFirebase) Firebase.auth else null
                                 ADMxTVViewModel(
                                     currentUserId = signedInUser?.uid,
@@ -197,7 +194,8 @@ class MainActivity : ComponentActivity() {
                                     favoritesSyncRepo = FavoritesSyncRepository(db, auth),
                                     aiRepo = ADMxTVAiRepository(),
                                     playerManager = ADMxTVPlayerManager(app),
-                                    channelStatsRepo = ChannelStatsRepository(db)
+                                    channelStatsRepo = ChannelStatsRepository(db),
+                                    previewPlayer = ChannelPreviewPlayer(app)
                                 )
                             }
                         }
@@ -263,6 +261,7 @@ private fun ADMxTVMainScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
+    val previewPlayerState by viewModel.previewPlayerState.collectAsStateWithLifecycle()
     val aiSearchState by viewModel.aiSearchState.collectAsStateWithLifecycle()
     val videoAnalysisState by viewModel.videoAnalysisState.collectAsStateWithLifecycle()
     val capturedFrame by viewModel.capturedFramePreview.collectAsStateWithLifecycle()
@@ -342,6 +341,14 @@ private fun ADMxTVMainScreen(
 
     BackHandler(enabled = uiState.isFullscreen) {
         viewModel.setFullscreen(false)
+    }
+    BackHandler(
+        enabled = uiState.experienceMode == AppExperienceMode.NATIVE_PLAYER &&
+            uiState.settings.previewPlacement != PreviewPlacement.TOP_OF_CHANNELS &&
+            uiState.isPreviewPinned &&
+            uiState.previewChannel != null
+    ) {
+        viewModel.clearSidebarPreview()
     }
     BackHandler(enabled = uiState.experienceMode == AppExperienceMode.WEB_SUITE && !uiState.isFullscreen) {
         viewModel.setExperienceMode(AppExperienceMode.NATIVE_PLAYER)
@@ -471,6 +478,11 @@ private fun ADMxTVMainScreen(
                         onFocusPreview = viewModel::onFocusChannelPreview,
                         onPinPreview = viewModel::onPinChannelPreview,
                         onClearPreview = viewModel::clearSidebarPreview,
+                        previewPlacement = uiState.settings.previewPlacement,
+                        previewPlayer = viewModel.previewPlayer,
+                        previewPlayerState = previewPlayerState,
+                        onTogglePreviewMute = viewModel::togglePreviewMute,
+                        onPreviewPanelHoverChanged = viewModel::onPreviewPanelHoverChanged,
                         onToggleFavorite = viewModel::toggleFavorite,
                         isSigningIn = isSigningIn,
                         onSignInClick = onSignIn,
@@ -540,6 +552,11 @@ private fun ADMxTVMainScreen(
                         onFocusPreview = viewModel::onFocusChannelPreview,
                         onPinPreview = viewModel::onPinChannelPreview,
                         onClearPreview = viewModel::clearSidebarPreview,
+                        previewPlacement = uiState.settings.previewPlacement,
+                        previewPlayer = viewModel.previewPlayer,
+                        previewPlayerState = previewPlayerState,
+                        onTogglePreviewMute = viewModel::togglePreviewMute,
+                        onPreviewPanelHoverChanged = viewModel::onPreviewPanelHoverChanged,
                         onToggleFavorite = viewModel::toggleFavorite,
                         isSigningIn = isSigningIn,
                         onSignInClick = onSignIn,
@@ -548,6 +565,24 @@ private fun ADMxTVMainScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
+            }
+
+            val popupChannel = uiState.previewChannel
+            if (uiState.experienceMode == AppExperienceMode.NATIVE_PLAYER &&
+                uiState.settings.previewPlacement == PreviewPlacement.CENTER_POPUP &&
+                popupChannel != null
+            ) {
+                CenterPreviewPopup(
+                    previewChannel = popupChannel,
+                    currentChannel = uiState.currentChannel,
+                    isPreviewPinned = uiState.isPreviewPinned,
+                    previewPlayer = viewModel.previewPlayer,
+                    previewPlayerState = previewPlayerState,
+                    onWatchChannel = { viewModel.selectChannel(it) },
+                    onClearPreview = viewModel::clearSidebarPreview,
+                    onToggleMute = viewModel::togglePreviewMute,
+                    onPanelHoverChanged = viewModel::onPreviewPanelHoverChanged
+                )
             }
         }
     }

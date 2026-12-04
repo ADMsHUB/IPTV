@@ -55,6 +55,17 @@ data class PlaybackPosition(
     val durationMs: Long
 )
 
+enum class PreviewPlacement(val key: String, val label: String, val shortLabel: String) {
+    TOP_OF_CHANNELS("top", "Top of Channels", "Above List"),
+    CENTER_POPUP("popup", "Center Popup", "Center Popup"),
+    CARD_LOGO("logo", "In Card Logo", "In Logo");
+
+    companion object {
+        fun fromKey(raw: String?): PreviewPlacement =
+            entries.firstOrNull { it.key == raw } ?: TOP_OF_CHANNELS
+    }
+}
+
 data class AppSettings(
     val autoPlay: Boolean = true,
     val autoSkipOnError: Boolean = false,
@@ -62,7 +73,8 @@ data class AppSettings(
     val showWatermark: Boolean = true,
     val showClock: Boolean = false,
     val parentalLockEnabled: Boolean = false,
-    val parentalPin: String = ""
+    val parentalPin: String = "",
+    val previewPlacement: PreviewPlacement = PreviewPlacement.TOP_OF_CHANNELS
 )
 
 data class AiChannelMatch(

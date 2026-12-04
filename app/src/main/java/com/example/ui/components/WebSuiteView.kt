@@ -67,6 +67,7 @@ import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElevatedSlate
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.TextMuted
+import com.google.firebase.FirebaseApp
 import org.json.JSONObject
 
 private const val TAG = "WebSuiteView"
@@ -164,6 +165,28 @@ private fun WebSuiteInstance(
                     request: WebResourceRequest
                 ): WebResourceResponse? {
                     return assetLoader.shouldInterceptRequest(request.url)
+                }
+
+                override fun onPageFinished(view: WebView, url: String?) {
+                    super.onPageFinished(view, url)
+                    runCatching {
+                        val app = FirebaseApp.getApps(context.applicationContext).firstOrNull()
+                        val opts = app?.options
+                        if (opts != null && !opts.apiKey.isNullOrBlank()) {
+                            val cfgJson = JSONObject().apply {
+                                put("apiKey", opts.apiKey)
+                                put("projectId", opts.projectId)
+                                put("applicationId", opts.applicationId)
+                                put("appId", opts.applicationId)
+                                opts.storageBucket?.let { put("storageBucket", it) }
+                                opts.gcmSenderId?.let { put("messagingSenderId", it) }
+                            }
+                            view.evaluateJavascript(
+                                "window.__ADMXTV_FIREBASE_CONFIG__ = ${cfgJson};",
+                                null
+                            )
+                        }
+                    }
                 }
 
                 override fun shouldOverrideUrlLoading(

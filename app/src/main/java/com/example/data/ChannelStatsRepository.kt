@@ -2,9 +2,7 @@ package com.example.data
 
 import android.content.Context
 import androidx.annotation.Keep
-import com.example.R
 import com.example.model.Channel
-import com.google.firebase.FirebaseApp
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.DocumentSnapshot
@@ -43,13 +41,7 @@ class ChannelStatsRepository(
     private val db: FirebaseFirestore?
 ) {
     constructor(context: Context) : this(
-        db = if (FirebaseApp.getApps(context.applicationContext).isNotEmpty()) {
-            FirebaseFirestore.getInstance(
-                context.applicationContext.getString(R.string.firestore_database_id)
-            )
-        } else {
-            null
-        }
+        db = resolveFirestoreInstance(context)
     )
 
     val isConfigured: Boolean

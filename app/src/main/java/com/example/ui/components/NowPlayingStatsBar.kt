@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -96,6 +97,10 @@ fun NowPlayingBroadcastBar(
         ),
         label = "pulse_alpha"
     )
+    val density = LocalDensity.current
+    val popupOffset = with(density) {
+        IntOffset(x = -12.dp.roundToPx(), y = 44.dp.roundToPx())
+    }
 
     Box(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -105,7 +110,7 @@ fun NowPlayingBroadcastBar(
                 .fillMaxWidth()
                 .background(Color(0xFF0A0E17))
                 .border(1.dp, CardBorder)
-                .padding(horizontal = 12.dp, vertical = 5.dp)
+                .padding(horizontal = 10.dp, vertical = 5.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -119,10 +124,10 @@ fun NowPlayingBroadcastBar(
                             if (currentChannel != null) BroadcastCrimson else TextDim
                         )
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = currentChannel?.let { "NOW PLAYING: ${it.name} (${it.group})" }
-                        ?: "ADMxTV • Ad-Free Global Live Sports, News & Movies",
+                    text = currentChannel?.let { "${it.name} • ${it.group}" }
+                        ?: "ADMxTV • Global Live TV & Movies",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (currentChannel != null) Color.White else TextMuted,
                     maxLines = 1,
@@ -130,11 +135,11 @@ fun NowPlayingBroadcastBar(
                 )
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (currentChannel != null) {
                     ViewerStatsPill(
@@ -156,7 +161,7 @@ fun NowPlayingBroadcastBar(
         if (isPopoverOpen && currentChannel != null) {
             Popup(
                 alignment = Alignment.TopEnd,
-                offset = IntOffset(x = -12, y = 44),
+                offset = popupOffset,
                 onDismissRequest = onDismissPopover,
                 properties = PopupProperties(
                     focusable = true,

@@ -189,6 +189,8 @@ jobs:
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          FIREBASE_APPLET_CONFIG_XML: ${{ secrets.FIREBASE_APPLET_CONFIG_XML }}
+          FIREBASE_APPLET_CONFIG_XML_BASE64: ${{ secrets.FIREBASE_APPLET_CONFIG_XML_BASE64 }}
         shell: bash
         run: |
           if [ ! -s debug.keystore ]; then
@@ -207,6 +209,14 @@ jobs:
               printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
             elif [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
               echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
+            fi
+          fi
+          if [ ! -s app/src/main/res/values/firebase_applet_config.xml ]; then
+            mkdir -p app/src/main/res/values
+            if [ -n "$FIREBASE_APPLET_CONFIG_XML" ]; then
+              printf '%s\n' "$FIREBASE_APPLET_CONFIG_XML" > app/src/main/res/values/firebase_applet_config.xml
+            elif [ -n "$FIREBASE_APPLET_CONFIG_XML_BASE64" ]; then
+              echo "$FIREBASE_APPLET_CONFIG_XML_BASE64" | base64 -d > app/src/main/res/values/firebase_applet_config.xml
             fi
           fi
 

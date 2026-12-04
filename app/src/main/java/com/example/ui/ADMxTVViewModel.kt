@@ -25,7 +25,9 @@ import com.example.model.PlaybackPosition
 import com.example.model.SortMode
 import com.example.model.VideoAnalysisUiState
 import com.example.player.ADMxTVPlayerManager
+import com.example.player.ChannelPreviewPlayer
 import com.example.player.PlayerRuntimeState
+import com.example.player.PreviewPlayerState
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -104,10 +106,13 @@ class ADMxTVViewModel(
     private val aiRepo: ADMxTVAiRepository,
     val playerManager: ADMxTVPlayerManager,
     private val updateRepo: AppUpdateRepository = AppUpdateRepository(),
-    private val channelStatsRepo: ChannelStatsRepository = ChannelStatsRepository(null)
+    private val channelStatsRepo: ChannelStatsRepository = ChannelStatsRepository(null),
+    val previewPlayer: ChannelPreviewPlayer? = null
 ) : ViewModel() {
 
     val playerState: StateFlow<PlayerRuntimeState> = playerManager.state
+    val previewPlayerState: StateFlow<PreviewPlayerState> =
+        previewPlayer?.state ?: MutableStateFlow(PreviewPlayerState()).asStateFlow()
 
     val cloudFavoritesState: StateFlow<FavoritesSyncUiState> = if (currentUserId.isNullOrBlank()) {
         MutableStateFlow<FavoritesSyncUiState>(FavoritesSyncUiState.SignedOut).asStateFlow()
@@ -184,6 +189,9 @@ class ADMxTVViewModel(
     private var autoSkipJob: Job? = null
     private var videoAnalysisJob: Job? = null
     private var statsObserveJob: Job? = null
+    private var hoverClearJob: Job? = null
+    private var previewStartJob: Job? = null
+    private var isPointerInsidePreviewPanel = false
     private val statsSessionMutex = Mutex()
     @Volatile
     private var activeStatsSessionKey: String? = null
@@ -504,6 +512,9 @@ class ADMxTVViewModel(
             isViewerStatsPopoverOpen = false
         )
         if (mode == AppExperienceMode.WEB_SUITE) {
+            hoverClearJob?.cancel()
+            previewStartJob?.cancel()
+            previewPlayer?.stopPreview()
             playerManager.stop()
             switchStatsPresence(null)
         } else if (mode == AppExperienceMode.NATIVE_PLAYER) {
@@ -524,6 +535,10 @@ class ADMxTVViewModel(
         }
         if (fromUser) {
             startupProbeRemaining = 0
+            hoverClearJob?.cancel()
+            previewStartJob?.cancel()
+            isPointerInsidePreviewPanel = false
+            previewPlayer?.stopPreview()
         }
         autoSkipJob?.cancel()
         _uiState.value = _uiState.value.copy(
@@ -889,36 +904,100 @@ class ADMxTVViewModel(
         }
     }
 
+    private fun schedulePreviewPlayback(channel: Channel?, delayMs: Long) {
+        previewStartJob?.cancel()
+        if (channel == null ||
+            channel.streamUrl.isBlank() ||
+            channel.streamUrl == _uiState.value.currentChannel?.streamUrl
+        ) {
+            previewPlayer?.stopPreview()
+            return
+        }
+        previewStartJob = viewModelScope.launch {
+            if (delayMs > 0L) delay(delayMs)
+            if (_uiState.value.experienceMode == AppExperienceMode.NATIVE_PLAYER &&
+                _uiState.value.previewChannel?.id == channel.id
+            ) {
+                previewPlayer?.startPreview(channel)
+            }
+        }
+    }
+
     fun onHoverChannelPreview(channel: Channel) {
+        hoverClearJob?.cancel()
         if (!_uiState.value.isPreviewPinned) {
             _uiState.value = _uiState.value.copy(previewChannel = channel)
+            schedulePreviewPlayback(channel, 220L)
+        }
+    }
+
+    fun onPreviewPanelHoverChanged(hovered: Boolean) {
+        isPointerInsidePreviewPanel = hovered
+        if (hovered) {
+            hoverClearJob?.cancel()
+        } else if (!_uiState.value.isPreviewPinned && _uiState.value.previewChannel != null) {
+            val currentPreviewId = _uiState.value.previewChannel?.id
+            hoverClearJob?.cancel()
+            hoverClearJob = viewModelScope.launch {
+                delay(400L)
+                if (!isPointerInsidePreviewPanel &&
+                    !_uiState.value.isPreviewPinned &&
+                    _uiState.value.previewChannel?.id == currentPreviewId
+                ) {
+                    _uiState.value = _uiState.value.copy(previewChannel = null)
+                    previewPlayer?.stopPreview()
+                }
+            }
         }
     }
 
     fun onClearHoverChannelPreview(channel: Channel) {
-        if (!_uiState.value.isPreviewPinned && _uiState.value.previewChannel?.id == channel.id) {
-            _uiState.value = _uiState.value.copy(previewChannel = null)
+        if (_uiState.value.isPreviewPinned || _uiState.value.previewChannel?.id != channel.id) {
+            return
+        }
+        hoverClearJob?.cancel()
+        hoverClearJob = viewModelScope.launch {
+            delay(400L)
+            if (!isPointerInsidePreviewPanel &&
+                !_uiState.value.isPreviewPinned &&
+                _uiState.value.previewChannel?.id == channel.id
+            ) {
+                _uiState.value = _uiState.value.copy(previewChannel = null)
+                previewPlayer?.stopPreview()
+            }
         }
     }
 
     fun onFocusChannelPreview(channel: Channel) {
+        hoverClearJob?.cancel()
         if (!_uiState.value.isPreviewPinned) {
             _uiState.value = _uiState.value.copy(previewChannel = channel)
+            schedulePreviewPlayback(channel, 250L)
         }
     }
 
     fun onPinChannelPreview(channel: Channel) {
+        hoverClearJob?.cancel()
         _uiState.value = _uiState.value.copy(
             previewChannel = channel,
             isPreviewPinned = true
         )
+        schedulePreviewPlayback(channel, 0L)
+    }
+
+    fun togglePreviewMute() {
+        previewPlayer?.toggleMute()
     }
 
     fun clearSidebarPreview() {
+        hoverClearJob?.cancel()
+        previewStartJob?.cancel()
+        isPointerInsidePreviewPanel = false
         _uiState.value = _uiState.value.copy(
             previewChannel = null,
             isPreviewPinned = false
         )
+        previewPlayer?.stopPreview()
     }
 
     fun onAppStart() {
@@ -932,6 +1011,8 @@ class ADMxTVViewModel(
     }
 
     fun onAppStop() {
+        previewStartJob?.cancel()
+        previewPlayer?.stopPreview()
         if (activeStatsSessionKey != null) {
             switchStatsPresence(null)
         }
@@ -1036,6 +1117,8 @@ class ADMxTVViewModel(
         autoSkipJob?.cancel()
         videoAnalysisJob?.cancel()
         statsObserveJob?.cancel()
+        hoverClearJob?.cancel()
+        previewStartJob?.cancel()
         val keyToLeave = activeStatsSessionKey
         activeStatsSessionKey = null
         if (keyToLeave != null) {
@@ -1043,6 +1126,7 @@ class ADMxTVViewModel(
                 channelStatsRepo.leaveChannelSession(keyToLeave)
             }
         }
+        previewPlayer?.release()
         playerManager.release()
         super.onCleared()
     }

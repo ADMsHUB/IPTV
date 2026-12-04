@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,10 +80,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.text.style.TextAlign
 import com.example.BuildConfig
 import com.example.data.AppUpdateInfo
 import com.example.model.AppSettings
 import com.example.model.Channel
+import com.example.model.PreviewPlacement
 import com.example.model.VideoAnalysisUiState
 import com.example.ui.theme.BroadcastCrimson
 import com.example.ui.theme.CardBorder
@@ -552,6 +555,13 @@ fun AddAndSettingsDialog(
                                 onCheckedChange = { v -> onUpdateSettings { it.copy(showClock = v) } }
                             )
 
+                            PreviewPlacementSelector(
+                                selected = settings.previewPlacement,
+                                onSelect = { mode ->
+                                    onUpdateSettings { it.copy(previewPlacement = mode) }
+                                }
+                            )
+
                             HorizontalDivider(color = CardBorder)
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -818,6 +828,69 @@ private fun SettingToggleRow(
                 uncheckedTrackColor = CardSlate
             )
         )
+    }
+}
+
+@Composable
+private fun PreviewPlacementSelector(
+    selected: PreviewPlacement,
+    onSelect: (PreviewPlacement) -> Unit
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp)
+    ) {
+        Column {
+            Text(
+                text = "Preview Display Mode",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White
+            )
+            Text(
+                text = "Choose where channel previews play on hover or hold",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextMuted
+            )
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            PreviewPlacement.entries.forEach { mode ->
+                val isSelected = selected == mode
+                Surface(
+                    color = if (isSelected) BroadcastCrimson.copy(alpha = 0.22f) else CardSlate,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) BroadcastCrimson else CardBorder
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onSelect(mode) }
+                        .testTag("preview_placement_${mode.key}")
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = mode.shortLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) Color.White else TextMuted,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

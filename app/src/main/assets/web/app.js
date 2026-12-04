@@ -60,6 +60,7 @@ function resolveFirebaseWebConfig() {
     if (host.endsWith('.web.app') || host.endsWith('.firebaseapp.com')) {
       candidates.unshift('/__/firebase/init.json');
     } else {
+      candidates.push('https://gen-lang-client-0569752142.web.app/__/firebase/init.json');
       candidates.push('https://livefyiptv.web.app/__/firebase/init.json');
     }
 
@@ -134,6 +135,15 @@ let activePlayingChannel = null;
 let previewedChannel = null;
 let isPreviewPinned = false;
 let suppressNextCardClick = false;
+let previewHlsPlayer = null;
+let previewFlvPlayer = null;
+let previewVideoUrl = '';
+let previewDirectFailed = false;
+let previewStartTimer = null;
+let previewHoverClearTimer = null;
+let isPointerInsidePreviewCard = false;
+let isPreviewMuted = true;
+let previewVideoReady = false;
 
 let activeChannelStatsKey = null;
 let activeChannelStatsPlatformField = null;
@@ -735,6 +745,11 @@ function getResumePercent(url) {
 function renderChannels(list, page = 1) {
   const sortedList = sortChannels(list);
   displayedChannels = sortedList;
+  const inlineHostEl = document.getElementById('inlineCardPreviewHost');
+  const inlineStagingEl = document.getElementById('inlinePreviewStaging');
+  if (inlineHostEl && inlineStagingEl && inlineHostEl.parentElement !== inlineStagingEl) {
+    inlineStagingEl.appendChild(inlineHostEl);
+  }
   channelGrid.innerHTML = '';
 
   const isMovies = currentCategory === 'movies' && !currentPlaylistId && !getSearchQuery();
@@ -825,23 +840,31 @@ function renderChannels(list, page = 1) {
 
     card.addEventListener('pointerenter', (e) => {
       if (e.pointerType === 'touch') return;
+      clearTimeout(previewHoverClearTimer);
       if (!isPreviewPinned) {
-        setSidebarPreview(ch, { pinned: false });
+        setSidebarPreview(ch, { pinned: false, immediateVideo: false });
       }
     });
     card.addEventListener('pointerleave', (e) => {
       if (e.pointerType === 'touch') return;
       if (!isPreviewPinned && previewedChannel && previewedChannel.url === ch.url) {
-        clearSidebarPreview();
+        clearTimeout(previewHoverClearTimer);
+        previewHoverClearTimer = setTimeout(() => {
+          if (!isPointerInsidePreviewCard && !isPreviewPinned && previewedChannel && previewedChannel.url === ch.url) {
+            clearSidebarPreview();
+          }
+        }, 400);
       }
     });
     card.addEventListener('focusin', () => {
+      clearTimeout(previewHoverClearTimer);
       if (!isPreviewPinned) {
-        setSidebarPreview(ch, { pinned: false });
+        setSidebarPreview(ch, { pinned: false, immediateVideo: false });
       }
     });
 
     let holdTimer = null;
+    let holdTriggered = false;
     let holdStartX = 0;
     let holdStartY = 0;
     const cancelHold = () => {
@@ -854,11 +877,13 @@ function renderChannels(list, page = 1) {
       if (e.target.closest('.channel-fav-btn, .movie-fav-btn')) return;
       holdStartX = e.clientX;
       holdStartY = e.clientY;
+      holdTriggered = false;
       cancelHold();
       holdTimer = setTimeout(() => {
         holdTimer = null;
+        holdTriggered = true;
         suppressNextCardClick = true;
-        setSidebarPreview(ch, { pinned: true });
+        setSidebarPreview(ch, { pinned: true, immediateVideo: true });
       }, 320);
     });
     card.addEventListener('pointermove', (e) => {
@@ -869,6 +894,11 @@ function renderChannels(list, page = 1) {
     });
     card.addEventListener('pointerup', cancelHold);
     card.addEventListener('pointercancel', cancelHold);
+    card.addEventListener('contextmenu', (e) => {
+      if (holdTriggered || holdTimer) {
+        e.preventDefault();
+      }
+    });
 
     card.onkeydown = (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -878,6 +908,7 @@ function renderChannels(list, page = 1) {
     };
     channelGrid.appendChild(card);
   });
+  syncInlineCardPreviewMount();
 }
 
 function persistContinueWatching() {
@@ -1026,14 +1057,73 @@ function findChannelMetadataByName(name) {
     .find((ch) => String(ch.name || '').trim().toLowerCase() === target) || null;
 }
 
+function sha256PureJsHex(asciiStr) {
+  const bytes = new TextEncoder().encode(asciiStr);
+  const K = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+  ];
+  const H = [
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  ];
+  const l = bytes.length * 8;
+  const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
+  const buf = new Uint8Array(paddedLen);
+  buf.set(bytes);
+  buf[bytes.length] = 0x80;
+  const view = new DataView(buf.buffer);
+  view.setUint32(paddedLen - 8, Math.floor(l / 0x100000000), false);
+  view.setUint32(paddedLen - 4, l >>> 0, false);
+
+  const w = new Int32Array(64);
+  const rotr = (n, x) => (x >>> n) | (x << (32 - n));
+  for (let i = 0; i < paddedLen; i += 64) {
+    for (let j = 0; j < 16; j++) w[j] = view.getInt32(i + j * 4, false);
+    for (let j = 16; j < 64; j++) {
+      const s0 = rotr(7, w[j - 15]) ^ rotr(18, w[j - 15]) ^ (w[j - 15] >>> 3);
+      const s1 = rotr(17, w[j - 2]) ^ rotr(19, w[j - 2]) ^ (w[j - 2] >>> 10);
+      w[j] = (w[j - 16] + s0 + w[j - 7] + s1) | 0;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let j = 0; j < 64; j++) {
+      const S1 = rotr(6, e) ^ rotr(11, e) ^ rotr(25, e);
+      const ch = (e & f) ^ (~e & g);
+      const temp1 = (h + S1 + ch + K[j] + w[j]) | 0;
+      const S0 = rotr(2, a) ^ rotr(13, a) ^ rotr(22, a);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (S0 + maj) | 0;
+      h = g; g = f; f = e; e = (d + temp1) | 0;
+      d = c; c = b; b = a; a = (temp1 + temp2) | 0;
+    }
+    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+  }
+  return H.map((v) => (v >>> 0).toString(16).padStart(8, '0')).join('');
+}
+
+async function sha256Hex(source) {
+  if (typeof crypto !== 'undefined' && crypto.subtle && typeof crypto.subtle.digest === 'function') {
+    try {
+      const bytes = new TextEncoder().encode(source);
+      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    } catch (_) {}
+  }
+  return sha256PureJsHex(source);
+}
+
 async function computeFavoriteDocId(channelName) {
   const normalized = String(channelName || '').trim().toLowerCase();
-  const data = new TextEncoder().encode(normalized);
-  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-  const hex = Array.from(new Uint8Array(hashBuffer))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
-    .slice(0, 32);
+  const hex = (await sha256Hex(normalized)).slice(0, 32);
   return `fav_${hex}`;
 }
 
@@ -1262,12 +1352,7 @@ async function computeChannelStatsKey(ch) {
   const url = String(ch?.url || ch?.streamUrl || '').trim().toLowerCase();
   const name = String(ch?.name || '').trim().toLowerCase();
   const source = url || `name:${name}`;
-  const bytes = new TextEncoder().encode(source);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  const hex = Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
-    .slice(0, 32);
+  const hex = (await sha256Hex(source)).slice(0, 32);
   return `ch_${hex}`;
 }
 
@@ -1426,7 +1511,10 @@ function switchChannelStatsPresence(ch) {
 
     const ready = await ensureFirebaseInitialized();
     if (!ready || !fbDb || !fbSdk) {
-      renderViewerStatsUi({ status: 'offline', message: 'Firebase Web config unavailable' });
+      renderViewerStatsUi({
+        status: 'offline',
+        message: 'Add FIREBASE_WEB_API_KEY / firebase-config.json or open Cinema mode',
+      });
       return;
     }
 
@@ -1508,9 +1596,282 @@ function switchChannelStatsPresence(ch) {
   });
 }
 
+function getPreviewPlacement() {
+  const mode = localStorage.getItem('sf_preview_mode');
+  return mode === 'popup' || mode === 'logo' ? mode : 'top';
+}
+
+function getActivePreviewTargets() {
+  const mode = getPreviewPlacement();
+  if (mode === 'logo') {
+    return {
+      videoEl: document.getElementById('inlinePreviewVideo'),
+      wrapEl: document.getElementById('inlineCardPreviewHost'),
+      loaderEl: document.getElementById('inlinePreviewLoader'),
+      badgeEl: document.getElementById('inlinePreviewBadge'),
+      muteBtnEl: document.getElementById('inlinePreviewMuteBtn'),
+    };
+  }
+  return {
+    videoEl: document.getElementById('spcPreviewVideo'),
+    wrapEl: document.getElementById('spcThumbWrap'),
+    loaderEl: document.getElementById('spcPreviewLoader'),
+    badgeEl: document.getElementById('spcTypeBadge'),
+    muteBtnEl: document.getElementById('spcMuteBtn'),
+  };
+}
+
+function syncInlineCardPreviewMount() {
+  const hostEl = document.getElementById('inlineCardPreviewHost');
+  const stagingEl = document.getElementById('inlinePreviewStaging');
+  const closeBtnEl = document.getElementById('inlinePreviewCloseBtn');
+  if (!hostEl || !stagingEl) return;
+
+  const mode = getPreviewPlacement();
+  const isOther = Boolean(previewedChannel && (!activePlayingChannel || previewedChannel.url !== activePlayingChannel.url));
+
+  document.querySelectorAll('.channel-item.inline-previewing, .movie-item.inline-previewing').forEach((el) => {
+    el.classList.remove('inline-previewing');
+  });
+
+  if (mode !== 'logo' || !isOther || !previewedChannel) {
+    if (hostEl.parentElement !== stagingEl) stagingEl.appendChild(hostEl);
+    if (closeBtnEl) closeBtnEl.hidden = true;
+    return;
+  }
+
+  let matchedCard = null;
+  document.querySelectorAll('#channelGrid .channel-item, #channelGrid .movie-item').forEach((card) => {
+    if (!matchedCard && card.dataset.url === previewedChannel.url) {
+      matchedCard = card;
+    }
+  });
+
+  if (!matchedCard) {
+    if (hostEl.parentElement !== stagingEl) stagingEl.appendChild(hostEl);
+    if (closeBtnEl) closeBtnEl.hidden = true;
+    return;
+  }
+
+  matchedCard.classList.add('inline-previewing');
+  const targetParent = matchedCard.classList.contains('channel-item')
+    ? (matchedCard.querySelector('.channel-logo-wrap') || matchedCard)
+    : matchedCard;
+  if (hostEl.parentElement !== targetParent) {
+    targetParent.appendChild(hostEl);
+  }
+  if (closeBtnEl) closeBtnEl.hidden = !isPreviewPinned;
+}
+
+function updatePreviewMuteButton() {
+  const muteIconClass = isPreviewMuted ? 'fas fa-volume-mute' : 'fas fa-volume-up';
+  const muteTitle = isPreviewMuted ? 'Unmute preview' : 'Mute preview';
+
+  ['spcPreviewVideo', 'inlinePreviewVideo'].forEach((id) => {
+    const vid = document.getElementById(id);
+    if (vid) {
+      vid.muted = isPreviewMuted;
+      vid.volume = isPreviewMuted ? 0 : 1;
+    }
+  });
+
+  ['spcMuteBtn', 'inlinePreviewMuteBtn'].forEach((id) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    const icon = btn.querySelector('i');
+    if (icon) icon.className = muteIconClass;
+    btn.title = muteTitle;
+  });
+}
+
+function toggleSidebarPreviewMute() {
+  isPreviewMuted = !isPreviewMuted;
+  updatePreviewMuteButton();
+}
+
+function stopSidebarVideoPreview() {
+  clearTimeout(previewStartTimer);
+  previewStartTimer = null;
+  previewVideoUrl = '';
+  previewDirectFailed = false;
+  previewVideoReady = false;
+
+  if (previewHlsPlayer) {
+    try { previewHlsPlayer.destroy(); } catch (_) {}
+    previewHlsPlayer = null;
+  }
+  if (previewFlvPlayer) {
+    try {
+      previewFlvPlayer.pause();
+      previewFlvPlayer.unload();
+      previewFlvPlayer.detachMediaElement();
+      previewFlvPlayer.destroy();
+    } catch (_) {}
+    previewFlvPlayer = null;
+  }
+
+  ['spcPreviewVideo', 'inlinePreviewVideo'].forEach((id) => {
+    const vid = document.getElementById(id);
+    if (!vid) return;
+    try { vid.pause(); } catch (_) {}
+    vid.onloadeddata = null;
+    vid.oncanplay = null;
+    vid.onplaying = null;
+    vid.onerror = null;
+    vid.removeAttribute('src');
+    try { vid.load(); } catch (_) {}
+  });
+
+  const thumbWrap = document.getElementById('spcThumbWrap');
+  const spcLoader = document.getElementById('spcPreviewLoader');
+  const spcMute = document.getElementById('spcMuteBtn');
+  if (thumbWrap) thumbWrap.classList.remove('video-ready');
+  if (spcLoader) spcLoader.hidden = true;
+  if (spcMute) spcMute.hidden = true;
+
+  const inlineHost = document.getElementById('inlineCardPreviewHost');
+  const inlineLoader = document.getElementById('inlinePreviewLoader');
+  const inlineBadge = document.getElementById('inlinePreviewBadge');
+  const inlineClose = document.getElementById('inlinePreviewCloseBtn');
+  if (inlineHost) inlineHost.classList.remove('video-ready');
+  if (inlineLoader) inlineLoader.hidden = true;
+  if (inlineBadge) inlineBadge.hidden = true;
+  if (inlineClose) inlineClose.hidden = true;
+}
+
+function loadSidebarPreviewMedia(ch) {
+  const { videoEl, wrapEl, loaderEl, badgeEl, muteBtnEl } = getActivePreviewTargets();
+  if (!videoEl || !ch || !ch.url) return;
+
+  const originalUrl = ch.url;
+  const playUrl = previewDirectFailed && PROXY_URL
+    ? `${PROXY_URL}?url=${encodeURIComponent(originalUrl)}`
+    : originalUrl;
+
+  if (previewHlsPlayer) {
+    try { previewHlsPlayer.destroy(); } catch (_) {}
+    previewHlsPlayer = null;
+  }
+  if (previewFlvPlayer) {
+    try {
+      previewFlvPlayer.pause();
+      previewFlvPlayer.unload();
+      previewFlvPlayer.detachMediaElement();
+      previewFlvPlayer.destroy();
+    } catch (_) {}
+    previewFlvPlayer = null;
+  }
+
+  videoEl.muted = isPreviewMuted;
+  videoEl.volume = isPreviewMuted ? 0 : 1;
+  previewVideoReady = false;
+  if (wrapEl) wrapEl.classList.remove('video-ready');
+  if (loaderEl) loaderEl.hidden = false;
+  if (muteBtnEl) muteBtnEl.hidden = false;
+  updatePreviewMuteButton();
+
+  const onReady = () => {
+    if (!previewedChannel || previewedChannel.url !== originalUrl) return;
+    previewVideoReady = true;
+    if (wrapEl) wrapEl.classList.add('video-ready');
+    if (loaderEl) loaderEl.hidden = true;
+    if (badgeEl) {
+      badgeEl.hidden = false;
+      badgeEl.textContent = 'PREVIEW';
+      badgeEl.classList.remove('vod');
+    }
+  };
+  const onFail = () => {
+    if (!previewedChannel || previewedChannel.url !== originalUrl) return;
+    if (!previewDirectFailed && PROXY_URL) {
+      previewDirectFailed = true;
+      loadSidebarPreviewMedia(ch);
+    } else {
+      if (loaderEl) loaderEl.hidden = true;
+    }
+  };
+
+  videoEl.onplaying = onReady;
+  videoEl.oncanplay = onReady;
+
+  if (isFlvUrl(playUrl) && typeof flvjs !== 'undefined' && flvjs.isSupported()) {
+    previewFlvPlayer = flvjs.createPlayer({
+      type: 'flv',
+      url: playUrl,
+      isLive: !ch.isMovie,
+      enableStashBuffer: false,
+    });
+    previewFlvPlayer.attachMediaElement(videoEl);
+    previewFlvPlayer.load();
+    previewFlvPlayer.play().catch(() => {});
+    previewFlvPlayer.on(flvjs.Events.ERROR, onFail);
+  } else if (isHlsUrl(playUrl) && typeof Hls !== 'undefined' && Hls.isSupported()) {
+    const inAndroidWebView = Boolean(window.AndroidADMxTV);
+    previewHlsPlayer = new Hls({
+      enableWorker: !inAndroidWebView,
+      lowLatencyMode: true,
+      maxBufferLength: 6,
+      maxMaxBufferLength: 10,
+      backBufferLength: 2,
+      startLevel: 0,
+      capLevelToPlayerSize: true,
+      manifestLoadingMaxRetry: 2,
+      levelLoadingMaxRetry: 2,
+      fragLoadingMaxRetry: 2,
+    });
+    previewHlsPlayer.loadSource(playUrl);
+    previewHlsPlayer.attachMedia(videoEl);
+    previewHlsPlayer.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
+      if (data && data.levels && data.levels.length > 0) {
+        previewHlsPlayer.currentLevel = 0;
+      }
+      videoEl.play().catch(() => {
+        isPreviewMuted = true;
+        updatePreviewMuteButton();
+        videoEl.play().catch(() => {});
+      });
+    });
+    previewHlsPlayer.on(Hls.Events.ERROR, (_, data) => {
+      if (!data.fatal) return;
+      if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+        previewHlsPlayer.recoverMediaError();
+        return;
+      }
+      onFail();
+    });
+  } else {
+    videoEl.src = playUrl;
+    videoEl.preload = 'auto';
+    videoEl.onerror = onFail;
+    videoEl.play().catch(() => {});
+  }
+}
+
+function startSidebarVideoPreview(ch, delayMs = 200) {
+  clearTimeout(previewStartTimer);
+  if (!ch || !ch.url || (activePlayingChannel && ch.url === activePlayingChannel.url)) {
+    stopSidebarVideoPreview();
+    return;
+  }
+  const activeTargets = getActivePreviewTargets();
+  if (previewVideoUrl === ch.url && (previewHlsPlayer || previewFlvPlayer || (activeTargets.videoEl && activeTargets.videoEl.src))) {
+    return;
+  }
+  previewStartTimer = setTimeout(() => {
+    if (!previewedChannel || previewedChannel.url !== ch.url) return;
+    if (activePlayingChannel && ch.url === activePlayingChannel.url) return;
+    previewVideoUrl = ch.url;
+    previewDirectFailed = false;
+    loadSidebarPreviewMedia(ch);
+  }, Math.max(0, delayMs));
+}
+
 function renderSidebarPreview() {
+  const mode = getPreviewPlacement();
+  const slotEl = document.getElementById('sidebarPreviewSlot');
+  const popupBackdropEl = document.getElementById('previewPopupBackdrop');
   const cardEl = document.getElementById('sidebarPreviewCard');
-  const thumbWrap = cardEl ? cardEl.querySelector('.spc-thumb-wrap') : null;
+  const thumbWrap = document.getElementById('spcThumbWrap');
   const thumbImg = document.getElementById('spcThumbImg');
   const badgeEl = document.getElementById('spcTypeBadge');
   const statusEl = document.getElementById('spcStatusLabel');
@@ -1518,15 +1879,48 @@ function renderSidebarPreview() {
   const titleEl = document.getElementById('spcTitle');
   const subEl = document.getElementById('spcSub');
   const watchBtn = document.getElementById('spcWatchBtn');
+  const muteBtn = document.getElementById('spcMuteBtn');
   if (!cardEl || !titleEl || !subEl) return;
 
   const target = previewedChannel || activePlayingChannel;
   const hasExplicit = Boolean(previewedChannel);
   const isOther = Boolean(previewedChannel && (!activePlayingChannel || previewedChannel.url !== activePlayingChannel.url));
 
+  cardEl.classList.toggle('mode-popup', mode === 'popup');
+  if (mode === 'popup') {
+    if (popupBackdropEl && cardEl.parentElement !== popupBackdropEl) {
+      popupBackdropEl.appendChild(cardEl);
+    }
+    const showPopup = hasExplicit;
+    if (popupBackdropEl) {
+      popupBackdropEl.hidden = !showPopup;
+      popupBackdropEl.classList.toggle('pinned', showPopup && isPreviewPinned);
+    }
+    cardEl.hidden = !showPopup;
+  } else if (mode === 'logo') {
+    if (slotEl && cardEl.parentElement !== slotEl) {
+      slotEl.appendChild(cardEl);
+    }
+    if (popupBackdropEl) {
+      popupBackdropEl.hidden = true;
+      popupBackdropEl.classList.remove('pinned');
+    }
+    cardEl.hidden = true;
+  } else {
+    if (slotEl && cardEl.parentElement !== slotEl) {
+      slotEl.appendChild(cardEl);
+    }
+    if (popupBackdropEl) {
+      popupBackdropEl.hidden = true;
+      popupBackdropEl.classList.remove('pinned');
+    }
+    cardEl.hidden = false;
+  }
+
   cardEl.classList.toggle('previewing', isOther || isPreviewPinned);
   if (clearBtn) clearBtn.hidden = !hasExplicit;
   if (watchBtn) watchBtn.hidden = !isOther;
+  if (!isOther && muteBtn) muteBtn.hidden = true;
 
   document.querySelectorAll('.channel-item, .movie-item').forEach((item) => {
     item.classList.toggle(
@@ -1535,18 +1929,21 @@ function renderSidebarPreview() {
     );
   });
 
+  syncInlineCardPreviewMount();
+
   if (!target) {
+    stopSidebarVideoPreview();
     if (statusEl) {
       statusEl.textContent = 'CHANNEL PREVIEW';
       statusEl.classList.remove('previewing');
     }
     titleEl.textContent = 'Select or hover a channel';
-    subEl.textContent = 'Hover, focus, or press & hold any card to preview';
+    subEl.textContent = 'Hover or hold any card to play live preview';
     if (badgeEl) {
       badgeEl.textContent = 'LIVE';
       badgeEl.classList.remove('vod');
     }
-    if (thumbWrap) thumbWrap.classList.remove('is-movie');
+    if (thumbWrap) thumbWrap.classList.remove('is-movie', 'video-ready');
     if (thumbImg) thumbImg.src = DEFAULT_CHANNEL_LOGO;
     return;
   }
@@ -1556,8 +1953,13 @@ function renderSidebarPreview() {
     statusEl.classList.toggle('previewing', isOther || isPreviewPinned);
   }
   if (badgeEl) {
-    badgeEl.textContent = target.isMovie ? 'VOD' : 'LIVE';
-    badgeEl.classList.toggle('vod', Boolean(target.isMovie));
+    if (isOther && previewVideoReady && previewVideoUrl === target.url) {
+      badgeEl.textContent = 'PREVIEW';
+      badgeEl.classList.remove('vod');
+    } else {
+      badgeEl.textContent = target.isMovie ? 'VOD' : 'LIVE';
+      badgeEl.classList.toggle('vod', Boolean(target.isMovie));
+    }
   }
   if (thumbWrap) thumbWrap.classList.toggle('is-movie', Boolean(target.isMovie));
   if (thumbImg) {
@@ -1573,15 +1975,20 @@ function renderSidebarPreview() {
   subEl.textContent = parts.join(' • ');
 }
 
-function setSidebarPreview(ch, { pinned = false } = {}) {
+function setSidebarPreview(ch, { pinned = false, immediateVideo = false } = {}) {
+  clearTimeout(previewHoverClearTimer);
   previewedChannel = ch;
   if (pinned) isPreviewPinned = true;
   renderSidebarPreview();
+  startSidebarVideoPreview(ch, immediateVideo ? 0 : 200);
 }
 
 function clearSidebarPreview() {
+  clearTimeout(previewHoverClearTimer);
+  isPointerInsidePreviewCard = false;
   previewedChannel = null;
   isPreviewPinned = false;
+  stopSidebarVideoPreview();
   renderSidebarPreview();
 }
 
@@ -1973,8 +2380,11 @@ function playChannelFromList(ch, idx, recordHistory = true) {
   isMoviePlaying = Boolean(ch.isMovie);
   currentVideoUrl = ch.url;
   activePlayingChannel = ch;
+  clearTimeout(previewHoverClearTimer);
+  isPointerInsidePreviewCard = false;
   previewedChannel = null;
   isPreviewPinned = false;
+  stopSidebarVideoPreview();
   renderSidebarPreview();
   switchChannelStatsPresence(ch);
 
@@ -2613,6 +3023,7 @@ function setupEvents() {
     sf_lowdata: 'false',
     sf_clock: 'false',
     sf_lock: 'false',
+    sf_preview_mode: 'top',
   };
   Object.entries(defaults).forEach(([k, v]) => {
     if (localStorage.getItem(k) === null) localStorage.setItem(k, v);
@@ -2624,6 +3035,12 @@ function setupEvents() {
     badge.textContent = on ? 'ON' : 'OFF';
     badge.classList.toggle('on', on);
   }
+  function updatePreviewPositionUi() {
+    const mode = getPreviewPlacement();
+    document.querySelectorAll('#previewPositionButtons .setting-seg-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.previewMode === mode);
+    });
+  }
   function updateAllSettings() {
     updateSettingBadge('autoSkipStatus', 'sf_autoskip');
     updateSettingBadge('autoPlayStatus', 'sf_autoplay');
@@ -2631,10 +3048,12 @@ function setupEvents() {
     updateSettingBadge('lowDataStatus', 'sf_lowdata');
     updateSettingBadge('clockStatus', 'sf_clock');
     updateSettingBadge('lockStatus', 'sf_lock');
+    updatePreviewPositionUi();
     document.getElementById('watermark').style.display = localStorage.getItem('sf_watermark') === 'true' ? '' : 'none';
     document.getElementById('playerClock').classList.toggle('show', localStorage.getItem('sf_clock') === 'true');
   }
   updateAllSettings();
+  renderSidebarPreview();
 
   const toggleKey = (key, label) => {
     const next = localStorage.getItem(key) !== 'true';
@@ -2648,6 +3067,21 @@ function setupEvents() {
   document.getElementById('autoPlayToggle').onclick = () => toggleKey('sf_autoplay', 'Auto-play');
   document.getElementById('watermarkToggle').onclick = () => toggleKey('sf_watermark', 'Watermark');
   document.getElementById('clockToggle').onclick = () => toggleKey('sf_clock', 'Player clock');
+  document.querySelectorAll('#previewPositionButtons .setting-seg-btn').forEach((btn) => {
+    btn.onclick = () => {
+      const mode = btn.dataset.previewMode;
+      if (mode !== 'top' && mode !== 'popup' && mode !== 'logo') return;
+      localStorage.setItem('sf_preview_mode', mode);
+      stopSidebarVideoPreview();
+      updatePreviewPositionUi();
+      renderSidebarPreview();
+      if (previewedChannel && (!activePlayingChannel || previewedChannel.url !== activePlayingChannel.url)) {
+        startSidebarVideoPreview(previewedChannel, 0);
+      }
+      const modeNames = { top: 'Above Channels', popup: 'Center Popup', logo: 'In Card Logo' };
+      showToast(`Preview mode: ${modeNames[mode] || mode}`);
+    };
+  });
   document.getElementById('lowDataToggle').onclick = () => {
     const on = toggleKey('sf_lowdata', 'Low data mode');
     if (hlsPlayer) hlsPlayer.currentLevel = on ? 0 : -1;
@@ -2712,6 +3146,9 @@ function setupEvents() {
 
   const statsBtn = document.getElementById('nowPlayingStatsBtn');
   const vspCloseBtn = document.getElementById('vspCloseBtn');
+  const previewCardEl = document.getElementById('sidebarPreviewCard');
+  const spcThumbWrap = document.getElementById('spcThumbWrap');
+  const spcMuteBtn = document.getElementById('spcMuteBtn');
   const spcWatchBtn = document.getElementById('spcWatchBtn');
   const spcClearBtn = document.getElementById('spcClearBtn');
   if (statsBtn) {
@@ -2732,18 +3169,74 @@ function setupEvents() {
     }
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && isViewerStatsPopoverOpen) {
-      toggleViewerStatsPopover(false);
+    if (e.key === 'Escape') {
+      if (isViewerStatsPopoverOpen) toggleViewerStatsPopover(false);
+      if (previewedChannel && getPreviewPlacement() !== 'top') clearSidebarPreview();
     }
   });
-  if (spcWatchBtn) {
-    spcWatchBtn.onclick = () => {
-      if (!previewedChannel) return;
-      const targetCh = previewedChannel;
-      const list = getCurrentChannelList();
-      const idx = list.findIndex((item) => item.url === targetCh.url);
-      playChannelFromList(targetCh, idx >= 0 ? idx : 0);
+  const popupBackdropEl = document.getElementById('previewPopupBackdrop');
+  if (popupBackdropEl) {
+    popupBackdropEl.addEventListener('click', (e) => {
+      if (e.target === popupBackdropEl) {
+        clearSidebarPreview();
+      }
+    });
+  }
+  const inlineMuteBtn = document.getElementById('inlinePreviewMuteBtn');
+  const inlineCloseBtn = document.getElementById('inlinePreviewCloseBtn');
+  if (inlineMuteBtn) {
+    inlineMuteBtn.onclick = (e) => {
+      e.stopPropagation();
+      toggleSidebarPreviewMute();
     };
+  }
+  if (inlineCloseBtn) {
+    inlineCloseBtn.onclick = (e) => {
+      e.stopPropagation();
+      clearSidebarPreview();
+    };
+  }
+  if (previewCardEl) {
+    previewCardEl.addEventListener('pointerenter', () => {
+      isPointerInsidePreviewCard = true;
+      clearTimeout(previewHoverClearTimer);
+    });
+    previewCardEl.addEventListener('pointerleave', () => {
+      isPointerInsidePreviewCard = false;
+      if (!isPreviewPinned && previewedChannel) {
+        const currentUrl = previewedChannel.url;
+        clearTimeout(previewHoverClearTimer);
+        previewHoverClearTimer = setTimeout(() => {
+          if (!isPointerInsidePreviewCard && !isPreviewPinned && previewedChannel && previewedChannel.url === currentUrl) {
+            clearSidebarPreview();
+          }
+        }, 400);
+      }
+    });
+  }
+  const watchPreviewedChannel = () => {
+    if (!previewedChannel) return;
+    const targetCh = previewedChannel;
+    const list = getCurrentChannelList();
+    const idx = list.findIndex((item) => item.url === targetCh.url);
+    playChannelFromList(targetCh, idx >= 0 ? idx : 0);
+  };
+  if (spcThumbWrap) {
+    spcThumbWrap.onclick = (e) => {
+      if (e.target.closest('#spcMuteBtn')) return;
+      if (previewedChannel && (!activePlayingChannel || previewedChannel.url !== activePlayingChannel.url)) {
+        watchPreviewedChannel();
+      }
+    };
+  }
+  if (spcMuteBtn) {
+    spcMuteBtn.onclick = (e) => {
+      e.stopPropagation();
+      toggleSidebarPreviewMute();
+    };
+  }
+  if (spcWatchBtn) {
+    spcWatchBtn.onclick = watchPreviewedChannel;
   }
   if (spcClearBtn) {
     spcClearBtn.onclick = () => clearSidebarPreview();
@@ -3273,6 +3766,7 @@ function populateFsDrawer(query = '') {
 }
 
 window.__admxtvCleanup = () => {
+  try { stopSidebarVideoPreview(); } catch (_) {}
   try { destroyActivePlayers(); } catch (_) {}
 };
 

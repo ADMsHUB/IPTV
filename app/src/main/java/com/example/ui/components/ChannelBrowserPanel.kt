@@ -1,6 +1,8 @@
 package com.example.ui.components
 
-import androidx.compose.animation.Crossfade
+import android.view.TextureView
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -9,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -35,6 +39,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
@@ -65,12 +71,14 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -83,6 +91,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -96,7 +105,10 @@ import com.example.model.Channel
 import com.example.model.ChannelCategory
 import com.example.model.CustomPlaylist
 import com.example.model.PlaybackPosition
+import com.example.model.PreviewPlacement
 import com.example.model.SortMode
+import com.example.player.ChannelPreviewPlayer
+import com.example.player.PreviewPlayerState
 import com.example.ui.FavoritesSyncUiState
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.BroadcastCrimson
@@ -140,6 +152,11 @@ fun ChannelBrowserPanel(
     onFocusPreview: (Channel) -> Unit,
     onPinPreview: (Channel) -> Unit,
     onClearPreview: () -> Unit,
+    previewPlacement: PreviewPlacement = PreviewPlacement.TOP_OF_CHANNELS,
+    previewPlayer: ChannelPreviewPlayer? = null,
+    previewPlayerState: PreviewPlayerState = PreviewPlayerState(),
+    onTogglePreviewMute: () -> Unit = {},
+    onPreviewPanelHoverChanged: (Boolean) -> Unit = {},
     onToggleFavorite: (Channel) -> Unit,
     isSigningIn: Boolean = false,
     onSignInClick: () -> Unit,
@@ -155,14 +172,20 @@ fun ChannelBrowserPanel(
             .fillMaxSize()
             .background(ElevatedSlate)
     ) {
-        // Pinned Thumbnail Preview Panel at top of Sidebar
-        SidebarPreviewPanel(
-            previewChannel = previewChannel,
-            currentChannel = currentChannel,
-            isPreviewPinned = isPreviewPinned,
-            onWatchChannel = onSelectChannel,
-            onClearPreview = onClearPreview
-        )
+        if (previewPlacement == PreviewPlacement.TOP_OF_CHANNELS) {
+            // YouTube-style Live Video & Thumbnail Preview Panel at top of Sidebar
+            SidebarPreviewPanel(
+                previewChannel = previewChannel,
+                currentChannel = currentChannel,
+                isPreviewPinned = isPreviewPinned,
+                previewPlayer = previewPlayer,
+                previewPlayerState = previewPlayerState,
+                onWatchChannel = onSelectChannel,
+                onClearPreview = onClearPreview,
+                onToggleMute = onTogglePreviewMute,
+                onPanelHoverChanged = onPreviewPanelHoverChanged
+            )
+        }
         // Search Bar + Gemini 3.1 Flash Lite AI Find CTA
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -517,6 +540,10 @@ fun ChannelBrowserPanel(
                         val isPreviewed = previewChannel?.id == channel.id
                         val isFav = favorites.any { it.equals(channel.name, ignoreCase = true) }
                         val savedPos = playbackPositions[channel.streamUrl]
+                        val showInlineLogoPreview = previewPlacement == PreviewPlacement.CARD_LOGO &&
+                            isPreviewed &&
+                            !isActive &&
+                            previewPlayer != null
 
                         if (isMovieGrid || channel.isMovie) {
                             MoviePosterCard(
@@ -525,6 +552,12 @@ fun ChannelBrowserPanel(
                                 isPreviewed = isPreviewed,
                                 isFavorite = isFav,
                                 playbackPosition = savedPos,
+                                showInlinePreview = showInlineLogoPreview,
+                                isPreviewPinned = isPreviewPinned,
+                                previewPlayer = if (showInlineLogoPreview) previewPlayer else null,
+                                previewPlayerState = previewPlayerState,
+                                onTogglePreviewMute = onTogglePreviewMute,
+                                onClearPreview = onClearPreview,
                                 onSelect = { onSelectChannel(channel) },
                                 onHoverPreview = { onHoverPreview(channel) },
                                 onHoverClear = { onHoverClear(channel) },
@@ -539,6 +572,12 @@ fun ChannelBrowserPanel(
                                 isActive = isActive,
                                 isPreviewed = isPreviewed,
                                 isFavorite = isFav,
+                                showInlinePreview = showInlineLogoPreview,
+                                isPreviewPinned = isPreviewPinned,
+                                previewPlayer = if (showInlineLogoPreview) previewPlayer else null,
+                                previewPlayerState = previewPlayerState,
+                                onTogglePreviewMute = onTogglePreviewMute,
+                                onClearPreview = onClearPreview,
                                 onSelect = { onSelectChannel(channel) },
                                 onHoverPreview = { onHoverPreview(channel) },
                                 onHoverClear = { onHoverClear(channel) },
@@ -867,28 +906,58 @@ private fun SidebarPreviewPanel(
     previewChannel: Channel?,
     currentChannel: Channel?,
     isPreviewPinned: Boolean,
+    previewPlayer: ChannelPreviewPlayer?,
+    previewPlayerState: PreviewPlayerState,
     onWatchChannel: (Channel) -> Unit,
-    onClearPreview: () -> Unit
+    onClearPreview: () -> Unit,
+    onToggleMute: () -> Unit,
+    onPanelHoverChanged: (Boolean) -> Unit
 ) {
     val targetChannel = previewChannel ?: currentChannel
     val isPreviewingOther = previewChannel != null && previewChannel.streamUrl != currentChannel?.streamUrl
     val hasExplicitPreview = previewChannel != null
+    val isLiveVideoVisible = isPreviewingOther &&
+        previewPlayer != null &&
+        previewPlayerState.isVideoReady &&
+        previewPlayerState.activeUrl == previewChannel?.streamUrl
+    val fallbackAlpha by animateFloatAsState(
+        targetValue = if (isLiveVideoVisible) 0f else 1f,
+        animationSpec = tween(durationMillis = 200),
+        label = "preview_poster_alpha"
+    )
+
+    var localTextureView by remember { mutableStateOf<TextureView?>(null) }
+    if (previewPlayer != null) {
+        DisposableEffect(previewPlayer, localTextureView) {
+            val tv = localTextureView
+            onDispose {
+                previewPlayer.detachTextureView(tv)
+            }
+        }
+    }
 
     Surface(
         color = CardSlate,
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(
             width = 1.dp,
-            color = when {
-                isPreviewingOther -> ElectricCyan.copy(alpha = 0.55f)
-                targetChannel != null -> CardBorder
-                else -> CardBorder
-            }
+            color = if (isPreviewingOther) ElectricCyan.copy(alpha = 0.65f) else CardBorder
         ),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
             .padding(top = 10.dp)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        when (event.type) {
+                            PointerEventType.Enter -> onPanelHoverChanged(true)
+                            PointerEventType.Exit -> onPanelHoverChanged(false)
+                        }
+                    }
+                }
+            }
             .testTag("sidebar_preview_panel")
     ) {
         if (targetChannel == null) {
@@ -914,33 +983,53 @@ private fun SidebarPreviewPanel(
                 )
             }
         } else {
-            Crossfade(
-                targetState = targetChannel,
-                animationSpec = tween(durationMillis = 180),
-                label = "sidebar_preview_crossfade"
-            ) { ch ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+            val ch = targetChannel
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(8.dp)
+            ) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(106.dp)
-                            .height(64.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(
-                                Brush.radialGradient(
-                                    colors = listOf(
-                                        ElectricCyan.copy(alpha = 0.16f),
-                                        Color(0xFF070B12)
-                                    )
+                        .width(148.dp)
+                        .height(84.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    ElectricCyan.copy(alpha = 0.16f),
+                                    Color(0xFF070B12)
                                 )
                             )
-                            .border(1.dp, CardBorder, RoundedCornerShape(8.dp))
-                    ) {
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = if (isLiveVideoVisible) ElectricCyan.copy(alpha = 0.7f) else CardBorder,
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .clickable(enabled = isPreviewingOther) { onWatchChannel(ch) }
+                ) {
+                    if (previewPlayer != null && isPreviewingOther) {
+                        AndroidView(
+                            factory = { ctx ->
+                                TextureView(ctx).apply {
+                                    localTextureView = this
+                                    previewPlayer.attachTextureView(this)
+                                }
+                            },
+                            update = { tv ->
+                                localTextureView = tv
+                                previewPlayer.attachTextureView(tv)
+                            },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("sidebar_preview_video")
+                        )
+                    }
+
+                    if (fallbackAlpha > 0.01f) {
                         AsyncImage(
                             model = ch.logoUrl.ifBlank {
                                 if (ch.isMovie) M3uRepository.DEFAULT_MOVIE_POSTER
@@ -950,69 +1039,407 @@ private fun SidebarPreviewPanel(
                             contentScale = if (ch.isMovie) ContentScale.Crop else ContentScale.Fit,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(if (ch.isMovie) 0.dp else 6.dp)
+                                .alpha(fallbackAlpha)
+                                .background(Color(0xFF070B12))
+                                .padding(if (ch.isMovie) 0.dp else 8.dp)
                         )
-                        Surface(
-                            color = if (ch.isMovie) AmberGold else BroadcastCrimson,
-                            shape = RoundedCornerShape(4.dp),
+                    }
+
+                    if (isPreviewingOther && previewPlayerState.isBuffering && !isLiveVideoVisible) {
+                        CircularProgressIndicator(
+                            color = ElectricCyan,
+                            strokeWidth = 2.dp,
                             modifier = Modifier
-                                .align(Alignment.TopStart)
+                                .size(18.dp)
+                                .align(Alignment.Center)
+                        )
+                    }
+
+                    Surface(
+                        color = when {
+                            isLiveVideoVisible -> BroadcastCrimson
+                            ch.isMovie -> AmberGold
+                            else -> BroadcastCrimson
+                        },
+                        shape = RoundedCornerShape(4.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(4.dp)
+                    ) {
+                        Text(
+                            text = when {
+                                isLiveVideoVisible -> stringResource(R.string.preview_live_badge)
+                                ch.isMovie -> "VOD"
+                                else -> "LIVE"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (!isLiveVideoVisible && ch.isMovie) Color(0xFF080C14) else Color.White,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                        )
+                    }
+
+                    if (isPreviewingOther && previewPlayer != null) {
+                        Surface(
+                            color = Color.Black.copy(alpha = 0.65f),
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
                                 .padding(4.dp)
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onToggleMute)
+                                .testTag("preview_mute_button")
                         ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (previewPlayerState.isMuted) {
+                                        Icons.AutoMirrored.Filled.VolumeOff
+                                    } else {
+                                        Icons.AutoMirrored.Filled.VolumeUp
+                                    },
+                                    contentDescription = stringResource(
+                                        if (previewPlayerState.isMuted) R.string.preview_unmute else R.string.preview_mute
+                                    ),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = when {
+                                isPreviewPinned -> "PINNED PREVIEW"
+                                isPreviewingOther -> "PREVIEWING"
+                                else -> "NOW WATCHING"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isPreviewingOther || isPreviewPinned) ElectricCyan else LiveEmerald,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        if (hasExplicitPreview) {
+                            IconButton(
+                                onClick = onClearPreview,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .testTag("clear_preview_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear preview",
+                                    tint = TextMuted,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = ch.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val subtitle = buildString {
+                        append(ch.group.ifBlank { "Live TV" })
+                        if (ch.tmdbYear.isNotBlank()) append(" • ${ch.tmdbYear}")
+                        if (ch.tmdbRating.isNotBlank()) append(" • ★ ${ch.tmdbRating}")
+                    }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (isPreviewingOther) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Button(
+                            onClick = { onWatchChannel(ch) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = BroadcastCrimson,
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .height(30.dp)
+                                .testTag("preview_watch_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = if (ch.isMovie) "VOD" else "LIVE",
+                                text = stringResource(R.string.preview_watch_now),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (ch.isMovie) Color(0xFF080C14) else Color.White,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
 
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = when {
-                                    isPreviewPinned -> "PINNED PREVIEW"
-                                    isPreviewingOther -> "PREVIEWING"
-                                    else -> "NOW WATCHING"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isPreviewingOther || isPreviewPinned) ElectricCyan else LiveEmerald,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                            if (hasExplicitPreview) {
-                                IconButton(
-                                    onClick = onClearPreview,
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .testTag("clear_preview_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "Clear preview",
-                                        tint = TextMuted,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
+@Composable
+fun CenterPreviewPopup(
+    previewChannel: Channel,
+    currentChannel: Channel?,
+    isPreviewPinned: Boolean,
+    previewPlayer: ChannelPreviewPlayer?,
+    previewPlayerState: PreviewPlayerState,
+    onWatchChannel: (Channel) -> Unit,
+    onClearPreview: () -> Unit,
+    onToggleMute: () -> Unit,
+    onPanelHoverChanged: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isPreviewingOther = previewChannel.streamUrl != currentChannel?.streamUrl
+    val isLiveVideoVisible = isPreviewingOther &&
+        previewPlayer != null &&
+        previewPlayerState.isVideoReady &&
+        previewPlayerState.activeUrl == previewChannel.streamUrl
+    val fallbackAlpha by animateFloatAsState(
+        targetValue = if (isLiveVideoVisible) 0f else 1f,
+        animationSpec = tween(durationMillis = 200),
+        label = "center_popup_poster_alpha"
+    )
+    var localTextureView by remember { mutableStateOf<TextureView?>(null) }
+    if (previewPlayer != null) {
+        DisposableEffect(previewPlayer, localTextureView) {
+            val tv = localTextureView
+            onDispose {
+                previewPlayer.detachTextureView(tv)
+            }
+        }
+    }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .fillMaxSize()
+            .then(
+                if (isPreviewPinned) {
+                    Modifier
+                        .background(Color.Black.copy(alpha = 0.56f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onClearPreview
+                        )
+                } else {
+                    Modifier
+                }
+            )
+            .padding(16.dp)
+    ) {
+        Surface(
+            color = ElevatedSlate,
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.5.dp, ElectricCyan.copy(alpha = 0.72f)),
+            tonalElevation = 8.dp,
+            shadowElevation = 18.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 420.dp)
+                .pointerInput(previewChannel.id) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            when (event.type) {
+                                PointerEventType.Enter -> onPanelHoverChanged(true)
+                                PointerEventType.Exit -> onPanelHoverChanged(false)
                             }
                         }
+                    }
+                }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+                .testTag("center_preview_popup")
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (isPreviewPinned) "PINNED PREVIEW" else "LIVE PREVIEW",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ElectricCyan,
+                        fontWeight = FontWeight.Bold
+                    )
+                    IconButton(
+                        onClick = onClearPreview,
+                        modifier = Modifier
+                            .size(32.dp)
+                            .testTag("center_preview_close_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.preview_close),
+                            tint = TextMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    ElectricCyan.copy(alpha = 0.16f),
+                                    Color(0xFF070B12)
+                                )
+                            )
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = if (isLiveVideoVisible) ElectricCyan.copy(alpha = 0.7f) else CardBorder,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable(enabled = isPreviewingOther) { onWatchChannel(previewChannel) }
+                ) {
+                    if (previewPlayer != null && isPreviewingOther) {
+                        AndroidView(
+                            factory = { ctx ->
+                                TextureView(ctx).apply {
+                                    localTextureView = this
+                                    previewPlayer.attachTextureView(this)
+                                }
+                            },
+                            update = { tv ->
+                                localTextureView = tv
+                                previewPlayer.attachTextureView(tv)
+                            },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("center_preview_video")
+                        )
+                    }
+
+                    if (fallbackAlpha > 0.01f) {
+                        AsyncImage(
+                            model = previewChannel.logoUrl.ifBlank {
+                                if (previewChannel.isMovie) M3uRepository.DEFAULT_MOVIE_POSTER
+                                else M3uRepository.DEFAULT_CHANNEL_LOGO
+                            },
+                            contentDescription = previewChannel.name,
+                            contentScale = if (previewChannel.isMovie) ContentScale.Crop else ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .alpha(fallbackAlpha)
+                                .background(Color(0xFF070B12))
+                                .padding(if (previewChannel.isMovie) 0.dp else 16.dp)
+                        )
+                    }
+
+                    if (isPreviewingOther && previewPlayerState.isBuffering && !isLiveVideoVisible) {
+                        CircularProgressIndicator(
+                            color = ElectricCyan,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier
+                                .size(24.dp)
+                                .align(Alignment.Center)
+                        )
+                    }
+
+                    Surface(
+                        color = when {
+                            isLiveVideoVisible -> BroadcastCrimson
+                            previewChannel.isMovie -> AmberGold
+                            else -> BroadcastCrimson
+                        },
+                        shape = RoundedCornerShape(5.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                    ) {
                         Text(
-                            text = ch.name,
+                            text = when {
+                                isLiveVideoVisible -> stringResource(R.string.preview_live_badge)
+                                previewChannel.isMovie -> "VOD"
+                                else -> "LIVE"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (!isLiveVideoVisible && previewChannel.isMovie) Color(0xFF080C14) else Color.White,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+
+                    if (isPreviewingOther && previewPlayer != null) {
+                        Surface(
+                            color = Color.Black.copy(alpha = 0.7f),
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(8.dp)
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onToggleMute)
+                                .testTag("center_preview_mute_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (previewPlayerState.isMuted) {
+                                        Icons.AutoMirrored.Filled.VolumeOff
+                                    } else {
+                                        Icons.AutoMirrored.Filled.VolumeUp
+                                    },
+                                    contentDescription = stringResource(
+                                        if (previewPlayerState.isMuted) R.string.preview_unmute else R.string.preview_mute
+                                    ),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = previewChannel.name,
                             style = MaterialTheme.typography.titleSmall,
                             color = Color.White,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         val subtitle = buildString {
-                            append(ch.group.ifBlank { "Live TV" })
-                            if (ch.tmdbYear.isNotBlank()) append(" • ${ch.tmdbYear}")
-                            if (ch.tmdbRating.isNotBlank()) append(" • ★ ${ch.tmdbRating}")
+                            append(previewChannel.group.ifBlank { "Live TV" })
+                            if (previewChannel.tmdbYear.isNotBlank()) append(" • ${previewChannel.tmdbYear}")
+                            if (previewChannel.tmdbRating.isNotBlank()) append(" • ★ ${previewChannel.tmdbRating}")
                         }
                         Text(
                             text = subtitle,
@@ -1021,32 +1448,31 @@ private fun SidebarPreviewPanel(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (isPreviewingOther) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Button(
-                                onClick = { onWatchChannel(ch) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = BroadcastCrimson,
-                                    contentColor = Color.White
-                                ),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier
-                                    .height(30.dp)
-                                    .testTag("preview_watch_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.PlayArrow,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = stringResource(R.string.preview_watch_now),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                    }
+                    if (isPreviewingOther) {
+                        Button(
+                            onClick = { onWatchChannel(previewChannel) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = BroadcastCrimson,
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .height(38.dp)
+                                .testTag("center_preview_watch_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.preview_watch_now),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
@@ -1063,6 +1489,12 @@ private fun LiveChannelCard(
     isActive: Boolean,
     isPreviewed: Boolean,
     isFavorite: Boolean,
+    showInlinePreview: Boolean = false,
+    isPreviewPinned: Boolean = false,
+    previewPlayer: ChannelPreviewPlayer? = null,
+    previewPlayerState: PreviewPlayerState = PreviewPlayerState(),
+    onTogglePreviewMute: () -> Unit = {},
+    onClearPreview: () -> Unit = {},
     onSelect: () -> Unit,
     onHoverPreview: () -> Unit,
     onHoverClear: () -> Unit,
@@ -1076,6 +1508,29 @@ private fun LiveChannelCard(
         isActive -> BroadcastCrimson
         isFocused || isPreviewed -> ElectricCyan
         else -> CardBorder
+    }
+    val isInlineVideoVisible = showInlinePreview &&
+        previewPlayer != null &&
+        previewPlayerState.isVideoReady &&
+        previewPlayerState.activeUrl == channel.streamUrl
+    val posterAlpha by animateFloatAsState(
+        targetValue = if (isInlineVideoVisible) 0f else 1f,
+        animationSpec = tween(durationMillis = 180),
+        label = "card_logo_preview_alpha"
+    )
+    val logoBoxHeight by animateDpAsState(
+        targetValue = if (showInlinePreview) 64.dp else 48.dp,
+        animationSpec = tween(durationMillis = 180),
+        label = "card_logo_height"
+    )
+    var localTextureView by remember { mutableStateOf<TextureView?>(null) }
+    if (showInlinePreview && previewPlayer != null) {
+        DisposableEffect(previewPlayer, localTextureView) {
+            val tv = localTextureView
+            onDispose {
+                previewPlayer.detachTextureView(tv)
+            }
+        }
     }
 
     Surface(
@@ -1140,18 +1595,138 @@ private fun LiveChannelCard(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(48.dp)
+                        .then(
+                            if (showInlinePreview) {
+                                Modifier.fillMaxWidth().height(logoBoxHeight)
+                            } else {
+                                Modifier.size(logoBoxHeight)
+                            }
+                        )
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color.White.copy(alpha = 0.06f))
+                        .background(
+                            if (showInlinePreview) Color(0xFF070B12) else Color.White.copy(alpha = 0.06f)
+                        )
+                        .then(
+                            if (showInlinePreview) {
+                                Modifier.border(
+                                    width = 1.dp,
+                                    color = ElectricCyan.copy(alpha = 0.65f),
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
                 ) {
-                    AsyncImage(
-                        model = channel.logoUrl.ifBlank { M3uRepository.DEFAULT_CHANNEL_LOGO },
-                        contentDescription = channel.name,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .padding(2.dp)
-                    )
+                    if (showInlinePreview && previewPlayer != null) {
+                        AndroidView(
+                            factory = { ctx ->
+                                TextureView(ctx).apply {
+                                    localTextureView = this
+                                    previewPlayer.attachTextureView(this)
+                                }
+                            },
+                            update = { tv ->
+                                localTextureView = tv
+                                previewPlayer.attachTextureView(tv)
+                            },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("card_logo_preview_video_${channel.id}")
+                        )
+                    }
+
+                    if (posterAlpha > 0.01f) {
+                        AsyncImage(
+                            model = channel.logoUrl.ifBlank { M3uRepository.DEFAULT_CHANNEL_LOGO },
+                            contentDescription = channel.name,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .size(if (showInlinePreview) 44.dp else 40.dp)
+                                .alpha(posterAlpha)
+                                .padding(2.dp)
+                        )
+                    }
+
+                    if (showInlinePreview && previewPlayerState.isBuffering && !isInlineVideoVisible) {
+                        CircularProgressIndicator(
+                            color = ElectricCyan,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .align(Alignment.Center)
+                        )
+                    }
+
+                    if (isInlineVideoVisible) {
+                        Surface(
+                            color = BroadcastCrimson,
+                            shape = RoundedCornerShape(4.dp),
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(3.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.preview_live_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+
+                    if (showInlinePreview && isPreviewPinned) {
+                        Surface(
+                            color = Color.Black.copy(alpha = 0.7f),
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(3.dp)
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onClearPreview)
+                                .testTag("card_logo_preview_close_${channel.id}")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.preview_close),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (showInlinePreview && previewPlayer != null) {
+                        Surface(
+                            color = Color.Black.copy(alpha = 0.7f),
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(3.dp)
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onTogglePreviewMute)
+                                .testTag("card_logo_preview_mute_${channel.id}")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (previewPlayerState.isMuted) {
+                                        Icons.AutoMirrored.Filled.VolumeOff
+                                    } else {
+                                        Icons.AutoMirrored.Filled.VolumeUp
+                                    },
+                                    contentDescription = stringResource(
+                                        if (previewPlayerState.isMuted) R.string.preview_unmute else R.string.preview_mute
+                                    ),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
+                        }
+                    }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
@@ -1183,6 +1758,12 @@ private fun MoviePosterCard(
     isPreviewed: Boolean,
     isFavorite: Boolean,
     playbackPosition: PlaybackPosition?,
+    showInlinePreview: Boolean = false,
+    isPreviewPinned: Boolean = false,
+    previewPlayer: ChannelPreviewPlayer? = null,
+    previewPlayerState: PreviewPlayerState = PreviewPlayerState(),
+    onTogglePreviewMute: () -> Unit = {},
+    onClearPreview: () -> Unit = {},
     onSelect: () -> Unit,
     onHoverPreview: () -> Unit,
     onHoverClear: () -> Unit,
@@ -1196,6 +1777,24 @@ private fun MoviePosterCard(
         isActive -> BroadcastCrimson
         isFocused || isPreviewed -> ElectricCyan
         else -> CardBorder
+    }
+    val isInlineVideoVisible = showInlinePreview &&
+        previewPlayer != null &&
+        previewPlayerState.isVideoReady &&
+        previewPlayerState.activeUrl == channel.streamUrl
+    val posterAlpha by animateFloatAsState(
+        targetValue = if (isInlineVideoVisible) 0f else 1f,
+        animationSpec = tween(durationMillis = 180),
+        label = "movie_poster_preview_alpha"
+    )
+    var localTextureView by remember { mutableStateOf<TextureView?>(null) }
+    if (showInlinePreview && previewPlayer != null) {
+        DisposableEffect(previewPlayer, localTextureView) {
+            val tv = localTextureView
+            onDispose {
+                previewPlayer.detachTextureView(tv)
+            }
+        }
     }
 
     Surface(
@@ -1237,13 +1836,62 @@ private fun MoviePosterCard(
                     .aspectRatio(2f / 3f)
                     .background(Color(0xFF0A0F1A))
             ) {
-                AsyncImage(
-                    model = channel.logoUrl.ifBlank { M3uRepository.DEFAULT_MOVIE_POSTER },
-                    contentDescription = channel.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-                if (channel.tmdbYear.isNotBlank()) {
+                if (showInlinePreview && previewPlayer != null) {
+                    AndroidView(
+                        factory = { ctx ->
+                            TextureView(ctx).apply {
+                                localTextureView = this
+                                previewPlayer.attachTextureView(this)
+                            }
+                        },
+                        update = { tv ->
+                            localTextureView = tv
+                            previewPlayer.attachTextureView(tv)
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("movie_card_preview_video_${channel.id}")
+                    )
+                }
+
+                if (posterAlpha > 0.01f) {
+                    AsyncImage(
+                        model = channel.logoUrl.ifBlank { M3uRepository.DEFAULT_MOVIE_POSTER },
+                        contentDescription = channel.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(posterAlpha)
+                    )
+                }
+
+                if (showInlinePreview && previewPlayerState.isBuffering && !isInlineVideoVisible) {
+                    CircularProgressIndicator(
+                        color = ElectricCyan,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .align(Alignment.Center)
+                    )
+                }
+
+                if (isInlineVideoVisible) {
+                    Surface(
+                        color = BroadcastCrimson,
+                        shape = RoundedCornerShape(4.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.preview_live_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                        )
+                    }
+                } else if (channel.tmdbYear.isNotBlank()) {
                     Surface(
                         color = Color.Black.copy(alpha = 0.72f),
                         shape = RoundedCornerShape(4.dp),
@@ -1259,7 +1907,28 @@ private fun MoviePosterCard(
                         )
                     }
                 }
-                if (channel.tmdbRating.isNotBlank()) {
+                if (showInlinePreview && isPreviewPinned) {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.72f),
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onClearPreview)
+                            .testTag("movie_card_preview_close_${channel.id}")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.preview_close),
+                                tint = Color.White,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+                } else if (channel.tmdbRating.isNotBlank()) {
                     Surface(
                         color = Color.Black.copy(alpha = 0.72f),
                         shape = RoundedCornerShape(4.dp),
@@ -1286,6 +1955,36 @@ private fun MoviePosterCard(
                         }
                     }
                 }
+
+                if (showInlinePreview && previewPlayer != null) {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.72f),
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(6.dp)
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onTogglePreviewMute)
+                            .testTag("movie_card_preview_mute_${channel.id}")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (previewPlayerState.isMuted) {
+                                    Icons.AutoMirrored.Filled.VolumeOff
+                                } else {
+                                    Icons.AutoMirrored.Filled.VolumeUp
+                                },
+                                contentDescription = stringResource(
+                                    if (previewPlayerState.isMuted) R.string.preview_unmute else R.string.preview_mute
+                                ),
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+
                 IconButton(
                     onClick = onToggleFavorite,
                     modifier = Modifier

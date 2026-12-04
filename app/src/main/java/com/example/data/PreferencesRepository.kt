@@ -8,6 +8,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AppSettings
 import com.example.model.CustomPlaylist
 import com.example.model.PlaybackPosition
+import com.example.model.PreviewPlacement
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
@@ -29,6 +30,7 @@ class PreferencesRepository(private val context: Context) {
         val CLOCK = booleanPreferencesKey("show_clock")
         val LOCK_ENABLED = booleanPreferencesKey("lock_enabled")
         val LOCK_PIN = stringPreferencesKey("lock_pin")
+        val PREVIEW_PLACEMENT = stringPreferencesKey("preview_placement")
     }
 
     val favoritesFlow: Flow<List<String>> = context.admxtvDataStore.data.map { prefs ->
@@ -86,7 +88,8 @@ class PreferencesRepository(private val context: Context) {
             showWatermark = prefs[Keys.WATERMARK] ?: true,
             showClock = prefs[Keys.CLOCK] ?: false,
             parentalLockEnabled = prefs[Keys.LOCK_ENABLED] ?: false,
-            parentalPin = prefs[Keys.LOCK_PIN] ?: ""
+            parentalPin = prefs[Keys.LOCK_PIN] ?: "",
+            previewPlacement = PreviewPlacement.fromKey(prefs[Keys.PREVIEW_PLACEMENT])
         )
     }
 
@@ -165,7 +168,8 @@ class PreferencesRepository(private val context: Context) {
                 showWatermark = prefs[Keys.WATERMARK] ?: true,
                 showClock = prefs[Keys.CLOCK] ?: false,
                 parentalLockEnabled = prefs[Keys.LOCK_ENABLED] ?: false,
-                parentalPin = prefs[Keys.LOCK_PIN] ?: ""
+                parentalPin = prefs[Keys.LOCK_PIN] ?: "",
+                previewPlacement = PreviewPlacement.fromKey(prefs[Keys.PREVIEW_PLACEMENT])
             )
             val updated = transform(current)
             prefs[Keys.AUTO_PLAY] = updated.autoPlay
@@ -175,6 +179,7 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.CLOCK] = updated.showClock
             prefs[Keys.LOCK_ENABLED] = updated.parentalLockEnabled
             prefs[Keys.LOCK_PIN] = updated.parentalPin
+            prefs[Keys.PREVIEW_PLACEMENT] = updated.previewPlacement.key
         }
     }
 

@@ -2,7 +2,6 @@ package com.example.data
 
 import android.content.Context
 import androidx.annotation.Keep
-import com.example.R
 import com.example.model.Channel
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
@@ -56,13 +55,7 @@ class FavoritesSyncRepository(
     private val auth: FirebaseAuth? = null
 ) {
     constructor(context: Context) : this(
-        db = if (FirebaseApp.getApps(context.applicationContext).isNotEmpty()) {
-            FirebaseFirestore.getInstance(
-                context.applicationContext.getString(R.string.firestore_database_id)
-            )
-        } else {
-            null
-        },
+        db = resolveFirestoreInstance(context),
         auth = if (FirebaseApp.getApps(context.applicationContext).isNotEmpty()) {
             Firebase.auth
         } else {
