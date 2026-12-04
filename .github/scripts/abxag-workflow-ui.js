@@ -299,6 +299,9 @@ function handleFirebaseDeploy(args) {
   const channel = args.channel || 'live';
   const deployUrl = args.url || 'https://livefyiptv.web.app/';
   const rulesSynced = args.rules === 'true';
+  const tag = args.tag || '';
+  const httpCode = args.http || '';
+  const provisioned = args.provision || '';
   const saReady = process.env.SA_CONFIGURED === 'true';
   const fbKeyReady = process.env.FB_CONFIGURED === 'true';
   const stats = scanDirectoryBreakdown('public');
@@ -309,7 +312,7 @@ function handleFirebaseDeploy(args) {
     {
       col1: isLive ? '🔥 Primary Edge' : `🧪 Preview (${channel})`,
       col2: deployUrl,
-      col3: saReady ? badge(status) : '⏭️ **NO SERVICE ACCOUNT**',
+      col3: saReady ? (httpCode ? `${badge(status)} (\`HTTP ${httpCode}\`)` : badge(status)) : '⏭️ **NO SERVICE ACCOUNT**',
     },
   ];
 
@@ -321,10 +324,18 @@ function handleFirebaseDeploy(args) {
     });
   }
 
+  if (provisioned) {
+    rows.push({
+      col1: '🧩 Firebase Web App',
+      col2: 'ADMxTV Web App + Hosting Site',
+      col3: provisioned === 'ok' ? '🟢 **VERIFIED**' : '🟡 **CHECK**',
+    });
+  }
+
   rows.push({
     col1: '🔐 Runtime Web Config',
-    col2: 'FIREBASE_WEB_API_KEY',
-    col3: fbKeyReady ? '🟢 **INJECTED**' : '⚪ **EXAMPLE**',
+    col2: 'FIREBASE_WEB_API_KEY / SDK Auto-Config',
+    col3: fbKeyReady ? '🟢 **INJECTED**' : (saReady ? '🟢 **AUTO-SDK**' : '⚪ **EXAMPLE**'),
   });
 
   if (rulesSynced) {
@@ -335,21 +346,26 @@ function handleFirebaseDeploy(args) {
     });
   }
 
+  const metrics = [
+    { label: 'Firebase Project', value: `\`gen-lang-client-0569752142\` (\`${channel}\` channel)` },
+    { label: 'Hosting Site', value: '`livefyiptv` (`public/`)' },
+    { label: 'Public Payload', value: `\`${stats.files} files\` (**${mb} MB** · ${stats.html} HTML · ${stats.scripts} JS/CSS/JSON)` },
+  ];
+  if (tag) {
+    metrics.unshift({ label: 'Web App Build', value: `\`ADMxTV ${tag}\`` });
+  }
+
   writeSummary(renderWorkflowCard({
     title: isLive ? '🔥 FIREBASE WEB APP // ABxAG' : `🧪 FIREBASE WEB APP // PR PREVIEW (${channel})`,
-    subtitle: isLive ? 'CLOUD EDGE HOSTING TELEMETRY' : 'EPHEMERAL PR / STAGING PREVIEW',
+    subtitle: isLive ? 'FIREBASE WEB APP BUILD & DEPLOY' : 'EPHEMERAL PR / STAGING PREVIEW',
     status,
     pct: 100,
     duration,
-    metrics: [
-      { label: 'Firebase Project', value: `\`gen-lang-client-0569752142\` (\`${channel}\` channel)` },
-      { label: 'Hosting Site', value: '`livefyiptv` (`public/`)' },
-      { label: 'Public Payload', value: `\`${stats.files} files\` (**${mb} MB** · ${stats.html} HTML · ${stats.scripts} JS/CSS/JSON)` },
-    ],
+    metrics,
     rows,
     notes: saReady
       ? [`🌐 **Live Endpoint:** [${deployUrl}](${deployUrl})`]
-      : ['⚠️ **Setup Needed:** Add `FIREBASE_SERVICE_ACCOUNT` and `FIREBASE_WEB_API_KEY` in GitHub Repository Secrets to enable live Firebase Hosting deploys.'],
+      : ['⚠️ **Setup Needed:** Add `FIREBASE_SERVICE_ACCOUNT` in GitHub Repository Secrets so the workflow can create/verify the Firebase Web App and deploy to `livefyiptv.web.app`.'],
   }));
 }
 
