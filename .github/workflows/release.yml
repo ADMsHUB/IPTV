@@ -219,14 +219,25 @@ jobs:
         run: |
           mkdir -p dist
           TAG="${{ needs.meta.outputs.tag }}"
+          SEMVER="${{ needs.meta.outputs.semver }}"
+          APP_VERSION_NAME="${TAG#v}"
+          APP_VERSION_NAME="${APP_VERSION_NAME#V}"
+          IFS='.' read -r V_MAJ V_MIN V_PAT <<< "${SEMVER%%-*}"
+          APP_VERSION_CODE=$(( 10#${V_MAJ:-1} * 10000 + 10#${V_MIN:-1} * 100 + 10#${V_PAT:-0} ))
+          export APP_VERSION_NAME APP_VERSION_CODE
+          echo "Building Android versionName=${APP_VERSION_NAME} versionCode=${APP_VERSION_CODE}"
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
             export KEYSTORE_PATH="${{ github.workspace }}/my-upload-key.jks"
-            gradle :app:assembleRelease :app:bundleRelease --no-daemon
+            gradle :app:assembleRelease :app:bundleRelease --no-daemon \
+              -PAPP_VERSION_NAME="${APP_VERSION_NAME}" \
+              -PAPP_VERSION_CODE="${APP_VERSION_CODE}"
             cp app/build/outputs/apk/release/app-release.apk "dist/ADMxTV-${TAG}-android.apk"
             cp app/build/outputs/bundle/release/app-release.aab "dist/ADMxTV-${TAG}-android.aab"
           else
-            gradle :app:assembleDebug :app:bundleDebug --no-daemon
+            gradle :app:assembleDebug :app:bundleDebug --no-daemon \
+              -PAPP_VERSION_NAME="${APP_VERSION_NAME}" \
+              -PAPP_VERSION_CODE="${APP_VERSION_CODE}"
             cp app/build/outputs/apk/debug/app-debug.apk "dist/ADMxTV-${TAG}-android.apk"
             cp app/build/outputs/bundle/debug/app-debug.aab "dist/ADMxTV-${TAG}-android.aab"
           fi

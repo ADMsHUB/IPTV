@@ -65,7 +65,7 @@ function compareSemVer(remote, current) {
   return 0;
 }
 
-function pickInstallerAssetUrl(assets = [], fallbackUrl = GITHUB_RELEASES_PAGE) {
+function pickInstallerAssetUrl(assets = []) {
   const pick = (predicate) => assets.find((a) => a && a.name && a.browser_download_url && predicate(a.name.toLowerCase()));
   let match = null;
   if (process.platform === 'win32') {
@@ -79,7 +79,7 @@ function pickInstallerAssetUrl(assets = [], fallbackUrl = GITHUB_RELEASES_PAGE) 
       ? pick((n) => n.endsWith('.appimage'))
       : pick((n) => n.endsWith('.deb')) || pick((n) => n.endsWith('.appimage'));
   }
-  return (match && match.browser_download_url) || fallbackUrl;
+  return (match && match.browser_download_url) || null;
 }
 
 function fetchLatestGitHubRelease() {
@@ -149,7 +149,12 @@ async function checkGitHubReleaseUpdate(manual = false) {
     const tag = String(release.tag_name || '').trim();
     const remoteVer = tag.replace(/^v/i, '');
     if (remoteVer && compareSemVer(remoteVer, app.getVersion()) > 0) {
-      const downloadUrl = pickInstallerAssetUrl(release.assets || [], release.html_url || GITHUB_RELEASES_PAGE);
+      const downloadUrl = pickInstallerAssetUrl(release.assets || []);
+      if (!downloadUrl) {
+        latestRemoteInfo = null;
+        sendUpdaterStatus({ state: 'up-to-date', version: app.getVersion(), manual });
+        return;
+      }
       latestRemoteInfo = {
         version: remoteVer,
         tag,

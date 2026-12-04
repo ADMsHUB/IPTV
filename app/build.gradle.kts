@@ -16,8 +16,20 @@ android {
     applicationId = "com.aistudio.livefyiptv.kxmvqp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 3
-    versionName = "1.1.01"
+    val resolvedVersionCode = (findProperty("APP_VERSION_CODE")?.toString()
+      ?: System.getenv("APP_VERSION_CODE"))
+      ?.trim()
+      ?.toIntOrNull()
+      ?: 10102
+    val resolvedVersionName = (findProperty("APP_VERSION_NAME")?.toString()
+      ?: System.getenv("APP_VERSION_NAME"))
+      ?.trim()
+      ?.removePrefix("v")
+      ?.removePrefix("V")
+      ?.takeIf { it.isNotEmpty() }
+      ?: "1.1.02"
+    versionCode = resolvedVersionCode
+    versionName = resolvedVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

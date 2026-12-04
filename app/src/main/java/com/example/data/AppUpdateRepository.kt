@@ -75,6 +75,8 @@ class AppUpdateRepository {
                     }
                 }
 
+                val validApkUrl = apkUrl ?: return@use null
+
                 val notes = json.optString("body", "")
                     .lineSequence()
                     .map { it.trim() }
@@ -89,7 +91,7 @@ class AppUpdateRepository {
                     releaseTitle = json.optString("name", "ADMxTV $tagName")
                         .ifBlank { "ADMxTV $tagName" },
                     releaseNotes = notes,
-                    downloadUrl = apkUrl ?: releasePageUrl,
+                    downloadUrl = validApkUrl,
                     releasePageUrl = releasePageUrl
                 )
             }

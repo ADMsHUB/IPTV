@@ -21,8 +21,6 @@ const APP_URL = (() => {
 })();
 const ITEMS_PER_PAGE = 24;
 const ADMXTV_APP_VERSION = '1.1.02';
-const GITHUB_LATEST_RELEASE_API = 'https://api.github.com/repos/ADMsHUB/IPTV/releases/latest';
-const GITHUB_RELEASES_URL = 'https://github.com/ADMsHUB/IPTV/releases/latest';
 
 let tmdbCache = JSON.parse(localStorage.getItem('sf_tmdb') || '{}');
 let favorites = JSON.parse(localStorage.getItem('sf_fav') || '[]');
@@ -2824,22 +2822,6 @@ window.__admxtvCleanup = () => {
   try { destroyActivePlayers(); } catch (_) {}
 };
 
-function compareSemVerClient(remote, current) {
-  const parse = (v) => String(v || '0').replace(/^v/i, '').split('-')[0].split('.').map((n) => parseInt(n, 10) || 0);
-  const r = parse(remote);
-  const c = parse(current);
-  const len = Math.max(r.length, c.length);
-  for (let i = 0; i < len; i++) {
-    const rv = r[i] || 0;
-    const cv = c[i] || 0;
-    if (rv > cv) return 1;
-    if (rv < cv) return -1;
-  }
-  return 0;
-}
-
-let pendingWebUpdate = null;
-
 function showUpdateBannerUI({ title, sub, percent = null, buttonText = 'Update Now', disabled = false }) {
   const banner = document.getElementById('updateBanner');
   if (!banner) return;
@@ -2871,93 +2853,21 @@ function hideUpdateBannerUI() {
   if (banner) banner.style.display = 'none';
 }
 
-function pickWebOrIosDownloadUrl(release) {
-  const fallback = (release && release.html_url) || GITHUB_RELEASES_URL;
-  const assets = (release && Array.isArray(release.assets)) ? release.assets : [];
-  const ua = (navigator.userAgent || '').toLowerCase();
-  const isIos = /iphone|ipad|ipod/.test(ua);
-  if (isIos) {
-    const ipa = assets.find((a) => a && a.name && a.name.toLowerCase().endsWith('.ipa'));
-    if (ipa && ipa.browser_download_url) return ipa.browser_download_url;
-  }
-  const webZip = assets.find((a) => a && a.name && a.name.toLowerCase().endsWith('-web.zip'));
-  return (webZip && webZip.browser_download_url) || fallback;
-}
-
 async function checkWebReleaseUpdate(manual = false) {
-  if (window.AndroidADMxTV) return;
+  if (!window.admxtvUpdater) {
+    hideUpdateBannerUI();
+    return;
+  }
 
   const badge = document.getElementById('updateCheckBadge');
   if (manual && badge) badge.textContent = '...';
 
-  if (window.admxtvUpdater) {
-    try {
-      await window.admxtvUpdater.checkForUpdates(manual);
-    } catch (_) {
-      if (manual) showToast('Unable to check updates');
-    } finally {
-      if (badge) badge.textContent = 'CHECK';
-    }
-    return;
-  }
-
   try {
-    const cacheKey = 'admxtv_release_cache_v1';
-    const now = Date.now();
-    let release = null;
-    if (!manual) {
-      try {
-        const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
-        if (cached && cached.ts && now - cached.ts < 15 * 60 * 1000) {
-          release = cached.data;
-        }
-      } catch (_) {}
-    }
-
-    if (!release) {
-      const res = await fetch(GITHUB_LATEST_RELEASE_API, {
-        headers: { Accept: 'application/vnd.github+json' }
-      });
-      if (!res.ok) {
-        if (manual) showToast('No published release found yet');
-        return;
-      }
-      release = await res.json();
-      try {
-        localStorage.setItem(cacheKey, JSON.stringify({ ts: now, data: release }));
-      } catch (_) {}
-    }
-
-    if (!release || release.draft || release.prerelease) {
-      if (manual) showToast('You are on the latest version');
-      return;
-    }
-
-    const remoteVersion = String(release.tag_name || '').replace(/^v/i, '').trim();
-    if (remoteVersion && compareSemVerClient(remoteVersion, ADMXTV_APP_VERSION) > 0) {
-      pendingWebUpdate = {
-        version: remoteVersion,
-        downloadUrl: pickWebOrIosDownloadUrl(release),
-        releasePageUrl: release.html_url || GITHUB_RELEASES_URL
-      };
-      const firstNote = String(release.body || '')
-        .split('\n')
-        .map((l) => l.trim())
-        .find((l) => l && !l.startsWith('#')) || 'Tap Update Now to get the latest release.';
-      showUpdateBannerUI({
-        title: `Update Available • v${remoteVersion}`,
-        sub: firstNote,
-        buttonText: 'Update Now'
-      });
-      if (badge) badge.textContent = `v${remoteVersion}`;
-      if (manual) showToast(`Update v${remoteVersion} available!`);
-    } else if (manual) {
-      showToast(`ADMxTV v${ADMXTV_APP_VERSION} is up to date`);
-    }
+    await window.admxtvUpdater.checkForUpdates(manual);
   } catch (_) {
-    if (manual) showToast('Unable to check for updates');
+    if (manual) showToast('Unable to check updates');
   } finally {
-    if (badge && badge.textContent === '...') badge.textContent = 'CHECK';
+    if (badge) badge.textContent = 'CHECK';
   }
 }
 
@@ -2967,76 +2877,72 @@ function setupUpdateNotifier() {
   const updateNowBtn = document.getElementById('updateNowBtn');
   const dismissBtn = document.getElementById('updateDismissBtn');
 
-  if (versionLabel) {
-    versionLabel.textContent = `Check for Updates (v${ADMXTV_APP_VERSION})`;
-  }
-  if (window.admxtvUpdater) {
-    window.admxtvUpdater.getVersion().then((ver) => {
-      if (ver && versionLabel) versionLabel.textContent = `Check for Updates (v${ver})`;
-    }).catch(() => {});
-
-    window.admxtvUpdater.onStatus((status) => {
-      if (!status) return;
-      const badge = document.getElementById('updateCheckBadge');
-      if (status.state === 'available') {
-        showUpdateBannerUI({
-          title: `Update Available • v${status.version}`,
-          sub: status.notes || 'Click Update Now to download and install automatically.',
-          buttonText: status.nativeAutoInstall ? 'Update Now' : 'Download Update'
-        });
-        if (badge) badge.textContent = `v${status.version}`;
-        if (status.manual) showToast(`Update v${status.version} available!`);
-      } else if (status.state === 'downloading') {
-        const pct = typeof status.percent === 'number' ? status.percent : 0;
-        showUpdateBannerUI({
-          title: `Downloading Update${status.version ? ` v${status.version}` : ''}... ${pct}%`,
-          sub: 'App will restart automatically when ready.',
-          percent: pct,
-          buttonText: `Downloading ${pct}%`,
-          disabled: true
-        });
-      } else if (status.state === 'downloaded') {
-        showUpdateBannerUI({
-          title: 'Update Ready — Restarting...',
-          sub: 'Installing new version now.',
-          percent: 100,
-          buttonText: 'Restarting...',
-          disabled: true
-        });
-      } else if (status.state === 'up-to-date') {
-        if (badge) badge.textContent = 'CHECK';
-        if (status.manual) showToast(`ADMxTV v${status.version || ADMXTV_APP_VERSION} is up to date`);
-      } else if (status.state === 'error' && status.manual) {
-        if (badge) badge.textContent = 'CHECK';
-        showToast('Unable to check for updates');
-      }
-    });
+  // WebApp is served live and is always up to date; Android handles updates natively in Kotlin.
+  if (!window.admxtvUpdater) {
+    hideUpdateBannerUI();
+    if (checkBtn) checkBtn.style.display = 'none';
+    try { localStorage.removeItem('admxtv_release_cache_v1'); } catch (_) {}
+    return;
   }
 
   if (checkBtn) {
+    checkBtn.style.display = 'flex';
     checkBtn.onclick = () => checkWebReleaseUpdate(true);
   }
+  if (versionLabel) {
+    versionLabel.textContent = `Check for Updates (v${ADMXTV_APP_VERSION})`;
+  }
+
+  window.admxtvUpdater.getVersion().then((ver) => {
+    if (ver && versionLabel) versionLabel.textContent = `Check for Updates (v${ver})`;
+  }).catch(() => {});
+
+  window.admxtvUpdater.onStatus((status) => {
+    if (!status) return;
+    const badge = document.getElementById('updateCheckBadge');
+    if (status.state === 'available') {
+      showUpdateBannerUI({
+        title: `Update Available • v${status.version}`,
+        sub: status.notes || 'Click Update Now to download and install automatically.',
+        buttonText: status.nativeAutoInstall ? 'Update Now' : 'Download Update'
+      });
+      if (badge) badge.textContent = `v${status.version}`;
+      if (status.manual) showToast(`Update v${status.version} available!`);
+    } else if (status.state === 'downloading') {
+      const pct = typeof status.percent === 'number' ? status.percent : 0;
+      showUpdateBannerUI({
+        title: `Downloading Update${status.version ? ` v${status.version}` : ''}... ${pct}%`,
+        sub: 'App will restart automatically when ready.',
+        percent: pct,
+        buttonText: `Downloading ${pct}%`,
+        disabled: true
+      });
+    } else if (status.state === 'downloaded') {
+      showUpdateBannerUI({
+        title: 'Update Ready — Restarting...',
+        sub: 'Installing new version now.',
+        percent: 100,
+        buttonText: 'Restarting...',
+        disabled: true
+      });
+    } else if (status.state === 'up-to-date') {
+      hideUpdateBannerUI();
+      if (badge) badge.textContent = 'CHECK';
+      if (status.manual) showToast(`ADMxTV v${status.version || ADMXTV_APP_VERSION} is up to date`);
+    } else if (status.state === 'error' && status.manual) {
+      if (badge) badge.textContent = 'CHECK';
+      showToast('Unable to check for updates');
+    }
+  });
+
   if (dismissBtn) {
     dismissBtn.onclick = () => hideUpdateBannerUI();
   }
   if (updateNowBtn) {
     updateNowBtn.onclick = async () => {
-      if (window.admxtvUpdater) {
-        updateNowBtn.disabled = true;
-        await window.admxtvUpdater.installUpdate();
-        return;
-      }
-      if (pendingWebUpdate) {
-        window.open(pendingWebUpdate.downloadUrl || pendingWebUpdate.releasePageUrl, '_blank', 'noopener');
-        setTimeout(() => {
-          window.location.reload();
-        }, 1200);
-      }
+      updateNowBtn.disabled = true;
+      await window.admxtvUpdater.installUpdate();
     };
-  }
-
-  if (!window.AndroidADMxTV && !window.admxtvUpdater) {
-    setTimeout(() => checkWebReleaseUpdate(false), 3500);
   }
 }
 
