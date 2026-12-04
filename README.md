@@ -104,7 +104,7 @@ IPTV/
 
 1. **Continuous Integration (`.github/workflows/ci.yml`):** Validates Web/Service Worker JS, Electron packaging, Android APK compilation, and iOS Xcode builds on every pull request to `AB` (default branch) / `main` / `master` or manual dispatch.
 2. **GitHub Pages (`.github/workflows/deploy.yml`):** Automatically deploys `public/` to GitHub Pages on push to `AB`.
-3. **Firebase Hosting (`.github/workflows/firebase-hosting.yml`):** Automatically deploys `public/` (including `/PrivacyPolicy`, `/TermsAndConditions`, `/DMCA`, `/APPs`, `/RoadMap`, `/Status`, `/WEB`) to `livefyiptv.web.app` on push to `AB`.
+3. **Firebase Web App (`.github/workflows/firebase-web-app.yml`):** Automatically deploys `public/` (including `/PrivacyPolicy`, `/TermsAndConditions`, `/DMCA`, `/APPs`, `/RoadMap`, `/Status`, `/WEB`) to `livefyiptv.web.app` on push to `AB`.
 4. **Multi-Platform Releases (`.github/workflows/release.yml`):**
    - Run **Actions → Create Multi-Platform GitHub Release → Run workflow** (keep `tag_name: auto` for sequential versioning: `v1.1.01` → `v1.1.02` ... `v1.1.09` → `v1.2.0`), or push any `v*` tag.
    - Automatically builds and attaches installers for **Windows, macOS, Linux, Android (`.apk`, `.aab`, `.xapk`), iOS, and Web** to the GitHub Release.
