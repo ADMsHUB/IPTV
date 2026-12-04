@@ -125,8 +125,87 @@ service cloud.firestore {
              isUnitIncrementCounter(inData.linuxDownloads, exData.linuxDownloads) &&
              isUnitIncrementCounter(inData.iosDownloads, exData.iosDownloads) &&
              isUnitIncrementCounter(inData.webDownloads, exData.webDownloads) &&
-             inData.updatedAt is timestamp &&
-             inData.updatedAt <= request.time;
+              inData.updatedAt is timestamp &&
+              inData.updatedAt <= request.time;
+    }
+
+    function isValidChannelKey(id) {
+      return id is string && id.size() == 35 && id.matches('^ch_[a-f0-9]{32}$');
+    }
+
+    function isViewerDeltaValid(newVal, oldVal) {
+      return newVal is int &&
+             oldVal is int &&
+             newVal >= 0 &&
+             newVal >= oldVal - 1 &&
+             newVal <= oldVal + 1;
+    }
+
+    function isValidChannelStatsCommon(data) {
+      return data.keys().hasAll([
+               'channelName', 'group', 'mediaType',
+               'activeViewers', 'totalViews', 'peakViewers',
+               'androidViewers', 'webViewers', 'desktopViewers',
+               'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'channelName', 'group', 'mediaType',
+               'activeViewers', 'totalViews', 'peakViewers',
+               'androidViewers', 'webViewers', 'desktopViewers',
+               'updatedAt'
+             ]) &&
+             data.channelName is string &&
+             data.channelName.size() >= 1 &&
+             data.channelName.size() <= 160 &&
+             data.group is string &&
+             data.group.size() >= 1 &&
+             data.group.size() <= 80 &&
+             data.mediaType is string &&
+             data.mediaType in ['live', 'movie'] &&
+             data.activeViewers is int &&
+             data.activeViewers >= 0 &&
+             data.totalViews is int &&
+             data.totalViews >= 0 &&
+             data.peakViewers is int &&
+             data.peakViewers >= data.activeViewers &&
+             data.androidViewers is int &&
+             data.androidViewers >= 0 &&
+             data.webViewers is int &&
+             data.webViewers >= 0 &&
+             data.desktopViewers is int &&
+             data.desktopViewers >= 0 &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidChannelStatsCreate(data) {
+      return isValidChannelStatsCommon(data) &&
+             isUnitInitCounter(data.activeViewers) &&
+             isUnitInitCounter(data.totalViews) &&
+             data.peakViewers == data.activeViewers &&
+             isUnitInitCounter(data.androidViewers) &&
+             isUnitInitCounter(data.webViewers) &&
+             isUnitInitCounter(data.desktopViewers) &&
+             (data.androidViewers + data.webViewers + data.desktopViewers) <= data.activeViewers;
+    }
+
+    function isValidChannelStatsUpdate(inData, exData) {
+      return isValidChannelStatsCommon(inData) &&
+             inData.channelName == exData.channelName &&
+             inData.group == exData.group &&
+             inData.mediaType == exData.mediaType &&
+             inData.diff(exData).affectedKeys().hasOnly([
+               'activeViewers', 'totalViews', 'peakViewers',
+               'androidViewers', 'webViewers', 'desktopViewers',
+               'updatedAt'
+             ]) &&
+             isViewerDeltaValid(inData.activeViewers, exData.activeViewers) &&
+             isUnitIncrementCounter(inData.totalViews, exData.totalViews) &&
+             isViewerDeltaValid(inData.androidViewers, exData.androidViewers) &&
+             isViewerDeltaValid(inData.webViewers, exData.webViewers) &&
+             isViewerDeltaValid(inData.desktopViewers, exData.desktopViewers) &&
+             inData.peakViewers >= exData.peakViewers &&
+             inData.peakViewers <= exData.peakViewers + 1;
     }
 
     match /users/{userId} {
@@ -178,6 +257,14 @@ service cloud.firestore {
       allow list: if false;
       allow create: if metricId == 'live' && isValidPublicMetricsCreate(incoming());
       allow update: if metricId == 'live' && isValidPublicMetricsUpdate(incoming(), existing());
+      allow delete: if false;
+    }
+
+    match /channel_stats/{channelKey} {
+      allow get: if isValidChannelKey(channelKey);
+      allow list: if false;
+      allow create: if isValidChannelKey(channelKey) && isValidChannelStatsCreate(incoming());
+      allow update: if isValidChannelKey(channelKey) && isValidChannelStatsUpdate(incoming(), existing());
       allow delete: if false;
     }
   }

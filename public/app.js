@@ -130,6 +130,18 @@ const durationTimeEl = document.getElementById('durationTime');
 const nowPlayingName = document.getElementById('nowPlayingName');
 const nowPlayingBadge = document.getElementById('nowPlayingBadge');
 
+let activePlayingChannel = null;
+let previewedChannel = null;
+let isPreviewPinned = false;
+let suppressNextCardClick = false;
+
+let activeChannelStatsKey = null;
+let activeChannelStatsPlatformField = null;
+let fbChannelStatsUnsub = null;
+let channelStatsTransitionChain = Promise.resolve();
+let isViewerStatsPopoverOpen = false;
+let currentChannelStatsData = null;
+
 // Online / Offline telemetry
 window.addEventListener('online', () => {
   document.getElementById('networkStatus').classList.remove('show');
@@ -759,6 +771,7 @@ function renderChannels(list, page = 1) {
     const viewIdx = pageOffset + offsetIdx;
     const isFav = isFavoriteName(ch.name);
     const isActive = Boolean(currentVideoUrl && currentVideoUrl === ch.url);
+    const isPreviewed = Boolean(previewedChannel && previewedChannel.url === ch.url);
     const safeName = escapeHtml(ch.name);
     const safeGroup = escapeHtml(ch.group || (ch.isMovie ? 'Movies' : ch.isLive ? 'Sports' : 'General'));
 
@@ -769,7 +782,7 @@ function renderChannels(list, page = 1) {
 
     if (isMovies || ch.isMovie) {
       const resumePct = getResumePercent(ch.url);
-      card.className = 'movie-item' + (isActive ? ' active-channel' : '');
+      card.className = 'movie-item' + (isActive ? ' active-channel' : '') + (isPreviewed ? ' preview-highlight' : '');
       const ratingHtml = ch.tmdbRating
         ? `<span style="position:absolute;top:8px;right:38px;background:rgba(0,0,0,.75);color:#f5c518;font-size:9px;font-weight:700;padding:3px 6px;border-radius:4px"><i class="fas fa-star" style="font-size:8px"></i> ${escapeHtml(ch.tmdbRating)}</span>`
         : '';
@@ -783,11 +796,15 @@ function renderChannels(list, page = 1) {
         <div class="movie-play-icon"><i class="fas fa-play"></i></div>
         ${resumePct > 0 ? `<div class="movie-resume"><div class="movie-resume-fill" style="width:${resumePct}%"></div></div>` : ''}`;
       card.onclick = (e) => {
+        if (suppressNextCardClick) {
+          suppressNextCardClick = false;
+          return;
+        }
         if (e.target.closest('.movie-fav-btn')) { toggleFavorite(ch.name); return; }
         playChannelFromList(ch, viewIdx);
       };
     } else {
-      card.className = 'channel-item' + (isActive ? ' active-channel' : '');
+      card.className = 'channel-item' + (isActive ? ' active-channel' : '') + (isPreviewed ? ' preview-highlight' : '');
       card.innerHTML = `
         <button class="channel-fav-btn ${isFav ? 'active' : ''}" data-name="${safeName}" aria-label="Favorite ${safeName}"><i class="fas fa-heart"></i></button>
         <span class="channel-number">#${viewIdx + 1}</span>
@@ -797,10 +814,61 @@ function renderChannels(list, page = 1) {
         <div class="channel-title">${safeName}</div>
         <div class="channel-group">${safeGroup}</div>`;
       card.onclick = (e) => {
+        if (suppressNextCardClick) {
+          suppressNextCardClick = false;
+          return;
+        }
         if (e.target.closest('.channel-fav-btn')) { toggleFavorite(ch.name); return; }
         playChannelFromList(ch, viewIdx);
       };
     }
+
+    card.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'touch') return;
+      if (!isPreviewPinned) {
+        setSidebarPreview(ch, { pinned: false });
+      }
+    });
+    card.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'touch') return;
+      if (!isPreviewPinned && previewedChannel && previewedChannel.url === ch.url) {
+        clearSidebarPreview();
+      }
+    });
+    card.addEventListener('focusin', () => {
+      if (!isPreviewPinned) {
+        setSidebarPreview(ch, { pinned: false });
+      }
+    });
+
+    let holdTimer = null;
+    let holdStartX = 0;
+    let holdStartY = 0;
+    const cancelHold = () => {
+      if (holdTimer) {
+        clearTimeout(holdTimer);
+        holdTimer = null;
+      }
+    };
+    card.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.channel-fav-btn, .movie-fav-btn')) return;
+      holdStartX = e.clientX;
+      holdStartY = e.clientY;
+      cancelHold();
+      holdTimer = setTimeout(() => {
+        holdTimer = null;
+        suppressNextCardClick = true;
+        setSidebarPreview(ch, { pinned: true });
+      }, 320);
+    });
+    card.addEventListener('pointermove', (e) => {
+      if (!holdTimer) return;
+      if (Math.hypot(e.clientX - holdStartX, e.clientY - holdStartY) > 8) {
+        cancelHold();
+      }
+    });
+    card.addEventListener('pointerup', cancelHold);
+    card.addEventListener('pointercancel', cancelHold);
 
     card.onkeydown = (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -1175,6 +1243,346 @@ async function syncUserTelemetry(user) {
       });
     }
   } catch (_) {}
+}
+
+function formatCompactViewerCount(count) {
+  const safe = Math.max(0, Number(count) || 0);
+  if (safe >= 1000000) {
+    const val = safe / 1000000;
+    return `${val >= 10 ? Math.floor(val) : val.toFixed(1).replace(/\.0$/, '')}M`;
+  }
+  if (safe >= 1000) {
+    const val = safe / 1000;
+    return `${val >= 10 ? Math.floor(val) : val.toFixed(1).replace(/\.0$/, '')}K`;
+  }
+  return String(Math.floor(safe));
+}
+
+async function computeChannelStatsKey(ch) {
+  const url = String(ch?.url || ch?.streamUrl || '').trim().toLowerCase();
+  const name = String(ch?.name || '').trim().toLowerCase();
+  const source = url || `name:${name}`;
+  const bytes = new TextEncoder().encode(source);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  const hex = Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .slice(0, 32);
+  return `ch_${hex}`;
+}
+
+function getChannelStatsPlatformField() {
+  if (window.admxtvUpdater) return 'desktopViewers';
+  if (window.AndroidADMxTV) return 'androidViewers';
+  return 'webViewers';
+}
+
+function renderViewerStatsUi(state) {
+  const watchingEl = document.getElementById('statsWatchingText');
+  const viewsEl = document.getElementById('statsViewsText');
+  const dotEl = document.getElementById('statsLiveDot');
+  const nameEl = document.getElementById('vspChannelName');
+  const activeEl = document.getElementById('vspActiveViewers');
+  const totalEl = document.getElementById('vspTotalViews');
+  const peakEl = document.getElementById('vspPeakViewers');
+  const typeEl = document.getElementById('vspMediaType');
+  const androidEl = document.getElementById('vspAndroidCount');
+  const webEl = document.getElementById('vspWebCount');
+  const desktopEl = document.getElementById('vspDesktopCount');
+  const barAndroid = document.getElementById('vspBarAndroid');
+  const barWeb = document.getElementById('vspBarWeb');
+  const barDesktop = document.getElementById('vspBarDesktop');
+  const footerEl = document.getElementById('vspSyncFooter');
+
+  if (!watchingEl || !viewsEl) return;
+
+  if (!state || state.status === 'offline') {
+    watchingEl.textContent = 'Stats Offline';
+    viewsEl.textContent = state?.message || 'Connect Firebase';
+    if (dotEl) dotEl.classList.add('offline');
+    if (nameEl) nameEl.textContent = activePlayingChannel?.name || 'No Channel';
+    if (activeEl) activeEl.textContent = '--';
+    if (totalEl) totalEl.textContent = '--';
+    if (peakEl) peakEl.textContent = '--';
+    if (typeEl) typeEl.textContent = activePlayingChannel?.isMovie ? 'VOD' : 'LIVE';
+    if (androidEl) androidEl.textContent = '0';
+    if (webEl) webEl.textContent = '0';
+    if (desktopEl) desktopEl.textContent = '0';
+    if (footerEl) {
+      footerEl.classList.add('offline');
+      footerEl.innerHTML = `<i class="fas fa-cloud-slash"></i> ${escapeHtml(state?.message || 'Firebase viewer counters offline')}`;
+    }
+    return;
+  }
+
+  if (state.status === 'loading') {
+    watchingEl.textContent = 'Syncing...';
+    viewsEl.textContent = 'Live';
+    if (dotEl) dotEl.classList.remove('offline');
+    if (nameEl) nameEl.textContent = state.channelName || activePlayingChannel?.name || 'Loading...';
+    if (footerEl) {
+      footerEl.classList.remove('offline');
+      footerEl.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Connecting to Firestore live counters...';
+    }
+    return;
+  }
+
+  const active = Math.max(0, Number(state.activeViewers) || 0);
+  const total = Math.max(0, Number(state.totalViews) || 0);
+  const peak = Math.max(active, Number(state.peakViewers) || 0);
+  const android = Math.max(0, Number(state.androidViewers) || 0);
+  const web = Math.max(0, Number(state.webViewers) || 0);
+  const desktop = Math.max(0, Number(state.desktopViewers) || 0);
+  const totalPlat = Math.max(1, android + web + desktop);
+
+  if (dotEl) dotEl.classList.remove('offline');
+  watchingEl.textContent = `${formatCompactViewerCount(active)} Watching`;
+  viewsEl.textContent = `${formatCompactViewerCount(total)} Views`;
+  if (nameEl) nameEl.textContent = state.channelName || activePlayingChannel?.name || 'Channel';
+  if (activeEl) activeEl.textContent = formatCompactViewerCount(active);
+  if (totalEl) totalEl.textContent = formatCompactViewerCount(total);
+  if (peakEl) peakEl.textContent = formatCompactViewerCount(peak);
+  if (typeEl) typeEl.textContent = state.mediaType === 'movie' ? 'VOD' : 'LIVE';
+  if (androidEl) androidEl.textContent = formatCompactViewerCount(android);
+  if (webEl) webEl.textContent = formatCompactViewerCount(web);
+  if (desktopEl) desktopEl.textContent = formatCompactViewerCount(desktop);
+  if (barAndroid) barAndroid.style.width = `${Math.max(4, Math.round((android / totalPlat) * 100))}%`;
+  if (barWeb) barWeb.style.width = `${Math.max(4, Math.round((web / totalPlat) * 100))}%`;
+  if (barDesktop) barDesktop.style.width = `${Math.max(4, Math.round((desktop / totalPlat) * 100))}%`;
+  if (footerEl) {
+    footerEl.classList.remove('offline');
+    footerEl.innerHTML = '<i class="fas fa-check-circle"></i> Real-time Firestore Audience Sync';
+  }
+}
+
+function toggleViewerStatsPopover(forceOpen) {
+  const btn = document.getElementById('nowPlayingStatsBtn');
+  const popover = document.getElementById('viewerStatsPopover');
+  if (!btn || !popover) return;
+  const next = typeof forceOpen === 'boolean' ? forceOpen : !isViewerStatsPopoverOpen;
+  isViewerStatsPopoverOpen = next;
+  popover.hidden = !next;
+  btn.setAttribute('aria-expanded', next ? 'true' : 'false');
+}
+
+async function leaveChannelStatsDoc(key, platformField) {
+  if (!key || !platformField || !fbDb || !fbSdk) return;
+  const { fsMod } = fbSdk;
+  const ref = fsMod.doc(fbDb, 'channel_stats', key);
+  try {
+    await fsMod.runTransaction(fbDb, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return;
+      const curr = snap.data() || {};
+      const currActive = Math.max(0, Number(curr.activeViewers) || 0);
+      const currPlat = Math.max(0, Number(curr[platformField]) || 0);
+      tx.update(ref, {
+        activeViewers: Math.max(0, currActive - 1),
+        [platformField]: Math.max(0, currPlat - 1),
+        updatedAt: fsMod.serverTimestamp(),
+      });
+    });
+  } catch (_) {}
+}
+
+function leaveActiveChannelStats() {
+  if (fbChannelStatsUnsub) {
+    fbChannelStatsUnsub();
+    fbChannelStatsUnsub = null;
+  }
+  const key = activeChannelStatsKey;
+  const platformField = activeChannelStatsPlatformField;
+  activeChannelStatsKey = null;
+  activeChannelStatsPlatformField = null;
+  if (key && platformField) {
+    channelStatsTransitionChain = channelStatsTransitionChain.then(() =>
+      leaveChannelStatsDoc(key, platformField)
+    );
+  }
+}
+
+function switchChannelStatsPresence(ch) {
+  if (fbChannelStatsUnsub) {
+    fbChannelStatsUnsub();
+    fbChannelStatsUnsub = null;
+  }
+
+  if (!ch) {
+    leaveActiveChannelStats();
+    renderViewerStatsUi({ status: 'offline', message: 'Select a channel' });
+    return;
+  }
+
+  renderViewerStatsUi({ status: 'loading', channelName: ch.name });
+
+  channelStatsTransitionChain = channelStatsTransitionChain.then(async () => {
+    const oldKey = activeChannelStatsKey;
+    const oldPlat = activeChannelStatsPlatformField;
+    activeChannelStatsKey = null;
+    activeChannelStatsPlatformField = null;
+    if (oldKey && oldPlat) {
+      await leaveChannelStatsDoc(oldKey, oldPlat);
+    }
+
+    const ready = await ensureFirebaseInitialized();
+    if (!ready || !fbDb || !fbSdk) {
+      renderViewerStatsUi({ status: 'offline', message: 'Firebase Web config unavailable' });
+      return;
+    }
+
+    const { fsMod } = fbSdk;
+    const targetKey = await computeChannelStatsKey(ch);
+    if (!activePlayingChannel || activePlayingChannel.url !== ch.url) return;
+
+    const platformField = getChannelStatsPlatformField();
+    const ref = fsMod.doc(fbDb, 'channel_stats', targetKey);
+
+    fbChannelStatsUnsub = fsMod.onSnapshot(
+      ref,
+      (snap) => {
+        if (!activePlayingChannel || activePlayingChannel.url !== ch.url) return;
+        if (snap.exists()) {
+          const data = snap.data() || {};
+          currentChannelStatsData = { status: 'live', ...data };
+          renderViewerStatsUi(currentChannelStatsData);
+        } else {
+          renderViewerStatsUi({
+            status: 'live',
+            channelName: ch.name,
+            mediaType: ch.isMovie ? 'movie' : 'live',
+            activeViewers: 1,
+            totalViews: 1,
+            peakViewers: 1,
+            androidViewers: platformField === 'androidViewers' ? 1 : 0,
+            webViewers: platformField === 'webViewers' ? 1 : 0,
+            desktopViewers: platformField === 'desktopViewers' ? 1 : 0,
+          });
+        }
+      },
+      () => {
+        renderViewerStatsUi({ status: 'offline', message: 'Stats temporarily unavailable' });
+      }
+    );
+
+    try {
+      const cleanName = (String(ch.name || '').trim() || 'Live Stream').slice(0, 160);
+      const cleanGroup = (String(ch.group || '').trim() || (ch.isMovie ? 'Movies' : 'General')).slice(0, 80);
+      const mediaType = ch.isMovie ? 'movie' : 'live';
+
+      await fsMod.runTransaction(fbDb, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) {
+          tx.set(ref, {
+            channelName: cleanName,
+            group: cleanGroup,
+            mediaType,
+            activeViewers: 1,
+            totalViews: 1,
+            peakViewers: 1,
+            androidViewers: platformField === 'androidViewers' ? 1 : 0,
+            webViewers: platformField === 'webViewers' ? 1 : 0,
+            desktopViewers: platformField === 'desktopViewers' ? 1 : 0,
+            updatedAt: fsMod.serverTimestamp(),
+          });
+        } else {
+          const curr = snap.data() || {};
+          const currActive = Math.max(0, Number(curr.activeViewers) || 0);
+          const currTotal = Math.max(0, Number(curr.totalViews) || 0);
+          const currPeak = Math.max(currActive, Number(curr.peakViewers) || 0);
+          const currPlat = Math.max(0, Number(curr[platformField]) || 0);
+          const nextActive = currActive + 1;
+          tx.update(ref, {
+            activeViewers: nextActive,
+            totalViews: currTotal + 1,
+            peakViewers: Math.max(currPeak, nextActive),
+            [platformField]: currPlat + 1,
+            updatedAt: fsMod.serverTimestamp(),
+          });
+        }
+      });
+      activeChannelStatsKey = targetKey;
+      activeChannelStatsPlatformField = platformField;
+    } catch (_) {
+      renderViewerStatsUi({ status: 'offline', message: 'Live counters offline' });
+    }
+  });
+}
+
+function renderSidebarPreview() {
+  const cardEl = document.getElementById('sidebarPreviewCard');
+  const thumbWrap = cardEl ? cardEl.querySelector('.spc-thumb-wrap') : null;
+  const thumbImg = document.getElementById('spcThumbImg');
+  const badgeEl = document.getElementById('spcTypeBadge');
+  const statusEl = document.getElementById('spcStatusLabel');
+  const clearBtn = document.getElementById('spcClearBtn');
+  const titleEl = document.getElementById('spcTitle');
+  const subEl = document.getElementById('spcSub');
+  const watchBtn = document.getElementById('spcWatchBtn');
+  if (!cardEl || !titleEl || !subEl) return;
+
+  const target = previewedChannel || activePlayingChannel;
+  const hasExplicit = Boolean(previewedChannel);
+  const isOther = Boolean(previewedChannel && (!activePlayingChannel || previewedChannel.url !== activePlayingChannel.url));
+
+  cardEl.classList.toggle('previewing', isOther || isPreviewPinned);
+  if (clearBtn) clearBtn.hidden = !hasExplicit;
+  if (watchBtn) watchBtn.hidden = !isOther;
+
+  document.querySelectorAll('.channel-item, .movie-item').forEach((item) => {
+    item.classList.toggle(
+      'preview-highlight',
+      Boolean(previewedChannel && item.dataset.url === previewedChannel.url)
+    );
+  });
+
+  if (!target) {
+    if (statusEl) {
+      statusEl.textContent = 'CHANNEL PREVIEW';
+      statusEl.classList.remove('previewing');
+    }
+    titleEl.textContent = 'Select or hover a channel';
+    subEl.textContent = 'Hover, focus, or press & hold any card to preview';
+    if (badgeEl) {
+      badgeEl.textContent = 'LIVE';
+      badgeEl.classList.remove('vod');
+    }
+    if (thumbWrap) thumbWrap.classList.remove('is-movie');
+    if (thumbImg) thumbImg.src = DEFAULT_CHANNEL_LOGO;
+    return;
+  }
+
+  if (statusEl) {
+    statusEl.textContent = isPreviewPinned ? 'PINNED PREVIEW' : (isOther ? 'PREVIEWING' : 'NOW WATCHING');
+    statusEl.classList.toggle('previewing', isOther || isPreviewPinned);
+  }
+  if (badgeEl) {
+    badgeEl.textContent = target.isMovie ? 'VOD' : 'LIVE';
+    badgeEl.classList.toggle('vod', Boolean(target.isMovie));
+  }
+  if (thumbWrap) thumbWrap.classList.toggle('is-movie', Boolean(target.isMovie));
+  if (thumbImg) {
+    thumbImg.onerror = () => {
+      thumbImg.src = target.isMovie ? DEFAULT_MOVIE_POSTER : DEFAULT_CHANNEL_LOGO;
+    };
+    thumbImg.src = target.logo || (target.isMovie ? DEFAULT_MOVIE_POSTER : DEFAULT_CHANNEL_LOGO);
+  }
+  titleEl.textContent = target.name || 'Live Channel';
+  const parts = [target.group || (target.isMovie ? 'Movies' : 'Live TV')];
+  if (target.tmdbYear) parts.push(target.tmdbYear);
+  if (target.tmdbRating) parts.push(`★ ${target.tmdbRating}`);
+  subEl.textContent = parts.join(' • ');
+}
+
+function setSidebarPreview(ch, { pinned = false } = {}) {
+  previewedChannel = ch;
+  if (pinned) isPreviewPinned = true;
+  renderSidebarPreview();
+}
+
+function clearSidebarPreview() {
+  previewedChannel = null;
+  isPreviewPinned = false;
+  renderSidebarPreview();
 }
 
 async function ensureFirebaseInitialized() {
@@ -1564,6 +1972,11 @@ function playChannelFromList(ch, idx, recordHistory = true) {
   directAttemptFailed = false;
   isMoviePlaying = Boolean(ch.isMovie);
   currentVideoUrl = ch.url;
+  activePlayingChannel = ch;
+  previewedChannel = null;
+  isPreviewPinned = false;
+  renderSidebarPreview();
+  switchChannelStatsPresence(ch);
 
   document.querySelectorAll('.channel-item, .movie-item').forEach((item) => {
     const matchesUrl = Boolean(item.dataset.url && item.dataset.url === ch.url);
@@ -2296,6 +2709,47 @@ function setupEvents() {
   document.getElementById('clearHistoryBtn').onclick = clearContinueHistory;
   const clearContinueBtn = document.getElementById('clearContinueBtn');
   if (clearContinueBtn) clearContinueBtn.onclick = clearContinueHistory;
+
+  const statsBtn = document.getElementById('nowPlayingStatsBtn');
+  const vspCloseBtn = document.getElementById('vspCloseBtn');
+  const spcWatchBtn = document.getElementById('spcWatchBtn');
+  const spcClearBtn = document.getElementById('spcClearBtn');
+  if (statsBtn) {
+    statsBtn.onclick = (e) => {
+      e.stopPropagation();
+      toggleViewerStatsPopover();
+    };
+  }
+  if (vspCloseBtn) {
+    vspCloseBtn.onclick = (e) => {
+      e.stopPropagation();
+      toggleViewerStatsPopover(false);
+    };
+  }
+  document.addEventListener('click', (e) => {
+    if (isViewerStatsPopoverOpen && !e.target.closest('#nowPlayingStatsWrap')) {
+      toggleViewerStatsPopover(false);
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && isViewerStatsPopoverOpen) {
+      toggleViewerStatsPopover(false);
+    }
+  });
+  if (spcWatchBtn) {
+    spcWatchBtn.onclick = () => {
+      if (!previewedChannel) return;
+      const targetCh = previewedChannel;
+      const list = getCurrentChannelList();
+      const idx = list.findIndex((item) => item.url === targetCh.url);
+      playChannelFromList(targetCh, idx >= 0 ? idx : 0);
+    };
+  }
+  if (spcClearBtn) {
+    spcClearBtn.onclick = () => clearSidebarPreview();
+  }
+  window.addEventListener('pagehide', leaveActiveChannelStats);
+  window.addEventListener('beforeunload', leaveActiveChannelStats);
 
   document.getElementById('addPlaylistModal').onclick = (e) => { if (e.target.id === 'addPlaylistModal') closeAddPlaylistModal(); };
   document.querySelectorAll('.modal-tab').forEach((tab) => {

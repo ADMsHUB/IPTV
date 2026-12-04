@@ -45,6 +45,7 @@ import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSiz
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -66,7 +67,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -76,6 +80,7 @@ import com.example.auth.attemptAutoSignIn
 import com.example.auth.authStateFlow
 import com.example.auth.onGoogleSignInClicked
 import com.example.auth.signOut
+import com.example.data.ChannelStatsRepository
 import com.example.data.FavoritesSyncRepository
 import com.example.data.M3uRepository
 import com.example.data.PreferencesRepository
@@ -86,6 +91,7 @@ import com.example.ui.components.AddAndSettingsDialog
 import com.example.ui.components.AppUpdateBanner
 import com.example.ui.components.ChannelBrowserPanel
 import com.example.ui.components.NativePlayerStage
+import com.example.ui.components.NowPlayingBroadcastBar
 import com.example.ui.components.SleepTimerDialog
 import com.example.ui.components.VideoAnalyzerSheet
 import com.example.ui.components.WebSuiteView
@@ -190,7 +196,8 @@ class MainActivity : ComponentActivity() {
                                     prefsRepo = PreferencesRepository(app),
                                     favoritesSyncRepo = FavoritesSyncRepository(db, auth),
                                     aiRepo = ADMxTVAiRepository(),
-                                    playerManager = ADMxTVPlayerManager(app)
+                                    playerManager = ADMxTVPlayerManager(app),
+                                    channelStatsRepo = ChannelStatsRepository(db)
                                 )
                             }
                         }
@@ -261,7 +268,22 @@ private fun ADMxTVMainScreen(
     val capturedFrame by viewModel.capturedFramePreview.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
+
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> viewModel.onAppStart()
+                Lifecycle.Event.ON_STOP -> viewModel.onAppStop()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     val openUpdateDownload: (com.example.data.AppUpdateInfo) -> Unit = { update ->
         val launched = runCatching {
@@ -403,9 +425,13 @@ private fun ADMxTVMainScreen(
                             onAnalyzeVideo = { viewModel.analyzeCurrentVideo() },
                             onToggleFullscreen = { viewModel.setFullscreen(true) }
                         )
-                        BroadcastTickerStrip(
+                        NowPlayingBroadcastBar(
                             currentChannel = uiState.currentChannel,
-                            channelCount = filteredChannels.size
+                            channelCount = filteredChannels.size,
+                            statsState = uiState.channelStatsState,
+                            isPopoverOpen = uiState.isViewerStatsPopoverOpen,
+                            onTogglePopover = viewModel::toggleViewerStatsPopover,
+                            onDismissPopover = viewModel::dismissViewerStatsPopover
                         )
                     }
 
@@ -419,6 +445,8 @@ private fun ADMxTVMainScreen(
                     ChannelBrowserPanel(
                         channels = filteredChannels,
                         currentChannel = uiState.currentChannel,
+                        previewChannel = uiState.previewChannel,
+                        isPreviewPinned = uiState.isPreviewPinned,
                         selectedCategory = uiState.selectedCategory,
                         activeCustomPlaylistId = uiState.activeCustomPlaylistId,
                         customPlaylists = uiState.customPlaylists,
@@ -438,6 +466,11 @@ private fun ADMxTVMainScreen(
                         onSelectCustomPlaylist = viewModel::selectCustomPlaylist,
                         onDeleteCustomPlaylist = viewModel::deleteCustomPlaylist,
                         onSelectChannel = { viewModel.selectChannel(it) },
+                        onHoverPreview = viewModel::onHoverChannelPreview,
+                        onHoverClear = viewModel::onClearHoverChannelPreview,
+                        onFocusPreview = viewModel::onFocusChannelPreview,
+                        onPinPreview = viewModel::onPinChannelPreview,
+                        onClearPreview = viewModel::clearSidebarPreview,
                         onToggleFavorite = viewModel::toggleFavorite,
                         isSigningIn = isSigningIn,
                         onSignInClick = onSignIn,
@@ -470,13 +503,19 @@ private fun ADMxTVMainScreen(
                         onAnalyzeVideo = { viewModel.analyzeCurrentVideo() },
                         onToggleFullscreen = { viewModel.setFullscreen(true) }
                     )
-                    BroadcastTickerStrip(
+                    NowPlayingBroadcastBar(
                         currentChannel = uiState.currentChannel,
-                        channelCount = filteredChannels.size
+                        channelCount = filteredChannels.size,
+                        statsState = uiState.channelStatsState,
+                        isPopoverOpen = uiState.isViewerStatsPopoverOpen,
+                        onTogglePopover = viewModel::toggleViewerStatsPopover,
+                        onDismissPopover = viewModel::dismissViewerStatsPopover
                     )
                     ChannelBrowserPanel(
                         channels = filteredChannels,
                         currentChannel = uiState.currentChannel,
+                        previewChannel = uiState.previewChannel,
+                        isPreviewPinned = uiState.isPreviewPinned,
                         selectedCategory = uiState.selectedCategory,
                         activeCustomPlaylistId = uiState.activeCustomPlaylistId,
                         customPlaylists = uiState.customPlaylists,
@@ -496,6 +535,11 @@ private fun ADMxTVMainScreen(
                         onSelectCustomPlaylist = viewModel::selectCustomPlaylist,
                         onDeleteCustomPlaylist = viewModel::deleteCustomPlaylist,
                         onSelectChannel = { viewModel.selectChannel(it) },
+                        onHoverPreview = viewModel::onHoverChannelPreview,
+                        onHoverClear = viewModel::onClearHoverChannelPreview,
+                        onFocusPreview = viewModel::onFocusChannelPreview,
+                        onPinPreview = viewModel::onPinChannelPreview,
+                        onClearPreview = viewModel::clearSidebarPreview,
                         onToggleFavorite = viewModel::toggleFavorite,
                         isSigningIn = isSigningIn,
                         onSignInClick = onSignIn,
@@ -734,48 +778,5 @@ private fun ModePill(
                 color = if (selected) Color.White else TextMuted
             )
         }
-    }
-}
-
-@Composable
-private fun BroadcastTickerStrip(
-    currentChannel: com.example.model.Channel?,
-    channelCount: Int
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Color(0xFF0A0E17))
-            .border(1.dp, CardBorder)
-            .padding(horizontal = 12.dp, vertical = 7.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(BroadcastCrimson)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = currentChannel?.let { "NOW PLAYING: ${it.name} (${it.group})" }
-                    ?: "ADMxTV • Ad-Free Global Live Sports, News & Movies",
-                style = MaterialTheme.typography.labelSmall,
-                color = TextMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = "$channelCount channels",
-            style = MaterialTheme.typography.labelSmall,
-            color = ElectricCyan
-        )
     }
 }

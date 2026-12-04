@@ -291,3 +291,113 @@ test("Public metrics doc allows get and +1 increments only while blocking list, 
   await assertFails(liveRef.delete());
 });
 
+test("Channel stats doc supports real-time viewer enter/leave, peak tracking, and blocks listing, deletion, underflow, and bulk jumps", async () => {
+  const guestDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const validChannelKey = "ch_0123456789abcdef0123456789abcdef";
+  const channelRef = guestDb.collection("channel_stats").doc(validChannelKey);
+  const t1 = new Date(Date.now() - 4000);
+
+  // Create initial channel viewer stats (+1 active, +1 total, peak=1, android=1)
+  await assertSucceeds(
+    channelRef.set({
+      channelName: "T Sports HD",
+      group: "Sports",
+      mediaType: "live",
+      activeViewers: 1,
+      totalViews: 1,
+      peakViewers: 1,
+      androidViewers: 1,
+      webViewers: 0,
+      desktopViewers: 0,
+      updatedAt: t1,
+    })
+  );
+
+  // Single document read allowed; collection list & invalid doc IDs denied
+  await assertSucceeds(channelRef.get());
+  await assertFails(guestDb.collection("channel_stats").get());
+  await assertFails(guestDb.collection("channel_stats").doc("bad_id").get());
+
+  // Second viewer joins from Web -> active=2, total=2, peak=2, web=1
+  await assertSucceeds(
+    aliceDb.collection("channel_stats").doc(validChannelKey).update({
+      activeViewers: 2,
+      totalViews: 2,
+      peakViewers: 2,
+      webViewers: 1,
+      updatedAt: new Date(Date.now() - 2000),
+    })
+  );
+
+  // First viewer leaves -> active=1, android=0, peak stays 2
+  await assertSucceeds(
+    channelRef.update({
+      activeViewers: 1,
+      androidViewers: 0,
+      updatedAt: new Date(Date.now() - 1500),
+    })
+  );
+
+  // Second viewer leaves -> active=0, web=0
+  await assertSucceeds(
+    aliceDb.collection("channel_stats").doc(validChannelKey).update({
+      activeViewers: 0,
+      webViewers: 0,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject negative underflow on activeViewers
+  await assertFails(
+    channelRef.update({
+      activeViewers: -1,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Reject bulk counter inflation (+10)
+  await assertFails(
+    channelRef.update({
+      activeViewers: 10,
+      totalViews: 12,
+      peakViewers: 10,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Reject totalViews decrement
+  await assertFails(
+    channelRef.update({
+      totalViews: 1,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Reject channelName mutation or @DocumentId ghost field
+  await assertFails(
+    channelRef.update({
+      channelName: "Hijacked Channel",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    guestDb.collection("channel_stats").doc("ch_fedcba9876543210fedcba9876543210").set({
+      id: "ch_fedcba9876543210fedcba9876543210",
+      channelName: "Ghost Field TV",
+      group: "News",
+      mediaType: "live",
+      activeViewers: 1,
+      totalViews: 1,
+      peakViewers: 1,
+      androidViewers: 0,
+      webViewers: 1,
+      desktopViewers: 0,
+      updatedAt: t1,
+    })
+  );
+
+  // Reject deletion
+  await assertFails(channelRef.delete());
+});
+

@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.ai.ADMxTVAiRepository
 import com.example.data.AppUpdateInfo
 import com.example.data.AppUpdateRepository
+import com.example.data.ChannelStatsRepository
+import com.example.data.ChannelStatsUtils
 import com.example.data.FavoriteChannel
 import com.example.data.FavoritesSyncRepository
 import com.example.data.M3uRepository
@@ -17,6 +19,7 @@ import com.example.model.AppSettings
 import com.example.model.AspectFitMode
 import com.example.model.Channel
 import com.example.model.ChannelCategory
+import com.example.model.ChannelStatsUiState
 import com.example.model.CustomPlaylist
 import com.example.model.PlaybackPosition
 import com.example.model.SortMode
@@ -25,7 +28,10 @@ import com.example.player.ADMxTVPlayerManager
 import com.example.player.PlayerRuntimeState
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -38,6 +44,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private const val TAG = "ADMxTVViewModel"
 private const val STOP_TIMEOUT_MILLIS = 5_000L
@@ -81,6 +89,10 @@ data class ADMxTVUiState(
     val availableUpdate: AppUpdateInfo? = null,
     val isCheckingUpdate: Boolean = false,
     val isUpdateBannerDismissed: Boolean = false,
+    val channelStatsState: ChannelStatsUiState = ChannelStatsUiState.Idle,
+    val isViewerStatsPopoverOpen: Boolean = false,
+    val previewChannel: Channel? = null,
+    val isPreviewPinned: Boolean = false,
     val toastMessage: String? = null
 )
 
@@ -91,7 +103,8 @@ class ADMxTVViewModel(
     private val favoritesSyncRepo: FavoritesSyncRepository,
     private val aiRepo: ADMxTVAiRepository,
     val playerManager: ADMxTVPlayerManager,
-    private val updateRepo: AppUpdateRepository = AppUpdateRepository()
+    private val updateRepo: AppUpdateRepository = AppUpdateRepository(),
+    private val channelStatsRepo: ChannelStatsRepository = ChannelStatsRepository(null)
 ) : ViewModel() {
 
     val playerState: StateFlow<PlayerRuntimeState> = playerManager.state
@@ -170,6 +183,10 @@ class ADMxTVViewModel(
     private var sleepTimerJob: Job? = null
     private var autoSkipJob: Job? = null
     private var videoAnalysisJob: Job? = null
+    private var statsObserveJob: Job? = null
+    private val statsSessionMutex = Mutex()
+    @Volatile
+    private var activeStatsSessionKey: String? = null
     private var initialPinChecked = false
     private var initialAutoPlayDone = false
     private var startupProbeRemaining = 0
@@ -482,13 +499,20 @@ class ADMxTVViewModel(
 
     fun setExperienceMode(mode: AppExperienceMode) {
         if (mode == _uiState.value.experienceMode) return
-        _uiState.value = _uiState.value.copy(experienceMode = mode)
+        _uiState.value = _uiState.value.copy(
+            experienceMode = mode,
+            isViewerStatsPopoverOpen = false
+        )
         if (mode == AppExperienceMode.WEB_SUITE) {
             playerManager.stop()
+            switchStatsPresence(null)
         } else if (mode == AppExperienceMode.NATIVE_PLAYER) {
             val ch = _uiState.value.currentChannel
-            if (ch != null && uiState.value.settings.autoPlay && !_uiState.value.isPinLocked) {
-                retryCurrentStream()
+            if (ch != null) {
+                if (uiState.value.settings.autoPlay && !_uiState.value.isPinLocked) {
+                    retryCurrentStream()
+                }
+                switchStatsPresence(ch)
             }
         }
     }
@@ -504,7 +528,9 @@ class ADMxTVViewModel(
         autoSkipJob?.cancel()
         _uiState.value = _uiState.value.copy(
             currentChannel = channel,
-            autoSkipCountdown = 0
+            autoSkipCountdown = 0,
+            previewChannel = if (fromUser) null else _uiState.value.previewChannel,
+            isPreviewPinned = if (fromUser) false else _uiState.value.isPreviewPinned
         )
 
         val savedPos = if (channel.isMovie) {
@@ -520,6 +546,7 @@ class ADMxTVViewModel(
             userAgent = channel.userAgent,
             referrer = channel.referrer
         )
+        switchStatsPresence(channel)
         viewModelScope.launch {
             prefsRepo.addRecent(channel.name)
         }
@@ -850,10 +877,172 @@ class ADMxTVViewModel(
         }
     }
 
+    fun toggleViewerStatsPopover() {
+        _uiState.value = _uiState.value.copy(
+            isViewerStatsPopoverOpen = !_uiState.value.isViewerStatsPopoverOpen
+        )
+    }
+
+    fun dismissViewerStatsPopover() {
+        if (_uiState.value.isViewerStatsPopoverOpen) {
+            _uiState.value = _uiState.value.copy(isViewerStatsPopoverOpen = false)
+        }
+    }
+
+    fun onHoverChannelPreview(channel: Channel) {
+        if (!_uiState.value.isPreviewPinned) {
+            _uiState.value = _uiState.value.copy(previewChannel = channel)
+        }
+    }
+
+    fun onClearHoverChannelPreview(channel: Channel) {
+        if (!_uiState.value.isPreviewPinned && _uiState.value.previewChannel?.id == channel.id) {
+            _uiState.value = _uiState.value.copy(previewChannel = null)
+        }
+    }
+
+    fun onFocusChannelPreview(channel: Channel) {
+        if (!_uiState.value.isPreviewPinned) {
+            _uiState.value = _uiState.value.copy(previewChannel = channel)
+        }
+    }
+
+    fun onPinChannelPreview(channel: Channel) {
+        _uiState.value = _uiState.value.copy(
+            previewChannel = channel,
+            isPreviewPinned = true
+        )
+    }
+
+    fun clearSidebarPreview() {
+        _uiState.value = _uiState.value.copy(
+            previewChannel = null,
+            isPreviewPinned = false
+        )
+    }
+
+    fun onAppStart() {
+        val current = _uiState.value.currentChannel
+        if (_uiState.value.experienceMode == AppExperienceMode.NATIVE_PLAYER &&
+            current != null &&
+            activeStatsSessionKey == null
+        ) {
+            switchStatsPresence(current)
+        }
+    }
+
+    fun onAppStop() {
+        if (activeStatsSessionKey != null) {
+            switchStatsPresence(null)
+        }
+    }
+
+    private fun switchStatsPresence(target: Channel?) {
+        statsObserveJob?.cancel()
+        if (target == null) {
+            _uiState.value = _uiState.value.copy(
+                channelStatsState = ChannelStatsUiState.Idle,
+                isViewerStatsPopoverOpen = false
+            )
+        } else if (!channelStatsRepo.isConfigured) {
+            _uiState.value = _uiState.value.copy(
+                channelStatsState = ChannelStatsUiState.Unavailable(
+                    "Firebase config not active in this build; live counters are offline."
+                )
+            )
+        } else {
+            _uiState.value = _uiState.value.copy(channelStatsState = ChannelStatsUiState.Loading)
+        }
+
+        viewModelScope.launch {
+            statsSessionMutex.withLock {
+                val previousKey = activeStatsSessionKey
+                if (previousKey != null) {
+                    activeStatsSessionKey = null
+                    channelStatsRepo.leaveChannelSession(previousKey)
+                }
+
+                if (target == null ||
+                    !channelStatsRepo.isConfigured ||
+                    _uiState.value.experienceMode != AppExperienceMode.NATIVE_PLAYER ||
+                    _uiState.value.currentChannel?.streamUrl != target.streamUrl
+                ) {
+                    return@withLock
+                }
+
+                val targetKey = ChannelStatsUtils.channelKey(target.streamUrl, target.name)
+                statsObserveJob = viewModelScope.launch {
+                    channelStatsRepo.observeChannelStats(target)
+                        .catch { err ->
+                            _uiState.value = _uiState.value.copy(
+                                channelStatsState = ChannelStatsUiState.Unavailable(
+                                    err.localizedMessage ?: "Live stats temporarily unavailable"
+                                )
+                            )
+                        }
+                        .collect { stats ->
+                            if (_uiState.value.currentChannel?.streamUrl == target.streamUrl) {
+                                _uiState.value = _uiState.value.copy(
+                                    channelStatsState = if (stats != null) {
+                                        ChannelStatsUiState.Live(
+                                            channelKey = targetKey,
+                                            channelName = stats.channelName.ifBlank { target.name },
+                                            group = stats.group.ifBlank { target.group.ifBlank { "General" } },
+                                            mediaType = stats.mediaType,
+                                            activeViewers = stats.activeViewers,
+                                            totalViews = stats.totalViews,
+                                            peakViewers = stats.peakViewers,
+                                            androidViewers = stats.androidViewers,
+                                            webViewers = stats.webViewers,
+                                            desktopViewers = stats.desktopViewers,
+                                            isRealtimeConnected = true
+                                        )
+                                    } else {
+                                        ChannelStatsUiState.Live(
+                                            channelKey = targetKey,
+                                            channelName = target.name,
+                                            group = target.group.ifBlank { "General" },
+                                            mediaType = if (target.isMovie) "movie" else "live",
+                                            activeViewers = 1L,
+                                            totalViews = 1L,
+                                            peakViewers = 1L,
+                                            androidViewers = 1L,
+                                            webViewers = 0L,
+                                            desktopViewers = 0L,
+                                            isRealtimeConnected = true
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                }
+
+                val enterResult = channelStatsRepo.enterChannelSession(target)
+                if (enterResult.isSuccess) {
+                    activeStatsSessionKey = enterResult.getOrNull()
+                } else if (_uiState.value.channelStatsState is ChannelStatsUiState.Loading) {
+                    _uiState.value = _uiState.value.copy(
+                        channelStatsState = ChannelStatsUiState.Unavailable(
+                            enterResult.exceptionOrNull()?.localizedMessage ?: "Unable to connect live stats"
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     override fun onCleared() {
         sleepTimerJob?.cancel()
         autoSkipJob?.cancel()
         videoAnalysisJob?.cancel()
+        statsObserveJob?.cancel()
+        val keyToLeave = activeStatsSessionKey
+        activeStatsSessionKey = null
+        if (keyToLeave != null) {
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                channelStatsRepo.leaveChannelSession(keyToLeave)
+            }
+        }
         playerManager.release()
         super.onCleared()
     }

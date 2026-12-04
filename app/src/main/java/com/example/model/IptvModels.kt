@@ -88,3 +88,23 @@ sealed interface VideoAnalysisUiState {
     data class Success(val text: String) : VideoAnalysisUiState
     data class Error(val message: String) : VideoAnalysisUiState
 }
+
+sealed interface ChannelStatsUiState {
+    data object Idle : ChannelStatsUiState
+    data object Loading : ChannelStatsUiState
+    data class Live(
+        val channelKey: String,
+        val channelName: String,
+        val group: String,
+        val mediaType: String,
+        val activeViewers: Long,
+        val totalViews: Long,
+        val peakViewers: Long,
+        val androidViewers: Long,
+        val webViewers: Long,
+        val desktopViewers: Long,
+        val isRealtimeConnected: Boolean = true
+    ) : ChannelStatsUiState
+    data class Unavailable(val reason: String) : ChannelStatsUiState
+}
+

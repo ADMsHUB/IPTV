@@ -116,6 +116,49 @@
         "webDownloads",
         "updatedAt"
       ]
+    },
+    "ChannelStats": {
+      "title": "ChannelStats",
+      "description": "Real-time concurrent audience and cumulative view counters per channel across Android, Web, and Desktop.",
+      "type": "object",
+      "properties": {
+        "channelName": {
+          "type": "string",
+          "description": "Normalized display title of the channel or movie."
+        },
+        "group": {
+          "type": "string",
+          "description": "Category group label (e.g., Sports, News, Movies)."
+        },
+        "mediaType": {
+          "type": "string",
+          "enum": ["live", "movie"],
+          "description": "Whether the stream is a live channel or VOD movie."
+        },
+        "activeViewers": { "type": "integer" },
+        "totalViews": { "type": "integer" },
+        "peakViewers": { "type": "integer" },
+        "androidViewers": { "type": "integer" },
+        "webViewers": { "type": "integer" },
+        "desktopViewers": { "type": "integer" },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest viewer presence update."
+        }
+      },
+      "required": [
+        "channelName",
+        "group",
+        "mediaType",
+        "activeViewers",
+        "totalViews",
+        "peakViewers",
+        "androidViewers",
+        "webViewers",
+        "desktopViewers",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -136,6 +179,12 @@
         "$ref": "#/entities/PublicMetrics"
       },
       "description": "Singleton 'live' telemetry document tracking total users, guest sessions, and per-device app downloads."
+    },
+    "/channel_stats/{channelKey}": {
+      "schema": {
+        "$ref": "#/entities/ChannelStats"
+      },
+      "description": "Per-channel real-time viewer count, peak concurrency, total views, and platform distribution."
     }
   }
 }

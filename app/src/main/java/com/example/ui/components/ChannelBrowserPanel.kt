@@ -1,9 +1,13 @@
 package com.example.ui.components
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,10 +45,12 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -67,16 +73,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.R
 import com.example.data.M3uRepository
 import com.example.model.AiSearchUiState
 import com.example.model.Channel
@@ -85,6 +98,7 @@ import com.example.model.CustomPlaylist
 import com.example.model.PlaybackPosition
 import com.example.model.SortMode
 import com.example.ui.FavoritesSyncUiState
+import com.example.ui.theme.AmberGold
 import com.example.ui.theme.BroadcastCrimson
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardSlate
@@ -100,6 +114,8 @@ import com.example.ui.theme.TextMuted
 fun ChannelBrowserPanel(
     channels: List<Channel>,
     currentChannel: Channel?,
+    previewChannel: Channel?,
+    isPreviewPinned: Boolean,
     selectedCategory: ChannelCategory,
     activeCustomPlaylistId: String?,
     customPlaylists: List<CustomPlaylist>,
@@ -119,6 +135,11 @@ fun ChannelBrowserPanel(
     onSelectCustomPlaylist: (CustomPlaylist) -> Unit,
     onDeleteCustomPlaylist: (String) -> Unit,
     onSelectChannel: (Channel) -> Unit,
+    onHoverPreview: (Channel) -> Unit,
+    onHoverClear: (Channel) -> Unit,
+    onFocusPreview: (Channel) -> Unit,
+    onPinPreview: (Channel) -> Unit,
+    onClearPreview: () -> Unit,
     onToggleFavorite: (Channel) -> Unit,
     isSigningIn: Boolean = false,
     onSignInClick: () -> Unit,
@@ -134,6 +155,14 @@ fun ChannelBrowserPanel(
             .fillMaxSize()
             .background(ElevatedSlate)
     ) {
+        // Pinned Thumbnail Preview Panel at top of Sidebar
+        SidebarPreviewPanel(
+            previewChannel = previewChannel,
+            currentChannel = currentChannel,
+            isPreviewPinned = isPreviewPinned,
+            onWatchChannel = onSelectChannel,
+            onClearPreview = onClearPreview
+        )
         // Search Bar + Gemini 3.1 Flash Lite AI Find CTA
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -485,6 +514,7 @@ fun ChannelBrowserPanel(
                         key = { idx, ch -> "${idx}_${ch.id}" }
                     ) { idx, channel ->
                         val isActive = currentChannel?.streamUrl == channel.streamUrl
+                        val isPreviewed = previewChannel?.id == channel.id
                         val isFav = favorites.any { it.equals(channel.name, ignoreCase = true) }
                         val savedPos = playbackPositions[channel.streamUrl]
 
@@ -492,9 +522,14 @@ fun ChannelBrowserPanel(
                             MoviePosterCard(
                                 channel = channel,
                                 isActive = isActive,
+                                isPreviewed = isPreviewed,
                                 isFavorite = isFav,
                                 playbackPosition = savedPos,
                                 onSelect = { onSelectChannel(channel) },
+                                onHoverPreview = { onHoverPreview(channel) },
+                                onHoverClear = { onHoverClear(channel) },
+                                onFocusPreview = { onFocusPreview(channel) },
+                                onPinPreview = { onPinPreview(channel) },
                                 onToggleFavorite = { onToggleFavorite(channel) }
                             )
                         } else {
@@ -502,8 +537,13 @@ fun ChannelBrowserPanel(
                                 index = idx + 1,
                                 channel = channel,
                                 isActive = isActive,
+                                isPreviewed = isPreviewed,
                                 isFavorite = isFav,
                                 onSelect = { onSelectChannel(channel) },
+                                onHoverPreview = { onHoverPreview(channel) },
+                                onHoverClear = { onHoverClear(channel) },
+                                onFocusPreview = { onFocusPreview(channel) },
+                                onPinPreview = { onPinPreview(channel) },
                                 onToggleFavorite = { onToggleFavorite(channel) }
                             )
                         }
@@ -823,31 +863,251 @@ private fun AiSearchResultStrip(
 }
 
 @Composable
+private fun SidebarPreviewPanel(
+    previewChannel: Channel?,
+    currentChannel: Channel?,
+    isPreviewPinned: Boolean,
+    onWatchChannel: (Channel) -> Unit,
+    onClearPreview: () -> Unit
+) {
+    val targetChannel = previewChannel ?: currentChannel
+    val isPreviewingOther = previewChannel != null && previewChannel.streamUrl != currentChannel?.streamUrl
+    val hasExplicitPreview = previewChannel != null
+
+    Surface(
+        color = CardSlate,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(
+            width = 1.dp,
+            color = when {
+                isPreviewingOther -> ElectricCyan.copy(alpha = 0.55f)
+                targetChannel != null -> CardBorder
+                else -> CardBorder
+            }
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .padding(top = 10.dp)
+            .testTag("sidebar_preview_panel")
+    ) {
+        if (targetChannel == null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Visibility,
+                    contentDescription = "Sidebar preview",
+                    tint = ElectricCyan,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = stringResource(R.string.preview_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        } else {
+            Crossfade(
+                targetState = targetChannel,
+                animationSpec = tween(durationMillis = 180),
+                label = "sidebar_preview_crossfade"
+            ) { ch ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(106.dp)
+                            .height(64.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        ElectricCyan.copy(alpha = 0.16f),
+                                        Color(0xFF070B12)
+                                    )
+                                )
+                            )
+                            .border(1.dp, CardBorder, RoundedCornerShape(8.dp))
+                    ) {
+                        AsyncImage(
+                            model = ch.logoUrl.ifBlank {
+                                if (ch.isMovie) M3uRepository.DEFAULT_MOVIE_POSTER
+                                else M3uRepository.DEFAULT_CHANNEL_LOGO
+                            },
+                            contentDescription = ch.name,
+                            contentScale = if (ch.isMovie) ContentScale.Crop else ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(if (ch.isMovie) 0.dp else 6.dp)
+                        )
+                        Surface(
+                            color = if (ch.isMovie) AmberGold else BroadcastCrimson,
+                            shape = RoundedCornerShape(4.dp),
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(4.dp)
+                        ) {
+                            Text(
+                                text = if (ch.isMovie) "VOD" else "LIVE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (ch.isMovie) Color(0xFF080C14) else Color.White,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = when {
+                                    isPreviewPinned -> "PINNED PREVIEW"
+                                    isPreviewingOther -> "PREVIEWING"
+                                    else -> "NOW WATCHING"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isPreviewingOther || isPreviewPinned) ElectricCyan else LiveEmerald,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                            if (hasExplicitPreview) {
+                                IconButton(
+                                    onClick = onClearPreview,
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .testTag("clear_preview_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Clear preview",
+                                        tint = TextMuted,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = ch.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val subtitle = buildString {
+                            append(ch.group.ifBlank { "Live TV" })
+                            if (ch.tmdbYear.isNotBlank()) append(" • ${ch.tmdbYear}")
+                            if (ch.tmdbRating.isNotBlank()) append(" • ★ ${ch.tmdbRating}")
+                        }
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (isPreviewingOther) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Button(
+                                onClick = { onWatchChannel(ch) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = BroadcastCrimson,
+                                    contentColor = Color.White
+                                ),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .height(30.dp)
+                                    .testTag("preview_watch_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PlayArrow,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.preview_watch_now),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
 private fun LiveChannelCard(
     index: Int,
     channel: Channel,
     isActive: Boolean,
+    isPreviewed: Boolean,
     isFavorite: Boolean,
     onSelect: () -> Unit,
+    onHoverPreview: () -> Unit,
+    onHoverClear: () -> Unit,
+    onFocusPreview: () -> Unit,
+    onPinPreview: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     var isFocused by remember { mutableStateOf(false) }
     val borderColor = when {
         isActive -> BroadcastCrimson
-        isFocused -> ElectricCyan
+        isFocused || isPreviewed -> ElectricCyan
         else -> CardBorder
     }
 
     Surface(
         color = if (isActive) CardSlateActive else CardSlate,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(if (isActive || isFocused) 1.5.dp else 1.dp, borderColor),
+        border = BorderStroke(if (isActive || isFocused || isPreviewed) 1.5.dp else 1.dp, borderColor),
         modifier = Modifier
             .fillMaxWidth()
-            .onFocusChanged { isFocused = it.isFocused }
+            .pointerInput(channel.id) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        when (event.type) {
+                            PointerEventType.Enter -> onHoverPreview()
+                            PointerEventType.Exit -> onHoverClear()
+                        }
+                    }
+                }
+            }
+            .onFocusChanged {
+                isFocused = it.isFocused
+                if (it.isFocused) onFocusPreview()
+            }
             .focusable()
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onSelect)
+            .combinedClickable(
+                onClick = onSelect,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onPinPreview()
+                }
+            )
             .testTag("channel_card_${channel.id}")
     ) {
         Box(modifier = Modifier.padding(8.dp)) {
@@ -915,32 +1175,59 @@ private fun LiveChannelCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MoviePosterCard(
     channel: Channel,
     isActive: Boolean,
+    isPreviewed: Boolean,
     isFavorite: Boolean,
     playbackPosition: PlaybackPosition?,
     onSelect: () -> Unit,
+    onHoverPreview: () -> Unit,
+    onHoverClear: () -> Unit,
+    onFocusPreview: () -> Unit,
+    onPinPreview: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     var isFocused by remember { mutableStateOf(false) }
     val borderColor = when {
         isActive -> BroadcastCrimson
-        isFocused -> ElectricCyan
+        isFocused || isPreviewed -> ElectricCyan
         else -> CardBorder
     }
 
     Surface(
         color = if (isActive) CardSlateActive else CardSlate,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(if (isActive || isFocused) 1.5.dp else 1.dp, borderColor),
+        border = BorderStroke(if (isActive || isFocused || isPreviewed) 1.5.dp else 1.dp, borderColor),
         modifier = Modifier
             .fillMaxWidth()
-            .onFocusChanged { isFocused = it.isFocused }
+            .pointerInput(channel.id) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        when (event.type) {
+                            PointerEventType.Enter -> onHoverPreview()
+                            PointerEventType.Exit -> onHoverClear()
+                        }
+                    }
+                }
+            }
+            .onFocusChanged {
+                isFocused = it.isFocused
+                if (it.isFocused) onFocusPreview()
+            }
             .focusable()
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onSelect)
+            .combinedClickable(
+                onClick = onSelect,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onPinPreview()
+                }
+            )
             .testTag("movie_card_${channel.id}")
     ) {
         Column {
