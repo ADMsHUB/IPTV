@@ -1,6 +1,6 @@
 # Firebase Hosting Cloud Edge Deployment (authored & maintained with @ABsUP)
 name: "🔥 ADMxTV // ABxAG Firebase Hosting"
-run-name: "🔥 ABxAG FIREBASE • ${{ github.ref_name }} • CLOUD EDGE DEPLOY"
+run-name: "🔥 ABxAG FIREBASE • ${{ github.event.inputs.target_channel || 'live' }} • ${{ github.ref_name }}"
 
 on:
   push:
@@ -8,19 +8,104 @@ on:
       - AB
       - main
       - master
+    paths-ignore:
+      - "AUTHORS.md"
+      - "CHANGELOG.md"
+      - "README.md"
+      - "CITATION.cff"
+      - "app/**"
+      - "desktop/**"
+      - "ios/**"
+      - ".githooks/**"
   workflow_dispatch:
+    inputs:
+      target_channel:
+        description: "Firebase Hosting channel ('live' for production, 'staging' for 14-day test channel)"
+        required: true
+        type: choice
+        default: "live"
+        options:
+          - live
+          - staging
+      deploy_firestore_rules:
+        description: "Also deploy firestore.rules to Firestore database"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  checks: write
+
+concurrency:
+  group: "firebase-hosting-${{ github.event.inputs.target_channel || 'live' }}-${{ github.ref }}"
+  cancel-in-progress: false
 
 jobs:
-  deploy_firebase_hosting:
-    name: 🔥 01 // FIREBASE HOSTING DEPLOY
+  validate:
+    name: 🛡️ 01 // VALIDATE HOSTING BUNDLE
     runs-on: ubuntu-latest
+    outputs:
+      started: ${{ steps.timer.outputs.started }}
     steps:
-      - name: ⏱️ Mark deployment start timestamp
+      - name: ⏱️ Mark pipeline start timestamp
         id: timer
         run: echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - name: 📥 Checkout repository
         uses: actions/checkout@v4
+
+      - name: 🛡️ Verify no secret config files are tracked in Git
+        shell: bash
+        run: |
+          set -euo pipefail
+          FORBIDDEN=$(git ls-files | grep -E '(^|/)(\.env(\..+)?|google-services\.json|GoogleService-Info\.plist|firebase_applet_config\.xml|firebase-config\.json|.*service[-_]?account.*\.json|.*firebase-adminsdk.*\.json)$' | grep -vE '^\.env\.example$|^public/firebase-config\.example\.json$' || true)
+          if [ -n "$FORBIDDEN" ]; then
+            echo "❌ Secret file(s) tracked in Git:"
+            echo "$FORBIDDEN"
+            exit 1
+          fi
+          if git grep -nE 'AIza[0-9A-Za-z_-]{20,}|GEMINI_API_KEY\s*=\s*["'\'']?[A-Za-z0-9_-]{12,}|-----BEGIN ([A-Z0-9 ]+ )?PRIVATE KEY-----' -- ':!.github/workflows/*' ':!.githooks/*' ':!.env.example' ':!public/firebase-config.example.json'; then
+            echo "❌ Detected literal API key or private key in tracked files!"
+            exit 1
+          fi
+
+      - name: 🟢 Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 🔍 Validate Web scripts & Firebase configuration
+        run: |
+          node --check public/app.js
+          node --check public/portal.js
+          node --check public/sw.js
+          node --check .github/scripts/abxag-workflow-ui.js
+          node -e "
+            const fs = require('fs');
+            const fb = JSON.parse(fs.readFileSync('firebase.json', 'utf8'));
+            if (!fb.hosting || fb.hosting.public !== 'public') throw new Error('Invalid firebase.json hosting.public');
+            JSON.parse(fs.readFileSync('.firebaserc', 'utf8'));
+            JSON.parse(fs.readFileSync('public/firebase-config.example.json', 'utf8'));
+            if (!fs.existsSync('public/WEB/index.html')) throw new Error('Missing public/WEB/index.html');
+            if (!fs.existsSync('public/index.html')) throw new Error('Missing public/index.html');
+          "
+
+  deploy:
+    name: 🔥 02 // DEPLOY CLOUD EDGE
+    needs: validate
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.event.inputs.target_channel == 'staging' && 'firebase-staging' || 'firebase-live' }}
+      url: ${{ steps.firebase_live.outputs.details_url || steps.firebase_staging.outputs.details_url || 'https://livefyiptv.web.app/' }}
+    steps:
+      - name: 📥 Checkout repository
+        uses: actions/checkout@v4
+
+      - name: 🟢 Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
 
       - name: 🔧 Inject runtime Firebase Web config
         env:
@@ -33,16 +118,53 @@ jobs:
               cfg.apiKey = process.env.FIREBASE_WEB_API_KEY;
               fs.writeFileSync('public/firebase-config.json', JSON.stringify(cfg, null, 2) + '\n');
             "
+            echo "Injected runtime firebase-config.json for hosting deploy."
+          else
+            echo "::notice::FIREBASE_WEB_API_KEY secret is not set; using fallback Firebase Hosting init.json."
           fi
 
-      - name: 🚀 Deploy to Firebase Hosting (livefyiptv.web.app)
-        if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+      - name: 🛡️ Deploy Firestore Security Rules (optional)
+        if: ${{ github.event.inputs.deploy_firestore_rules == 'true' && secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          SA_FILE="${RUNNER_TEMP}/firebase-sa.json"
+          trap 'rm -f "$SA_FILE"' EXIT
+          printf '%s\n' "$FIREBASE_SERVICE_ACCOUNT" > "$SA_FILE"
+          GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE" npx --yes firebase-tools deploy \
+            --only firestore:rules \
+            --project gen-lang-client-0569752142 \
+            --non-interactive
+
+      - name: 🚀 Deploy to Firebase Hosting (Live · livefyiptv.web.app)
+        id: firebase_live
+        if: ${{ (github.event.inputs.target_channel || 'live') == 'live' && secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           channelId: live
           projectId: gen-lang-client-0569752142
+
+      - name: 🧪 Deploy to Firebase Hosting (Staging · 14d preview)
+        id: firebase_staging
+        if: ${{ github.event.inputs.target_channel == 'staging' && secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          channelId: staging
+          expires: 14d
+          projectId: gen-lang-client-0569752142
+
+      - name: ℹ️ Notice when FIREBASE_SERVICE_ACCOUNT is not configured
+        if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT == '' }}
+        run: |
+          echo "::notice::Skipping Firebase Hosting upload because FIREBASE_SERVICE_ACCOUNT secret is not configured."
+
+      - name: 🧹 Clean temporary runtime config
+        if: ${{ always() }}
+        run: rm -f public/firebase-config.json "${RUNNER_TEMP}/firebase-sa.json"
 
       - name: 📊 Publish ABxAG Firebase Hosting telemetry
         if: ${{ always() }}
@@ -51,9 +173,13 @@ jobs:
           SA_CONFIGURED: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
           FB_CONFIGURED: ${{ secrets.FIREBASE_WEB_API_KEY != '' }}
         run: |
-          if command -v node >/dev/null 2>&1; then
-            node .github/scripts/abxag-workflow-ui.js \
-              --mode=firebase-deploy \
-              --status="${{ job.status }}" \
-              --started="${{ steps.timer.outputs.started }}"
-          fi
+          DEPLOY_URL="${{ steps.firebase_live.outputs.details_url || steps.firebase_staging.outputs.details_url || 'https://livefyiptv.web.app/' }}"
+          CHANNEL="${{ github.event.inputs.target_channel || 'live' }}"
+          RULES_SYNCED="${{ github.event.inputs.deploy_firestore_rules || 'false' }}"
+          node .github/scripts/abxag-workflow-ui.js \
+            --mode=firebase-deploy \
+            --status="${{ job.status }}" \
+            --started="${{ needs.validate.outputs.started }}" \
+            --channel="${CHANNEL}" \
+            --url="${DEPLOY_URL}" \
+            --rules="${RULES_SYNCED}"

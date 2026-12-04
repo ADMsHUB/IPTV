@@ -296,38 +296,60 @@ function handlePagesDeploy(args) {
 function handleFirebaseDeploy(args) {
   const status = args.status || 'success';
   const duration = formatDurationFromIso(args.started);
+  const channel = args.channel || 'live';
+  const deployUrl = args.url || 'https://livefyiptv.web.app/';
+  const rulesSynced = args.rules === 'true';
   const saReady = process.env.SA_CONFIGURED === 'true';
   const fbKeyReady = process.env.FB_CONFIGURED === 'true';
   const stats = scanDirectoryBreakdown('public');
   const mb = (stats.bytes / 1048576).toFixed(2);
+  const isLive = channel === 'live';
+
+  const rows = [
+    {
+      col1: isLive ? '🔥 Primary Edge' : `🧪 Preview (${channel})`,
+      col2: deployUrl,
+      col3: saReady ? badge(status) : '⏭️ **NO SERVICE ACCOUNT**',
+    },
+  ];
+
+  if (isLive) {
+    rows.push({
+      col1: '🔥 Mirror Edge',
+      col2: 'https://livefyiptv.firebaseapp.com/',
+      col3: saReady ? '🟢 **SYNCED**' : '⏭️ **SKIPPED**',
+    });
+  }
+
+  rows.push({
+    col1: '🔐 Runtime Web Config',
+    col2: 'FIREBASE_WEB_API_KEY',
+    col3: fbKeyReady ? '🟢 **INJECTED**' : '⚪ **EXAMPLE**',
+  });
+
+  if (rulesSynced) {
+    rows.push({
+      col1: '🛡️ Firestore Rules',
+      col2: 'firestore.rules',
+      col3: saReady ? '🟢 **DEPLOYED**' : '⏭️ **SKIPPED**',
+    });
+  }
 
   writeSummary(renderWorkflowCard({
-    title: '🔥 ABxAG // FIREBASE HOSTING',
-    subtitle: 'CLOUD EDGE HOSTING TELEMETRY',
+    title: isLive ? '🔥 ABxAG // FIREBASE HOSTING' : `🧪 ABxAG // FIREBASE PREVIEW (${channel})`,
+    subtitle: isLive ? 'CLOUD EDGE HOSTING TELEMETRY' : 'EPHEMERAL PR / STAGING PREVIEW',
     status,
     pct: 100,
     duration,
     metrics: [
-      { label: 'Firebase Project', value: '`gen-lang-client-0569752142` (`live` channel)' },
-      { label: 'Public Payload', value: `\`${stats.files} files\` (**${mb} MB**)` },
+      { label: 'Firebase Project', value: `\`gen-lang-client-0569752142\` (\`${channel}\` channel)` },
+      { label: 'Hosting Site', value: '`livefyiptv` (`public/`)' },
+      { label: 'Public Payload', value: `\`${stats.files} files\` (**${mb} MB** · ${stats.html} HTML · ${stats.scripts} JS/CSS/JSON)` },
     ],
-    rows: [
-      {
-        col1: '🔥 Primary Edge',
-        col2: 'https://livefyiptv.web.app/',
-        col3: saReady ? badge(status) : '⏭️ **NO SERVICE ACCOUNT**',
-      },
-      {
-        col1: '🔥 Mirror Edge',
-        col2: 'https://livefyiptv.firebaseapp.com/',
-        col3: saReady ? '🟢 **SYNCED**' : '⏭️ **SKIPPED**',
-      },
-      {
-        col1: '🔐 Runtime Web Config',
-        col2: 'FIREBASE_WEB_API_KEY',
-        col3: fbKeyReady ? '🟢 **INJECTED**' : '⚪ **EXAMPLE**',
-      },
-    ],
+    rows,
+    notes: saReady
+      ? [`🌐 **Live Endpoint:** [${deployUrl}](${deployUrl})`]
+      : ['⚠️ **Setup Needed:** Add `FIREBASE_SERVICE_ACCOUNT` and `FIREBASE_WEB_API_KEY` in GitHub Repository Secrets to enable live Firebase Hosting deploys.'],
   }));
 }
 
