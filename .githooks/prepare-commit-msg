@@ -7,21 +7,19 @@ if [ -z "$COMMIT_MSG_FILE" ] || [ ! -f "$COMMIT_MSG_FILE" ]; then
   exit 0
 fi
 
-AUTHOR_NAME="$(git config user.name 2>/dev/null || echo "")"
-AUTHOR_EMAIL="$(git config user.email 2>/dev/null || echo "278271922+ABsUP@users.noreply.github.com")"
+ABSUP_ID_EMAIL="$(
+  node -e "
+    fetch('https://api.github.com/users/ABsUP', { headers: { 'User-Agent': 'ADMxTV-Hook' } })
+      .then(r => r.ok ? r.json() : null)
+      .then(u => console.log(u && u.id ? (u.id + '+ABsUP@users.noreply.github.com') : '278271922+ABsUP@users.noreply.github.com'))
+      .catch(() => console.log('278271922+ABsUP@users.noreply.github.com'));
+  " 2>/dev/null || echo "278271922+ABsUP@users.noreply.github.com"
+)"
 
 if ! grep -qi "Primary-Author: @ABsUP" "$COMMIT_MSG_FILE"; then
   printf '\nPrimary-Author: @ABsUP <https://github.com/ABsUP>\n' >> "$COMMIT_MSG_FILE"
 fi
 
-if [ "$AUTHOR_NAME" != "ABsUP" ] && ! grep -qi "Co-authored-by: ABsUP" "$COMMIT_MSG_FILE"; then
-  ABSUP_ID_EMAIL="$(
-    node -e "
-      fetch('https://api.github.com/users/ABsUP', { headers: { 'User-Agent': 'ADMxTV-Hook' } })
-        .then(r => r.ok ? r.json() : null)
-        .then(u => console.log(u && u.id ? (u.id + '+ABsUP@users.noreply.github.com') : '278271922+ABsUP@users.noreply.github.com'))
-        .catch(() => console.log('278271922+ABsUP@users.noreply.github.com'));
-    " 2>/dev/null || echo "278271922+ABsUP@users.noreply.github.com"
-  )"
+if ! grep -qi "Co-authored-by: ABsUP" "$COMMIT_MSG_FILE"; then
   printf 'Co-authored-by: ABsUP <%s>\n' "$ABSUP_ID_EMAIL" >> "$COMMIT_MSG_FILE"
 fi

@@ -336,7 +336,7 @@ function handleFirebaseDeploy(args) {
   }
 
   writeSummary(renderWorkflowCard({
-    title: isLive ? '🔥 ABxAG // FIREBASE HOSTING' : `🧪 ABxAG // FIREBASE PREVIEW (${channel})`,
+    title: isLive ? '🔥 FIREBASE WEB APP // ABxAG' : `🧪 FIREBASE WEB APP // PR PREVIEW (${channel})`,
     subtitle: isLive ? 'CLOUD EDGE HOSTING TELEMETRY' : 'EPHEMERAL PR / STAGING PREVIEW',
     status,
     pct: 100,

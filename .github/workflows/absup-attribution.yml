@@ -4,6 +4,15 @@ run-name: "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC"
 
 on:
   workflow_dispatch:
+    inputs:
+      attribution_mode:
+        description: "Attribution mode ('amend-and-sync' sets @ABsUP on latest commit + AUTHORS.md; 'sync-authors-only' updates AUTHORS.md only)"
+        required: true
+        type: choice
+        default: "amend-and-sync"
+        options:
+          - amend-and-sync
+          - sync-authors-only
   schedule:
     - cron: "0 0 * * *"
   push:
@@ -25,7 +34,7 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'schedule' ||
       ((github.ref_name == github.event.repository.default_branch || contains(fromJSON('["AB","main","master"]'), github.ref_name)) &&
-       github.event.head_commit.author.name != 'ABsUP' &&
+       (github.event.head_commit.author.name != 'ABsUP' || !contains(github.event.head_commit.message, 'Co-authored-by: ABsUP')) &&
        !contains(github.event.head_commit.message, 'chore(contributors):'))
     runs-on: ubuntu-latest
     steps:
@@ -44,10 +53,11 @@ jobs:
         with:
           node-version: "20"
 
-      - name: 🧬 Sync AUTHORS.md attributed to @ABsUP
+      - name: 🧬 Attribute latest commit & AUTHORS.md to @ABsUP
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          ATTR_MODE: ${{ github.event.inputs.attribution_mode || 'amend-and-sync' }}
         run: |
           TARGET_BRANCH="${GITHUB_REF_NAME:-${DEFAULT_BRANCH:-AB}}"
           export TARGET_BRANCH
@@ -59,9 +69,44 @@ jobs:
               .then(u => console.log(u && u.id ? (u.id + '+ABsUP@users.noreply.github.com') : '278271922+ABsUP@users.noreply.github.com'))
               .catch(() => console.log('278271922+ABsUP@users.noreply.github.com'));
           ")
+          git config user.name "ABsUP"
+          git config user.email "$ABSUP_EMAIL"
+
+          # If pushed from AI Studio or another client without @ABsUP attribution,
+          # safely set @ABsUP as Primary Author + Co-authored-by on non-merge HEAD commits
+          # when force-with-lease is permitted by the branch policy.
+          AMENDED="false"
+          if [ "$ATTR_MODE" = "amend-and-sync" ] && [ "${{ github.event_name }}" != "schedule" ]; then
+            PARENT_COUNT=$(git cat-file -p HEAD | grep -c '^parent ' || true)
+            CUR_AUTHOR=$(git log -1 --pretty='%an')
+            CUR_MSG=$(git log -1 --pretty='%B')
+            if [ "$PARENT_COUNT" -le 1 ] && { [ "$CUR_AUTHOR" != "ABsUP" ] || ! printf '%s\n' "$CUR_MSG" | grep -qi "Co-authored-by: ABsUP"; }; then
+              MSG_FILE=$(mktemp)
+              printf '%s\n' "$CUR_MSG" > "$MSG_FILE"
+              if ! grep -qi "Primary-Author: @ABsUP" "$MSG_FILE"; then
+                printf '\nPrimary-Author: @ABsUP <https://github.com/ABsUP>\n' >> "$MSG_FILE"
+              fi
+              if ! grep -qi "Co-authored-by: ABsUP" "$MSG_FILE"; then
+                printf 'Co-authored-by: ABsUP <%s>\n' "$ABSUP_EMAIL" >> "$MSG_FILE"
+              fi
+              GIT_COMMITTER_NAME="ABsUP" GIT_COMMITTER_EMAIL="$ABSUP_EMAIL" \
+                git commit --amend --file="$MSG_FILE" --author="ABsUP <$ABSUP_EMAIL>" || true
+              rm -f "$MSG_FILE"
+              if git push --force-with-lease origin "HEAD:${TARGET_BRANCH}" 2>/dev/null; then
+                AMENDED="true"
+                echo "Amended HEAD commit with @ABsUP as Primary Author and Co-authored-by."
+              else
+                echo "::notice::Branch policy blocked amend force-push; falling back to AUTHORS.md attribution commit."
+                git fetch origin "$TARGET_BRANCH" && git reset --hard "origin/${TARGET_BRANCH}"
+              fi
+            fi
+          fi
+
+          CUR_SHA=$(git rev-parse HEAD)
+          export CUR_SHA
           node -e "
             const fs = require('fs');
-            const sha = process.env.GITHUB_SHA || 'latest';
+            const sha = process.env.CUR_SHA || process.env.GITHUB_SHA || 'latest';
             const branch = process.env.TARGET_BRANCH || 'AB';
             const repo = process.env.GITHUB_REPOSITORY || 'ADMsHUB/IPTV';
             const content = [
@@ -77,8 +122,6 @@ jobs:
             ].join('\n');
             fs.writeFileSync('AUTHORS.md', content, 'utf8');
           "
-          git config user.name "ABsUP"
-          git config user.email "$ABSUP_EMAIL"
           git add AUTHORS.md
           if [ -n "$(git status --porcelain AUTHORS.md)" ]; then
             echo "AUTHORS_CHANGED=true" >> "$GITHUB_ENV"
@@ -90,7 +133,7 @@ jobs:
             git pull --rebase origin "$TARGET_BRANCH" || true
             git push origin "HEAD:${TARGET_BRANCH}"
           else
-            echo "AUTHORS_CHANGED=false" >> "$GITHUB_ENV"
+            echo "AUTHORS_CHANGED=${AMENDED}" >> "$GITHUB_ENV"
           fi
 
       - name: 📊 Publish ABxAG attribution telemetry

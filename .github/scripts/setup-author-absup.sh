@@ -25,7 +25,7 @@ git config user.name "$ABSUP_NAME"
 git config user.email "$ABSUP_EMAIL"
 git config core.hooksPath .githooks
 
-chmod +x .githooks/prepare-commit-msg 2>/dev/null || true
+chmod +x .githooks/prepare-commit-msg .githooks/pre-commit 2>/dev/null || true
 
 echo "Configured default branch: AB"
 echo "Configured primary Git author: $ABSUP_NAME <$ABSUP_EMAIL>"
