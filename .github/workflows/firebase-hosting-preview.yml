@@ -1,4 +1,4 @@
-# Firebase Web App Pull Request Preview Channels (authored & maintained with @ABsUP)
+# Firebase Hosting Pull Request Preview Channels (authored & maintained with @ABsUP)
 name: "🧪 FIREBASE WEB APP // PR Preview"
 run-name: "🧪 FIREBASE WEB APP • PR #${{ github.event.pull_request.number }} • PREVIEW"
 
@@ -12,7 +12,7 @@ on:
       - "public/**"
       - "firebase.json"
       - ".firebaserc"
-      - ".github/workflows/firebase-web-app-preview.yml"
+      - ".github/workflows/firebase-hosting-preview.yml"
 
 permissions:
   contents: read
@@ -20,7 +20,7 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: "firebase-web-app-pr-${{ github.event.pull_request.number }}"
+  group: "firebase-hosting-pr-${{ github.event.pull_request.number }}"
   cancel-in-progress: true
 
 jobs:
@@ -84,7 +84,7 @@ jobs:
             "
           fi
 
-      - name: 🚀 Deploy 7-day Firebase Web App Preview
+      - name: 🚀 Deploy 7-day Firebase Preview Channel
         id: firebase_preview
         if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
         uses: FirebaseExtended/action-hosting-deploy@v0
@@ -98,7 +98,7 @@ jobs:
         if: ${{ always() }}
         run: rm -f public/firebase-config.json
 
-      - name: 📊 Publish FIREBASE WEB APP PR Preview telemetry
+      - name: 📊 Publish ABxAG PR Preview telemetry
         if: ${{ always() }}
         continue-on-error: true
         env:
