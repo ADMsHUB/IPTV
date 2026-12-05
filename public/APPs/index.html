@@ -59,6 +59,9 @@
     </div>
   </section>
 
+  <!-- Smart Device-Based Recommendation Spotlight -->
+  <section id="recommendedDeviceSection" aria-live="polite"></section>
+
   <!-- Per-Device Download Cards -->
   <section>
     <div class="section-head" style="margin-bottom:16px;">
@@ -98,55 +101,67 @@
     const PLATFORMS = [
       {
         key: 'android',
+        shortLabel: 'Android',
         title: 'Android & Android TV',
         icon: 'fab fa-android',
         formats: ['Direct .APK (Recommended)', '.XAPK Bundle', 'TV D-Pad Ready', 'Play .AAB (Dev Only)'],
         desc: 'Native Jetpack Compose app for Android phones, tablets & TV. Use .APK for direct phone/TV installation; .AAB is only for Google Play Console.',
+        installTip: 'Download the .APK file and open it to install. Allow "Install unknown apps" when prompted. Skip .AAB (Play Store only).',
         primaryLabel: 'Download .APK',
         fallbackName: 'ADMxTV-android.apk',
       },
       {
         key: 'windows',
+        shortLabel: 'Windows',
         title: 'Windows Desktop',
         icon: 'fab fa-windows',
         formats: ['Setup .EXE Installer', 'Portable .EXE', 'x64'],
         desc: 'Dedicated Electron streaming client for Windows 10/11 with hardware decoding, background updater, and low-latency HLS.',
+        installTip: 'Run the Setup .EXE installer for automatic updates and Start Menu shortcuts, or pick Portable .EXE to run without installing.',
         primaryLabel: 'Download .EXE',
         fallbackName: 'ADMxTV-win-setup.exe',
       },
       {
         key: 'macos',
+        shortLabel: 'macOS',
         title: 'macOS',
         icon: 'fab fa-apple',
         formats: ['Universal .DMG', 'Apple Silicon + Intel', 'Archive .ZIP'],
         desc: 'Desktop bundle optimized for M-series Macs and Intel MacBooks with native keyboard shortcuts and Picture-in-Picture.',
+        installTip: 'Open the Universal .DMG disk image and drag ADMxTV into your Applications folder (works on both Apple Silicon and Intel Macs).',
         primaryLabel: 'Download .DMG',
         fallbackName: 'ADMxTV-mac-universal.dmg',
       },
       {
         key: 'linux',
+        shortLabel: 'Linux',
         title: 'Linux Desktop',
         icon: 'fab fa-linux',
         formats: ['Universal .AppImage', 'Debian .DEB', 'x64'],
         desc: 'Portable AppImage and Debian package built for Ubuntu, Fedora, Arch, and SteamOS desktop streaming.',
+        installTip: 'Make the .AppImage executable (chmod +x) and run it directly, or install the .DEB package on Ubuntu/Debian.',
         primaryLabel: 'Download .AppImage',
         fallbackName: 'ADMxTV-linux-x86_64.AppImage',
       },
       {
         key: 'ios',
+        shortLabel: 'iOS / iPad',
         title: 'iPhone & iPad (iOS)',
         icon: 'fas fa-mobile-alt',
         formats: ['Unsigned .IPA', 'AltStore / Sideloadly', 'Safari PWA'],
         desc: 'Embedded local WebServer host for iOS devices with AirPlay, background audio resilience, and cloud favorites sync.',
+        installTip: 'For instant zero-setup viewing, tap Open /WEB in Safari and choose Share → Add to Home Screen. Or sideload the .IPA via AltStore/Sideloadly.',
         primaryLabel: 'Download .IPA',
         fallbackName: 'ADMxTV-ios-unsigned.ipa',
       },
       {
         key: 'web',
+        shortLabel: 'Web / PWA',
         title: 'Web Suite & PWA Bundle',
         icon: 'fas fa-globe',
         formats: ['Instant /WEB App', 'Standalone .ZIP', 'Offline Cache'],
         desc: 'Run directly in Chrome, Edge, Safari, or Firefox at /WEB or download the standalone static Web Suite archive.',
+        installTip: 'Click Launch WEB Player to stream immediately in your browser, or install it as a desktop/mobile PWA with offline caching.',
         primaryLabel: 'Download Web .ZIP',
         fallbackName: 'ADMxTV-web.zip',
         isWeb: true,
@@ -156,13 +171,141 @@
     let ghSummary = { ok: false, latestTag: 'v1.1.02', latestUrl: 'https://github.com/ADMsHUB/IPTV/releases/latest', perPlatform: {}, latestAssets: {}, releases: [] };
     let statusFeed = null;
     let latestFsMetrics = {};
+    let selectedPlatformOverride = null;
+
+    function detectVisitorDevice() {
+      const ua = String(navigator.userAgent || '');
+      const uadPlatform = String((navigator.userAgentData && navigator.userAgentData.platform) || '').toLowerCase();
+      const navPlatform = String(navigator.platform || '').toLowerCase();
+      const touchPoints = Number(navigator.maxTouchPoints || 0);
+      const isIPadDesktopMode = /macintosh/i.test(ua) && touchPoints > 1;
+
+      if (/android/i.test(ua) || uadPlatform === 'android') {
+        const isTv = /\b(tv|aft|bravia|mibox|shield|googletv|firetv|smarttv|adt-|nexus player)\b/i.test(ua);
+        const isTablet = !isTv && !/mobile/i.test(ua);
+        return {
+          platformKey: 'android',
+          subType: isTv ? 'android-tv' : (isTablet ? 'android-tablet' : 'android-phone'),
+          deviceLabel: isTv ? 'Android TV / Smart TV' : (isTablet ? 'Android Tablet' : 'Android Phone'),
+          archLabel: /arm64|aarch64/i.test(ua) ? 'ARM64' : 'Android OS',
+          preferFormat: 'apk',
+          customTip: isTv
+            ? 'TV & Remote D-Pad ready: Download the .APK directly or send it to your TV via "Send Files to TV".'
+            : 'Tap Download .APK for direct one-tap Android installation. Ignore .AAB (it is only for Play Store developers).',
+        };
+      }
+
+      if (/iphone|ipod|ipad/i.test(ua) || isIPadDesktopMode) {
+        const isIpad = /ipad/i.test(ua) || isIPadDesktopMode;
+        return {
+          platformKey: 'ios',
+          subType: isIpad ? 'ipad' : 'iphone',
+          deviceLabel: isIpad ? 'iPad (iPadOS)' : 'iPhone (iOS)',
+          archLabel: 'Apple Mobile',
+          preferFormat: 'pwa',
+          customTip: 'Fastest option on iPhone/iPad: tap Open /WEB in Safari, then Share → Add to Home Screen. Or download the .IPA for AltStore/Sideloadly.',
+        };
+      }
+
+      if (/windows|win32|win64|wow64/i.test(ua) || uadPlatform === 'windows' || navPlatform.includes('win')) {
+        const isArm = /arm64|woa/i.test(ua);
+        return {
+          platformKey: 'windows',
+          subType: 'windows',
+          deviceLabel: 'Windows PC',
+          archLabel: isArm ? 'Windows ARM64' : 'Windows 10 / 11 (x64)',
+          preferFormat: 'setup',
+          customTip: null,
+        };
+      }
+
+      if (/macintosh|mac os x/i.test(ua) || uadPlatform === 'macos' || navPlatform.includes('mac')) {
+        return {
+          platformKey: 'macos',
+          subType: 'macos',
+          deviceLabel: 'Mac (macOS)',
+          archLabel: 'Apple Silicon / Intel Universal',
+          preferFormat: 'dmg',
+          customTip: null,
+        };
+      }
+
+      if (/\bcros\b/i.test(ua) || uadPlatform === 'chrome os') {
+        return {
+          platformKey: 'web',
+          subType: 'chromeos',
+          deviceLabel: 'Chromebook (ChromeOS)',
+          archLabel: 'Web PWA + Android APK Compatible',
+          preferFormat: 'web',
+          customTip: 'Launch the instant /WEB PWA right in ChromeOS, or switch to the Android card below if your Chromebook supports Android .APK sideloading.',
+        };
+      }
+
+      if (/linux|x11/i.test(ua) || uadPlatform === 'linux' || navPlatform.includes('linux')) {
+        const isDebianLike = /ubuntu|debian|mint|pop!_os|kali|elementary/i.test(ua);
+        return {
+          platformKey: 'linux',
+          subType: isDebianLike ? 'linux-deb' : 'linux',
+          deviceLabel: isDebianLike ? 'Linux (Ubuntu / Debian)' : 'Linux Desktop',
+          archLabel: /aarch64|arm64/i.test(ua) ? 'ARM64' : 'x86_64',
+          preferFormat: isDebianLike ? 'deb' : 'appimage',
+          customTip: isDebianLike
+            ? 'Detected Debian/Ubuntu family: install the .DEB package cleanly with apt, or run the portable .AppImage directly.'
+            : null,
+        };
+      }
+
+      return {
+        platformKey: 'web',
+        subType: 'web',
+        deviceLabel: 'Web Browser',
+        archLabel: 'Instant Cross-Platform PWA',
+        preferFormat: 'web',
+        customTip: null,
+      };
+    }
+
+    let detectedDevice = detectVisitorDevice();
+
+    async function enrichHighEntropyDevice() {
+      const uad = navigator.userAgentData;
+      if (!uad || typeof uad.getHighEntropyValues !== 'function') return;
+      try {
+        const hints = await uad.getHighEntropyValues(['architecture', 'bitness', 'platformVersion', 'model']);
+        let changed = false;
+        if (detectedDevice.platformKey === 'windows' && hints.platformVersion) {
+          const major = parseInt(String(hints.platformVersion).split('.')[0], 10);
+          const archText = hints.architecture === 'arm' ? 'ARM64' : (hints.bitness === '64' ? 'x64' : 'PC');
+          if (!Number.isNaN(major) && major >= 13) {
+            detectedDevice.deviceLabel = 'Windows 11 PC';
+            detectedDevice.archLabel = `Windows 11 (${archText})`;
+            changed = true;
+          } else if (!Number.isNaN(major) && major > 0) {
+            detectedDevice.deviceLabel = 'Windows 10 PC';
+            detectedDevice.archLabel = `Windows 10 (${archText})`;
+            changed = true;
+          }
+        } else if (detectedDevice.platformKey === 'macos' && hints.architecture) {
+          detectedDevice.archLabel = hints.architecture === 'arm'
+            ? 'Apple Silicon (M-Series) · Universal'
+            : 'Intel Mac · Universal';
+          changed = true;
+        } else if (detectedDevice.platformKey === 'android' && hints.model) {
+          detectedDevice.archLabel = `${hints.model} · Android`;
+          changed = true;
+        }
+        if (changed) updateUi();
+      } catch (_err) {
+        // High-entropy client hints blocked or unsupported; keep UA detection.
+      }
+    }
 
     function getAssetsForPlatform(key) {
       const list = (ghSummary.latestAssets && ghSummary.latestAssets[key]) || [];
       return list.filter((a) => a && a.url);
     }
 
-    function getPrimaryAssetForPlatform(key) {
+    function getPrimaryAssetForPlatform(key, preferFormat) {
       const list = getAssetsForPlatform(key);
       if (list.length === 0) return null;
       if (key === 'android') {
@@ -180,6 +323,11 @@
         return list.find((a) => /\.dmg$/i.test(a.name)) || list[0];
       }
       if (key === 'linux') {
+        if (preferFormat === 'deb') {
+          return list.find((a) => /\.deb$/i.test(a.name))
+            || list.find((a) => /\.appimage$/i.test(a.name))
+            || list[0];
+        }
         return list.find((a) => /\.appimage$/i.test(a.name))
           || list.find((a) => /\.deb$/i.test(a.name))
           || list[0];
@@ -224,26 +372,177 @@
       return String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
+    function getActiveRecommendedKey() {
+      return selectedPlatformOverride || detectedDevice.platformKey;
+    }
+
+    function bindDownloadTriggers(rootEl) {
+      if (!rootEl) return;
+      rootEl.querySelectorAll('.download-trigger-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const device = btn.getAttribute('data-device');
+          P.recordAppDownload(device);
+          P.showPortalToast(`Starting ${String(device || 'app').toUpperCase()} download (+1 recorded)`);
+        });
+      });
+    }
+
+    function renderRecommendedSpotlight(combined) {
+      const mount = document.getElementById('recommendedDeviceSection');
+      if (!mount) return;
+
+      const activeKey = getActiveRecommendedKey();
+      const isAuto = !selectedPlatformOverride || selectedPlatformOverride === detectedDevice.platformKey;
+      const platform = PLATFORMS.find((item) => item.key === activeKey) || PLATFORMS[0];
+      const preferFormat = isAuto ? detectedDevice.preferFormat : null;
+      const allAssets = getAssetsForPlatform(platform.key);
+      const primaryAsset = getPrimaryAssetForPlatform(platform.key, preferFormat);
+      const secondaryAssets = allAssets.filter((a) => !primaryAsset || a.name !== primaryAsset.name);
+      const dlUrl = (primaryAsset && primaryAsset.url) || ghSummary.latestUrl || 'https://github.com/ADMsHUB/IPTV/releases/latest';
+      const activeTip = (isAuto && detectedDevice.customTip) ? detectedDevice.customTip : platform.installTip;
+      const releaseTag = (primaryAsset && primaryAsset.releaseTag) || ghSummary.latestTag || 'v1.1.02';
+
+      let ctaText = primaryAsset
+        ? `Download ${formatShortBadge(platform.key, primaryAsset.name)} (${P.formatBytes(primaryAsset.size)})`
+        : `${platform.primaryLabel} (GitHub Releases)`;
+      if (platform.key === 'android' && primaryAsset) {
+        ctaText = `Recommended: Download ${formatShortBadge(platform.key, primaryAsset.name)} (${P.formatBytes(primaryAsset.size)})`;
+      }
+
+      const deviceHeading = isAuto
+        ? `Best Match for Your ${detectedDevice.deviceLabel}`
+        : `Selected Preview: ${platform.title}`;
+      const deviceSubMeta = isAuto
+        ? `Detected: ${detectedDevice.archLabel} • Release ${releaseTag} • ${P.formatNumber(combined.perDevice[platform.key] || 0)} downloads`
+        : `Your current device is ${detectedDevice.deviceLabel} • Release ${releaseTag}`;
+
+      const switchButtonsHtml = [
+        `<button type="button" class="device-switch-btn ${!selectedPlatformOverride ? 'active' : ''}" data-switch-platform="auto" aria-pressed="${!selectedPlatformOverride}">
+          <i class="fas fa-magic"></i> Auto (${escapeHtml(detectedDevice.deviceLabel.split(' ')[0])})
+        </button>`,
+        ...PLATFORMS.map((item) => `
+          <button type="button" class="device-switch-btn ${selectedPlatformOverride === item.key ? 'active' : ''}" data-switch-platform="${item.key}" aria-pressed="${selectedPlatformOverride === item.key}">
+            <i class="${item.icon}"></i> ${escapeHtml(item.shortLabel)}
+          </button>
+        `),
+      ].join('');
+
+      const webPrimaryAction = platform.key === 'web' || platform.key === 'ios';
+
+      mount.innerHTML = `
+        <div class="recommended-device-card">
+          <div class="recommended-header-bar">
+            <span class="detected-pill ${isAuto ? '' : 'manual'}">
+              <span class="pulse-dot"></span>
+              ${isAuto ? 'Auto-Detected Device Recommendation' : 'Manual Platform Selection'}
+            </span>
+            <div class="device-switch-bar" role="group" aria-label="Choose device platform">
+              ${switchButtonsHtml}
+            </div>
+          </div>
+
+          <div class="recommended-main-grid">
+            <div class="recommended-identity">
+              <div class="recommended-icon-lg" aria-hidden="true">
+                <i class="${platform.icon}"></i>
+              </div>
+              <div>
+                <h2 class="recommended-title">${escapeHtml(deviceHeading)}</h2>
+                <div class="recommended-meta">${escapeHtml(deviceSubMeta)}</div>
+                <p class="recommended-desc">${escapeHtml(platform.desc)}</p>
+              </div>
+            </div>
+
+            <div class="recommended-action-box">
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                ${webPrimaryAction ? `
+                  <a href="../WEB/" class="btn btn-primary" style="width:100%;">
+                    <i class="fas fa-play-circle"></i> ${platform.key === 'ios' ? 'Open Instant Safari /WEB App (No Sideload)' : 'Launch Instant /WEB Player'}
+                  </a>
+                  <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener noreferrer"
+                     class="btn btn-cyan download-trigger-btn"
+                     data-device="${platform.key}"
+                     style="width:100%;">
+                    <i class="fas fa-download"></i> ${escapeHtml(ctaText)}
+                  </a>
+                ` : `
+                  <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener noreferrer"
+                     class="btn btn-primary download-trigger-btn"
+                     data-device="${platform.key}"
+                     style="width:100%;">
+                    <i class="fas fa-download"></i> ${escapeHtml(ctaText)}
+                  </a>
+                `}
+              </div>
+
+              ${secondaryAssets.length > 0 ? `
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                  <span style="font-size:11.5px;color:var(--text-muted);">Alternative builds:</span>
+                  ${secondaryAssets.map((alt) => `
+                    <a href="${escapeHtml(alt.url)}" target="_blank" rel="noopener noreferrer"
+                       class="chip download-trigger-btn"
+                       data-device="${platform.key}"
+                       title="${escapeHtml(alt.name)} (${escapeHtml(P.formatBytes(alt.size))})"
+                       style="text-decoration:none;cursor:pointer;${/\.aab$/i.test(alt.name) ? 'opacity:0.72;' : 'color:var(--cyan);border-color:rgba(34,211,238,0.35);'}">
+                      <i class="fas fa-arrow-down" style="font-size:10px;"></i> ${escapeHtml(formatShortBadge(platform.key, alt.name))} (${escapeHtml(P.formatBytes(alt.size))})
+                    </a>
+                  `).join('')}
+                </div>
+              ` : ''}
+
+              <div class="install-tip-box">
+                <i class="fas fa-lightbulb" style="color:var(--cyan);margin-right:6px;"></i>${escapeHtml(activeTip)}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      bindDownloadTriggers(mount);
+
+      mount.querySelectorAll('[data-switch-platform]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const val = btn.getAttribute('data-switch-platform');
+          selectedPlatformOverride = (val === 'auto') ? null : val;
+          updateUi();
+        });
+      });
+    }
+
     function renderGrid(combined) {
       const grid = document.getElementById('deviceDownloadGrid');
       const total = Math.max(1, combined.totalDownloads);
+      const activeKey = getActiveRecommendedKey();
+      const isAuto = !selectedPlatformOverride || selectedPlatformOverride === detectedDevice.platformKey;
 
-      grid.innerHTML = PLATFORMS.map((p) => {
+      const orderedPlatforms = [
+        ...PLATFORMS.filter((p) => p.key === activeKey),
+        ...PLATFORMS.filter((p) => p.key !== activeKey),
+      ];
+
+      grid.innerHTML = orderedPlatforms.map((p) => {
+        const isRecommended = p.key === activeKey;
         const count = combined.perDevice[p.key] || 0;
         const pct = Math.min(100, Math.round((count / total) * 100));
         const allAssets = getAssetsForPlatform(p.key);
-        const primaryAsset = getPrimaryAssetForPlatform(p.key);
+        const primaryAsset = getPrimaryAssetForPlatform(p.key, isRecommended && isAuto ? detectedDevice.preferFormat : null);
         const secondaryAssets = allAssets.filter((a) => !primaryAsset || a.name !== primaryAsset.name);
         const dlUrl = (primaryAsset && primaryAsset.url) || ghSummary.latestUrl || 'https://github.com/ADMsHUB/IPTV/releases/latest';
         const sizeLabel = primaryAsset
           ? `${formatShortBadge(p.key, primaryAsset.name)} · ${P.formatBytes(primaryAsset.size)}${primaryAsset.releaseTag ? ` (${primaryAsset.releaseTag})` : ''}`
           : 'GitHub Release';
         const primaryBtnText = primaryAsset
-          ? `${p.primaryLabel} (${P.formatBytes(primaryAsset.size)})`
+          ? `Download ${formatShortBadge(p.key, primaryAsset.name)} (${P.formatBytes(primaryAsset.size)})`
           : 'Open Releases';
 
         return `
-          <article class="panel-card" data-platform="${p.key}">
+          <article class="panel-card ${isRecommended ? 'is-recommended' : ''}" data-platform="${p.key}">
+            ${isRecommended ? `
+              <span class="recommended-chip">
+                <i class="fas fa-check-circle"></i>
+                ${isAuto ? `Recommended for ${escapeHtml(detectedDevice.deviceLabel)}` : 'Selected Platform'}
+              </span>
+            ` : ''}
             <div class="card-top-row">
               <div style="display:flex;align-items:center;gap:12px;">
                 <div class="device-icon"><i class="${p.icon}"></i></div>
@@ -296,13 +595,7 @@
         `;
       }).join('');
 
-      grid.querySelectorAll('.download-trigger-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const device = btn.getAttribute('data-device');
-          P.recordAppDownload(device);
-          P.showPortalToast(`Starting ${device.toUpperCase()} download (+1 recorded)`);
-        });
-      });
+      bindDownloadTriggers(grid);
     }
 
     function describeAssetRole(name) {
@@ -405,8 +698,12 @@
       document.getElementById('appsPortalClicks').textContent = P.formatNumber(combined.livePortalClicks);
       document.getElementById('appsLatestTag').textContent = ghSummary.latestTag || 'v1.1.02';
       document.getElementById('appsLatestReleaseLink').href = ghSummary.latestUrl || 'https://github.com/ADMsHUB/IPTV/releases/latest';
+      renderRecommendedSpotlight(combined);
       renderGrid(combined);
     }
+
+    updateUi();
+    enrichHighEntropyDevice();
 
     Promise.all([P.fetchGitHubReleasesSummary(), P.fetchStatusFeed()]).then(([gh, feed]) => {
       ghSummary = gh || ghSummary;
