@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="public/assets/icon-512.png" alt="ADMxTV Logo" width="112" height="112" />
+<img src="public/assets/aistudio/ADMxTV_ebfbce72.png" alt="ADMxTV Official Logo" width="320" />
 
 # ADMxTV
 

@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#080C14">
+  <title>Sign In • ADMxTV</title>
+  <link rel="icon" type="image/png" href="/assets/icon-512.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #080c14;
+      --card: #121a28;
+      --elevated: #0c1018;
+      --border: #1e2a40;
+      --crimson: #ff0000;
+      --crimson-hover: #d90000;
+      --cyan: #00e5ff;
+      --text: #ffffff;
+      --muted: #8b9bb4;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      min-height: 100%;
+      background:
+        radial-gradient(circle at 15% 15%, rgba(255, 0, 0, 0.14), transparent 42%),
+        radial-gradient(circle at 85% 85%, rgba(0, 229, 255, 0.12), transparent 46%),
+        var(--bg);
+      color: var(--text);
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .auth-shell {
+      width: 100%;
+      max-width: 420px;
+      background: rgba(18, 26, 40, 0.94);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px 24px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 16px;
+    }
+    .brand-row { display: flex; align-items: center; gap: 12px; }
+    .brand-logo { width: 72px; height: 46px; border-radius: 10px; object-fit: cover; border: 1px solid rgba(0, 229, 255, 0.35); }
+    .brand-title { font-family: 'Orbitron', sans-serif; font-size: 20px; font-weight: 700; }
+    .brand-title span { color: var(--crimson); }
+    .status-title { font-size: 20px; font-weight: 800; }
+    .status-desc { font-size: 14px; color: var(--muted); line-height: 1.5; }
+    .btn {
+      width: 100%;
+      min-height: 48px;
+      border-radius: 12px;
+      border: 1px solid transparent;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+    }
+    .btn-primary { background: var(--crimson); color: #fff; }
+    .btn-primary:hover { background: var(--crimson-hover); }
+    .btn-secondary { background: var(--elevated); color: var(--text); border-color: var(--border); }
+    .error-msg { font-size: 13px; color: #ff8a8a; }
+  </style>
+</head>
+<body>
+  <main class="auth-shell">
+    <div class="brand-row">
+      <img src="/assets/aistudio/ADMxTV_ebfbce72.png" alt="ADMxTV" class="brand-logo">
+      <div class="brand-title">ADM<span>x</span>TV</div>
+    </div>
+    <h1 class="status-title" id="statusTitle">Sign in with Google</h1>
+    <p class="status-desc" id="statusDesc">
+      Authenticating via Firebase Auth handler (livefyiptv.firebaseapp.com/__/auth/handler).
+    </p>
+    <p class="error-msg" id="errorMsg"></p>
+    <button type="button" class="btn btn-primary" id="signInBtn">Continue with Google</button>
+    <a href="/" class="btn btn-secondary">Return to ADMxTV</a>
+  </main>
+
+  <script type="module">
+    import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      browserLocalPersistence,
+      setPersistence,
+      useDeviceLanguage,
+      signInWithPopup,
+      signInWithRedirect,
+      getRedirectResult,
+      onAuthStateChanged,
+    } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+
+    const FIREBASE_BASE_CONFIG = {
+      authDomain: 'livefyiptv.firebaseapp.com',
+      projectId: 'gen-lang-client-0569752142',
+      storageBucket: 'gen-lang-client-0569752142.firebasestorage.app',
+      messagingSenderId: '393236362373',
+      appId: '1:393236362373:web:bd930b5b9c1ff63bf725ec',
+    };
+    const GOOGLE_OAUTH_SCOPES = [
+      'openid',
+      'https://www.googleapis.com/auth/userinfo.email',
+      'https://www.googleapis.com/auth/userinfo.profile',
+    ];
+
+    function isValidFirebaseApiKey(key) {
+      return /^AIza[0-9A-Za-z_-]{20,}$/.test(String(key || '').trim());
+    }
+
+    let invalidKeyDiagnosis = '';
+
+    async function loadFirebaseWebConfig() {
+      const host = (location.hostname || '').toLowerCase();
+      const candidates = ['./firebase-config.json'];
+      if (host.endsWith('.web.app') || host.endsWith('.firebaseapp.com')) {
+        candidates.unshift('/__/firebase/init.json');
+      } else {
+        candidates.push('https://livefyiptv.web.app/__/firebase/init.json');
+      }
+      for (const url of candidates) {
+        try {
+          const res = await fetch(url, { cache: 'no-store' });
+          if (!res.ok) continue;
+          const json = await res.json();
+          const rawKey = json && typeof json.apiKey === 'string' ? json.apiKey.trim() : '';
+          if (isValidFirebaseApiKey(rawKey)) {
+            return { ...FIREBASE_BASE_CONFIG, ...json, apiKey: rawKey, authDomain: 'livefyiptv.firebaseapp.com' };
+          }
+          if (rawKey && !invalidKeyDiagnosis) {
+            invalidKeyDiagnosis = rawKey.startsWith('GOCSPX-')
+              ? 'Invalid FIREBASE_WEB_API_KEY (OAuth Client Secret GOCSPX-... found instead of AIza... Firebase Web API Key).'
+              : 'Invalid FIREBASE_WEB_API_KEY (expected key starting with AIza...).';
+          }
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    const fbConfig = await loadFirebaseWebConfig();
+    if (!fbConfig) {
+      document.getElementById('errorMsg').textContent = invalidKeyDiagnosis || 'Firebase Web configuration missing. Set GitHub Secret FIREBASE_WEB_API_KEY to your AIza... Firebase Web API Key.';
+      document.getElementById('signInBtn').disabled = true;
+      throw new Error('Firebase Web config unavailable');
+    }
+
+    const app = getApps().length > 0 ? getApp() : initializeApp(fbConfig);
+    const auth = getAuth(app);
+    useDeviceLanguage(auth);
+    await setPersistence(auth, browserLocalPersistence).catch(() => {});
+
+    const provider = new GoogleAuthProvider();
+    GOOGLE_OAUTH_SCOPES.forEach((scope) => provider.addScope(scope));
+    provider.setCustomParameters({ prompt: 'select_account' });
+
+    const statusTitle = document.getElementById('statusTitle');
+    const statusDesc = document.getElementById('statusDesc');
+    const errorMsg = document.getElementById('errorMsg');
+    const signInBtn = document.getElementById('signInBtn');
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        statusTitle.textContent = 'Signed In!';
+        statusDesc.textContent = `Connected as ${user.email || 'Google User'}. Redirecting to ADMxTV...`;
+        setTimeout(() => { window.location.replace('/'); }, 400);
+      }
+    });
+
+    getRedirectResult(auth).catch((err) => {
+      if (err && err.code !== 'auth/no-current-user') {
+        errorMsg.textContent = err.message || 'Sign-in failed';
+      }
+    });
+
+    signInBtn.addEventListener('click', async () => {
+      errorMsg.textContent = '';
+      try {
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        const code = err && err.code ? err.code : '';
+        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+          await signInWithRedirect(auth, provider);
+          return;
+        }
+        if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+          errorMsg.textContent = (err && err.message) || 'Google Sign-In failed';
+        }
+      }
+    });
+  </script>
+</body>
+</html>

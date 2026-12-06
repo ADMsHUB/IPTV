@@ -60,7 +60,7 @@
       header.innerHTML = `
         <div class="portal-header-inner">
           <a href="${routeUrl('')}" class="portal-brand">
-            <img src="${routeUrl('assets/icon-192.png')}" alt="ADMxTV">
+            <img src="${routeUrl('assets/aistudio/ADMxTV_ebfbce72.png')}" alt="ADMxTV">
             <span class="portal-brand-name">ADM<span>x</span>TV</span>
             <span class="portal-badge">Ad-Free</span>
           </a>
@@ -108,7 +108,7 @@
       footer.innerHTML = `
         <div class="portal-footer-inner">
           <div class="portal-footer-brand">
-            <img src="${routeUrl('assets/icon-192.png')}" alt="ADMxTV" style="width:28px;height:28px;border-radius:8px;border:1px solid rgba(139,92,246,0.35);">
+            <img src="${routeUrl('assets/aistudio/ADMxTV_ebfbce72.png')}" alt="ADMxTV" style="width:44px;height:28px;object-fit:cover;border-radius:7px;border:1px solid rgba(139,92,246,0.35);">
             <div>
               <strong>ADMxTV</strong> &bull;
               <span>One ecosystem. Every screen.</span> &bull;

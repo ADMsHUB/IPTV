@@ -735,11 +735,12 @@ private fun ADMxTVTopBar(
                 modifier = Modifier.weight(1f)
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.admxtv_launcher_fg),
+                    painter = painterResource(id = R.drawable.admxtv_official_logo),
                     contentDescription = "ADMxTV logo",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(30.dp)
+                        .width(52.dp)
+                        .height(33.dp)
                         .clip(RoundedCornerShape(8.dp))
                 )
                 Spacer(modifier = Modifier.width(8.dp))
