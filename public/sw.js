@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'v1.1.16-admxtv';
+const CACHE_VERSION = 'v1.1.17-admxtv';
 const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;
 const META_CACHE = 'admxtv-meta-v1';
@@ -70,6 +70,7 @@ function shouldBypassCache(request, url) {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return true;
   if (url.pathname.startsWith('/__/')) return true;
   if (url.pathname.endsWith('/data/status.json') || url.pathname === '/data/status.json') return true;
+  if (url.pathname.endsWith('/data/stream-status.json') || url.pathname === '/data/stream-status.json') return true;
   if (url.pathname.endsWith('/firebase-config.json') || url.pathname === '/firebase-config.json') return true;
   if (url.pathname === '/auth' || url.pathname.startsWith('/auth/') || url.pathname === '/auth.html') return true;
   if (request.headers.has('range')) return true;

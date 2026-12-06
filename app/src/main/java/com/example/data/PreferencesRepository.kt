@@ -31,6 +31,7 @@ class PreferencesRepository(private val context: Context) {
         val LOCK_ENABLED = booleanPreferencesKey("lock_enabled")
         val LOCK_PIN = stringPreferencesKey("lock_pin")
         val PREVIEW_PLACEMENT = stringPreferencesKey("preview_placement")
+        val SEARCH_HISTORY = stringPreferencesKey("search_history_json")
     }
 
     val favoritesFlow: Flow<List<String>> = context.admxtvDataStore.data.map { prefs ->
@@ -39,6 +40,10 @@ class PreferencesRepository(private val context: Context) {
 
     val recentFlow: Flow<List<String>> = context.admxtvDataStore.data.map { prefs ->
         decodeStringList(prefs[Keys.RECENT])
+    }
+
+    val searchHistoryFlow: Flow<List<String>> = context.admxtvDataStore.data.map { prefs ->
+        decodeStringList(prefs[Keys.SEARCH_HISTORY])
     }
 
     val customPlaylistsFlow: Flow<List<CustomPlaylist>> = context.admxtvDataStore.data.map { prefs ->
@@ -156,6 +161,31 @@ class PreferencesRepository(private val context: Context) {
         context.admxtvDataStore.edit { prefs ->
             prefs.remove(Keys.RECENT)
             prefs.remove(Keys.POSITIONS)
+        }
+    }
+
+    suspend fun addSearchHistory(term: String) {
+        val clean = term.trim()
+        if (clean.length < 2) return
+        context.admxtvDataStore.edit { prefs ->
+            val list = decodeStringList(prefs[Keys.SEARCH_HISTORY]).toMutableList()
+            list.removeAll { it.equals(clean, ignoreCase = true) }
+            list.add(0, clean)
+            prefs[Keys.SEARCH_HISTORY] = JSONArray(list.take(10)).toString()
+        }
+    }
+
+    suspend fun removeSearchHistory(term: String) {
+        context.admxtvDataStore.edit { prefs ->
+            val list = decodeStringList(prefs[Keys.SEARCH_HISTORY])
+                .filterNot { it.equals(term, ignoreCase = true) }
+            prefs[Keys.SEARCH_HISTORY] = JSONArray(list).toString()
+        }
+    }
+
+    suspend fun clearSearchHistory() {
+        context.admxtvDataStore.edit { prefs ->
+            prefs.remove(Keys.SEARCH_HISTORY)
         }
     }
 

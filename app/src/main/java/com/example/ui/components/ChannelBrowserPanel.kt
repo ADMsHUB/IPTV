@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
@@ -69,9 +70,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -97,6 +101,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.M3uRepository
@@ -107,6 +112,7 @@ import com.example.model.CustomPlaylist
 import com.example.model.PlaybackPosition
 import com.example.model.PreviewPlacement
 import com.example.model.SortMode
+import com.example.model.StreamHealthStatus
 import com.example.player.ChannelPreviewPlayer
 import com.example.player.PreviewPlayerState
 import com.example.ui.FavoritesSyncUiState
@@ -118,6 +124,9 @@ import com.example.ui.theme.CardSlateActive
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElevatedSlate
 import com.example.ui.theme.LiveEmerald
+import com.example.ui.theme.NeonBlue
+import com.example.ui.theme.NeonViolet
+import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.StarGold
 import com.example.ui.theme.TextDim
 import com.example.ui.theme.TextMuted
@@ -132,21 +141,32 @@ fun ChannelBrowserPanel(
     activeCustomPlaylistId: String?,
     customPlaylists: List<CustomPlaylist>,
     recentChannels: List<Channel>,
+    upNextChannels: List<Channel> = emptyList(),
     favorites: List<String>,
     favoritesSyncStatus: FavoritesSyncUiState,
     playbackPositions: Map<String, PlaybackPosition>,
     searchQuery: String,
+    searchHistory: List<String> = emptyList(),
+    streamHealthMap: Map<String, StreamHealthStatus> = emptyMap(),
+    isPollingStreams: Boolean = false,
+    autoPlayEnabled: Boolean = true,
     sortMode: SortMode,
     isLoadingCatalog: Boolean,
     isLoadingMovies: Boolean,
     aiSearchState: AiSearchUiState,
     onSearchQueryChange: (String) -> Unit,
+    onCommitSearchHistory: () -> Unit = {},
+    onApplySearchHistory: (String) -> Unit = {},
+    onRemoveSearchHistory: (String) -> Unit = {},
+    onClearSearchHistory: () -> Unit = {},
     onRunAiSearch: () -> Unit,
     onDismissAiSearch: () -> Unit,
     onSelectCategory: (ChannelCategory) -> Unit,
     onSelectCustomPlaylist: (CustomPlaylist) -> Unit,
     onDeleteCustomPlaylist: (String) -> Unit,
     onSelectChannel: (Channel) -> Unit,
+    onToggleAutoPlay: (Boolean) -> Unit = {},
+    onPollVisibleChannels: (List<Channel>) -> Unit = {},
     onHoverPreview: (Channel) -> Unit,
     onHoverClear: (Channel) -> Unit,
     onFocusPreview: (Channel) -> Unit,
@@ -167,10 +187,20 @@ fun ChannelBrowserPanel(
     val uriHandler = LocalUriHandler.current
     val isMovieGrid = selectedCategory == ChannelCategory.MOVIES && activeCustomPlaylistId == null
 
+    val visibleKey = remember(channels) {
+        channels.take(18).joinToString("|") { it.streamUrl }
+    }
+    LaunchedEffect(visibleKey) {
+        if (channels.isNotEmpty()) {
+            kotlinx.coroutines.delay(350L)
+            onPollVisibleChannels(channels.take(18))
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(ElevatedSlate)
+            .background(ObsidianBg)
     ) {
         if (previewPlacement == PreviewPlacement.TOP_OF_CHANNELS) {
             // YouTube-style Live Video & Thumbnail Preview Panel at top of Sidebar
@@ -225,12 +255,17 @@ fun ChannelBrowserPanel(
                 },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onRunAiSearch() }),
+                keyboardActions = KeyboardActions(
+                    onSearch = {
+                        onCommitSearchHistory()
+                        onRunAiSearch()
+                    }
+                ),
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = CardSlate,
                     unfocusedContainerColor = CardSlate,
-                    focusedBorderColor = ElectricCyan,
+                    focusedBorderColor = NeonViolet,
                     unfocusedBorderColor = CardBorder,
                     focusedTextColor = Color.White,
                     unfocusedTextColor = Color.White
@@ -241,13 +276,16 @@ fun ChannelBrowserPanel(
             )
 
             Button(
-                onClick = onRunAiSearch,
+                onClick = {
+                    onCommitSearchHistory()
+                    onRunAiSearch()
+                },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = ElectricCyan.copy(alpha = 0.16f),
+                    containerColor = NeonViolet.copy(alpha = 0.28f),
                     contentColor = ElectricCyan
                 ),
-                border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.45f)),
+                border = BorderStroke(1.dp, NeonViolet.copy(alpha = 0.7f)),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .height(52.dp)
@@ -264,6 +302,94 @@ fun ChannelBrowserPanel(
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold
                 )
+            }
+        }
+
+        // Local DataStore Search History Chips
+        if (searchHistory.isNotEmpty()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp)
+                    .testTag("search_history_strip")
+            ) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    item(key = "history_label") {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(end = 2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = "Recent searches",
+                                tint = ElectricCyan,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Recent",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted
+                            )
+                        }
+                    }
+                    items(searchHistory.size, key = { idx -> "hist_${searchHistory[idx]}" }) { idx ->
+                        val term = searchHistory[idx]
+                        Surface(
+                            color = CardSlate,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, NeonBlue.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { onApplySearchHistory(term) }
+                                .testTag("search_history_chip_$idx")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                            ) {
+                                Text(
+                                    text = term,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                                IconButton(
+                                    onClick = { onRemoveSearchHistory(term) },
+                                    modifier = Modifier.size(22.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Remove $term from history",
+                                        tint = TextMuted,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Surface(
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .padding(end = 10.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onClearSearchHistory)
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .testTag("search_history_clear_button")
+                ) {
+                    Text(
+                        text = "Clear",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted
+                    )
+                }
             }
         }
 
@@ -327,11 +453,172 @@ fun ChannelBrowserPanel(
             }
         }
 
+        // Up Next Playlist Strip + Auto Play Toggle
+        if (upNextChannels.isNotEmpty() && searchQuery.isBlank()) {
+            Column(
+                modifier = Modifier
+                    .padding(bottom = 6.dp)
+                    .testTag("up_next_strip")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 2.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = null,
+                            tint = NeonViolet,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "UP NEXT",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ElectricCyan,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            color = CardSlate,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isPollingStreams) ElectricCyan.copy(alpha = 0.6f) else CardBorder
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { onPollVisibleChannels(channels.take(18)) }
+                                .testTag("poll_stream_health_button")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                if (isPollingStreams) {
+                                    CircularProgressIndicator(
+                                        color = ElectricCyan,
+                                        strokeWidth = 1.5.dp,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(LiveEmerald)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (isPollingStreams) "Checking" else "Check Status",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextMuted
+                                )
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { onToggleAutoPlay(!autoPlayEnabled) }
+                                .testTag("up_next_autoplay_toggle")
+                        ) {
+                            Text(
+                                text = "Auto Play",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (autoPlayEnabled) Color.White else TextDim
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Switch(
+                                checked = autoPlayEnabled,
+                                onCheckedChange = onToggleAutoPlay,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = ElectricCyan,
+                                    uncheckedThumbColor = TextMuted,
+                                    uncheckedTrackColor = CardSlate
+                                ),
+                                modifier = Modifier.height(24.dp)
+                            )
+                        }
+                    }
+                }
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(upNextChannels, key = { "upnext_${it.id}_${it.streamUrl}" }) { ch ->
+                        val health = streamHealthMap[ch.streamUrl]
+                        Surface(
+                            color = CardSlate,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, NeonViolet.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .width(156.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSelectChannel(ch) }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(7.dp)
+                            ) {
+                                AsyncImage(
+                                    model = ch.logoUrl.ifBlank { M3uRepository.DEFAULT_CHANNEL_LOGO },
+                                    contentDescription = ch.name,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color.White.copy(alpha = 0.06f))
+                                )
+                                Spacer(modifier = Modifier.width(7.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = ch.name,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = ch.group.ifBlank { "Live TV" },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextDim,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (health != null) {
+                                            StreamHealthBadge(status = health, compact = true)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Recently Watched Strip
         if (recentChannels.isNotEmpty() && searchQuery.isBlank()) {
             Column(modifier = Modifier.padding(bottom = 6.dp)) {
                 Text(
-                    text = "RECENTLY WATCHED",
+                    text = "CONTINUE WATCHING",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextDim,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
@@ -345,7 +632,7 @@ fun ChannelBrowserPanel(
                         Surface(
                             color = if (isPlaying) CardSlateActive else CardSlate,
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, if (isPlaying) BroadcastCrimson else CardBorder),
+                            border = BorderStroke(1.dp, if (isPlaying) ElectricCyan else CardBorder),
                             modifier = Modifier
                                 .width(136.dp)
                                 .clip(RoundedCornerShape(10.dp))
@@ -436,7 +723,7 @@ fun ChannelBrowserPanel(
                             containerColor = CardSlate,
                             labelColor = TextMuted,
                             iconColor = TextMuted,
-                            selectedContainerColor = BroadcastCrimson,
+                            selectedContainerColor = NeonViolet,
                             selectedLabelColor = Color.White,
                             selectedLeadingIconColor = Color.White
                         ),
@@ -444,7 +731,7 @@ fun ChannelBrowserPanel(
                             enabled = true,
                             selected = isSelected,
                             borderColor = CardBorder,
-                            selectedBorderColor = BroadcastCrimson
+                            selectedBorderColor = ElectricCyan
                         ),
                         modifier = Modifier.testTag("category_${cat.key}")
                     )
@@ -540,6 +827,7 @@ fun ChannelBrowserPanel(
                         val isPreviewed = previewChannel?.id == channel.id
                         val isFav = favorites.any { it.equals(channel.name, ignoreCase = true) }
                         val savedPos = playbackPositions[channel.streamUrl]
+                        val healthStatus = streamHealthMap[channel.streamUrl]
                         val showInlineLogoPreview = previewPlacement == PreviewPlacement.CARD_LOGO &&
                             isPreviewed &&
                             !isActive &&
@@ -551,6 +839,7 @@ fun ChannelBrowserPanel(
                                 isActive = isActive,
                                 isPreviewed = isPreviewed,
                                 isFavorite = isFav,
+                                healthStatus = healthStatus,
                                 playbackPosition = savedPos,
                                 showInlinePreview = showInlineLogoPreview,
                                 isPreviewPinned = isPreviewPinned,
@@ -572,6 +861,7 @@ fun ChannelBrowserPanel(
                                 isActive = isActive,
                                 isPreviewed = isPreviewed,
                                 isFavorite = isFav,
+                                healthStatus = healthStatus,
                                 showInlinePreview = showInlineLogoPreview,
                                 isPreviewPinned = isPreviewPinned,
                                 previewPlayer = if (showInlineLogoPreview) previewPlayer else null,
@@ -1481,6 +1771,51 @@ fun CenterPreviewPopup(
     }
 }
 
+@Composable
+private fun StreamHealthBadge(
+    status: StreamHealthStatus?,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val resolved = status ?: return
+    val (bgColor, dotColor, label) = when (resolved) {
+        StreamHealthStatus.LIVE -> Triple(LiveEmerald.copy(alpha = 0.88f), Color.White, "Live")
+        StreamHealthStatus.OFFLINE -> Triple(BroadcastCrimson.copy(alpha = 0.9f), Color.White, "Offline")
+        StreamHealthStatus.MAINTENANCE -> Triple(AmberGold.copy(alpha = 0.92f), Color(0xFF050816), "Maintenance")
+        StreamHealthStatus.CHECKING -> Triple(CardSlateActive.copy(alpha = 0.88f), ElectricCyan, "Checking")
+    }
+    val textColor = if (resolved == StreamHealthStatus.MAINTENANCE) Color(0xFF050816) else Color.White
+
+    Surface(
+        color = bgColor,
+        shape = RoundedCornerShape(999.dp),
+        modifier = modifier.testTag("stream_health_badge_${resolved.name.lowercase()}")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier.padding(
+                horizontal = if (compact) 5.dp else 6.dp,
+                vertical = if (compact) 1.dp else 2.dp
+            )
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(if (compact) 5.dp else 6.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = if (compact) 9.sp else 10.sp),
+                fontWeight = FontWeight.Bold,
+                color = textColor,
+                maxLines = 1
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LiveChannelCard(
@@ -1489,6 +1824,7 @@ private fun LiveChannelCard(
     isActive: Boolean,
     isPreviewed: Boolean,
     isFavorite: Boolean,
+    healthStatus: StreamHealthStatus? = null,
     showInlinePreview: Boolean = false,
     isPreviewPinned: Boolean = false,
     previewPlayer: ChannelPreviewPlayer? = null,
@@ -1505,7 +1841,7 @@ private fun LiveChannelCard(
     val haptic = LocalHapticFeedback.current
     var isFocused by remember { mutableStateOf(false) }
     val borderColor = when {
-        isActive -> BroadcastCrimson
+        isActive -> NeonViolet
         isFocused || isPreviewed -> ElectricCyan
         else -> CardBorder
     }
@@ -1519,7 +1855,7 @@ private fun LiveChannelCard(
         label = "card_logo_preview_alpha"
     )
     val logoBoxHeight by animateDpAsState(
-        targetValue = if (showInlinePreview) 64.dp else 48.dp,
+        targetValue = if (showInlinePreview) 66.dp else 56.dp,
         animationSpec = tween(durationMillis = 180),
         label = "card_logo_height"
     )
@@ -1569,7 +1905,7 @@ private fun LiveChannelCard(
             Text(
                 text = "#$index",
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isActive) BroadcastCrimson else TextDim,
+                color = if (isActive) ElectricCyan else TextDim,
                 modifier = Modifier.align(Alignment.TopStart)
             )
             IconButton(
@@ -1590,21 +1926,22 @@ private fun LiveChannelCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 18.dp, bottom = 2.dp)
+                    .padding(top = 20.dp, bottom = 2.dp)
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .then(
-                            if (showInlinePreview) {
-                                Modifier.fillMaxWidth().height(logoBoxHeight)
-                            } else {
-                                Modifier.size(logoBoxHeight)
-                            }
-                        )
+                        .fillMaxWidth()
+                        .height(logoBoxHeight)
                         .clip(RoundedCornerShape(10.dp))
                         .background(
-                            if (showInlinePreview) Color(0xFF070B12) else Color.White.copy(alpha = 0.06f)
+                            Brush.linearGradient(
+                                colors = if (showInlinePreview) {
+                                    listOf(Color(0xFF070B12), Color(0xFF0A1026))
+                                } else {
+                                    listOf(NeonViolet.copy(alpha = 0.12f), NeonBlue.copy(alpha = 0.08f))
+                                }
+                            )
                         )
                         .then(
                             if (showInlinePreview) {
@@ -1674,6 +2011,14 @@ private fun LiveChannelCard(
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                             )
                         }
+                    } else if (healthStatus != null) {
+                        StreamHealthBadge(
+                            status = healthStatus,
+                            compact = true,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(3.dp)
+                        )
                     }
 
                     if (showInlinePreview && isPreviewPinned) {
@@ -1757,6 +2102,7 @@ private fun MoviePosterCard(
     isActive: Boolean,
     isPreviewed: Boolean,
     isFavorite: Boolean,
+    healthStatus: StreamHealthStatus? = null,
     playbackPosition: PlaybackPosition?,
     showInlinePreview: Boolean = false,
     isPreviewPinned: Boolean = false,
@@ -1985,6 +2331,16 @@ private fun MoviePosterCard(
                     }
                 }
 
+                if (!(showInlinePreview && previewPlayer != null) && healthStatus != null) {
+                    StreamHealthBadge(
+                        status = healthStatus,
+                        compact = true,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(6.dp)
+                    )
+                }
+
                 IconButton(
                     onClick = onToggleFavorite,
                     modifier = Modifier
@@ -2004,7 +2360,7 @@ private fun MoviePosterCard(
                         .coerceIn(0f, 1f)
                     LinearProgressIndicator(
                         progress = { progress },
-                        color = BroadcastCrimson,
+                        color = NeonViolet,
                         trackColor = Color.White.copy(alpha = 0.2f),
                         modifier = Modifier
                             .fillMaxWidth()

@@ -6,13 +6,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val ADMxTVDarkColorScheme = darkColorScheme(
-    primary = BroadcastCrimson,
+    primary = NeonViolet,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFF42060B),
-    onPrimaryContainer = Color(0xFFFFDAD6),
+    primaryContainer = Color(0xFF2E1E6B),
+    onPrimaryContainer = Color(0xFFE9DDFF),
     secondary = ElectricCyan,
     onSecondary = Color(0xFF04101C),
-    secondaryContainer = Color(0xFF0A2A3B),
+    secondaryContainer = Color(0xFF0C2A4D),
     onSecondaryContainer = Color(0xFFB3F4FF),
     tertiary = LiveEmerald,
     onTertiary = Color(0xFF041A10),

@@ -93,6 +93,7 @@ import com.example.ui.theme.CardSlate
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElevatedSlate
 import com.example.ui.theme.LiveEmerald
+import com.example.ui.theme.NeonViolet
 import com.example.ui.theme.TextMuted
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -433,7 +434,7 @@ fun AddAndSettingsDialog(
                     indicator = { positions ->
                         TabRowDefaults.SecondaryIndicator(
                             modifier = Modifier.tabIndicatorOffset(positions[selectedTab]),
-                            color = BroadcastCrimson
+                            color = NeonViolet
                         )
                     }
                 ) {
@@ -476,13 +477,13 @@ fun AddAndSettingsDialog(
                             )
                             Button(
                                 onClick = { onAddPlaylist(plName, plUrl, plImg) },
-                                colors = ButtonDefaults.buttonColors(containerColor = BroadcastCrimson),
+                                colors = ButtonDefaults.buttonColors(containerColor = NeonViolet),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
                                     .testTag("save_playlist_button")
                             ) {
-                                Text("Save & Load Playlist")
+                                Text("Save & Load Playlist", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -492,8 +493,8 @@ fun AddAndSettingsDialog(
                             OutlinedTextField(
                                 value = directUrl,
                                 onValueChange = { directUrl = it },
-                                label = { Text("Stream URL (.m3u8, .mp4, .mkv)") },
-                                placeholder = { Text("https://...") },
+                                label = { Text("Stream URL (.m3u8, .flv, .mp4, .mkv)") },
+                                placeholder = { Text("https://example.com/stream.m3u8") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -506,13 +507,13 @@ fun AddAndSettingsDialog(
                             )
                             Button(
                                 onClick = { onPlayUrl(directUrl, directTitle) },
-                                colors = ButtonDefaults.buttonColors(containerColor = BroadcastCrimson),
+                                colors = ButtonDefaults.buttonColors(containerColor = NeonViolet),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
                                     .testTag("play_direct_url_button")
                             ) {
-                                Text("Play Stream Now")
+                                Text("Play Stream Now", fontWeight = FontWeight.Bold)
                             }
                         }
                     }

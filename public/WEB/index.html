@@ -4,15 +4,15 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="admxtv-depth" content="1">
-  <meta name="theme-color" content="#080C14">
+  <meta name="theme-color" content="#050816">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="ADMxTV">
-  <title>ADMxTV Web Player - Live TV, Sports, News & Movies</title>
+  <title>ADMxTV Web Player - Live TV, Sports, News &amp; Movies</title>
   <link rel="canonical" href="https://admshub.github.io/IPTV/WEB">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://admshub.github.io/IPTV/WEB">
-  <meta property="og:title" content="ADMxTV Web Player - Live TV, Sports, News & Movies">
+  <meta property="og:title" content="ADMxTV Web Player - Live TV, Sports, News &amp; Movies">
   <meta property="og:description" content="Ad-free international live TV, sports, news, and movie streaming interface with buffer-free playback and cloud favorites sync.">
   <meta property="og:image" content="../assets/icon-512.png">
   <link rel="manifest" href="../manifest.json">
@@ -20,13 +20,13 @@
   <link rel="apple-touch-icon" href="../assets/icon-512.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
   <link rel="stylesheet" href="../styles.css">
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/flv.js@1.6.2/dist/flv.min.js"></script>
 </head>
-<body>
+<body class="neon-dashboard-body">
 
 <div id="preloader">
   <span class="loader"></span>
@@ -34,24 +34,42 @@
 </div>
 
 <div class="network-status" id="networkStatus">
-  <i class="fas fa-wifi"></i> Offline Mode — Reconnecting...
+  <i class="fas fa-wifi"></i> Offline Mode &mdash; Reconnecting...
 </div>
 
+<!-- Sticky Glassmorphic Neon Top Bar -->
 <header class="app-header">
   <div class="header-container">
     <a href="../" class="header-logo-area" id="brandReloadLink">
       <img alt="ADMxTV" class="logo-img" src="../assets/icon-192.png">
-      <span class="logo-text">ADM<span class="logo-accent">x</span>TV</span>
-      <span class="header-badge">WEB App</span>
+      <div class="brand-copy">
+        <span class="logo-text">ADM<span class="logo-accent">x</span>TV</span>
+        <span class="logo-sub">Live &bull; Movies &bull; More</span>
+      </div>
+      <span class="header-badge">WEB</span>
     </a>
+
+    <nav class="top-nav-pills" aria-label="Quick stream sections">
+      <button type="button" class="top-nav-pill active" data-top-category="live"><i class="fas fa-home"></i> Live TV</button>
+      <button type="button" class="top-nav-pill" data-top-category="movies"><i class="fas fa-film"></i> Movies</button>
+      <button type="button" class="top-nav-pill" data-top-category="Sports"><i class="fas fa-trophy"></i> Sports</button>
+      <button type="button" class="top-nav-pill" data-top-category="News"><i class="fas fa-newspaper"></i> News</button>
+      <button type="button" class="top-nav-pill" data-top-category="favorites"><i class="fas fa-star"></i> Favorites</button>
+    </nav>
+
     <div class="header-right">
-      <a href="../" class="header-btn" title="Home Portal"><i class="fas fa-home"></i></a>
-      <a href="../APPs/" class="header-btn" title="Download Apps"><i class="fas fa-download"></i></a>
-      <a href="../Status/" class="header-btn" title="Service Status"><i class="fas fa-wave-square"></i></a>
-      <button class="header-btn cloud-btn" id="cloudSyncBtn" title="Sync Favorites across devices"><i class="fas fa-cloud"></i> <span id="cloudSyncLabel">Sync</span></button>
-      <button class="header-btn" id="sleepOpenBtn" title="Sleep Timer"><i class="fas fa-moon"></i> Timer</button>
-      <a href="https://t.me/s/ABWEBS" target="_blank" rel="noopener noreferrer" class="header-btn telegram" title="Join 💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️ on Telegram"><i class="fab fa-telegram-plane"></i></a>
-      <button class="header-btn primary" id="addPlaylistBtn"><i class="fas fa-plus"></i> Add</button>
+      <div class="header-search-wrap" id="headerSearchWrap">
+        <i class="fas fa-search header-search-icon" aria-hidden="true"></i>
+        <input class="header-search-input" id="headerChannelSearch" type="search" placeholder="Search channels..." autocomplete="off" aria-label="Quick channel search">
+      </div>
+      <a href="../APPs/" class="header-btn icon-only-sm" title="Download Companion Apps"><i class="fas fa-download"></i></a>
+      <button class="header-btn" id="sleepOpenBtn" type="button" title="Sleep Timer"><i class="fas fa-moon"></i> <span class="hide-sm">Timer</span></button>
+      <button class="header-btn primary" id="addPlaylistBtn" type="button" title="Add Playlist or Play URL"><i class="fas fa-plus"></i> <span class="hide-sm">Add</span></button>
+      <button class="header-btn icon-circle" id="headerSettingsBtn" type="button" title="Playlist &amp; Playback Settings" aria-label="Settings"><i class="fas fa-cog"></i></button>
+      <button class="header-btn cloud-btn" id="cloudSyncBtn" type="button" title="Sync Favorites across devices">
+        <span class="cloud-avatar-dot"><i class="fas fa-user"></i><span class="sync-indicator-dot" id="cloudIndicatorDot"></span></span>
+        <span id="cloudSyncLabel">Sync</span>
+      </button>
     </div>
   </div>
 </header>
@@ -73,318 +91,554 @@
   </div>
 </div>
 
+<!-- Main Neon Dashboard Workspace -->
 <main class="main-container" id="mainApp">
-  <section class="content-area">
-    <div class="video-player-container" id="playerContainer">
-      <div class="player-loader" id="playerLoader">
-        <div class="spinner"></div>
-        <div class="loader-label">Fast-loading stream...</div>
-      </div>
-      <div class="buffering-indicator player-overlay" id="bufferingIndicator">
-        <i class="fas fa-circle-notch fa-spin"></i> Optimizing buffer...
-      </div>
-      <div class="quality-badge player-overlay" id="qualityBadge">HD</div>
-      <div class="player-clock player-overlay" id="playerClock"></div>
 
-      <!-- Parental Lock -->
-      <div class="lock-overlay" id="lockOverlay">
-        <i class="fas fa-lock lock-icon"></i>
-        <div class="lock-title">Enter 4-Digit PIN to Unlock</div>
-        <div class="lock-pin-row">
-          <input class="lock-pin-box" id="pin1" type="tel" maxlength="1" inputmode="numeric" pattern="[0-9]">
-          <input class="lock-pin-box" id="pin2" type="tel" maxlength="1" inputmode="numeric" pattern="[0-9]">
-          <input class="lock-pin-box" id="pin3" type="tel" maxlength="1" inputmode="numeric" pattern="[0-9]">
-          <input class="lock-pin-box" id="pin4" type="tel" maxlength="1" inputmode="numeric" pattern="[0-9]">
+  <!-- ROW 1: HERO STAGE (Player + Up Next + Promo Card) -->
+  <section class="hero-stage-grid" aria-label="Featured player and Up Next queue">
+    <div class="hero-player-col">
+      <div class="video-player-container" id="playerContainer">
+        <div class="player-loader" id="playerLoader">
+          <div class="spinner"></div>
+          <div class="loader-label">Fast-loading stream...</div>
         </div>
-        <div class="lock-msg" id="lockMsg"></div>
-      </div>
-
-      <div id="player-poster"></div>
-
-      <div class="resume-badge player-overlay" id="resumeBadge">
-        <i class="fas fa-play"></i> Resume from <span id="resumeTime">00:00</span>
-      </div>
-
-      <div id="error-display">
-        <i class="fas fa-exclamation-triangle error-icon"></i>
-        <div class="error-text">Stream Unavailable</div>
-        <div class="error-auto-retry" id="errorAutoRetryText" style="display:none">
-          Trying next channel in <span id="errorCountdown">3</span>s...
+        <div class="buffering-indicator player-overlay" id="bufferingIndicator">
+          <i class="fas fa-circle-notch fa-spin"></i> Optimizing buffer...
         </div>
-        <div class="error-actions">
-          <button class="error-btn-primary" id="errorTryNextBtn"><i class="fas fa-forward"></i> Next Channel</button>
-          <button class="error-btn-secondary" id="errorReloadBtn"><i class="fas fa-redo"></i> Retry</button>
+        <div class="player-live-pill player-overlay" id="playerLivePill">
+          <span class="live-dot"></span> <span id="playerLivePillText">LIVE</span>
         </div>
-      </div>
+        <div class="quality-badge player-overlay show" id="qualityBadge">HD</div>
+        <div class="player-clock player-overlay" id="playerClock"></div>
 
-      <video id="video-player" playsinline crossorigin="anonymous"></video>
-
-      <div id="qualityMenu" class="quality-menu"></div>
-      <div id="speedPopup" class="speed-popup"></div>
-      <div class="sleep-badge player-overlay" id="sleepBadge"><i class="fas fa-moon"></i> <span id="sleepCountdown"></span></div>
-      <div id="watermark" class="player-watermark player-overlay">
-        <div class="glass-brand"><div class="brand-main-text">ADMxTV</div></div>
-      </div>
-
-      <div class="skip-zone left" id="skipLeft"><div class="skip-ripple" id="skipRippleLeft"><i class="fas fa-backward"></i></div></div>
-      <div class="skip-zone right" id="skipRight"><div class="skip-ripple" id="skipRippleRight"><i class="fas fa-forward"></i></div></div>
-      <div class="skip-seconds left" id="skipSecondsLeft"><i class="fas fa-backward"></i> 10s</div>
-      <div class="skip-seconds right" id="skipSecondsRight">10s <i class="fas fa-forward"></i></div>
-
-      <div id="tapZone"></div>
-
-      <button class="fs-drawer-toggle player-overlay" id="fsDrawerToggle" title="Channels"><i class="fas fa-bars"></i></button>
-      <div class="fs-drawer" id="fsDrawer">
-        <div class="fs-drawer-header">
-          <input class="fs-drawer-search" id="fsDrawerSearch" placeholder="Quick filter channels..." type="text">
-          <button class="fs-drawer-close" id="fsDrawerClose"><i class="fas fa-times"></i></button>
-        </div>
-        <div class="fs-drawer-list" id="fsDrawerList"></div>
-      </div>
-
-      <div class="channel-osd player-overlay" id="channelOsd">
-        <span id="osdNumber">1</span>
-        <span class="channel-osd-name" id="osdName">Loading...</span>
-      </div>
-
-      <div class="subtitle-overlay" id="subtitleOverlay"></div>
-
-      <div class="custom-controls" id="controls">
-        <div class="progress-container" id="progressContainer">
-          <div class="progress-bar-wrapper" id="progressBarWrapper">
-            <div class="progress-bar-bg"></div>
-            <div class="progress-bar-buffered" id="progressBuffered"></div>
-            <div class="progress-bar-fill" id="progressFill"></div>
-            <div class="progress-bar-thumb" id="progressThumb"></div>
-            <div class="seek-preview" id="seekPreview">00:00</div>
+        <!-- Parental Lock -->
+        <div class="lock-overlay" id="lockOverlay">
+          <i class="fas fa-lock lock-icon"></i>
+          <div class="lock-title">Enter 4-Digit PIN to Unlock</div>
+          <div class="lock-pin-row">
+            <input class="lock-pin-box" id="pin1" type="tel" maxlength="1" inputmode="numeric" pattern="[0-9]">
+            <input class="lock-pin-box" id="pin2" type="tel" maxlength="1" inputmode="numeric" pattern="[0-9]">
+            <input class="lock-pin-box" id="pin3" type="tel" maxlength="1" inputmode="numeric" pattern="[0-9]">
+            <input class="lock-pin-box" id="pin4" type="tel" maxlength="1" inputmode="numeric" pattern="[0-9]">
           </div>
-          <div class="time-display">
-            <span class="time-current" id="currentTime">00:00</span>
-            <span id="durationTime">00:00</span>
+          <div class="lock-msg" id="lockMsg"></div>
+        </div>
+
+        <div id="player-poster"></div>
+
+        <div class="resume-badge player-overlay" id="resumeBadge">
+          <i class="fas fa-play"></i> Resume from <span id="resumeTime">00:00</span>
+        </div>
+
+        <div id="error-display">
+          <i class="fas fa-exclamation-triangle error-icon"></i>
+          <div class="error-text">Stream Unavailable</div>
+          <div class="error-auto-retry" id="errorAutoRetryText" style="display:none">
+            Trying next channel in <span id="errorCountdown">3</span>s...
+          </div>
+          <div class="error-actions">
+            <button class="error-btn-primary" id="errorTryNextBtn"><i class="fas fa-forward"></i> Next Channel</button>
+            <button class="error-btn-secondary" id="errorReloadBtn"><i class="fas fa-redo"></i> Retry</button>
           </div>
         </div>
 
-        <div class="controls-row">
-          <button class="control-btn" id="prevBtn" title="Previous Channel"><i class="fas fa-step-backward"></i></button>
-          <button class="control-btn" id="playPauseBtn" title="Play / Pause"><i class="fas fa-play"></i></button>
-          <button class="control-btn" id="nextBtn" title="Next Channel"><i class="fas fa-step-forward"></i></button>
-          <button class="control-btn" id="reloadStreamBtn" title="Reload Stream"><i class="fas fa-redo"></i></button>
-          <div class="live-text" id="liveIndicator"><span class="live-dot"></span> LIVE</div>
-          <div class="spacer"></div>
-          <button class="control-btn movie-only-btn" id="audioTrackBtn" style="display:none" title="Audio Tracks"><i class="fas fa-headphones"></i></button>
-          <button class="control-btn movie-only-btn" id="ccBtn" style="display:none" title="Subtitles"><i class="fas fa-closed-captioning"></i></button>
-          <button class="control-btn movie-only-btn" id="speedBtn" style="display:none" title="Playback Speed"><i class="fas fa-tachometer-alt"></i></button>
-          <button class="control-btn" id="screenshotBtn" title="Capture Screenshot"><i class="fas fa-camera"></i></button>
-          <button class="control-btn" id="screenSizeBtn" title="Aspect Ratio"><i class="fas fa-expand-alt"></i></button>
-          <button class="control-btn" id="pipBtn" title="Picture-in-Picture"><i class="fas fa-clone"></i></button>
-          <button class="control-btn" id="qualityBtn" title="Stream Quality"><i class="fas fa-sliders-h"></i></button>
-          <div class="volume-box">
-            <button class="control-btn" id="muteBtn" title="Mute / Unmute"><i class="fas fa-volume-up"></i></button>
-            <input id="volumeSlider" max="1" min="0" step="0.05" type="range" value="1" aria-label="Volume">
+        <video id="video-player" playsinline crossorigin="anonymous"></video>
+
+        <div id="qualityMenu" class="quality-menu"></div>
+        <div id="speedPopup" class="speed-popup"></div>
+        <div class="sleep-badge player-overlay" id="sleepBadge"><i class="fas fa-moon"></i> <span id="sleepCountdown"></span></div>
+        <div id="watermark" class="player-watermark player-overlay">
+          <div class="glass-brand"><div class="brand-main-text">ADMxTV</div></div>
+        </div>
+
+        <div class="skip-zone left" id="skipLeft"><div class="skip-ripple" id="skipRippleLeft"><i class="fas fa-backward"></i></div></div>
+        <div class="skip-zone right" id="skipRight"><div class="skip-ripple" id="skipRippleRight"><i class="fas fa-forward"></i></div></div>
+        <div class="skip-seconds left" id="skipSecondsLeft"><i class="fas fa-backward"></i> 10s</div>
+        <div class="skip-seconds right" id="skipSecondsRight">10s <i class="fas fa-forward"></i></div>
+
+        <div id="tapZone"></div>
+
+        <button class="fs-drawer-toggle player-overlay" id="fsDrawerToggle" title="Channels"><i class="fas fa-bars"></i></button>
+        <div class="fs-drawer" id="fsDrawer">
+          <div class="fs-drawer-header">
+            <input class="fs-drawer-search" id="fsDrawerSearch" placeholder="Quick filter channels..." type="text">
+            <button class="fs-drawer-close" id="fsDrawerClose"><i class="fas fa-times"></i></button>
           </div>
-          <button class="control-btn" id="fullScreenBtn" title="Fullscreen"><i class="fas fa-expand"></i></button>
+          <div class="fs-drawer-list" id="fsDrawerList"></div>
         </div>
 
-        <div class="track-menu" id="audioTrackMenu">
-          <div class="track-menu-title"><i class="fas fa-headphones"></i> Audio Tracks</div>
+        <div class="channel-osd player-overlay" id="channelOsd">
+          <span id="osdNumber">1</span>
+          <span class="channel-osd-name" id="osdName">Loading...</span>
         </div>
-        <div class="track-menu" id="ccMenu">
-          <div class="track-menu-title"><i class="fas fa-closed-captioning"></i> Subtitles</div>
-        </div>
-      </div>
-    </div>
 
-    <div class="now-playing-bar">
-      <div class="now-playing-info">
-        <span class="now-playing-label" id="nowPlayingBadge">LIVE</span>
-        <span id="nowPlayingName">Select a channel to start streaming</span>
+        <div class="subtitle-overlay" id="subtitleOverlay"></div>
+
+        <div class="custom-controls" id="controls">
+          <div class="progress-container" id="progressContainer">
+            <div class="progress-bar-wrapper" id="progressBarWrapper">
+              <div class="progress-bar-bg"></div>
+              <div class="progress-bar-buffered" id="progressBuffered"></div>
+              <div class="progress-bar-fill" id="progressFill"></div>
+              <div class="progress-bar-thumb" id="progressThumb"></div>
+              <div class="seek-preview" id="seekPreview">00:00</div>
+            </div>
+            <div class="time-display">
+              <span class="time-current" id="currentTime">00:00</span>
+              <span id="durationTime">00:00</span>
+            </div>
+          </div>
+
+          <div class="controls-row">
+            <button class="control-btn" id="prevBtn" title="Previous Channel"><i class="fas fa-step-backward"></i></button>
+            <button class="control-btn" id="playPauseBtn" title="Play / Pause"><i class="fas fa-play"></i></button>
+            <button class="control-btn" id="nextBtn" title="Next Channel"><i class="fas fa-step-forward"></i></button>
+            <button class="control-btn" id="reloadStreamBtn" title="Reload Stream"><i class="fas fa-redo"></i></button>
+            <div class="live-text" id="liveIndicator"><span class="live-dot"></span> LIVE</div>
+            <div class="spacer"></div>
+            <button class="control-btn movie-only-btn" id="audioTrackBtn" style="display:none" title="Audio Tracks"><i class="fas fa-headphones"></i></button>
+            <button class="control-btn movie-only-btn" id="ccBtn" style="display:none" title="Subtitles"><i class="fas fa-closed-captioning"></i></button>
+            <button class="control-btn movie-only-btn" id="speedBtn" style="display:none" title="Playback Speed"><i class="fas fa-tachometer-alt"></i></button>
+            <button class="control-btn" id="screenshotBtn" title="Capture Screenshot"><i class="fas fa-camera"></i></button>
+            <button class="control-btn" id="screenSizeBtn" title="Aspect Ratio"><i class="fas fa-expand-alt"></i></button>
+            <button class="control-btn" id="pipBtn" title="Picture-in-Picture"><i class="fas fa-clone"></i></button>
+            <button class="control-btn" id="qualityBtn" title="Stream Quality"><i class="fas fa-sliders-h"></i></button>
+            <button class="control-btn" id="playerSettingsTriggerBtn" type="button" title="Playback Settings"><i class="fas fa-cog"></i></button>
+            <div class="volume-box">
+              <button class="control-btn" id="muteBtn" title="Mute / Unmute"><i class="fas fa-volume-up"></i></button>
+              <input id="volumeSlider" max="1" min="0" step="0.05" type="range" value="1" aria-label="Volume">
+            </div>
+            <button class="control-btn" id="fullScreenBtn" title="Fullscreen"><i class="fas fa-expand"></i></button>
+          </div>
+
+          <div class="track-menu" id="audioTrackMenu">
+            <div class="track-menu-title"><i class="fas fa-headphones"></i> Audio Tracks</div>
+          </div>
+          <div class="track-menu" id="ccMenu">
+            <div class="track-menu-title"><i class="fas fa-closed-captioning"></i> Subtitles</div>
+          </div>
+        </div>
       </div>
-      <div class="now-playing-actions">
-        <div class="now-playing-stats-wrap" id="nowPlayingStatsWrap">
-          <button class="now-playing-stats-pill" id="nowPlayingStatsBtn" type="button" aria-expanded="false" aria-controls="viewerStatsPopover" title="Real-time viewer statistics">
-            <span class="stats-live-dot" id="statsLiveDot"></span>
-            <span id="statsWatchingText">-- Watching</span>
-            <span class="stats-sep">&bull;</span>
-            <span id="statsViewsText">-- Views</span>
-            <i class="fas fa-chevron-down stats-caret"></i>
+
+      <!-- Now Playing + Audience Telemetry + Stream Analyze Bar -->
+      <div class="now-playing-bar">
+        <div class="now-playing-info">
+          <span class="now-playing-label" id="nowPlayingBadge">LIVE</span>
+          <span id="nowPlayingName">Select a channel to start streaming</span>
+        </div>
+        <div class="now-playing-actions">
+          <div class="now-playing-stats-wrap" id="nowPlayingStatsWrap">
+            <button class="now-playing-stats-pill" id="nowPlayingStatsBtn" type="button" aria-expanded="false" aria-controls="viewerStatsPopover" title="Real-time viewer statistics">
+              <span class="stats-live-dot" id="statsLiveDot"></span>
+              <span id="statsWatchingText">-- Watching</span>
+              <span class="stats-sep">&bull;</span>
+              <span id="statsViewsText">-- Views</span>
+              <i class="fas fa-chevron-down stats-caret"></i>
+            </button>
+            <div class="viewer-stats-popover" id="viewerStatsPopover" role="dialog" aria-label="Channel Viewer Statistics" hidden>
+              <div class="vsp-header">
+                <div>
+                  <div class="vsp-kicker"><span class="stats-live-dot"></span> AUDIENCE TELEMETRY</div>
+                  <div class="vsp-title" id="vspChannelName">Select a channel</div>
+                </div>
+                <button class="vsp-close-btn" id="vspCloseBtn" type="button" aria-label="Close statistics"><i class="fas fa-times"></i></button>
+              </div>
+              <div class="vsp-grid">
+                <div class="vsp-metric">
+                  <span class="vsp-label">Watching Now</span>
+                  <span class="vsp-val emerald" id="vspActiveViewers">--</span>
+                </div>
+                <div class="vsp-metric">
+                  <span class="vsp-label">Total Views</span>
+                  <span class="vsp-val cyan" id="vspTotalViews">--</span>
+                </div>
+                <div class="vsp-metric">
+                  <span class="vsp-label">Peak Viewers</span>
+                  <span class="vsp-val gold" id="vspPeakViewers">--</span>
+                </div>
+                <div class="vsp-metric">
+                  <span class="vsp-label">Stream Type</span>
+                  <span class="vsp-val" id="vspMediaType">LIVE</span>
+                </div>
+              </div>
+              <div class="vsp-platforms">
+                <div class="vsp-platforms-title">Active Platforms</div>
+                <div class="vsp-bar">
+                  <div class="vsp-bar-seg android" id="vspBarAndroid" style="width:34%"></div>
+                  <div class="vsp-bar-seg web" id="vspBarWeb" style="width:33%"></div>
+                  <div class="vsp-bar-seg desktop" id="vspBarDesktop" style="width:33%"></div>
+                </div>
+                <div class="vsp-platform-counts">
+                  <span><i class="fas fa-mobile-alt" style="color:#16c784"></i> Android <strong id="vspAndroidCount">0</strong></span>
+                  <span><i class="fas fa-globe" style="color:#00e5ff"></i> Web <strong id="vspWebCount">0</strong></span>
+                  <span><i class="fas fa-desktop" style="color:#f5a623"></i> Desktop <strong id="vspDesktopCount">0</strong></span>
+                </div>
+              </div>
+              <div class="vsp-footer" id="vspSyncFooter">
+                <i class="fas fa-cloud"></i> Real-time Firestore Audience Sync
+              </div>
+            </div>
+          </div>
+          <button class="mini-action-btn" id="analyzeStreamBtn" type="button" title="Analyze active stream telemetry and metadata">
+            <i class="fas fa-chart-bar"></i> Analyze
           </button>
-          <div class="viewer-stats-popover" id="viewerStatsPopover" role="dialog" aria-label="Channel Viewer Statistics" hidden>
-            <div class="vsp-header">
-              <div>
-                <div class="vsp-kicker"><span class="stats-live-dot"></span> AUDIENCE TELEMETRY</div>
-                <div class="vsp-title" id="vspChannelName">Select a channel</div>
-              </div>
-              <button class="vsp-close-btn" id="vspCloseBtn" type="button" aria-label="Close statistics"><i class="fas fa-times"></i></button>
-            </div>
-            <div class="vsp-grid">
-              <div class="vsp-metric">
-                <span class="vsp-label">Watching Now</span>
-                <span class="vsp-val emerald" id="vspActiveViewers">--</span>
-              </div>
-              <div class="vsp-metric">
-                <span class="vsp-label">Total Views</span>
-                <span class="vsp-val cyan" id="vspTotalViews">--</span>
-              </div>
-              <div class="vsp-metric">
-                <span class="vsp-label">Peak Viewers</span>
-                <span class="vsp-val gold" id="vspPeakViewers">--</span>
-              </div>
-              <div class="vsp-metric">
-                <span class="vsp-label">Stream Type</span>
-                <span class="vsp-val" id="vspMediaType">LIVE</span>
-              </div>
-            </div>
-            <div class="vsp-platforms">
-              <div class="vsp-platforms-title">Active Platforms</div>
-              <div class="vsp-bar">
-                <div class="vsp-bar-seg android" id="vspBarAndroid" style="width:34%"></div>
-                <div class="vsp-bar-seg web" id="vspBarWeb" style="width:33%"></div>
-                <div class="vsp-bar-seg desktop" id="vspBarDesktop" style="width:33%"></div>
-              </div>
-              <div class="vsp-platform-counts">
-                <span><i class="fas fa-mobile-alt" style="color:#16c784"></i> Android <strong id="vspAndroidCount">0</strong></span>
-                <span><i class="fas fa-globe" style="color:#00e5ff"></i> Web <strong id="vspWebCount">0</strong></span>
-                <span><i class="fas fa-desktop" style="color:#f5a623"></i> Desktop <strong id="vspDesktopCount">0</strong></span>
-              </div>
-            </div>
-            <div class="vsp-footer" id="vspSyncFooter">
-              <i class="fas fa-cloud"></i> Real-time Firestore Audience Sync
-            </div>
-          </div>
         </div>
-        <button class="mini-action-btn" id="analyzeStreamBtn" style="display:none" title="Analyze video content with AI">
-          <i class="fas fa-sparkles"></i> Analyze
-        </button>
       </div>
     </div>
 
-    <div class="search-container">
-      <div class="search-input-wrap">
-        <input class="search-input" id="channelSearch" placeholder="Search live channels, sports, news, or movies..." type="text">
-        <button class="voice-search-btn" id="voiceSearchBtn" type="button" title="Voice channel search" aria-label="Voice channel search">
-          <i class="fas fa-microphone"></i>
-        </button>
+    <!-- Up Next Queue Panel -->
+    <aside class="up-next-panel glass-panel" id="upNextPanel" aria-label="Up Next Playlist">
+      <div class="up-next-header">
+        <div class="up-next-title-wrap">
+          <span class="up-next-icon"><i class="fas fa-play"></i></span>
+          <h2>Up Next</h2>
+        </div>
+        <label class="toggle-switch-row" for="upNextAutoPlayToggle" title="Auto-play next channel">
+          <span>Auto Play</span>
+          <input type="checkbox" id="upNextAutoPlayToggle" checked>
+          <span class="neon-switch"></span>
+        </label>
       </div>
-      <button class="ai-search-btn" id="aiSearchBtn" style="display:none" title="Smart AI Channel Finder">
-        <i class="fas fa-wand-magic-sparkles"></i> AI Find
+      <div class="up-next-list" id="upNextList">
+        <div class="up-next-empty"><i class="fas fa-spinner fa-spin"></i> Loading queue...</div>
+      </div>
+    </aside>
+
+    <!-- ADMxTV Anytime Showcase Card -->
+    <aside class="promo-hero-card glass-panel" id="promoHeroCard" aria-label="ADMxTV Multi-Platform Showcase">
+      <div class="promo-hero-glow"></div>
+      <div class="promo-hero-brand">
+        <img src="../assets/icon-192.png" alt="ADMxTV icon" class="promo-brand-icon">
+        <div class="promo-brand-title">ADM<span>x</span>TV</div>
+        <div class="promo-brand-sub">Watch Anytime, Anywhere</div>
+      </div>
+      <ul class="promo-checklist">
+        <li><i class="fas fa-check-circle"></i> Live TV &amp; Movies</li>
+        <li><i class="fas fa-check-circle"></i> Sports &amp; News</li>
+        <li><i class="fas fa-check-circle"></i> Cloud Favorites Sync</li>
+        <li><i class="fas fa-check-circle"></i> Multi-Platform Support</li>
+      </ul>
+      <button type="button" class="enjoy-streaming-btn" id="enjoyStreamingBtn">
+        <i class="fas fa-play"></i> Enjoy Streaming
       </button>
-      <button class="search-btn" id="searchBtn" title="Search"><i class="fas fa-search"></i></button>
+    </aside>
+  </section>
+
+  <!-- ROW 2: SEARCH + SEARCH HISTORY + AI FIND + ANALYZE + CATEGORIES -->
+  <section class="discovery-toolbar glass-panel" aria-label="Channel discovery and categories">
+    <div class="discovery-top-row">
+      <div class="search-container">
+        <div class="search-input-wrap" id="searchInputWrap">
+          <i class="fas fa-search search-lead-icon" aria-hidden="true"></i>
+          <input class="search-input" id="channelSearch" placeholder="Search channels or categories..." type="text" autocomplete="off">
+          <button class="search-clear-btn" id="clearSearchBtn" type="button" title="Clear search" aria-label="Clear search" hidden><i class="fas fa-times"></i></button>
+          <button class="voice-search-btn" id="voiceSearchBtn" type="button" title="Voice channel search" aria-label="Voice channel search">
+            <i class="fas fa-microphone"></i>
+          </button>
+
+          <!-- LocalStorage Search History Dropdown -->
+          <div class="search-history-dropdown" id="searchHistoryDropdown" hidden>
+            <div class="sh-header">
+              <span><i class="fas fa-history"></i> Recent Searches</span>
+              <button type="button" class="sh-clear-all" id="clearSearchHistoryBtn">Clear</button>
+            </div>
+            <div class="sh-list" id="searchHistoryList"></div>
+          </div>
+        </div>
+        <button class="ai-search-btn" id="aiSearchBtn" type="button" title="Smart AI Channel Finder">
+          <i class="fas fa-wand-magic-sparkles"></i> AI Find
+        </button>
+        <button class="analyze-toolbar-btn" id="analyzeToolbarBtn" type="button" title="Analyze active stream telemetry">
+          <i class="fas fa-chart-column"></i> Analyze
+        </button>
+        <button class="search-btn" id="searchBtn" type="button" title="Search"><i class="fas fa-search"></i></button>
+      </div>
+
+      <nav class="category-nav" aria-label="Channel categories">
+        <ul id="categoryList">
+          <li class="active" data-category="live"><i class="fas fa-tv"></i> Live</li>
+          <li data-category="movies"><i class="fas fa-film"></i> Movies</li>
+          <li data-category="Sports"><i class="fas fa-trophy"></i> Sports</li>
+          <li data-category="News"><i class="fas fa-newspaper"></i> News</li>
+          <li data-category="Entertainment"><i class="fas fa-star"></i> Entertainment</li>
+          <li data-category="Kids"><i class="fas fa-child"></i> Kids</li>
+          <li data-category="Bangla"><i class="fas fa-globe-asia"></i> Regional</li>
+          <li data-category="favorites"><i class="fas fa-heart"></i> Favorites</li>
+        </ul>
+      </nav>
+    </div>
+
+    <!-- Quick Search History Chips Strip -->
+    <div class="search-history-chips-row" id="searchHistoryChipsRow" hidden>
+      <span class="sh-chips-label"><i class="fas fa-clock-rotate-left"></i> Recent:</span>
+      <div class="sh-chips-list" id="searchHistoryChipsList"></div>
+      <button type="button" class="sh-chips-clear" id="clearSearchHistoryChipsBtn">Clear</button>
+    </div>
+
+    <!-- Inline AI Find / Analyze Diagnostics Result Banner -->
+    <div class="ai-result-banner" id="aiResultBanner" hidden>
+      <div class="ai-result-head">
+        <span class="ai-result-badge" id="aiResultBadge"><i class="fas fa-sparkles"></i> AI FIND</span>
+        <span class="ai-result-title" id="aiResultTitle">Smart recommendations</span>
+        <button type="button" class="ai-result-close" id="aiResultCloseBtn" aria-label="Close panel"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="ai-result-body" id="aiResultBody"></div>
     </div>
 
     <div class="info-ticker-container">
       <div class="info-label">LIVE GUIDE</div>
       <div class="ticker-wrap">
         <div class="info-ticker-text" id="infoTickerText">
-          Welcome to ADMxTV (Ad-Free Edition) &bull; Buffer-optimized HLS &amp; FLV playback &bull; Double-tap left/right to skip or zap channels &bull; Keyboard &amp; TV D-Pad ready (Arrows, Space, F, M, P, S)
+          Welcome to ADMxTV (Ad-Free Edition) &bull; Real-time Live / Offline / Maintenance stream badges &bull; Buffer-optimized HLS, FLV &amp; MP4 playback &bull; Double-tap left/right to skip or zap channels &bull; Keyboard &amp; TV D-Pad ready
         </div>
       </div>
     </div>
   </section>
 
-  <aside class="sidebar">
-    <div class="sidebar-header">
-      <div class="channel-stats"><i class="fas fa-tv"></i> <span id="totalChannelCount">0</span> Channels</div>
-      <div class="sidebar-btns">
-        <div class="sort-dropdown">
-          <button class="sidebar-btn" id="sortBtn" title="Sort"><i class="fas fa-sort"></i> Sort</button>
-          <div class="sort-menu" id="sortMenu">
-            <div class="sort-option active" data-sort="default">Default</div>
-            <div class="sort-option" data-sort="name">Name A–Z</div>
-            <div class="sort-option" data-sort="name-desc">Name Z–A</div>
+  <!-- ROW 3: MAIN LIVE GUIDE + CONTINUE WATCHING + MY PLAYLISTS (Left) & PINNED PLAYLIST SETTINGS (Right) -->
+  <section class="dashboard-lower-grid">
+    <div class="dashboard-main-col">
+
+      <!-- Live Guide Channel Grid Card -->
+      <div class="live-guide-card glass-panel">
+        <div class="live-guide-header">
+          <div class="live-guide-title-group">
+            <span class="live-guide-icon"><i class="fas fa-tv"></i></span>
+            <h2>Live Guide</h2>
+            <span class="live-now-badge"><span class="live-dot"></span> Live Now</span>
+            <span class="channel-stats-pill"><span id="totalChannelCount">0</span> Channels</span>
+            <span class="stream-health-summary" id="streamHealthSummary" title="Real-time stream polling summary">
+              <span class="shs-dot live"></span><span id="shsLiveCount">0</span> Live
+              <span class="shs-sep">&bull;</span>
+              <span class="shs-dot offline"></span><span id="shsOfflineCount">0</span> Off
+            </span>
+          </div>
+          <div class="sidebar-btns">
+            <div class="sort-dropdown">
+              <button class="sidebar-btn" id="sortBtn" type="button" title="Sort"><i class="fas fa-sort"></i> Sort</button>
+              <div class="sort-menu" id="sortMenu">
+                <div class="sort-option active" data-sort="default">Default</div>
+                <div class="sort-option" data-sort="name">Name A&ndash;Z</div>
+                <div class="sort-option" data-sort="name-desc">Name Z&ndash;A</div>
+              </div>
+            </div>
+            <button class="sidebar-btn" id="pollNowBtn" type="button" title="Re-check visible stream status"><i class="fas fa-satellite-dish"></i> Check</button>
+            <button class="sidebar-btn" id="pageRefreshBtn" type="button" title="Reload page"><i class="fas fa-sync-alt"></i></button>
+            <button class="view-all-link-btn" id="liveGuideViewAllBtn" type="button">View All <i class="fas fa-arrow-right"></i></button>
           </div>
         </div>
-        <button class="sidebar-btn" id="pageRefreshBtn" title="Refresh"><i class="fas fa-sync-alt"></i></button>
-      </div>
-    </div>
 
-    <div id="sidebarPreviewSlot">
-      <div class="sidebar-preview-card" id="sidebarPreviewCard" aria-live="polite">
-        <div class="spc-thumb-wrap" id="spcThumbWrap">
-          <video id="spcPreviewVideo" muted playsinline autoplay></video>
-          <img id="spcThumbImg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" alt="Channel preview thumbnail">
-          <span class="spc-preview-loader" id="spcPreviewLoader" hidden><i class="fas fa-circle-notch fa-spin"></i></span>
-          <span class="spc-type-badge" id="spcTypeBadge">LIVE</span>
-          <button class="spc-mute-btn" id="spcMuteBtn" type="button" title="Toggle preview sound" aria-label="Toggle preview sound" hidden><i class="fas fa-volume-mute"></i></button>
-        </div>
-        <div class="spc-meta">
-          <div class="spc-status-row">
-            <span class="spc-status-label" id="spcStatusLabel">NOW WATCHING</span>
-            <button class="spc-clear-btn" id="spcClearBtn" type="button" title="Reset preview" hidden><i class="fas fa-times"></i></button>
+        <div id="sidebarPreviewSlot">
+          <div class="sidebar-preview-card" id="sidebarPreviewCard" aria-live="polite">
+            <div class="spc-thumb-wrap" id="spcThumbWrap">
+              <video id="spcPreviewVideo" muted playsinline autoplay></video>
+              <img id="spcThumbImg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" alt="Channel preview thumbnail">
+              <span class="spc-preview-loader" id="spcPreviewLoader" hidden><i class="fas fa-circle-notch fa-spin"></i></span>
+              <span class="spc-type-badge" id="spcTypeBadge">LIVE</span>
+              <button class="spc-mute-btn" id="spcMuteBtn" type="button" title="Toggle preview sound" aria-label="Toggle preview sound" hidden><i class="fas fa-volume-mute"></i></button>
+            </div>
+            <div class="spc-meta">
+              <div class="spc-status-row">
+                <span class="spc-status-label" id="spcStatusLabel">NOW WATCHING</span>
+                <button class="spc-clear-btn" id="spcClearBtn" type="button" title="Reset preview" hidden><i class="fas fa-times"></i></button>
+              </div>
+              <div class="spc-title" id="spcTitle">Select or hover a channel</div>
+              <div class="spc-sub" id="spcSub">Hover or hold any card to play live preview</div>
+              <button class="spc-watch-btn" id="spcWatchBtn" type="button" hidden><i class="fas fa-play"></i> Watch Now</button>
+            </div>
           </div>
-          <div class="spc-title" id="spcTitle">Select or hover a channel</div>
-          <div class="spc-sub" id="spcSub">Hover or hold any card to play live preview</div>
-          <button class="spc-watch-btn" id="spcWatchBtn" type="button" hidden><i class="fas fa-play"></i> Watch Now</button>
+        </div>
+
+        <div id="loadingStatus" class="loading-status"></div>
+        <div id="favoritesSyncBanner" class="favorites-sync-banner" style="display:none"></div>
+
+        <div class="channel-grid" id="channelGrid">
+          <div class="no-channels-msg"><i class="fas fa-spinner fa-spin"></i> Loading channels...</div>
+        </div>
+
+        <div class="pagination-container" id="paginationContainer">
+          <button class="page-btn" id="prevPageBtn" type="button" title="Previous Page"><i class="fas fa-chevron-left"></i></button>
+          <span class="page-info" id="pageInfo">1/1</span>
+          <button class="page-btn" id="nextPageBtn" type="button" title="Next Page"><i class="fas fa-chevron-right"></i></button>
+          <input type="number" class="jump-input" id="jumpInput" min="1" placeholder="#" aria-label="Jump to page">
+          <button class="jump-btn" id="jumpBtn" type="button">Go</button>
         </div>
       </div>
-    </div>
 
-    <div class="custom-playlists-section" id="customPlaylistsSection" style="display:none">
-      <div class="section-title"><i class="fas fa-list"></i> My Playlists</div>
-      <div class="custom-playlists-scroll" id="customPlaylistsScroll"></div>
-    </div>
+      <!-- Lower Personal Row: Continue Watching + My Playlists -->
+      <div class="personal-row-grid">
+        <div class="continue-section glass-panel" id="continueWatchingSection">
+          <div class="section-header-row">
+            <div class="section-title"><i class="fas fa-clock" style="color:#a855f7"></i> Continue Watching <span class="section-count" id="continueWatchingCount">0</span></div>
+            <div class="section-header-actions">
+              <button class="section-clear-btn" id="clearContinueBtn" type="button" title="Clear Continue Watching">Clear</button>
+            </div>
+          </div>
+          <div class="continue-scroll" id="continueWatchingScroll"></div>
+        </div>
 
-    <div class="continue-section" id="continueWatchingSection">
-      <div class="section-header-row">
-        <div class="section-title"><i class="fas fa-play-circle" style="color:#ff0000"></i> Continue Watching <span class="section-count" id="continueWatchingCount">0</span></div>
-        <button class="section-clear-btn" id="clearContinueBtn" type="button" title="Clear Continue Watching">Clear</button>
+        <div class="custom-playlists-section glass-panel" id="customPlaylistsSection">
+          <div class="section-header-row">
+            <div class="section-title"><i class="fas fa-bookmark" style="color:#22d3ee"></i> My Playlists</div>
+            <button class="view-all-link-btn" id="myPlaylistsAddBtn" type="button">View All / + Add <i class="fas fa-arrow-right"></i></button>
+          </div>
+          <div class="my-playlists-wrap">
+            <div class="favorites-summary-card" id="myFavoritesSummaryCard" tabindex="0" role="button" title="Open Favorites">
+              <div class="fav-summary-icon"><i class="fas fa-heart"></i></div>
+              <div class="fav-summary-meta">
+                <div class="fav-summary-name">My Favorites</div>
+                <div class="fav-summary-count"><span id="myFavoritesCount">0</span> items</div>
+              </div>
+              <i class="fas fa-chevron-right fav-summary-arrow"></i>
+            </div>
+            <div class="custom-playlists-scroll" id="customPlaylistsScroll"></div>
+          </div>
+        </div>
       </div>
-      <div class="continue-scroll" id="continueWatchingScroll"></div>
+
+      <!-- Telegram Banner -->
+      <a class="promo-bar" href="https://t.me/s/ABWEBS" target="_blank" rel="noopener noreferrer">
+        <div class="promo-tg-icon"><i class="fab fa-telegram-plane"></i></div>
+        <div class="promo-tg-copy">
+          <div class="promo-tg-title">&#x1F4BB;&#x1D5D4;&#x1D5D5;&#x1D600;&#x26A1;&#x1D5EA;&#x1D5D8;&#x1D5D5;&#x1F6E1;&#xFE0F;</div>
+          <div class="promo-tg-sub">Join our Telegram channel for live sports schedules, stream updates &amp; community releases.</div>
+        </div>
+        <i class="fas fa-chevron-right promo-tg-chevron"></i>
+      </a>
     </div>
 
-    <nav class="category-nav" aria-label="Channel categories">
-      <ul id="categoryList">
-        <li class="active" data-category="live"><i class="fas fa-broadcast-tower"></i> Live</li>
-        <li data-category="movies"><i class="fas fa-film"></i> Movies</li>
-        <li data-category="Sports">Sports</li>
-        <li data-category="News">News</li>
-        <li data-category="Entertainment">Entertainment</li>
-        <li data-category="Kids">Kids</li>
-        <li data-category="Bangla">Regional</li>
-        <li data-category="favorites"><i class="fas fa-heart"></i> Favorites</li>
-      </ul>
-    </nav>
-
-    <div id="loadingStatus" class="loading-status"></div>
-    <div id="favoritesSyncBanner" class="favorites-sync-banner" style="display:none"></div>
-    <div class="channel-grid" id="channelGrid">
-      <div class="no-channels-msg"><i class="fas fa-spinner fa-spin"></i> Loading channels...</div>
-    </div>
-
-    <div class="pagination-container" id="paginationContainer">
-      <button class="page-btn" id="prevPageBtn" title="Previous Page"><i class="fas fa-chevron-left"></i></button>
-      <span class="page-info" id="pageInfo">1/1</span>
-      <button class="page-btn" id="nextPageBtn" title="Next Page"><i class="fas fa-chevron-right"></i></button>
-      <input type="number" class="jump-input" id="jumpInput" min="1" placeholder="#">
-      <button class="jump-btn" id="jumpBtn">Go</button>
-    </div>
-
-    <a class="promo-bar" href="https://t.me/s/ABWEBS" target="_blank" rel="noopener noreferrer">
-      <div style="width:32px;height:32px;background:linear-gradient(135deg,#2AABEE,#229ED9);border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-        <i class="fab fa-telegram-plane" style="font-size:15px;color:#fff;"></i>
+    <!-- Pinned Playlist Settings & Playback Controls Panel (Desktop) -->
+    <aside class="pinned-settings-panel glass-panel" id="pinnedPlaylistSettings" aria-label="Playlist Settings">
+      <div class="pinned-settings-head">
+        <div class="pinned-settings-title">
+          <i class="fas fa-sliders-h"></i>
+          <h3>Playlist Settings</h3>
+        </div>
+        <button type="button" class="pinned-expand-modal-btn" id="pinnedOpenModalBtn" title="Open full settings dialog"><i class="fas fa-up-right-from-square"></i></button>
       </div>
-      <div style="flex:1;text-align:left;">
-        <div style="font-size:11px;font-weight:800;color:#2AABEE;letter-spacing:0.5px;">💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️</div>
-        <div style="font-size:10px;color:#8b9bb4;margin-top:1px;">Join our Telegram channel for live sports schedules and fresh updates.</div>
-      </div>
-      <i class="fas fa-chevron-right" style="font-size:11px;color:#475569;"></i>
-    </a>
 
-    <div class="custom-footer">
-      <div class="footer-text">
-        <a href="../">Home</a> &bull;
-        <a href="../APPs/">APPs</a> &bull;
-        <a href="../RoadMap/">RoadMap</a> &bull;
-        <a href="../Status/">Status</a> &bull;
-        <a href="../PrivacyPolicy/">Privacy</a> &bull;
-        <a href="../TermsAndConditions/">Terms</a> &bull;
-        <a href="../DMCA/">DMCA</a> &bull;
-        Author: <a href="https://github.com/ABsUP" target="_blank" rel="noopener noreferrer">@ABsUP</a>
+      <div class="pinned-form-grid">
+        <div class="pinned-field-row">
+          <label for="pinnedPlaylistName">Playlist Name</label>
+          <div class="pinned-input-box">
+            <input type="text" id="pinnedPlaylistName" placeholder="My Playlist">
+            <i class="fas fa-pen"></i>
+          </div>
+        </div>
+        <div class="pinned-field-row">
+          <label for="pinnedPlaylistUrl">M3U URL</label>
+          <div class="pinned-input-box">
+            <input type="url" id="pinnedPlaylistUrl" placeholder="https://example.com/playlist.m3u">
+            <i class="fas fa-link"></i>
+          </div>
+        </div>
+        <div class="pinned-field-row">
+          <label for="pinnedSingleUrl">Direct Stream URL</label>
+          <div class="pinned-input-box">
+            <input type="url" id="pinnedSingleUrl" placeholder="https://example.com/stream.m3u8">
+            <button type="button" class="pinned-play-url-btn" id="pinnedPlaySingleBtn" title="Play HLS, FLV, or MP4 URL"><i class="fas fa-play"></i></button>
+          </div>
+        </div>
       </div>
+
+      <div class="pinned-toggles-grid">
+        <button type="button" class="pinned-switch-row" id="pinnedAutoSkipToggle">
+          <span>Auto Skip</span>
+          <span class="neon-badge-switch" id="pinnedAutoSkipBadge">OFF</span>
+        </button>
+        <button type="button" class="pinned-switch-row" id="pinnedLowDataToggle">
+          <span>Low Data Mode</span>
+          <span class="neon-badge-switch" id="pinnedLowDataBadge">OFF</span>
+        </button>
+        <button type="button" class="pinned-switch-row" id="pinnedAutoPlayToggle">
+          <span>Autoplay</span>
+          <span class="neon-badge-switch on" id="pinnedAutoPlayBadge">ON</span>
+        </button>
+        <button type="button" class="pinned-switch-row" id="pinnedClockToggle">
+          <span>Clock</span>
+          <span class="neon-badge-switch" id="pinnedClockBadge">OFF</span>
+        </button>
+        <button type="button" class="pinned-switch-row" id="pinnedWatermarkToggle">
+          <span>Watermark</span>
+          <span class="neon-badge-switch on" id="pinnedWatermarkBadge">ON</span>
+        </button>
+        <button type="button" class="pinned-switch-row" id="pinnedLockToggle">
+          <span>Parental PIN</span>
+          <span class="neon-badge-switch" id="pinnedLockBadge">OFF</span>
+        </button>
+      </div>
+
+      <div class="pinned-preview-mode-row">
+        <span class="pinned-sub-label">Preview Position</span>
+        <div class="pinned-segmented" id="pinnedPreviewPosButtons">
+          <button type="button" class="pinned-seg-btn" data-preview-mode="top">Top</button>
+          <button type="button" class="pinned-seg-btn" data-preview-mode="popup">Popup</button>
+          <button type="button" class="pinned-seg-btn" data-preview-mode="logo">Logo</button>
+        </div>
+      </div>
+
+      <button type="button" class="pinned-cloud-row" id="pinnedCloudSyncBtn">
+        <span class="pinned-cloud-left"><i class="fab fa-google"></i> Cloud Favorites Sync</span>
+        <span class="pinned-cloud-status" id="pinnedCloudStatus"><i class="fas fa-circle"></i> Sign In</span>
+      </button>
+
+      <div class="pinned-sleep-save-row">
+        <div class="pinned-sleep-wrap">
+          <label for="pinnedSleepSelect"><i class="fas fa-moon"></i> Sleep Timer</label>
+          <select id="pinnedSleepSelect" class="pinned-sleep-select">
+            <option value="0">Off</option>
+            <option value="5">5m</option>
+            <option value="10">10m</option>
+            <option value="15">15m</option>
+            <option value="30">30m</option>
+            <option value="60">1h</option>
+          </select>
+        </div>
+        <button type="button" class="pinned-save-btn" id="pinnedSaveSettingsBtn">
+          <i class="fas fa-save"></i> Save Settings
+        </button>
+      </div>
+
+      <div class="pinned-panel-footer">
+        <span>Version: v1.1.02</span>
+        <span class="adfree-tag"><i class="fas fa-crown"></i> Ad-Free Edition</span>
+      </div>
+    </aside>
+  </section>
+
+  <!-- Bottom Feature Bar -->
+  <section class="feature-trust-strip glass-panel" aria-label="ADMxTV Core Features">
+    <div class="fts-item"><i class="fas fa-bolt"></i> Buffer-optimized playback</div>
+    <div class="fts-item"><i class="fas fa-keyboard"></i> Keyboard &amp; TV D-Pad Support</div>
+    <div class="fts-item"><i class="fas fa-forward"></i> Double-tap Skip / Zap</div>
+    <div class="fts-item"><i class="fas fa-cloud"></i> Cloud Favorites Sync</div>
+    <div class="fts-item"><i class="fas fa-rotate-right"></i> Stream Resume</div>
+  </section>
+
+  <!-- Portal Footer -->
+  <footer class="custom-footer">
+    <div class="footer-brand-left">
+      <img src="../assets/icon-192.png" alt="ADMxTV" class="footer-mini-logo">
+      <strong>ADM<span>x</span>TV</strong>
+      <span class="footer-divider">|</span>
+      <span class="footer-tagline">Your Ultimate IPTV Experience</span>
     </div>
-  </aside>
+    <div class="footer-text">
+      <a href="../">Home</a> &bull;
+      <a href="../APPs/">Apps</a> &bull;
+      <a href="../RoadMap/">Roadmap</a> &bull;
+      <a href="../Status/">Status</a> &bull;
+      <a href="../PrivacyPolicy/">Privacy</a> &bull;
+      <a href="../TermsAndConditions/">Terms</a> &bull;
+      <a href="../DMCA/">DMCA</a>
+    </div>
+    <div class="footer-love-pill">
+      Made with <i class="fas fa-heart"></i> for TV Lovers &bull; <a href="https://github.com/ABsUP" target="_blank" rel="noopener noreferrer">@ABsUP</a>
+    </div>
+  </footer>
 </main>
 
-<!-- Add Playlist / Play URL / Settings Modal -->
+<!-- Add Playlist / Play URL / Settings Modal (Mobile + Quick Dialog) -->
 <div class="modal-overlay" id="addPlaylistModal">
   <div class="modal-box">
     <div class="modal-tabs">
@@ -420,27 +674,27 @@
 
     <div id="tabSettings" style="display:none">
       <div class="setting-toggle" id="autoSkipToggle">
-        <span><i class="fas fa-forward" style="margin-right:8px;color:#ff0000"></i> Auto-skip on stream error</span>
+        <span><i class="fas fa-forward" style="margin-right:8px;color:#a855f7"></i> Auto-skip on stream error</span>
         <span class="setting-badge" id="autoSkipStatus">OFF</span>
       </div>
       <div class="setting-toggle" id="autoPlayToggle">
-        <span><i class="fas fa-play" style="margin-right:8px;color:#ff0000"></i> Auto-play on channel select</span>
+        <span><i class="fas fa-play" style="margin-right:8px;color:#a855f7"></i> Auto-play on channel select</span>
         <span class="setting-badge" id="autoPlayStatus">ON</span>
       </div>
       <div class="setting-toggle" id="watermarkToggle">
-        <span><i class="fas fa-eye" style="margin-right:8px;color:#ff0000"></i> Player watermark</span>
+        <span><i class="fas fa-eye" style="margin-right:8px;color:#a855f7"></i> Player watermark</span>
         <span class="setting-badge" id="watermarkStatus">ON</span>
       </div>
       <div class="setting-toggle" id="lowDataToggle">
-        <span><i class="fas fa-tachometer-alt" style="margin-right:8px;color:#ff0000"></i> Low data mode</span>
+        <span><i class="fas fa-tachometer-alt" style="margin-right:8px;color:#a855f7"></i> Low data mode</span>
         <span class="setting-badge" id="lowDataStatus">OFF</span>
       </div>
       <div class="setting-toggle" id="clockToggle">
-        <span><i class="fas fa-clock" style="margin-right:8px;color:#ff0000"></i> Show clock on player</span>
+        <span><i class="fas fa-clock" style="margin-right:8px;color:#a855f7"></i> Show clock on player</span>
         <span class="setting-badge" id="clockStatus">OFF</span>
       </div>
       <div class="setting-toggle setting-preview-row" id="previewPositionSetting">
-        <span><i class="fas fa-photo-video" style="margin-right:8px;color:#00e5ff"></i> Preview Position</span>
+        <span><i class="fas fa-photo-video" style="margin-right:8px;color:#22d3ee"></i> Preview Position</span>
         <div class="setting-segmented" id="previewPositionButtons" role="group" aria-label="Preview position">
           <button type="button" class="setting-seg-btn" data-preview-mode="top">Above List</button>
           <button type="button" class="setting-seg-btn" data-preview-mode="popup">Popup</button>
@@ -448,17 +702,20 @@
         </div>
       </div>
       <div class="setting-toggle" id="lockToggle">
-        <span><i class="fas fa-lock" style="margin-right:8px;color:#ff0000"></i> Parental PIN lock</span>
+        <span><i class="fas fa-lock" style="margin-right:8px;color:#a855f7"></i> Parental PIN lock</span>
         <span class="setting-badge" id="lockStatus">OFF</span>
       </div>
       <div class="setting-toggle" id="clearCacheBtn">
-        <span><i class="fas fa-trash" style="margin-right:8px;color:#ff0000"></i> Clear poster cache</span>
+        <span><i class="fas fa-trash" style="margin-right:8px;color:#a855f7"></i> Clear poster cache</span>
       </div>
       <div class="setting-toggle" id="clearHistoryBtn">
-        <span><i class="fas fa-history" style="margin-right:8px;color:#ff0000"></i> Clear watch history</span>
+        <span><i class="fas fa-history" style="margin-right:8px;color:#a855f7"></i> Clear watch history</span>
+      </div>
+      <div class="setting-toggle" id="clearSearchHistorySettingBtn">
+        <span><i class="fas fa-search-minus" style="margin-right:8px;color:#22d3ee"></i> Clear search history</span>
       </div>
       <div class="setting-toggle" id="settingsCloudSyncBtn">
-        <span><i class="fas fa-cloud" style="margin-right:8px;color:#00e5ff"></i> <span id="settingsCloudAccountLabel">Cloud Favorites Sync (Google)</span></span>
+        <span><i class="fas fa-cloud" style="margin-right:8px;color:#22d3ee"></i> <span id="settingsCloudAccountLabel">Cloud Favorites Sync (Google)</span></span>
         <span class="setting-badge" id="settingsCloudBadge">SIGN IN</span>
       </div>
       <div class="setting-toggle" id="checkUpdateBtn" style="display:none">
@@ -470,11 +727,11 @@
         <span class="setting-badge on">COPY</span>
       </div>
       <a class="setting-toggle" href="../PrivacyPolicy/" id="settingsPrivacyLink" style="text-decoration:none;color:inherit;">
-        <span><i class="fas fa-user-shield" style="margin-right:8px;color:#00e5ff"></i> Privacy Policy</span>
+        <span><i class="fas fa-user-shield" style="margin-right:8px;color:#22d3ee"></i> Privacy Policy</span>
         <span class="setting-badge">OPEN</span>
       </a>
       <a class="setting-toggle" href="../TermsAndConditions/" id="settingsTermsLink" style="text-decoration:none;color:inherit;">
-        <span><i class="fas fa-file-contract" style="margin-right:8px;color:#00e5ff"></i> Terms &amp; Conditions</span>
+        <span><i class="fas fa-file-contract" style="margin-right:8px;color:#22d3ee"></i> Terms &amp; Conditions</span>
         <span class="setting-badge">OPEN</span>
       </a>
       <a class="setting-toggle" href="../DMCA/" id="settingsDmcaLink" style="text-decoration:none;color:inherit;">

@@ -354,7 +354,7 @@ async function createWindow() {
     minWidth: 380,
     minHeight: 540,
     title: 'ADMxTV',
-    backgroundColor: '#080C14',
+    backgroundColor: '#050816',
     autoHideMenuBar: true,
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: {
@@ -394,7 +394,7 @@ async function createWindow() {
           width: 520,
           height: 680,
           autoHideMenuBar: true,
-          backgroundColor: '#080C14',
+          backgroundColor: '#050816',
           parent: mainWindow,
           webPreferences: {
             contextIsolation: true,

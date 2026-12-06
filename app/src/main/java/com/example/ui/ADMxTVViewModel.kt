@@ -23,17 +23,23 @@ import com.example.model.ChannelStatsUiState
 import com.example.model.CustomPlaylist
 import com.example.model.PlaybackPosition
 import com.example.model.SortMode
+import com.example.model.StreamHealthStatus
 import com.example.model.VideoAnalysisUiState
 import com.example.player.ADMxTVPlayerManager
 import com.example.player.ChannelPreviewPlayer
 import com.example.player.PlayerRuntimeState
 import com.example.player.PreviewPlayerState
 import com.google.firebase.firestore.FirebaseFirestoreException
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -47,7 +53,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 private const val TAG = "ADMxTVViewModel"
 private const val STOP_TIMEOUT_MILLIS = 5_000L
@@ -95,6 +105,9 @@ data class ADMxTVUiState(
     val isViewerStatsPopoverOpen: Boolean = false,
     val previewChannel: Channel? = null,
     val isPreviewPinned: Boolean = false,
+    val searchHistory: List<String> = emptyList(),
+    val streamHealthMap: Map<String, StreamHealthStatus> = emptyMap(),
+    val isPollingStreams: Boolean = false,
     val toastMessage: String? = null
 )
 
@@ -107,7 +120,8 @@ class ADMxTVViewModel(
     val playerManager: ADMxTVPlayerManager,
     private val updateRepo: AppUpdateRepository = AppUpdateRepository(),
     private val channelStatsRepo: ChannelStatsRepository = ChannelStatsRepository(null),
-    val previewPlayer: ChannelPreviewPlayer? = null
+    val previewPlayer: ChannelPreviewPlayer? = null,
+    private val streamStatusAssetLoader: (() -> String?)? = null
 ) : ViewModel() {
 
     val playerState: StateFlow<PlayerRuntimeState> = playerManager.state
@@ -144,7 +158,8 @@ class ADMxTVViewModel(
         prefsRepo.recentFlow,
         prefsRepo.customPlaylistsFlow,
         prefsRepo.positionsFlow,
-        prefsRepo.settingsFlow
+        prefsRepo.settingsFlow,
+        prefsRepo.searchHistoryFlow
     ) { values ->
         val base = values[0] as ADMxTVUiState
         @Suppress("UNCHECKED_CAST")
@@ -157,6 +172,8 @@ class ADMxTVViewModel(
         @Suppress("UNCHECKED_CAST")
         val positions = values[5] as Map<String, PlaybackPosition>
         val settings = values[6] as AppSettings
+        @Suppress("UNCHECKED_CAST")
+        val searchHistory = values[7] as List<String>
 
         val syncedItems = (cloudSyncState as? FavoritesSyncUiState.Synced)?.items.orEmpty()
         val effectiveFavorites = if (cloudSyncState is FavoritesSyncUiState.Synced) {
@@ -172,7 +189,8 @@ class ADMxTVViewModel(
             recentNames = recent,
             customPlaylists = playlists,
             playbackPositions = positions,
-            settings = settings
+            settings = settings,
+            searchHistory = searchHistory
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ADMxTVUiState())
 
@@ -191,6 +209,9 @@ class ADMxTVViewModel(
     private var statsObserveJob: Job? = null
     private var hoverClearJob: Job? = null
     private var previewStartJob: Job? = null
+    private var streamPollingJob: Job? = null
+    private var manualPollJob: Job? = null
+    private val visiblePollingTargets = MutableStateFlow<List<Channel>>(emptyList())
     private var isPointerInsidePreviewPanel = false
     private val statsSessionMutex = Mutex()
     @Volatile
@@ -205,6 +226,8 @@ class ADMxTVViewModel(
         observePlayerErrors()
         observeCloudMirror()
         startProgressPolling()
+        loadInitialStreamStatusSnapshot()
+        startPeriodicStreamHealthPolling()
         loadAllPlaylists()
         checkForAppUpdate(manual = false)
     }
@@ -269,13 +292,23 @@ class ADMxTVViewModel(
     private fun observePlayerErrors() {
         viewModelScope.launch {
             playerState.collect { pState ->
+                val current = _uiState.value.currentChannel
                 if (pState.isPlaying) {
                     startupProbeRemaining = 0
+                    if (current != null && _uiState.value.streamHealthMap[current.streamUrl] != StreamHealthStatus.LIVE) {
+                        val updated = _uiState.value.streamHealthMap.toMutableMap()
+                        updated[current.streamUrl] = StreamHealthStatus.LIVE
+                        _uiState.value = _uiState.value.copy(streamHealthMap = updated)
+                    }
                 }
                 if (pState.hasError) {
+                    if (current != null && _uiState.value.streamHealthMap[current.streamUrl] != StreamHealthStatus.OFFLINE) {
+                        val updated = _uiState.value.streamHealthMap.toMutableMap()
+                        updated[current.streamUrl] = StreamHealthStatus.OFFLINE
+                        _uiState.value = _uiState.value.copy(streamHealthMap = updated)
+                    }
                     if (startupProbeRemaining > 0) {
                         startupProbeRemaining--
-                        val current = _uiState.value.currentChannel
                         val allLive = _uiState.value.liveChannels + _uiState.value.mainChannels
                         if (allLive.isNotEmpty()) {
                             val nextChannel = if (current != null && _uiState.value.liveChannels.contains(current) && startupProbeRemaining <= 4 && _uiState.value.mainChannels.isNotEmpty()) {
@@ -458,6 +491,195 @@ class ADMxTVViewModel(
         return state.recentNames.mapNotNull { name -> all.firstOrNull { it.name == name } }
     }
 
+    fun upNextChannels(state: ADMxTVUiState, limit: Int = 6): List<Channel> {
+        val pool = filteredChannelsFor(state).ifEmpty {
+            state.liveChannels + state.mainChannels
+        }
+        if (pool.isEmpty()) return emptyList()
+        val current = state.currentChannel ?: return pool.take(limit)
+        val idx = pool.indexOfFirst { it.streamUrl == current.streamUrl }
+        if (idx < 0) return pool.filter { it.streamUrl != current.streamUrl }.take(limit)
+        val rotated = buildList {
+            for (offset in 1 until pool.size) {
+                val ch = pool[(idx + offset) % pool.size]
+                if (ch.streamUrl != current.streamUrl) {
+                    add(ch)
+                    if (size >= limit) break
+                }
+            }
+        }
+        return rotated
+    }
+
+    fun updateVisiblePollingTargets(channels: List<Channel>, pollIfUnseeded: Boolean = false) {
+        val subset = channels.take(18)
+        visiblePollingTargets.value = subset
+        if (pollIfUnseeded && subset.any { !_uiState.value.streamHealthMap.containsKey(it.streamUrl) }) {
+            pollVisibleChannelsNow(subset)
+        }
+    }
+
+    fun pollVisibleChannelsNow(channels: List<Channel> = visiblePollingTargets.value) {
+        val targets = channels.ifEmpty { filteredChannelsFor(_uiState.value).take(16) }
+            .distinctBy { it.streamUrl }
+            .take(16)
+        if (targets.isEmpty()) return
+        manualPollJob?.cancel()
+        manualPollJob = viewModelScope.launch {
+            runStreamHealthBatch(targets)
+        }
+    }
+
+    private fun loadInitialStreamStatusSnapshot() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val raw = runCatching {
+                val conn = (URL("https://admshub.github.io/IPTV/data/stream-status.json").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 3500
+                    readTimeout = 3500
+                }
+                if (conn.responseCode in 200..299) {
+                    conn.inputStream.bufferedReader().use { it.readText() }
+                } else {
+                    null
+                }
+            }.getOrNull() ?: streamStatusAssetLoader?.invoke()
+
+            if (!raw.isNullOrBlank()) {
+                val parsed = parseStreamStatusSnapshot(raw)
+                if (parsed.isNotEmpty()) {
+                    val merged = _uiState.value.streamHealthMap.toMutableMap()
+                    parsed.forEach { (url, st) ->
+                        merged.putIfAbsent(url, st)
+                    }
+                    _uiState.value = _uiState.value.copy(streamHealthMap = merged)
+                }
+            }
+        }
+    }
+
+    private fun parseStreamStatusSnapshot(raw: String): Map<String, StreamHealthStatus> {
+        return try {
+            val root = JSONObject(raw)
+            val statuses = root.optJSONObject("statuses") ?: return emptyMap()
+            buildMap {
+                statuses.keys().forEach { url ->
+                    val statusValue = when (statuses.opt(url)) {
+                        is JSONObject -> statuses.optJSONObject(url)?.optString("status")
+                        else -> statuses.optString(url)
+                    }?.lowercase()?.trim()
+                    val mapped = when (statusValue) {
+                        "live" -> StreamHealthStatus.LIVE
+                        "offline" -> StreamHealthStatus.OFFLINE
+                        "maintenance" -> StreamHealthStatus.MAINTENANCE
+                        else -> null
+                    }
+                    if (mapped != null) put(url, mapped)
+                }
+            }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    private fun startPeriodicStreamHealthPolling() {
+        streamPollingJob?.cancel()
+        streamPollingJob = viewModelScope.launch {
+            delay(2_500L)
+            while (isActive) {
+                val targets = visiblePollingTargets.value.ifEmpty {
+                    filteredChannelsFor(_uiState.value).take(14)
+                }.distinctBy { it.streamUrl }.take(14)
+                if (targets.isNotEmpty()) {
+                    runStreamHealthBatch(targets)
+                }
+                delay(45_000L)
+            }
+        }
+    }
+
+    private suspend fun runStreamHealthBatch(targets: List<Channel>) {
+        if (targets.isEmpty()) return
+        _uiState.value = _uiState.value.copy(isPollingStreams = true)
+        try {
+            val semaphore = Semaphore(4)
+            val results = coroutineScope {
+                targets.map { ch ->
+                    async(Dispatchers.IO) {
+                        semaphore.withPermit {
+                            ch.streamUrl to probeStreamUrl(ch)
+                        }
+                    }
+                }.awaitAll()
+            }
+            val updated = _uiState.value.streamHealthMap.toMutableMap()
+            results.forEach { (url, status) ->
+                updated[url] = status
+            }
+            _uiState.value = _uiState.value.copy(
+                streamHealthMap = updated,
+                isPollingStreams = false
+            )
+        } catch (ce: CancellationException) {
+            _uiState.value = _uiState.value.copy(isPollingStreams = false)
+            throw ce
+        } catch (_: Exception) {
+            _uiState.value = _uiState.value.copy(isPollingStreams = false)
+        }
+    }
+
+    private fun probeStreamUrl(channel: Channel): StreamHealthStatus {
+        val url = channel.streamUrl.trim()
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            return StreamHealthStatus.OFFLINE
+        }
+        val lower = url.lowercase()
+        if (lower.contains("maintenance") || lower.contains("offline_slate")) {
+            return StreamHealthStatus.MAINTENANCE
+        }
+        return try {
+            var code = executeProbeRequest(url, "HEAD", channel.userAgent, channel.referrer, withRange = false)
+            if (code == 405 || code == 501 || code == 403 || code == 400) {
+                code = executeProbeRequest(url, "GET", channel.userAgent, channel.referrer, withRange = true)
+            }
+            when {
+                code in 200..399 -> StreamHealthStatus.LIVE
+                code == 429 || code == 502 || code == 503 -> StreamHealthStatus.MAINTENANCE
+                else -> StreamHealthStatus.OFFLINE
+            }
+        } catch (_: Exception) {
+            StreamHealthStatus.OFFLINE
+        }
+    }
+
+    private fun executeProbeRequest(
+        urlStr: String,
+        method: String,
+        userAgent: String?,
+        referrer: String?,
+        withRange: Boolean
+    ): Int {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = method
+                connectTimeout = 3200
+                readTimeout = 3200
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", userAgent?.takeIf { it.isNotBlank() } ?: "ADMxTV/1.1.02")
+                if (!referrer.isNullOrBlank()) {
+                    setRequestProperty("Referer", referrer)
+                }
+                if (withRange) {
+                    setRequestProperty("Range", "bytes=0-1")
+                }
+            }
+            conn.responseCode
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
     fun selectCategory(category: ChannelCategory) {
         _uiState.value = _uiState.value.copy(
             selectedCategory = category,
@@ -484,6 +706,31 @@ class ADMxTVViewModel(
         _uiState.value = _uiState.value.copy(searchQuery = query)
         if (query.isBlank() && _aiSearchState.value !is AiSearchUiState.Idle) {
             _aiSearchState.value = AiSearchUiState.Idle
+        }
+    }
+
+    fun commitSearchHistory(rawQuery: String? = null) {
+        val term = (rawQuery ?: _uiState.value.searchQuery).trim()
+        if (term.length < 2) return
+        viewModelScope.launch {
+            prefsRepo.addSearchHistory(term)
+        }
+    }
+
+    fun applySearchHistoryTerm(term: String) {
+        _uiState.value = _uiState.value.copy(searchQuery = term)
+        commitSearchHistory(term)
+    }
+
+    fun removeSearchHistoryTerm(term: String) {
+        viewModelScope.launch {
+            prefsRepo.removeSearchHistory(term)
+        }
+    }
+
+    fun clearSearchHistoryTerms() {
+        viewModelScope.launch {
+            prefsRepo.clearSearchHistory()
         }
     }
 
@@ -562,8 +809,12 @@ class ADMxTVViewModel(
             referrer = channel.referrer
         )
         switchStatsPresence(channel)
+        val activeSearch = _uiState.value.searchQuery.trim()
         viewModelScope.launch {
             prefsRepo.addRecent(channel.name)
+            if (activeSearch.length >= 2) {
+                prefsRepo.addSearchHistory(activeSearch)
+            }
         }
     }
 
@@ -817,6 +1068,7 @@ class ADMxTVViewModel(
         }
 
         _uiState.value = _uiState.value.copy(searchQuery = query)
+        commitSearchHistory(query)
         _aiSearchState.value = AiSearchUiState.Loading
         viewModelScope.launch {
             try {
@@ -1119,6 +1371,8 @@ class ADMxTVViewModel(
         statsObserveJob?.cancel()
         hoverClearJob?.cancel()
         previewStartJob?.cancel()
+        streamPollingJob?.cancel()
+        manualPollJob?.cancel()
         val keyToLeave = activeStatsSessionKey
         activeStatsSessionKey = null
         if (keyToLeave != null) {

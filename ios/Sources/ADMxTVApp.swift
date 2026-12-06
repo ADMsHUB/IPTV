@@ -9,7 +9,7 @@ struct ADMxTVApp: App {
     var body: some Scene {
         WindowGroup {
             ZStack {
-                Color(red: 8.0 / 255.0, green: 12.0 / 255.0, blue: 20.0 / 255.0)
+                Color(red: 5.0 / 255.0, green: 8.0 / 255.0, blue: 22.0 / 255.0)
                     .ignoresSafeArea()
 
                 if let url = holder.entryURL {
@@ -18,7 +18,7 @@ struct ADMxTVApp: App {
                 } else {
                     VStack(spacing: 12) {
                         ProgressView()
-                            .tint(.red)
+                            .tint(.purple)
                         Text("ADMxTV")
                             .font(.headline.bold())
                             .foregroundColor(.white)
@@ -69,7 +69,7 @@ struct ADMxTVWebView: UIViewRepresentable {
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
         webView.isOpaque = false
-        webView.backgroundColor = UIColor(red: 8.0 / 255.0, green: 12.0 / 255.0, blue: 20.0 / 255.0, alpha: 1.0)
+        webView.backgroundColor = UIColor(red: 5.0 / 255.0, green: 8.0 / 255.0, blue: 22.0 / 255.0, alpha: 1.0)
         webView.scrollView.backgroundColor = webView.backgroundColor
         webView.scrollView.bounces = false
         webView.load(URLRequest(url: url))

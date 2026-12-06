@@ -105,6 +105,7 @@ import com.example.ui.theme.CardSlate
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElevatedSlate
 import com.example.ui.theme.LiveEmerald
+import com.example.ui.theme.NeonViolet
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.ADMxTVTheme
@@ -195,7 +196,14 @@ class MainActivity : ComponentActivity() {
                                     aiRepo = ADMxTVAiRepository(),
                                     playerManager = ADMxTVPlayerManager(app),
                                     channelStatsRepo = ChannelStatsRepository(db),
-                                    previewPlayer = ChannelPreviewPlayer(app)
+                                    previewPlayer = ChannelPreviewPlayer(app),
+                                    streamStatusAssetLoader = {
+                                        runCatching {
+                                            app.assets.open("web/data/stream-status.json")
+                                                .bufferedReader()
+                                                .use { it.readText() }
+                                        }.getOrNull()
+                                    }
                                 )
                             }
                         }
@@ -339,6 +347,13 @@ private fun ADMxTVMainScreen(
         viewModel.recentChannels(uiState)
     }
 
+    val upNextChannels = remember(
+        uiState.currentChannel,
+        filteredChannels
+    ) {
+        viewModel.upNextChannels(uiState)
+    }
+
     BackHandler(enabled = uiState.isFullscreen) {
         viewModel.setFullscreen(false)
     }
@@ -458,21 +473,36 @@ private fun ADMxTVMainScreen(
                         activeCustomPlaylistId = uiState.activeCustomPlaylistId,
                         customPlaylists = uiState.customPlaylists,
                         recentChannels = recentChannels,
+                        upNextChannels = upNextChannels,
                         favorites = uiState.favorites,
                         favoritesSyncStatus = uiState.favoritesSyncStatus,
                         playbackPositions = uiState.playbackPositions,
                         searchQuery = uiState.searchQuery,
+                        searchHistory = uiState.searchHistory,
+                        streamHealthMap = uiState.streamHealthMap,
+                        isPollingStreams = uiState.isPollingStreams,
+                        autoPlayEnabled = uiState.settings.autoPlay,
                         sortMode = uiState.sortMode,
                         isLoadingCatalog = uiState.isLoadingCatalog,
                         isLoadingMovies = uiState.isLoadingMovies,
                         aiSearchState = aiSearchState,
                         onSearchQueryChange = viewModel::updateSearchQuery,
+                        onCommitSearchHistory = { viewModel.commitSearchHistory() },
+                        onApplySearchHistory = viewModel::applySearchHistoryTerm,
+                        onRemoveSearchHistory = viewModel::removeSearchHistoryTerm,
+                        onClearSearchHistory = viewModel::clearSearchHistoryTerms,
                         onRunAiSearch = { viewModel.runAiChannelSearch() },
                         onDismissAiSearch = viewModel::clearAiSearch,
                         onSelectCategory = viewModel::selectCategory,
                         onSelectCustomPlaylist = viewModel::selectCustomPlaylist,
                         onDeleteCustomPlaylist = viewModel::deleteCustomPlaylist,
                         onSelectChannel = { viewModel.selectChannel(it) },
+                        onToggleAutoPlay = { enabled ->
+                            viewModel.updateSetting { it.copy(autoPlay = enabled) }
+                        },
+                        onPollVisibleChannels = { list ->
+                            viewModel.updateVisiblePollingTargets(list, pollIfUnseeded = true)
+                        },
                         onHoverPreview = viewModel::onHoverChannelPreview,
                         onHoverClear = viewModel::onClearHoverChannelPreview,
                         onFocusPreview = viewModel::onFocusChannelPreview,
@@ -532,21 +562,36 @@ private fun ADMxTVMainScreen(
                         activeCustomPlaylistId = uiState.activeCustomPlaylistId,
                         customPlaylists = uiState.customPlaylists,
                         recentChannels = recentChannels,
+                        upNextChannels = upNextChannels,
                         favorites = uiState.favorites,
                         favoritesSyncStatus = uiState.favoritesSyncStatus,
                         playbackPositions = uiState.playbackPositions,
                         searchQuery = uiState.searchQuery,
+                        searchHistory = uiState.searchHistory,
+                        streamHealthMap = uiState.streamHealthMap,
+                        isPollingStreams = uiState.isPollingStreams,
+                        autoPlayEnabled = uiState.settings.autoPlay,
                         sortMode = uiState.sortMode,
                         isLoadingCatalog = uiState.isLoadingCatalog,
                         isLoadingMovies = uiState.isLoadingMovies,
                         aiSearchState = aiSearchState,
                         onSearchQueryChange = viewModel::updateSearchQuery,
+                        onCommitSearchHistory = { viewModel.commitSearchHistory() },
+                        onApplySearchHistory = viewModel::applySearchHistoryTerm,
+                        onRemoveSearchHistory = viewModel::removeSearchHistoryTerm,
+                        onClearSearchHistory = viewModel::clearSearchHistoryTerms,
                         onRunAiSearch = { viewModel.runAiChannelSearch() },
                         onDismissAiSearch = viewModel::clearAiSearch,
                         onSelectCategory = viewModel::selectCategory,
                         onSelectCustomPlaylist = viewModel::selectCustomPlaylist,
                         onDeleteCustomPlaylist = viewModel::deleteCustomPlaylist,
                         onSelectChannel = { viewModel.selectChannel(it) },
+                        onToggleAutoPlay = { enabled ->
+                            viewModel.updateSetting { it.copy(autoPlay = enabled) }
+                        },
+                        onPollVisibleChannels = { list ->
+                            viewModel.updateVisiblePollingTargets(list, pollIfUnseeded = true)
+                        },
                         onHoverPreview = viewModel::onHoverChannelPreview,
                         onHoverClear = viewModel::onClearHoverChannelPreview,
                         onFocusPreview = viewModel::onFocusChannelPreview,
@@ -709,12 +754,12 @@ private fun ADMxTVTopBar(
                         Text(
                             text = "xTV",
                             style = MaterialTheme.typography.titleMedium,
-                            color = BroadcastCrimson,
+                            color = ElectricCyan,
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
                     Text(
-                        text = "AD-FREE • BUFFERLESS",
+                        text = "LIVE • MOVIES • CLOUD SYNC",
                         style = MaterialTheme.typography.labelSmall,
                         color = LiveEmerald,
                         maxLines = 1,
@@ -789,7 +834,7 @@ private fun ModePill(
     testTag: String
 ) {
     Surface(
-        color = if (selected) BroadcastCrimson else Color.Transparent,
+        color = if (selected) NeonViolet else Color.Transparent,
         shape = RoundedCornerShape(8.dp),
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))

@@ -17,6 +17,13 @@ enum class AspectFitMode(val label: String) {
     STRETCH("Stretch")
 }
 
+enum class StreamHealthStatus(val label: String) {
+    LIVE("Live"),
+    OFFLINE("Offline"),
+    MAINTENANCE("Maintenance"),
+    CHECKING("Checking")
+}
+
 enum class ChannelCategory(val key: String, val label: String) {
     LIVE("live", "Live"),
     MOVIES("movies", "Movies"),

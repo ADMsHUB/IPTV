@@ -21,10 +21,21 @@ const APP_URL = (() => {
 })();
 const ITEMS_PER_PAGE = 24;
 const ADMXTV_APP_VERSION = '1.1.02';
+const SEARCH_HISTORY_KEY = 'sf_search_history';
+const STREAM_POLL_INTERVAL_MS = 45000;
+const STREAM_STATUS_JSON_REFRESH_MS = 300000;
 
 let tmdbCache = JSON.parse(localStorage.getItem('sf_tmdb') || '{}');
 let favorites = JSON.parse(localStorage.getItem('sf_fav') || '[]');
 let recentlyWatched = JSON.parse(localStorage.getItem('sf_recent') || '[]');
+let searchHistory = (() => {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SEARCH_HISTORY_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string' && x.trim()) : [];
+  } catch (_) {
+    return [];
+  }
+})();
 let continueWatching = (() => {
   try {
     const parsed = JSON.parse(localStorage.getItem('sf_continue_watching') || '[]');
@@ -36,6 +47,12 @@ let continueWatching = (() => {
 let cloudFavoriteChannels = [];
 let customPlaylists = JSON.parse(localStorage.getItem('sf_playlists') || '[]');
 let playbackPositions = JSON.parse(localStorage.getItem('sf_positions') || '{}');
+let streamStatusMap = {};
+let currentPageItems = [];
+let streamPollTimer = null;
+let streamPollDebounceTimer = null;
+let isPollingStreams = false;
+let viewAllExpanded = false;
 
 const FIREBASE_BASE_CONFIG = {
   authDomain: 'livefyiptv.firebaseapp.com',
@@ -588,15 +605,22 @@ async function loadCustomPlaylist(playlist) {
   }
 }
 
+function updateFavoritesCountUi() {
+  const countEl = document.getElementById('myFavoritesCount');
+  if (!countEl) return;
+  const favCount = (fbUser && fbSyncState === 'synced' && cloudFavoriteChannels.length > 0)
+    ? cloudFavoriteChannels.length
+    : favorites.length;
+  countEl.textContent = String(favCount);
+}
+
 function renderCustomPlaylists() {
   const section = document.getElementById('customPlaylistsSection');
   const scroll = document.getElementById('customPlaylistsScroll');
-  if (customPlaylists.length === 0) {
-    section.style.display = 'none';
-    return;
-  }
+  if (!section || !scroll) return;
 
   section.style.display = 'block';
+  updateFavoritesCountUi();
   scroll.innerHTML = '';
   customPlaylists.forEach((pl) => {
     const card = document.createElement('div');
@@ -742,6 +766,232 @@ function getResumePercent(url) {
   return Math.min((pos.position / pos.duration) * 100, 95);
 }
 
+function getChannelHealthStatus(url) {
+  if (!url) return 'checking';
+  const rec = streamStatusMap[url];
+  if (rec && (rec.status === 'live' || rec.status === 'offline' || rec.status === 'maintenance')) {
+    return rec.status;
+  }
+  return 'checking';
+}
+
+function getStreamBadgeMeta(status) {
+  if (status === 'offline') return { cls: 'offline', label: 'Offline' };
+  if (status === 'maintenance') return { cls: 'maintenance', label: 'Maintenance' };
+  if (status === 'live') return { cls: 'live', label: 'Live' };
+  return { cls: 'checking', label: 'Checking' };
+}
+
+function renderStatusBadgeHtml(status) {
+  const meta = getStreamBadgeMeta(status);
+  return `<span class="stream-status-badge ${meta.cls}" title="Stream status: ${meta.label}"><span class="ssb-dot"></span>${meta.label}</span>`;
+}
+
+function updateStreamHealthSummaryUi() {
+  const liveEl = document.getElementById('shsLiveCount');
+  const offEl = document.getElementById('shsOfflineCount');
+  if (!liveEl || !offEl) return;
+  const list = currentPageItems.length > 0 ? currentPageItems : displayedChannels;
+  let liveCount = 0;
+  let offCount = 0;
+  list.forEach((ch) => {
+    const st = getChannelHealthStatus(ch.url);
+    if (st === 'live') liveCount += 1;
+    else if (st === 'offline' || st === 'maintenance') offCount += 1;
+  });
+  liveEl.textContent = String(liveCount);
+  offEl.textContent = String(offCount);
+}
+
+function applyStreamStatusBadgesToDom() {
+  document.querySelectorAll('#channelGrid .channel-item, #channelGrid .movie-item').forEach((card) => {
+    const url = card.dataset.url;
+    if (!url) return;
+    const status = getChannelHealthStatus(url);
+    const meta = getStreamBadgeMeta(status);
+    const badge = card.querySelector('.stream-status-badge');
+    if (badge) {
+      badge.className = `stream-status-badge ${meta.cls}`;
+      badge.title = `Stream status: ${meta.label}`;
+      badge.innerHTML = `<span class="ssb-dot"></span>${meta.label}`;
+    }
+  });
+  document.querySelectorAll('#upNextList .up-next-item').forEach((item) => {
+    const url = item.dataset.url;
+    if (!url) return;
+    const status = getChannelHealthStatus(url);
+    const dot = item.querySelector('.up-next-status-dot');
+    if (dot) dot.className = `up-next-status-dot ${status}`;
+  });
+  updateStreamHealthSummaryUi();
+}
+
+function setChannelHealthStatus(url, status, extra = {}) {
+  if (!url) return;
+  streamStatusMap[url] = {
+    ...(streamStatusMap[url] || {}),
+    status,
+    checkedAt: Date.now(),
+    ...extra,
+  };
+  applyStreamStatusBadgesToDom();
+}
+
+async function loadStreamStatusSnapshot() {
+  try {
+    const res = await fetch(`${getRootPrefix()}data/stream-status.json`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const payload = await res.json();
+    if (!payload || !payload.channels || typeof payload.channels !== 'object') return;
+    Object.entries(payload.channels).forEach(([url, info]) => {
+      if (!url || !info || !info.status) return;
+      const existing = streamStatusMap[url];
+      if (!existing || !existing.clientPolled) {
+        streamStatusMap[url] = {
+          status: info.status,
+          code: info.code || 0,
+          latencyMs: info.latencyMs || 0,
+          checkedAt: info.checkedAt || payload.generatedAt || Date.now(),
+          clientPolled: false,
+        };
+      }
+    });
+    applyStreamStatusBadgesToDom();
+  } catch (_) {}
+}
+
+async function probeSingleVisibleStream(url) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  const start = Date.now();
+  try {
+    const res = await fetch(url, { method: 'HEAD', cache: 'no-store', signal: controller.signal });
+    const latencyMs = Math.max(1, Date.now() - start);
+    let status = 'live';
+    if (res.status === 429 || (res.status >= 500 && res.status < 600)) status = 'maintenance';
+    else if (res.status === 404 || res.status === 410) status = 'offline';
+    return { status, code: res.status, latencyMs, clientPolled: true };
+  } catch (err) {
+    if (err && err.name === 'AbortError') {
+      return { status: 'offline', code: 0, latencyMs: 3500, clientPolled: true };
+    }
+    // Cross-origin servers without CORS headers throw TypeError on standard HEAD;
+    // verify basic network reachability via no-cors without masking existing CI status.
+    const opaqueCtrl = new AbortController();
+    const opaqueTimer = setTimeout(() => opaqueCtrl.abort(), 3200);
+    try {
+      await fetch(url, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: opaqueCtrl.signal });
+      const latencyMs = Math.max(1, Date.now() - start);
+      const existing = streamStatusMap[url];
+      if (existing && (existing.status === 'offline' || existing.status === 'maintenance') && !existing.clientPolled) {
+        return { ...existing, latencyMs, clientPolled: false };
+      }
+      return { status: 'live', code: 200, latencyMs, clientPolled: true };
+    } catch (_) {
+      return { status: 'offline', code: 0, latencyMs: Math.max(1, Date.now() - start), clientPolled: true };
+    } finally {
+      clearTimeout(opaqueTimer);
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function pollVisibleChannelStatuses(force = false) {
+  if (isPollingStreams) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  const targets = currentPageItems.slice(0, 24).filter((ch) => ch && ch.url);
+  if (targets.length === 0) return;
+
+  isPollingStreams = true;
+  try {
+    const batchSize = 4;
+    const now = Date.now();
+    for (let i = 0; i < targets.length; i += batchSize) {
+      const batch = targets.slice(i, i + batchSize);
+      await Promise.all(
+        batch.map(async (ch) => {
+          const prev = streamStatusMap[ch.url];
+          if (!force && prev && prev.clientPolled && typeof prev.checkedAt === 'number' && now - prev.checkedAt < 40000) {
+            return;
+          }
+          const result = await probeSingleVisibleStream(ch.url);
+          streamStatusMap[ch.url] = {
+            ...result,
+            checkedAt: Date.now(),
+          };
+        })
+      );
+      applyStreamStatusBadgesToDom();
+    }
+  } finally {
+    isPollingStreams = false;
+  }
+}
+
+function scheduleVisibleStreamPoll(delayMs = 400) {
+  clearTimeout(streamPollDebounceTimer);
+  streamPollDebounceTimer = setTimeout(() => {
+    pollVisibleChannelStatuses(false);
+  }, delayMs);
+}
+
+function startPeriodicStreamPolling() {
+  clearInterval(streamPollTimer);
+  streamPollTimer = setInterval(() => {
+    pollVisibleChannelStatuses(false);
+  }, STREAM_POLL_INTERVAL_MS);
+  setInterval(() => {
+    loadStreamStatusSnapshot();
+  }, STREAM_STATUS_JSON_REFRESH_MS);
+}
+
+function renderUpNextQueue() {
+  const listEl = document.getElementById('upNextList');
+  if (!listEl) return;
+  const pool = getCurrentChannelList();
+  if (!pool || pool.length === 0) {
+    listEl.innerHTML = '<div class="up-next-empty">No upcoming channels in this view</div>';
+    return;
+  }
+
+  let activeIdx = activePlayingChannel
+    ? pool.findIndex((c) => c.url === activePlayingChannel.url)
+    : currentIndex;
+  if (activeIdx < 0) activeIdx = 0;
+
+  const maxQueue = Math.min(8, pool.length);
+  const items = [];
+  for (let offset = 0; offset < maxQueue; offset += 1) {
+    const idx = (activeIdx + offset) % pool.length;
+    items.push({ ch: pool[idx], idx, isCurrent: offset === 0 && Boolean(activePlayingChannel) });
+  }
+
+  listEl.innerHTML = '';
+  items.forEach(({ ch, idx, isCurrent }) => {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'up-next-item' + (isCurrent ? ' active' : '');
+    row.dataset.url = ch.url;
+    const status = getChannelHealthStatus(ch.url);
+    const thumbCls = ch.isMovie ? 'up-next-thumb is-movie' : 'up-next-thumb';
+    row.innerHTML = `
+      <div class="${thumbCls}">
+        <img src="${escapeHtml(ch.logo)}" alt="${escapeHtml(ch.name)}" loading="lazy" onerror="this.src='${ch.isMovie ? DEFAULT_MOVIE_POSTER : DEFAULT_CHANNEL_LOGO}'">
+      </div>
+      <div class="up-next-meta">
+        <div class="up-next-name">${escapeHtml(ch.name)}</div>
+        <div class="up-next-sub">
+          <span class="up-next-status-dot ${status}"></span>
+          <span>${escapeHtml(ch.group || (ch.isMovie ? 'Movies' : 'Live TV'))}</span>
+        </div>
+      </div>
+      ${isCurrent ? '<div class="eq-bars" aria-hidden="true"><span></span><span></span><span></span></div>' : ''}`;
+    row.onclick = () => playChannelFromList(ch, idx);
+    listEl.appendChild(row);
+  });
+}
+
 function renderChannels(list, page = 1) {
   const sortedList = sortChannels(list);
   displayedChannels = sortedList;
@@ -759,19 +1009,23 @@ function renderChannels(list, page = 1) {
   if (countEl) countEl.textContent = sortedList.length;
 
   if (sortedList.length === 0) {
+    currentPageItems = [];
     channelGrid.innerHTML = '<div class="no-channels-msg"><i class="fas fa-inbox"></i> No channels match this view</div>';
     paginationEl.classList.remove('show');
+    updateStreamHealthSummaryUi();
+    renderUpNextQueue();
     return;
   }
 
+  const effectivePerPage = viewAllExpanded ? Math.min(72, Math.max(ITEMS_PER_PAGE, sortedList.length)) : ITEMS_PER_PAGE;
   let itemsToShow = sortedList;
   let totalPages = 1;
   currentPage = 1;
 
-  if (sortedList.length > ITEMS_PER_PAGE) {
-    totalPages = Math.ceil(sortedList.length / ITEMS_PER_PAGE);
+  if (sortedList.length > effectivePerPage) {
+    totalPages = Math.ceil(sortedList.length / effectivePerPage);
     currentPage = Math.min(Math.max(1, page), totalPages);
-    itemsToShow = sortedList.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
+    itemsToShow = sortedList.slice((currentPage - 1) * effectivePerPage, currentPage * effectivePerPage);
     paginationEl.classList.add('show');
     document.getElementById('pageInfo').textContent = `${currentPage}/${totalPages}`;
     document.getElementById('prevPageBtn').disabled = currentPage <= 1;
@@ -780,7 +1034,8 @@ function renderChannels(list, page = 1) {
     paginationEl.classList.remove('show');
   }
 
-  const pageOffset = (currentPage - 1) * ITEMS_PER_PAGE;
+  currentPageItems = itemsToShow;
+  const pageOffset = (currentPage - 1) * effectivePerPage;
 
   itemsToShow.forEach((ch, offsetIdx) => {
     const viewIdx = pageOffset + offsetIdx;
@@ -789,6 +1044,7 @@ function renderChannels(list, page = 1) {
     const isPreviewed = Boolean(previewedChannel && previewedChannel.url === ch.url);
     const safeName = escapeHtml(ch.name);
     const safeGroup = escapeHtml(ch.group || (ch.isMovie ? 'Movies' : ch.isLive ? 'Sports' : 'General'));
+    const statusHtml = renderStatusBadgeHtml(getChannelHealthStatus(ch.url));
 
     const card = document.createElement('div');
     card.tabIndex = 0;
@@ -799,13 +1055,14 @@ function renderChannels(list, page = 1) {
       const resumePct = getResumePercent(ch.url);
       card.className = 'movie-item' + (isActive ? ' active-channel' : '') + (isPreviewed ? ' preview-highlight' : '');
       const ratingHtml = ch.tmdbRating
-        ? `<span style="position:absolute;top:8px;right:38px;background:rgba(0,0,0,.75);color:#f5c518;font-size:9px;font-weight:700;padding:3px 6px;border-radius:4px"><i class="fas fa-star" style="font-size:8px"></i> ${escapeHtml(ch.tmdbRating)}</span>`
+        ? `<span style="position:absolute;top:6px;left:36px;background:rgba(5,8,22,.82);color:#fbbf24;font-size:9px;font-weight:700;padding:2px 6px;border-radius:5px;z-index:4"><i class="fas fa-star" style="font-size:8px"></i> ${escapeHtml(ch.tmdbRating)}</span>`
         : '';
       const yearHtml = ch.tmdbYear ? `<span style="font-size:9px;color:#cbd5e1;display:block;margin-top:2px">${escapeHtml(ch.tmdbYear)}</span>` : '';
       card.innerHTML = `
         <button class="movie-fav-btn ${isFav ? 'active' : ''}" data-name="${safeName}" aria-label="Favorite ${safeName}"><i class="fas fa-heart"></i></button>
         <span class="movie-number">#${viewIdx + 1}</span>
         ${ratingHtml}
+        ${statusHtml}
         <img class="movie-poster" src="${escapeHtml(ch.logo)}" alt="${safeName}" loading="lazy" onerror="this.src='${DEFAULT_MOVIE_POSTER}'">
         <div class="movie-overlay"><div class="movie-title">${safeName}${yearHtml}</div></div>
         <div class="movie-play-icon"><i class="fas fa-play"></i></div>
@@ -816,15 +1073,18 @@ function renderChannels(list, page = 1) {
           return;
         }
         if (e.target.closest('.movie-fav-btn')) { toggleFavorite(ch.name); return; }
+        const q = getSearchQuery();
+        if (q) saveSearchHistoryTerm(q);
         playChannelFromList(ch, viewIdx);
       };
     } else {
       card.className = 'channel-item' + (isActive ? ' active-channel' : '') + (isPreviewed ? ' preview-highlight' : '');
       card.innerHTML = `
-        <button class="channel-fav-btn ${isFav ? 'active' : ''}" data-name="${safeName}" aria-label="Favorite ${safeName}"><i class="fas fa-heart"></i></button>
-        <span class="channel-number">#${viewIdx + 1}</span>
         <div class="channel-logo-wrap">
+          <span class="channel-number">#${viewIdx + 1}</span>
+          ${statusHtml}
           <img src="${escapeHtml(ch.logo)}" alt="${safeName}" loading="lazy" onerror="this.src='${DEFAULT_CHANNEL_LOGO}'">
+          <button class="channel-fav-btn ${isFav ? 'active' : ''}" data-name="${safeName}" aria-label="Favorite ${safeName}"><i class="fas fa-heart"></i></button>
         </div>
         <div class="channel-title">${safeName}</div>
         <div class="channel-group">${safeGroup}</div>`;
@@ -834,6 +1094,8 @@ function renderChannels(list, page = 1) {
           return;
         }
         if (e.target.closest('.channel-fav-btn')) { toggleFavorite(ch.name); return; }
+        const q = getSearchQuery();
+        if (q) saveSearchHistoryTerm(q);
         playChannelFromList(ch, viewIdx);
       };
     }
@@ -909,6 +1171,9 @@ function renderChannels(list, page = 1) {
     channelGrid.appendChild(card);
   });
   syncInlineCardPreviewMount();
+  updateStreamHealthSummaryUi();
+  renderUpNextQueue();
+  scheduleVisibleStreamPoll(350);
 }
 
 function persistContinueWatching() {
@@ -976,17 +1241,21 @@ function renderContinueWatching() {
   if (countEl) countEl.textContent = String(valid.length);
 
   if (valid.length === 0) {
-    section.classList.remove('show');
+    el.innerHTML = '<div class="continue-empty-state"><i class="fas fa-play-circle"></i> Recently watched channels and movies will appear here.</div>';
     return;
   }
-  section.classList.add('show');
 
   valid.slice(0, 15).forEach((entry) => {
     const resolved = resolveContinueCatalogItem(entry);
     const isMovie = Boolean(resolved.isMovie || entry.isMovie);
     const logo = resolved.logo || entry.logo || (isMovie ? DEFAULT_MOVIE_POSTER : DEFAULT_CHANNEL_LOGO);
-    const resumePct = isMovie ? Math.round(getResumePercent(resolved.url || entry.url)) : 0;
-    const isActive = Boolean(currentVideoUrl && currentVideoUrl === (resolved.url || entry.url));
+    const url = resolved.url || entry.url;
+    const pos = playbackPositions[url];
+    const resumePct = isMovie ? Math.round(getResumePercent(url)) : 0;
+    const posLabel = (pos && pos.duration > 60)
+      ? `${formatTime(pos.position)} / ${formatTime(pos.duration)}`
+      : escapeHtml(resolved.group || (isMovie ? 'Movies' : 'Live TV'));
+    const isActive = Boolean(currentVideoUrl && currentVideoUrl === url);
 
     const card = document.createElement('div');
     card.className = 'continue-card' + (isActive ? ' active-channel' : '');
@@ -994,12 +1263,13 @@ function renderContinueWatching() {
     card.innerHTML = `
       <div class="continue-thumb ${isMovie ? 'is-movie' : ''}">
         <img src="${escapeHtml(logo)}" alt="${escapeHtml(resolved.name)}" onerror="this.src='${isMovie ? DEFAULT_MOVIE_POSTER : DEFAULT_CHANNEL_LOGO}'">
+        <span class="continue-play-badge"><i class="fas fa-play"></i></span>
       </div>
       <div class="continue-meta">
         <div class="continue-name">${escapeHtml(resolved.name)}</div>
         <div class="continue-sub">
           <span class="continue-badge ${isMovie ? 'movie' : 'live'}">${isMovie ? 'MOVIE' : 'LIVE'}</span>
-          <span>${resumePct > 0 ? `${resumePct}%` : escapeHtml(resolved.group || (isMovie ? 'Movies' : 'TV'))}</span>
+          <span>${posLabel}</span>
         </div>
       </div>
       <button class="continue-remove-btn" type="button" title="Remove from Continue Watching" aria-label="Remove ${escapeHtml(resolved.name)} from Continue Watching"><i class="fas fa-times"></i></button>
@@ -1132,6 +1402,7 @@ function updateCloudSyncUi() {
   const headerLabel = document.getElementById('cloudSyncLabel');
   const settingsLabel = document.getElementById('settingsCloudAccountLabel');
   const settingsBadge = document.getElementById('settingsCloudBadge');
+  const pinnedCloudStatus = document.getElementById('pinnedCloudStatus');
   const banner = document.getElementById('favoritesSyncBanner');
 
   if (headerBtn && headerLabel) {
@@ -1141,6 +1412,16 @@ function updateCloudSyncUi() {
       ? `Synced as ${fbUser.email || 'Google User'} (Click to Sign Out)`
       : 'Sign in with Google to sync Favorites across devices';
   }
+
+  if (pinnedCloudStatus) {
+    const isConnected = Boolean(fbUser && (fbSyncState === 'synced' || fbSyncState === 'syncing'));
+    pinnedCloudStatus.classList.toggle('connected', isConnected);
+    pinnedCloudStatus.innerHTML = isConnected
+      ? '<i class="fas fa-circle"></i> Connected'
+      : '<i class="fas fa-circle"></i> Sign In';
+  }
+
+  updateFavoritesCountUi();
 
   if (settingsLabel && settingsBadge) {
     if (fbUser) {
@@ -2266,6 +2547,7 @@ function toggleFavorite(name) {
   else favorites.splice(idx, 1);
 
   localStorage.setItem('sf_fav', JSON.stringify(favorites));
+  updateFavoritesCountUi();
   if (currentCategory === 'favorites') {
     filterChannels('favorites');
   } else {
@@ -2324,11 +2606,13 @@ function filterChannels(category, page = 1) {
   currentPlaylistId = null;
   document.querySelectorAll('.playlist-card').forEach((c) => c.classList.remove('active'));
   document.querySelectorAll('.category-nav li').forEach((li) => li.classList.toggle('active', li.dataset.category === category));
+  document.querySelectorAll('.top-nav-pill').forEach((btn) => btn.classList.toggle('active', btn.dataset.topCategory === category));
   updateCloudSyncUi();
 
   if (!getSearchQuery() && category === 'movies' && !moviesLoaded) {
     channelGrid.innerHTML = '<div class="no-channels-msg"><i class="fas fa-spinner fa-spin"></i> Loading movie library...</div>';
     document.getElementById('paginationContainer').classList.remove('show');
+    renderUpNextQueue();
     return;
   }
 
@@ -2397,6 +2681,9 @@ function playChannelFromList(ch, idx, recordHistory = true) {
   nowPlayingBadge.textContent = ch.isMovie ? 'MOVIE' : 'LIVE';
   nowPlayingBadge.style.color = ch.isMovie ? '#f5a623' : '#16c784';
 
+  const livePillText = document.getElementById('playerLivePillText');
+  if (livePillText) livePillText.textContent = ch.isMovie ? 'VOD' : 'LIVE';
+
   document.getElementById('osdNumber').textContent = ch.isMovie ? `M${idx + 1}` : `${idx + 1}`;
   document.getElementById('osdName').textContent = ch.name;
   channelOsd.className = 'channel-osd player-overlay';
@@ -2425,6 +2712,7 @@ function playChannelFromList(ch, idx, recordHistory = true) {
   location.hash = encodeURIComponent(ch.name.replace(/\s+/g, '-').toLowerCase());
   lastMetaPositionSyncSec = -1;
   saveLastChannelMetadataToCache(ch);
+  renderUpNextQueue();
   loadStream(ch.url, isMoviePlaying);
   if (recordHistory) addToContinueWatching(ch);
   else renderContinueWatching();
@@ -2446,6 +2734,7 @@ function retryViaProxyOrShowError(originalUrl, isMovie) {
     setTimeout(() => loadStream(originalUrl, isMovie), 150);
   } else {
     playerLoader.style.display = 'none';
+    setChannelHealthStatus(originalUrl, 'offline', { clientPolled: true });
     showError();
     directAttemptFailed = false;
   }
@@ -2549,6 +2838,7 @@ function loadStream(url, isMovie) {
 function handleStreamReady(url, isMovie, levels) {
   clearTimeout(loadTimeoutId);
   playerLoader.style.display = 'none';
+  setChannelHealthStatus(url, 'live', { clientPolled: true });
 
   if (isMovie) {
     const saved = playbackPositions[url];
@@ -2956,6 +3246,9 @@ function setupEvents() {
   }
   document.getElementById('cloudSyncBtn').onclick = () => handleCloudSyncButton(false);
   document.getElementById('settingsCloudSyncBtn').onclick = () => handleCloudSyncButton(true);
+  const pinnedCloudBtn = document.getElementById('pinnedCloudSyncBtn');
+  if (pinnedCloudBtn) pinnedCloudBtn.onclick = () => handleCloudSyncButton(false);
+
   const shareAppLinkBtn = document.getElementById('shareAppLinkBtn');
   const shareAppLinkText = document.getElementById('shareAppLinkText');
   if (shareAppLinkText) {
@@ -2984,21 +3277,218 @@ function setupEvents() {
   document.getElementById('savePlaylistBtn').onclick = savePlaylist;
   document.getElementById('sleepOpenBtn').onclick = () => document.getElementById('sleepModal').classList.add('show');
 
-  // Optional Android WebView AI bridge integration
-  if (window.AndroidADMxTV) {
-    const aiSearchBtn = document.getElementById('aiSearchBtn');
-    const analyzeBtn = document.getElementById('analyzeStreamBtn');
-    aiSearchBtn.style.display = 'inline-flex';
-    analyzeBtn.style.display = 'inline-flex';
-    aiSearchBtn.onclick = () => {
-      const q = document.getElementById('channelSearch').value.trim();
-      window.AndroidADMxTV.openAiSearch(q);
+  const openSettingsSmart = () => {
+    const pinnedEl = document.getElementById('pinnedPlaylistSettings');
+    if (window.innerWidth >= 1120 && pinnedEl) {
+      pinnedEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      pinnedEl.style.boxShadow = '0 0 28px rgba(34, 211, 238, 0.45)';
+      setTimeout(() => { pinnedEl.style.boxShadow = ''; }, 1400);
+    } else {
+      openAddPlaylistModal('settings');
+    }
+  };
+  const headerSettingsBtn = document.getElementById('headerSettingsBtn');
+  const playerSettingsTriggerBtn = document.getElementById('playerSettingsTriggerBtn');
+  const pinnedOpenModalBtn = document.getElementById('pinnedOpenModalBtn');
+  if (headerSettingsBtn) headerSettingsBtn.onclick = openSettingsSmart;
+  if (playerSettingsTriggerBtn) playerSettingsTriggerBtn.onclick = openSettingsSmart;
+  if (pinnedOpenModalBtn) pinnedOpenModalBtn.onclick = () => openAddPlaylistModal('settings');
+
+  const enjoyBtn = document.getElementById('enjoyStreamingBtn');
+  if (enjoyBtn) {
+    enjoyBtn.onclick = () => {
+      if (activePlayingChannel) {
+        if (video.paused) video.play().catch(() => {});
+        document.getElementById('playerContainer').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      } else if (allChannels.length > 0) {
+        playChannel(0);
+      }
+      showToast('Streaming active!');
     };
-    analyzeBtn.onclick = () => {
-      const list = getCurrentChannelList();
-      const ch = list[currentIndex];
+  }
+
+  const myFavCard = document.getElementById('myFavoritesSummaryCard');
+  if (myFavCard) {
+    myFavCard.onclick = () => filterChannels('favorites', 1);
+    myFavCard.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        filterChannels('favorites', 1);
+      }
+    };
+  }
+  const myPlaylistsAddBtn = document.getElementById('myPlaylistsAddBtn');
+  if (myPlaylistsAddBtn) myPlaylistsAddBtn.onclick = () => openAddPlaylistModal('playlist');
+
+  const viewAllBtn = document.getElementById('liveGuideViewAllBtn');
+  if (viewAllBtn) {
+    viewAllBtn.onclick = () => {
+      viewAllExpanded = !viewAllExpanded;
+      viewAllBtn.innerHTML = viewAllExpanded
+        ? 'Compact View <i class="fas fa-compress-alt"></i>'
+        : 'View All <i class="fas fa-arrow-right"></i>';
+      refreshCurrentChannelGrid(1);
+    };
+  }
+
+  const pollNowBtn = document.getElementById('pollNowBtn');
+  if (pollNowBtn) {
+    pollNowBtn.onclick = () => {
+      showToast('Checking live stream status...');
+      pollVisibleChannelStatuses(true);
+    };
+  }
+
+  // Always-visible AI Find & Analyze (Native Gemini on Android, Smart Catalog & Telemetry on Web/Desktop/iOS)
+  const aiResultBanner = document.getElementById('aiResultBanner');
+  const aiResultBadge = document.getElementById('aiResultBadge');
+  const aiResultTitle = document.getElementById('aiResultTitle');
+  const aiResultBody = document.getElementById('aiResultBody');
+  const aiResultCloseBtn = document.getElementById('aiResultCloseBtn');
+  if (aiResultCloseBtn && aiResultBanner) {
+    aiResultCloseBtn.onclick = () => { aiResultBanner.hidden = true; };
+  }
+
+  function runWebSmartAiFind() {
+    const rawQuery = document.getElementById('channelSearch').value.trim();
+    if (window.AndroidADMxTV && typeof window.AndroidADMxTV.openAiSearch === 'function') {
+      if (rawQuery) saveSearchHistoryTerm(rawQuery);
+      window.AndroidADMxTV.openAiSearch(rawQuery);
+      return;
+    }
+
+    const pool = dedupeByKey(
+      [...allChannels, ...movieChannels, ...customPlaylistChannels],
+      (ch) => `${ch.name}_${ch.url}`
+    );
+    if (pool.length === 0) {
+      showToast('Catalog still loading...');
+      return;
+    }
+
+    const intentSynonyms = {
+      cricket: ['sports', 't sports', 'gtv', 'star sports', 'ptv', 'willow', 'ten', 'sony'],
+      football: ['sports', 'bein', 'espn', 'sky', 'premier', 'fox', 'sony'],
+      match: ['sports', 'live', 't sports', 'star', 'ptv'],
+      news: ['news', 'somoy', 'jamuna', 'ekattor', 'bbc', 'cnn', 'al jazeera', '24'],
+      cartoon: ['kids', 'nick', 'disney', 'cartoon', 'pogo', 'duronto', 'anime'],
+      kids: ['kids', 'cartoon', 'disney', 'nick', 'pogo', 'duronto'],
+      music: ['music', 'mtv', 'vh1', '9xm', 'gan', 'sangeet'],
+      bangla: ['bangla', 'bd', 'somoy', 'jamuna', 'channel i', 'atn', 'ntv', 'rtv', 'gtv'],
+      movie: ['movie', 'cinema', 'film', 'hbo', 'star gold', 'sony max', 'zee cinema'],
+    };
+
+    const qLower = rawQuery.toLowerCase();
+    if (rawQuery) saveSearchHistoryTerm(rawQuery);
+    const rawTokens = qLower.split(/\s+/).filter((t) => t.length >= 2);
+    const expandedTokens = new Set(rawTokens);
+    rawTokens.forEach((tok) => {
+      Object.entries(intentSynonyms).forEach(([k, syns]) => {
+        if (tok.includes(k) || k.includes(tok)) {
+          syns.forEach((s) => expandedTokens.add(s));
+        }
+      });
+    });
+
+    const scored = pool.map((ch) => {
+      const nameL = String(ch.name || '').toLowerCase();
+      const groupL = String(ch.group || '').toLowerCase();
+      let score = 0;
+      if (qLower && nameL.includes(qLower)) score += 12;
+      if (qLower && groupL.includes(qLower)) score += 7;
+      expandedTokens.forEach((tok) => {
+        if (nameL.includes(tok)) score += 5;
+        if (groupL.includes(tok)) score += 3;
+      });
+      if (!qLower) {
+        if (ch.isLive) score += 4;
+        if (isFavoriteName(ch.name)) score += 6;
+      }
+      if (getChannelHealthStatus(ch.url) === 'live') score += 3;
+      return { ch, score };
+    });
+
+    scored.sort((a, b) => b.score - a.score);
+    const picks = scored.filter((x) => x.score > 0).slice(0, 6).map((x) => x.ch);
+    const finalPicks = picks.length > 0 ? picks : pool.slice(0, 6);
+
+    if (aiResultBanner && aiResultTitle && aiResultBody && aiResultBadge) {
+      aiResultBadge.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> AI FIND';
+      aiResultTitle.textContent = rawQuery
+        ? `Top smart matches for "${rawQuery}"`
+        : 'Recommended Live & Trending Channels';
+      aiResultBody.innerHTML = '';
+      finalPicks.forEach((ch) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'ai-pick-chip';
+        const st = getChannelHealthStatus(ch.url);
+        chip.innerHTML = `<span class="up-next-status-dot ${st}"></span> ${escapeHtml(ch.name)} <span style="font-size:10px;color:#94a3b8">(${escapeHtml(ch.group || 'TV')})</span>`;
+        chip.onclick = () => {
+          const list = getCurrentChannelList();
+          const idx = list.findIndex((item) => item.url === ch.url);
+          playChannelFromList(ch, idx >= 0 ? idx : 0);
+        };
+        aiResultBody.appendChild(chip);
+      });
+      aiResultBanner.hidden = false;
+    }
+
+    if (rawQuery) {
+      refreshCurrentChannelGrid(1);
+    }
+  }
+
+  function runWebStreamAnalyze() {
+    const ch = activePlayingChannel || getCurrentChannelList()[currentIndex];
+    if (window.AndroidADMxTV && typeof window.AndroidADMxTV.analyzeCurrentChannel === 'function') {
       window.AndroidADMxTV.analyzeCurrentChannel(ch ? ch.name : 'Live Stream', ch ? ch.group : 'TV');
-    };
+      return;
+    }
+    if (!ch) {
+      showToast('Play a channel first to analyze');
+      return;
+    }
+    const format = isFlvUrl(ch.url) ? 'FLV Live' : isHlsUrl(ch.url) ? 'HLS Adaptive (.m3u8)' : 'Progressive MP4';
+    const resStr = video.videoWidth && video.videoHeight ? `${video.videoWidth}x${video.videoHeight}` : 'Detecting...';
+    const st = getChannelHealthStatus(ch.url).toUpperCase();
+    const healthInfo = streamStatusMap[ch.url] || {};
+    const latency = healthInfo.latencyMs ? `${healthInfo.latencyMs} ms` : 'Real-time';
+    const levelsCount = hlsPlayer && Array.isArray(hlsPlayer.levels) ? hlsPlayer.levels.length : 1;
+    let bufferedSec = 0;
+    try {
+      if (video.buffered && video.buffered.length > 0) {
+        bufferedSec = Math.max(0, video.buffered.end(video.buffered.length - 1) - video.currentTime).toFixed(1);
+      }
+    } catch (_) {}
+
+    if (aiResultBanner && aiResultTitle && aiResultBody && aiResultBadge) {
+      aiResultBadge.innerHTML = '<i class="fas fa-chart-column"></i> STREAM ANALYZE';
+      aiResultTitle.textContent = `${ch.name} • ${ch.group || 'TV'}`;
+      aiResultBody.innerHTML = `
+        <div class="ai-diag-grid">
+          <div class="ai-diag-card"><span>Stream Status</span><strong>${escapeHtml(st)} (${escapeHtml(latency)})</strong></div>
+          <div class="ai-diag-card"><span>Protocol</span><strong>${escapeHtml(format)}</strong></div>
+          <div class="ai-diag-card"><span>Resolution &amp; Tracks</span><strong>${escapeHtml(resStr)} &bull; ${levelsCount} lvl</strong></div>
+          <div class="ai-diag-card"><span>Buffer Health</span><strong>${escapeHtml(String(bufferedSec))}s ahead</strong></div>
+        </div>`;
+      aiResultBanner.hidden = false;
+    }
+  }
+
+  const aiSearchBtn = document.getElementById('aiSearchBtn');
+  const analyzeBtn = document.getElementById('analyzeStreamBtn');
+  const analyzeToolbarBtn = document.getElementById('analyzeToolbarBtn');
+  if (aiSearchBtn) {
+    aiSearchBtn.style.display = 'inline-flex';
+    aiSearchBtn.onclick = runWebSmartAiFind;
+  }
+  if (analyzeBtn) {
+    analyzeBtn.style.display = 'inline-flex';
+    analyzeBtn.onclick = runWebStreamAnalyze;
+  }
+  if (analyzeToolbarBtn) {
+    analyzeToolbarBtn.onclick = runWebStreamAnalyze;
   }
 
   document.getElementById('resumeBadge').onclick = () => {
@@ -3032,22 +3522,31 @@ function setupEvents() {
   function updateSettingBadge(id, key) {
     const on = localStorage.getItem(key) === 'true';
     const badge = document.getElementById(id);
+    if (!badge) return;
     badge.textContent = on ? 'ON' : 'OFF';
     badge.classList.toggle('on', on);
   }
   function updatePreviewPositionUi() {
     const mode = getPreviewPlacement();
-    document.querySelectorAll('#previewPositionButtons .setting-seg-btn').forEach((btn) => {
+    document.querySelectorAll('#previewPositionButtons .setting-seg-btn, #pinnedPreviewPosButtons .pinned-seg-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.previewMode === mode);
     });
   }
   function updateAllSettings() {
     updateSettingBadge('autoSkipStatus', 'sf_autoskip');
+    updateSettingBadge('pinnedAutoSkipBadge', 'sf_autoskip');
     updateSettingBadge('autoPlayStatus', 'sf_autoplay');
+    updateSettingBadge('pinnedAutoPlayBadge', 'sf_autoplay');
     updateSettingBadge('watermarkStatus', 'sf_watermark');
+    updateSettingBadge('pinnedWatermarkBadge', 'sf_watermark');
     updateSettingBadge('lowDataStatus', 'sf_lowdata');
+    updateSettingBadge('pinnedLowDataBadge', 'sf_lowdata');
     updateSettingBadge('clockStatus', 'sf_clock');
+    updateSettingBadge('pinnedClockBadge', 'sf_clock');
     updateSettingBadge('lockStatus', 'sf_lock');
+    updateSettingBadge('pinnedLockBadge', 'sf_lock');
+    const upNextAuto = document.getElementById('upNextAutoPlayToggle');
+    if (upNextAuto) upNextAuto.checked = localStorage.getItem('sf_autoplay') === 'true';
     updatePreviewPositionUi();
     document.getElementById('watermark').style.display = localStorage.getItem('sf_watermark') === 'true' ? '' : 'none';
     document.getElementById('playerClock').classList.toggle('show', localStorage.getItem('sf_clock') === 'true');
@@ -3067,7 +3566,24 @@ function setupEvents() {
   document.getElementById('autoPlayToggle').onclick = () => toggleKey('sf_autoplay', 'Auto-play');
   document.getElementById('watermarkToggle').onclick = () => toggleKey('sf_watermark', 'Watermark');
   document.getElementById('clockToggle').onclick = () => toggleKey('sf_clock', 'Player clock');
-  document.querySelectorAll('#previewPositionButtons .setting-seg-btn').forEach((btn) => {
+  const bindPinnedToggle = (id, fn) => {
+    const el = document.getElementById(id);
+    if (el) el.onclick = fn;
+  };
+  bindPinnedToggle('pinnedAutoSkipToggle', () => toggleKey('sf_autoskip', 'Auto-skip'));
+  bindPinnedToggle('pinnedAutoPlayToggle', () => toggleKey('sf_autoplay', 'Auto-play'));
+  bindPinnedToggle('pinnedWatermarkToggle', () => toggleKey('sf_watermark', 'Watermark'));
+  bindPinnedToggle('pinnedClockToggle', () => toggleKey('sf_clock', 'Player clock'));
+  const upNextAutoEl = document.getElementById('upNextAutoPlayToggle');
+  if (upNextAutoEl) {
+    upNextAutoEl.onchange = () => {
+      localStorage.setItem('sf_autoplay', upNextAutoEl.checked ? 'true' : 'false');
+      updateAllSettings();
+      showToast(`Auto-play ${upNextAutoEl.checked ? 'enabled' : 'disabled'}`);
+    };
+  }
+
+  document.querySelectorAll('#previewPositionButtons .setting-seg-btn, #pinnedPreviewPosButtons .pinned-seg-btn').forEach((btn) => {
     btn.onclick = () => {
       const mode = btn.dataset.previewMode;
       if (mode !== 'top' && mode !== 'popup' && mode !== 'logo') return;
@@ -3082,12 +3598,14 @@ function setupEvents() {
       showToast(`Preview mode: ${modeNames[mode] || mode}`);
     };
   });
-  document.getElementById('lowDataToggle').onclick = () => {
+  const handleLowDataToggle = () => {
     const on = toggleKey('sf_lowdata', 'Low data mode');
     if (hlsPlayer) hlsPlayer.currentLevel = on ? 0 : -1;
   };
+  document.getElementById('lowDataToggle').onclick = handleLowDataToggle;
+  bindPinnedToggle('pinnedLowDataToggle', handleLowDataToggle);
 
-  document.getElementById('lockToggle').onclick = () => {
+  const handleLockToggle = () => {
     const isOn = localStorage.getItem('sf_lock') === 'true';
     if (!isOn) {
       const pin = prompt('Set a 4-digit Parental PIN:');
@@ -3101,6 +3619,57 @@ function setupEvents() {
     updateAllSettings();
     showToast(localStorage.getItem('sf_lock') === 'true' ? 'Parental lock enabled' : 'Parental lock disabled');
   };
+  document.getElementById('lockToggle').onclick = handleLockToggle;
+  bindPinnedToggle('pinnedLockToggle', handleLockToggle);
+
+  const playPinnedSingleUrl = () => {
+    const inp = document.getElementById('pinnedSingleUrl');
+    const url = inp ? inp.value.trim() : '';
+    if (!url) { showToast('Enter a direct stream URL'); return; }
+    const filename = decodeURIComponent(url.split('/').pop() || '').replace(/\.[^.]+$/, '').replace(/[-_]/g, ' ').trim();
+    const ch = {
+      name: filename || 'Direct Stream',
+      url,
+      logo: DEFAULT_CHANNEL_LOGO,
+      group: 'Custom',
+      isLive: !/\.(mp4|mkv|webm)(\?|$)/i.test(url),
+      isMovie: /\.(mp4|mkv|webm)(\?|$)/i.test(url),
+    };
+    inp.value = '';
+    playChannelFromList(ch, 0);
+  };
+  const pinnedPlaySingleBtn = document.getElementById('pinnedPlaySingleBtn');
+  const pinnedSingleUrl = document.getElementById('pinnedSingleUrl');
+  if (pinnedPlaySingleBtn) pinnedPlaySingleBtn.onclick = playPinnedSingleUrl;
+  if (pinnedSingleUrl) {
+    pinnedSingleUrl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); playPinnedSingleUrl(); }
+    });
+  }
+
+  const pinnedSaveBtn = document.getElementById('pinnedSaveSettingsBtn');
+  if (pinnedSaveBtn) {
+    pinnedSaveBtn.onclick = () => {
+      const nameInp = document.getElementById('pinnedPlaylistName');
+      const urlInp = document.getElementById('pinnedPlaylistUrl');
+      const nameVal = nameInp ? nameInp.value.trim() : '';
+      const urlVal = urlInp ? urlInp.value.trim() : '';
+      if (nameVal && urlVal) {
+        const playlist = { id: Date.now().toString(), name: nameVal, url: urlVal, image: '' };
+        customPlaylists.push(playlist);
+        localStorage.setItem('sf_playlists', JSON.stringify(customPlaylists));
+        nameInp.value = '';
+        urlInp.value = '';
+        renderCustomPlaylists();
+        showToast('Playlist saved & settings applied');
+        loadCustomPlaylist(playlist);
+      } else if (urlVal && !nameVal) {
+        showToast('Enter a Playlist Name alongside M3U URL');
+      } else {
+        showToast('Playback settings saved');
+      }
+    };
+  }
 
   const pinBoxes = ['pin1', 'pin2', 'pin3', 'pin4'].map((id) => document.getElementById(id));
   pinBoxes.forEach((box, i) => {
@@ -3433,14 +4002,34 @@ function setupEvents() {
     }
   }, { passive: true });
 
-  // Categories, sort, pagination, search
+  // Categories, Top Nav Pills, sort, pagination, search & search history
   const searchInput = document.getElementById('channelSearch');
+  const headerSearchInput = document.getElementById('headerChannelSearch');
+  const clearSearchBtn = document.getElementById('clearSearchBtn');
+
+  const syncSearchInputs = (value, sourceEl) => {
+    if (sourceEl !== searchInput && searchInput) searchInput.value = value;
+    if (sourceEl !== headerSearchInput && headerSearchInput) headerSearchInput.value = value;
+    if (clearSearchBtn) clearSearchBtn.hidden = !value;
+  };
+
   document.querySelectorAll('.category-nav li').forEach((li) => {
     li.onclick = () => {
-      if (searchInput.value) searchInput.value = '';
+      syncSearchInputs('', null);
       filterChannels(li.dataset.category, 1);
     };
   });
+  document.querySelectorAll('.top-nav-pill').forEach((btn) => {
+    btn.onclick = () => {
+      syncSearchInputs('', null);
+      filterChannels(btn.dataset.topCategory, 1);
+      const gridEl = document.getElementById('channelGrid');
+      if (gridEl && window.scrollY < 180) {
+        gridEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    };
+  });
+
   document.getElementById('sortBtn').onclick = (e) => {
     e.stopPropagation();
     document.getElementById('sortMenu').classList.toggle('show');
@@ -3460,7 +4049,8 @@ function setupEvents() {
     }
   };
   document.getElementById('nextPageBtn').onclick = () => {
-    const totalPages = Math.ceil(displayedChannels.length / ITEMS_PER_PAGE);
+    const perPage = viewAllExpanded ? Math.min(72, Math.max(ITEMS_PER_PAGE, displayedChannels.length)) : ITEMS_PER_PAGE;
+    const totalPages = Math.ceil(displayedChannels.length / perPage);
     if (currentPage < totalPages) {
       refreshCurrentChannelGrid(currentPage + 1);
     }
@@ -3475,11 +4065,71 @@ function setupEvents() {
   document.getElementById('jumpInput').onkeydown = (e) => { if (e.key === 'Enter') document.getElementById('jumpBtn').click(); };
 
   const defaultSearchPlaceholder = searchInput.placeholder;
-  const doSearch = () => {
+  const hideSearchDropdown = () => {
+    const dd = document.getElementById('searchHistoryDropdown');
+    if (dd) dd.hidden = true;
+  };
+  const showSearchDropdownIfHasHistory = () => {
+    const dd = document.getElementById('searchHistoryDropdown');
+    if (dd && searchHistory.length > 0) dd.hidden = false;
+  };
+
+  const applySearchTerm = (term, commitHistory = true) => {
+    syncSearchInputs(term, null);
+    if (commitHistory && term.trim()) saveSearchHistoryTerm(term);
+    refreshCurrentChannelGrid(1);
+    hideSearchDropdown();
+  };
+  window.__admxtvApplySearchTerm = applySearchTerm;
+
+  const doSearch = (commitHistory = false) => {
+    const val = searchInput.value;
+    syncSearchInputs(val, searchInput);
+    if (commitHistory && val.trim()) {
+      saveSearchHistoryTerm(val);
+      hideSearchDropdown();
+    }
     refreshCurrentChannelGrid(1);
   };
-  document.getElementById('searchBtn').onclick = doSearch;
-  searchInput.addEventListener('input', doSearch);
+  document.getElementById('searchBtn').onclick = () => doSearch(true);
+  searchInput.addEventListener('input', () => doSearch(false));
+  searchInput.addEventListener('focus', () => showSearchDropdownIfHasHistory());
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      doSearch(true);
+    } else if (e.key === 'Escape') {
+      hideSearchDropdown();
+    }
+  });
+  if (headerSearchInput) {
+    headerSearchInput.addEventListener('input', () => {
+      syncSearchInputs(headerSearchInput.value, headerSearchInput);
+      refreshCurrentChannelGrid(1);
+    });
+    headerSearchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        applySearchTerm(headerSearchInput.value, true);
+      }
+    });
+  }
+  if (clearSearchBtn) {
+    clearSearchBtn.onclick = () => {
+      syncSearchInputs('', null);
+      refreshCurrentChannelGrid(1);
+      searchInput.focus();
+    };
+  }
+  const clearSh1 = document.getElementById('clearSearchHistoryBtn');
+  const clearSh2 = document.getElementById('clearSearchHistoryChipsBtn');
+  const clearSh3 = document.getElementById('clearSearchHistorySettingBtn');
+  [clearSh1, clearSh2, clearSh3].forEach((btn) => {
+    if (btn) btn.onclick = () => { clearSearchHistory(); showToast('Search history cleared'); };
+  });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#searchInputWrap')) hideSearchDropdown();
+  });
 
   const voiceBtn = document.getElementById('voiceSearchBtn');
   if (voiceBtn) {
@@ -3554,6 +4204,7 @@ function setupEvents() {
           searchInput.value = cmd.query;
           searchInput.dispatchEvent(new Event('input', { bubbles: true }));
           if (hasFinal && cmd.query) {
+            saveSearchHistoryTerm(cmd.query);
             showToast(`Voice search: "${cmd.query}"`);
           }
         };
@@ -3586,40 +4237,59 @@ function setupEvents() {
 
   document.getElementById('pageRefreshBtn').onclick = () => location.reload();
 
-  // Sleep Timer
+  // Sleep Timer (Modal + Pinned Settings Dropdown synced)
   let sleepTick = null;
   let sleepRemaining = 0;
   const updSleep = () => {
     document.getElementById('sleepCountdown').textContent = `${Math.floor(sleepRemaining / 60)}:${String(sleepRemaining % 60).padStart(2, '0')}`;
   };
+  const applySleepMinutes = (min) => {
+    document.querySelectorAll('.sleep-opt').forEach((b) => b.classList.toggle('active', parseInt(b.dataset.min, 10) === min));
+    const pinnedSleepSelect = document.getElementById('pinnedSleepSelect');
+    if (pinnedSleepSelect) pinnedSleepSelect.value = String(min);
+    clearInterval(sleepTick);
+    const badge = document.getElementById('sleepBadge');
+    if (min === 0) {
+      badge.classList.remove('show');
+      showToast('Sleep timer off');
+    } else {
+      sleepRemaining = min * 60;
+      badge.classList.add('show');
+      updSleep();
+      sleepTick = setInterval(() => {
+        sleepRemaining -= 1;
+        if (sleepRemaining <= 0) {
+          clearInterval(sleepTick);
+          badge.classList.remove('show');
+          if (pinnedSleepSelect) pinnedSleepSelect.value = '0';
+          video.pause();
+          showToast('Sleep timer expired');
+        } else updSleep();
+      }, 1000);
+      showToast(`Sleep timer: ${min} min`);
+    }
+  };
   document.getElementById('sleepCancel').onclick = () => document.getElementById('sleepModal').classList.remove('show');
   document.querySelectorAll('.sleep-opt').forEach((btn) => {
     btn.onclick = () => {
-      document.querySelectorAll('.sleep-opt').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      const min = parseInt(btn.dataset.min, 10);
-      clearInterval(sleepTick);
-      const badge = document.getElementById('sleepBadge');
-      if (min === 0) {
-        badge.classList.remove('show');
-        showToast('Sleep timer off');
-      } else {
-        sleepRemaining = min * 60;
-        badge.classList.add('show');
-        updSleep();
-        sleepTick = setInterval(() => {
-          sleepRemaining -= 1;
-          if (sleepRemaining <= 0) {
-            clearInterval(sleepTick);
-            badge.classList.remove('show');
-            video.pause();
-            showToast('Sleep timer expired');
-          } else updSleep();
-        }, 1000);
-        showToast(`Sleep timer: ${min} min`);
-      }
+      applySleepMinutes(parseInt(btn.dataset.min, 10) || 0);
       document.getElementById('sleepModal').classList.remove('show');
     };
+  });
+  const pinnedSleepSelect = document.getElementById('pinnedSleepSelect');
+  if (pinnedSleepSelect) {
+    pinnedSleepSelect.onchange = () => {
+      applySleepMinutes(parseInt(pinnedSleepSelect.value, 10) || 0);
+    };
+  }
+
+  video.addEventListener('ended', () => {
+    if (localStorage.getItem('sf_autoplay') === 'true') {
+      const list = getCurrentChannelList();
+      if (list.length > 1) {
+        playChannel(currentIndex < list.length - 1 ? currentIndex + 1 : 0);
+      }
+    }
   });
 
   // Clock updater
@@ -3894,17 +4564,113 @@ function setupUpdateNotifier() {
   }
 }
 
+function saveSearchHistoryTerm(term) {
+  const clean = String(term || '').trim();
+  if (clean.length < 2) return;
+  const lower = clean.toLowerCase();
+  searchHistory = [clean, ...searchHistory.filter((item) => item.toLowerCase() !== lower)].slice(0, 10);
+  try {
+    localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(searchHistory));
+  } catch (_) {}
+  renderSearchHistory();
+}
+
+function removeSearchHistoryTerm(term) {
+  const lower = String(term || '').toLowerCase();
+  searchHistory = searchHistory.filter((item) => item.toLowerCase() !== lower);
+  try {
+    localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(searchHistory));
+  } catch (_) {}
+  renderSearchHistory();
+}
+
+function clearSearchHistory() {
+  searchHistory = [];
+  try {
+    localStorage.removeItem(SEARCH_HISTORY_KEY);
+  } catch (_) {}
+  renderSearchHistory();
+}
+
+function renderSearchHistory() {
+  const listEl = document.getElementById('searchHistoryList');
+  const ddEl = document.getElementById('searchHistoryDropdown');
+  const chipsRow = document.getElementById('searchHistoryChipsRow');
+  const chipsList = document.getElementById('searchHistoryChipsList');
+
+  if (listEl) {
+    listEl.innerHTML = '';
+    searchHistory.forEach((term) => {
+      const row = document.createElement('div');
+      row.className = 'sh-item';
+      row.innerHTML = `
+        <span class="sh-item-query"><i class="fas fa-history"></i> ${escapeHtml(term)}</span>
+        <button type="button" class="sh-remove-btn" title="Remove search" aria-label="Remove ${escapeHtml(term)}"><i class="fas fa-times"></i></button>`;
+      row.onclick = (e) => {
+        if (e.target.closest('.sh-remove-btn')) {
+          e.stopPropagation();
+          removeSearchHistoryTerm(term);
+          return;
+        }
+        if (typeof window.__admxtvApplySearchTerm === 'function') {
+          window.__admxtvApplySearchTerm(term, true);
+        }
+      };
+      listEl.appendChild(row);
+    });
+  }
+  if (ddEl && searchHistory.length === 0) ddEl.hidden = true;
+
+  if (chipsRow && chipsList) {
+    chipsList.innerHTML = '';
+    if (searchHistory.length === 0) {
+      chipsRow.hidden = true;
+    } else {
+      chipsRow.hidden = false;
+      searchHistory.slice(0, 6).forEach((term) => {
+        const chip = document.createElement('span');
+        chip.className = 'sh-chip';
+        chip.tabIndex = 0;
+        chip.innerHTML = `${escapeHtml(term)} <button type="button" class="sh-chip-del" aria-label="Remove ${escapeHtml(term)}"><i class="fas fa-times"></i></button>`;
+        chip.onclick = (e) => {
+          if (e.target.closest('.sh-chip-del')) {
+            e.stopPropagation();
+            removeSearchHistoryTerm(term);
+            return;
+          }
+          if (typeof window.__admxtvApplySearchTerm === 'function') {
+            window.__admxtvApplySearchTerm(term, true);
+          }
+        };
+        chip.onkeydown = (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            if (typeof window.__admxtvApplySearchTerm === 'function') {
+              window.__admxtvApplySearchTerm(term, true);
+            }
+          }
+        };
+        chipsList.appendChild(chip);
+      });
+    }
+  }
+}
+
 async function init() {
   registerADMxTVServiceWorker();
   bindVideoListeners();
   setupEvents();
   setupUpdateNotifier();
+  renderSearchHistory();
   renderContinueWatching();
   updateCloudSyncUi();
+  loadStreamStatusSnapshot();
   if (!window.AndroidADMxTV) {
     ensureFirebaseInitialized();
   }
   await loadPlaylists();
+  renderUpNextQueue();
+  startPeriodicStreamPolling();
   setTimeout(() => {
     document.getElementById('preloader').style.display = 'none';
     document.getElementById('mainApp').style.display = 'flex';
