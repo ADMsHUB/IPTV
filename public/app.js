@@ -731,6 +731,19 @@ function getCategoryChannels(category) {
     }
     return catalog.filter((ch) => isFavoriteName(ch.name));
   }
+  if (category === 'history') {
+    const validContinue = continueWatching.filter((item) => item && item.name && item.url);
+    if (validContinue.length > 0) {
+      return dedupeByKey(
+        validContinue.map((entry) => resolveContinueCatalogItem(entry)),
+        (ch) => String(ch.url || ch.name || '').trim().toLowerCase()
+      );
+    }
+    const catalog = [...allChannels, ...movieChannels, ...customPlaylistChannels];
+    return recentlyWatched
+      .map((name) => catalog.find((c) => c.name === name))
+      .filter(Boolean);
+  }
 
   const key = String(category || '').trim().toLowerCase();
   return allChannels.filter((ch) => {
@@ -1040,7 +1053,10 @@ function renderChannels(list, page = 1) {
 
   if (sortedList.length === 0) {
     currentPageItems = [];
-    channelGrid.innerHTML = '<div class="no-channels-msg"><i class="fas fa-inbox"></i> No channels match this view</div>';
+    const emptyMsg = currentCategory === 'history' && !getSearchQuery()
+      ? '<div class="no-channels-msg"><i class="fas fa-history"></i> No watch history yet. Play any channel or movie to see it here.</div>'
+      : '<div class="no-channels-msg"><i class="fas fa-inbox"></i> No channels match this view</div>';
+    channelGrid.innerHTML = emptyMsg;
     paginationEl.classList.remove('show');
     updateStreamHealthSummaryUi();
     renderUpNextQueue();
@@ -1258,6 +1274,9 @@ function removeFromContinueWatching(url, name) {
   });
   persistContinueWatching();
   renderContinueWatching();
+  if (currentCategory === 'history') {
+    refreshCurrentChannelGrid(currentPage);
+  }
 }
 
 function renderContinueWatching() {
@@ -2620,7 +2639,7 @@ function addToContinueWatching(channelOrName) {
     return String(item.name || '').trim().toLowerCase() !== normName;
   });
   continueWatching.unshift(entry);
-  continueWatching = continueWatching.slice(0, 15);
+  continueWatching = continueWatching.slice(0, 24);
   persistContinueWatching();
   renderContinueWatching();
 }
@@ -3647,7 +3666,10 @@ function setupEvents() {
     recentlyWatched = [];
     playbackPositions = {};
     renderContinueWatching();
-    showToast('Continue Watching cleared');
+    if (currentCategory === 'history') {
+      refreshCurrentChannelGrid(1);
+    }
+    showToast('Watch history cleared');
   };
   document.getElementById('clearHistoryBtn').onclick = clearContinueHistory;
   const clearContinueBtn = document.getElementById('clearContinueBtn');

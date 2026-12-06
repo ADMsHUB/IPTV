@@ -717,6 +717,15 @@ fun ChannelBrowserPanel(
                                     )
                                 }
                             }
+                            ChannelCategory.HISTORY -> {
+                                {
+                                    Icon(
+                                        Icons.Default.History,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
                             else -> null
                         },
                         colors = FilterChipDefaults.filterChipColors(
@@ -801,7 +810,11 @@ fun ChannelBrowserPanel(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No channels matched your current filter.",
+                        text = if (selectedCategory == ChannelCategory.HISTORY && searchQuery.isBlank()) {
+                            "No watch history yet. Play any channel or movie to see it here."
+                        } else {
+                            "No channels matched your current filter."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextMuted,
                         textAlign = TextAlign.Center

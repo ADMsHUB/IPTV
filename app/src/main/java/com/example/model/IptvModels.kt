@@ -32,7 +32,8 @@ enum class ChannelCategory(val key: String, val label: String) {
     ENTERTAINMENT("Entertainment", "Entertainment"),
     KIDS("Kids", "Kids"),
     REGIONAL("Bangla", "Regional"),
-    FAVORITES("favorites", "Favorites")
+    FAVORITES("favorites", "Favorites"),
+    HISTORY("history", "History")
 }
 
 data class Channel(

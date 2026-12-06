@@ -125,7 +125,7 @@ class PreferencesRepository(private val context: Context) {
             val list = decodeStringList(prefs[Keys.RECENT]).toMutableList()
             list.remove(channelName)
             list.add(0, channelName)
-            prefs[Keys.RECENT] = JSONArray(list.take(12)).toString()
+            prefs[Keys.RECENT] = JSONArray(list.take(24)).toString()
         }
     }
 

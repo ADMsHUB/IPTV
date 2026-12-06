@@ -442,6 +442,14 @@ class ADMxTVViewModel(
                 }
             }
 
+            state.selectedCategory == ChannelCategory.HISTORY -> {
+                val all = (state.liveChannels + state.mainChannels + state.movieChannels + state.customPlaylistChannels.values.flatten())
+                    .distinctBy { it.name.lowercase() }
+                state.recentNames.mapNotNull { recentName ->
+                    all.firstOrNull { it.name.equals(recentName, ignoreCase = true) }
+                }
+            }
+
             else -> {
                 val key = state.selectedCategory.key.lowercase()
                 (state.liveChannels + state.mainChannels).filter { ch ->
@@ -487,8 +495,8 @@ class ADMxTVViewModel(
     }
 
     fun recentChannels(state: ADMxTVUiState): List<Channel> {
-        val all = (state.liveChannels + state.mainChannels + state.movieChannels)
-        return state.recentNames.mapNotNull { name -> all.firstOrNull { it.name == name } }
+        val all = (state.liveChannels + state.mainChannels + state.movieChannels + state.customPlaylistChannels.values.flatten())
+        return state.recentNames.mapNotNull { name -> all.firstOrNull { it.name.equals(name, ignoreCase = true) } }
     }
 
     fun upNextChannels(state: ADMxTVUiState, limit: Int = 6): List<Channel> {
