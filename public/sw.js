@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'v1.1.14-admxtv';
+const CACHE_VERSION = 'v1.1.15-admxtv';
 const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;
 const META_CACHE = 'admxtv-meta-v1';
@@ -18,6 +18,7 @@ const CORE_ASSETS = [
   toScopedUrl('portal.css'),
   toScopedUrl('portal.js'),
   toScopedUrl('APPs/'),
+  toScopedUrl('APPs/V/'),
   toScopedUrl('RoadMap/'),
   toScopedUrl('Status/'),
   toScopedUrl('WEB/'),
@@ -31,6 +32,7 @@ const CORE_ASSETS = [
   toScopedUrl('404.html'),
   toScopedUrl('assets/icon-192.png'),
   toScopedUrl('assets/icon-512.png'),
+  toScopedUrl('assets/aistudio/ADMxTV_Neon_Streaming_Hub_527df586.png'),
 ];
 
 const STREAM_MEDIA_EXT_RE = /\.(ts|m4s|mp4|mkv|webm|flv|aac|mp3)(\?|$)/i;

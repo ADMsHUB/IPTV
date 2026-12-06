@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="admxtv-depth" content="2">
+  <meta name="theme-color" content="#050816">
+  <title>All Versions Archive — ADMxTV</title>
+  <link rel="canonical" href="https://admshub.github.io/IPTV/APPs/V">
+  <link rel="manifest" href="../../manifest.json">
+  <link rel="icon" type="image/png" href="../../assets/icon-512.png">
+  <link rel="apple-touch-icon" href="../../assets/icon-512.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="../../portal.css">
+</head>
+<body>
+
+<header id="portalHeader"></header>
+
+<main class="portal-main">
+  <section class="hero-card" style="grid-template-columns:1.35fr 0.85fr;">
+    <div>
+      <div class="eyebrow"><span class="pulse-dot"></span> Complete Release Archive &bull; /APPs/V</div>
+      <h1 class="hero-title">ADMxTV <span class="accent">All Versions</span></h1>
+      <p class="hero-desc">
+        Browse every published ADMxTV release tag, inspect changelogs, filter builds by operating system, and download any `.APK`, `.EXE`, `.DMG`, `.AppImage`, `.DEB`, `.IPA`, or Web archive directly.
+      </p>
+      <div class="cta-row">
+        <a href="../" class="btn btn-primary"><i class="fas fa-arrow-left"></i> Back to Download Hub</a>
+        <a href="../../WEB/" class="btn btn-cyan"><i class="fas fa-play-circle"></i> Launch WEB Player</a>
+        <a href="https://github.com/ADMsHUB/IPTV/releases" target="_blank" rel="noopener noreferrer" class="btn btn-ghost">
+          <i class="fab fa-github"></i> GitHub Releases
+        </a>
+      </div>
+    </div>
+
+    <div class="panel-card" style="background:rgba(5,8,22,0.84);">
+      <div class="kpi-label">Archive Summary <i class="fas fa-layer-group" style="color:var(--cyan);"></i></div>
+      <div class="kpi-value" id="versionsTotalReleases">--</div>
+      <div class="kpi-sub">Published release tags indexed from GitHub</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px;">
+        <div class="endpoint-row" style="padding:10px 12px;">
+          <div>
+            <div style="font-size:11px;color:var(--text-muted);">Latest Tag</div>
+            <div style="font-family:'Orbitron',sans-serif;font-weight:700;font-size:15px;color:var(--live);" id="versionsLatestTag">v1.1.02</div>
+          </div>
+        </div>
+        <div class="endpoint-row" style="padding:10px 12px;">
+          <div>
+            <div style="font-size:11px;color:var(--text-muted);">Total Downloads</div>
+            <div style="font-family:'Orbitron',sans-serif;font-weight:700;font-size:15px;" id="versionsTotalDownloads">--</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Search & Platform Filter Bar -->
+  <section class="versions-toolbar" aria-label="Filter releases">
+    <div class="version-search-box">
+      <i class="fas fa-search"></i>
+      <input type="search" id="versionSearchInput" class="version-search-input" placeholder="Search version tag (e.g. v1.1.02), asset filename, or changelog...">
+    </div>
+    <div class="filter-bar" id="versionPlatformFilterBar" aria-label="Filter releases by platform">
+      <button type="button" class="filter-pill active" data-plat="all">All Platforms</button>
+      <button type="button" class="filter-pill" data-plat="android"><i class="fab fa-android"></i> Android</button>
+      <button type="button" class="filter-pill" data-plat="windows"><i class="fab fa-windows"></i> Windows</button>
+      <button type="button" class="filter-pill" data-plat="macos"><i class="fab fa-apple"></i> macOS</button>
+      <button type="button" class="filter-pill" data-plat="linux"><i class="fab fa-linux"></i> Linux</button>
+      <button type="button" class="filter-pill" data-plat="ios"><i class="fas fa-mobile-alt"></i> iOS</button>
+      <button type="button" class="filter-pill" data-plat="web"><i class="fas fa-globe"></i> Web</button>
+    </div>
+  </section>
+
+  <!-- Releases Stack -->
+  <section>
+    <div class="section-head" style="margin-bottom:14px;">
+      <div>
+        <h2 class="section-title">Published <span class="accent">Releases</span></h2>
+        <p class="section-sub" id="versionsResultSub">Loading all releases from GitHub API...</p>
+      </div>
+    </div>
+    <div class="versions-stack" id="allVersionsList">
+      <div class="panel-card">
+        <div style="color:var(--text-muted);font-size:14px;"><i class="fas fa-spinner fa-spin"></i> Fetching release history...</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer id="portalFooter"></footer>
+
+<script src="../../portal.js"></script>
+<script>
+  (function initAllVersionsPage() {
+    const P = window.ADMxTVPortal;
+    P.mountPortalChrome('versions');
+    P.registerGuestVisitOnce();
+
+    const PLATFORM_META = {
+      android: { label: 'Android', icon: 'fab fa-android', color: '#3ddc84' },
+      windows: { label: 'Windows', icon: 'fab fa-windows', color: '#38bdf8' },
+      macos: { label: 'macOS', icon: 'fab fa-apple', color: '#e2e8f0' },
+      linux: { label: 'Linux', icon: 'fab fa-linux', color: '#fbbf24' },
+      ios: { label: 'iOS', icon: 'fab fa-apple', color: '#c084fc' },
+      web: { label: 'Web', icon: 'fas fa-globe', color: '#22d3ee' },
+      other: { label: 'Artifact', icon: 'fas fa-box', color: '#94a3b8' },
+    };
+
+    let ghSummary = { ok: false, latestTag: 'v1.1.02', latestUrl: 'https://github.com/ADMsHUB/IPTV/releases', releases: [] };
+    let statusFeed = null;
+    let latestFsMetrics = {};
+    let searchQuery = '';
+    let activePlatform = 'all';
+
+    function applyInitialHash() {
+      const hash = String(window.location.hash || '').replace(/^#/, '').trim();
+      if (!hash) return;
+      const lower = hash.toLowerCase();
+      if (lower in PLATFORM_META && lower !== 'other') {
+        activePlatform = lower;
+        document.querySelectorAll('#versionPlatformFilterBar .filter-pill').forEach((btn) => {
+          btn.classList.toggle('active', btn.getAttribute('data-plat') === activePlatform);
+        });
+      } else {
+        searchQuery = hash;
+        const input = document.getElementById('versionSearchInput');
+        if (input) input.value = hash;
+      }
+    }
+
+    function escapeHtml(v) {
+      return String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function formatShortBadge(platformKey, assetName) {
+      const n = String(assetName || '').toLowerCase();
+      if (platformKey === 'android') {
+        if (n.endsWith('.apk')) return '.APK';
+        if (n.endsWith('.xapk')) return '.XAPK';
+        if (n.endsWith('.aab')) return '.AAB (Play Dev)';
+      }
+      if (platformKey === 'windows') {
+        if (n.includes('portable')) return 'Portable .EXE';
+        if (n.includes('setup')) return 'Setup .EXE';
+        if (n.endsWith('.exe')) return '.EXE';
+        if (n.endsWith('.msi')) return '.MSI';
+      }
+      if (platformKey === 'macos') {
+        if (n.endsWith('.dmg')) return '.DMG';
+        if (n.endsWith('.zip')) return '.ZIP';
+      }
+      if (platformKey === 'linux') {
+        if (n.endsWith('.appimage')) return '.AppImage';
+        if (n.endsWith('.deb')) return '.DEB';
+      }
+      if (platformKey === 'ios' && n.endsWith('.ipa')) return '.IPA';
+      if (platformKey === 'web' && n.endsWith('.zip')) return 'Web .ZIP';
+      const parts = String(assetName || '').split('.');
+      return parts.length > 1 ? `.${parts.pop()}` : 'Build';
+    }
+
+    function getVisibleAssets(release) {
+      const raw = Array.isArray(release.assets) ? release.assets : [];
+      return raw
+        .filter((asset) => !/\.blockmap$|\.sig$|\.ya?ml$/i.test(String(asset.name || '')))
+        .map((asset) => ({
+          ...asset,
+          plat: P.classifyAssetPlatform(asset.name) || 'other',
+        }))
+        .filter((asset) => activePlatform === 'all' || asset.plat === activePlatform)
+        .sort((a, b) => {
+          const order = { android: 1, windows: 2, macos: 3, linux: 4, ios: 5, web: 6, other: 7 };
+          const dPlat = (order[a.plat] || 9) - (order[b.plat] || 9);
+          if (dPlat !== 0) return dPlat;
+          return P.assetPriorityScore(b.plat, b.name) - P.assetPriorityScore(a.plat, a.name);
+        });
+    }
+
+    function renderVersions() {
+      const listEl = document.getElementById('allVersionsList');
+      const subEl = document.getElementById('versionsResultSub');
+      const releases = Array.isArray(ghSummary.releases) ? ghSummary.releases : [];
+
+      if (releases.length === 0) {
+        subEl.textContent = 'Release list unavailable from GitHub API right now';
+        listEl.innerHTML = `
+          <div class="panel-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
+              <div>
+                <h3 style="font-size:17px;font-weight:800;">Browse All Releases on GitHub</h3>
+                <p style="font-size:13.5px;color:var(--text-muted);margin-top:4px;">Unable to load live GitHub release tags from this network. Open the official archive directly or jump back to Download Hub.</p>
+              </div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                <a href="https://github.com/ADMsHUB/IPTV/releases" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Open GitHub Releases</a>
+                <a href="../" class="btn btn-cyan">Back to /APPs</a>
+              </div>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const q = searchQuery.trim().toLowerCase();
+      const filtered = releases.filter((rel) => {
+        const assets = getVisibleAssets(rel);
+        if (activePlatform !== 'all' && assets.length === 0) return false;
+        if (!q) return true;
+        const tag = String(rel.tag_name || '').toLowerCase();
+        const title = String(rel.name || '').toLowerCase();
+        const body = String(rel.body || '').toLowerCase();
+        const hasAsset = (rel.assets || []).some((a) => String(a.name || '').toLowerCase().includes(q));
+        return tag.includes(q) || title.includes(q) || body.includes(q) || hasAsset;
+      });
+
+      subEl.textContent = `Showing ${filtered.length} of ${releases.length} published releases${activePlatform !== 'all' ? ` • Filtered by ${PLATFORM_META[activePlatform]?.label || activePlatform}` : ''}`;
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="panel-card">
+            <p style="color:var(--text-muted);font-size:14px;">No release tags match your current search or platform filter.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const latestTagName = ghSummary.latestTag || (releases[0] && releases[0].tag_name);
+
+      listEl.innerHTML = filtered.map((rel) => {
+        const isLatest = rel.tag_name === latestTagName;
+        const visibleAssets = getVisibleAssets(rel);
+        const relDownloads = (rel.assets || []).reduce((acc, a) => acc + (Number(a.download_count) || 0), 0);
+        const pubDate = rel.published_at ? new Date(rel.published_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+        const notesText = String(rel.body || '').trim();
+        const availablePlats = Array.from(new Set(visibleAssets.map((a) => a.plat).filter((k) => k !== 'other')));
+
+        return `
+          <article class="version-card ${isLatest ? 'is-latest' : ''}" id="${escapeHtml(rel.tag_name)}">
+            <div class="card-top-row" style="flex-wrap:wrap;">
+              <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                <span style="font-family:'Orbitron',sans-serif;font-size:20px;font-weight:800;color:#fff;">${escapeHtml(rel.tag_name)}</span>
+                ${isLatest ? '<span class="recommended-chip"><i class="fas fa-star"></i> Latest Release</span>' : ''}
+                ${rel.prerelease ? '<span class="status-tag degraded">Pre-release</span>' : ''}
+                ${rel.name && rel.name !== rel.tag_name ? `<span style="font-size:14px;color:var(--text-muted);font-weight:700;">${escapeHtml(rel.name)}</span>` : ''}
+              </div>
+
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                ${pubDate ? `<span style="font-size:12px;color:var(--text-muted);"><i class="far fa-calendar-alt"></i> ${escapeHtml(pubDate)}</span>` : ''}
+                <span class="count-pill">${P.formatNumber(relDownloads)} downloads</span>
+                <a href="${escapeHtml(rel.html_url)}" target="_blank" rel="noopener noreferrer" class="chip" style="color:var(--cyan);border-color:rgba(34,211,238,0.35);">
+                  <i class="fab fa-github"></i> Release Page
+                </a>
+              </div>
+            </div>
+
+            ${availablePlats.length > 0 ? `
+              <div class="chip-row">
+                ${availablePlats.map((pk) => {
+                  const meta = PLATFORM_META[pk] || PLATFORM_META.other;
+                  return `<span class="chip" style="color:${meta.color};"><i class="${meta.icon}" style="margin-right:4px;"></i> ${escapeHtml(meta.label)}</span>`;
+                }).join('')}
+              </div>
+            ` : ''}
+
+            ${notesText ? `
+              <details class="faq-item" ${isLatest ? 'open' : ''}>
+                <summary style="min-height:40px;padding:9px 14px;font-size:13px;">Release Notes &amp; Changelog <i class="fas fa-chevron-down"></i></summary>
+                <div class="version-notes">${escapeHtml(notesText)}</div>
+              </details>
+            ` : ''}
+
+            ${visibleAssets.length > 0 ? `
+              <div class="version-assets-grid">
+                ${visibleAssets.map((asset) => {
+                  const meta = PLATFORM_META[asset.plat] || PLATFORM_META.other;
+                  const badge = formatShortBadge(asset.plat, asset.name);
+                  const isAab = /\.aab$/i.test(String(asset.name || ''));
+                  return `
+                    <a href="${escapeHtml(asset.browser_download_url)}" target="_blank" rel="noopener noreferrer"
+                       class="version-asset-pill version-dl-trigger"
+                       data-device="${escapeHtml(asset.plat)}"
+                       title="${escapeHtml(asset.name)}"
+                       style="${isAab ? 'opacity:0.72;' : ''}">
+                      <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                        <i class="${meta.icon}" style="font-size:18px;color:${meta.color};flex-shrink:0;"></i>
+                        <div style="min-width:0;">
+                          <div style="font-weight:800;font-size:13px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(badge)}</div>
+                          <div style="font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(asset.name)}</div>
+                        </div>
+                      </div>
+                      <div style="text-align:right;flex-shrink:0;">
+                        <div style="font-family:'Orbitron',sans-serif;font-size:11.5px;font-weight:700;color:var(--cyan);">${escapeHtml(P.formatBytes(asset.size))}</div>
+                        <div style="font-size:10.5px;color:var(--text-muted);">${P.formatNumber(asset.download_count)} dl</div>
+                      </div>
+                    </a>
+                  `;
+                }).join('')}
+              </div>
+            ` : `<div style="font-size:13px;color:var(--text-muted);">Source archive only — see GitHub Release page above.</div>`}
+          </article>
+        `;
+      }).join('');
+
+      listEl.querySelectorAll('.version-dl-trigger').forEach((el) => {
+        el.addEventListener('click', () => {
+          const plat = el.getAttribute('data-device');
+          if (plat && plat !== 'other') {
+            P.recordAppDownload(plat);
+            P.showPortalToast(`Downloading ${plat.toUpperCase()} package (+1 recorded)`);
+          }
+        });
+      });
+    }
+
+    function updateSummaryKpis() {
+      const combined = P.mergeCombinedMetrics(latestFsMetrics, ghSummary, statusFeed);
+      document.getElementById('versionsTotalReleases').textContent = P.formatNumber(ghSummary.releaseCount || ghSummary.releases.length || 0);
+      document.getElementById('versionsLatestTag').textContent = ghSummary.latestTag || 'v1.1.02';
+      document.getElementById('versionsTotalDownloads').textContent = P.formatNumber(combined.totalDownloads);
+    }
+
+    document.getElementById('versionSearchInput').addEventListener('input', (e) => {
+      searchQuery = e.target.value || '';
+      renderVersions();
+    });
+
+    document.getElementById('versionPlatformFilterBar').addEventListener('click', (e) => {
+      const btn = e.target.closest('.filter-pill');
+      if (!btn) return;
+      activePlatform = btn.getAttribute('data-plat') || 'all';
+      document.querySelectorAll('#versionPlatformFilterBar .filter-pill').forEach((el) => {
+        el.classList.toggle('active', el === btn);
+      });
+      renderVersions();
+    });
+
+    applyInitialHash();
+
+    Promise.all([P.fetchGitHubReleasesSummary(), P.fetchStatusFeed()]).then(([gh, feed]) => {
+      ghSummary = gh || ghSummary;
+      statusFeed = feed;
+      updateSummaryKpis();
+      renderVersions();
+    });
+
+    P.subscribeLiveMetrics((fsMetrics) => {
+      latestFsMetrics = fsMetrics;
+      updateSummaryKpis();
+    });
+  })();
+</script>
+</body>
+</html>

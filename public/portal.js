@@ -11,11 +11,11 @@
   const FIRESTORE_DATABASE_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';
   const REPO_OWNER = 'ADMsHUB';
   const REPO_NAME = 'IPTV';
-  const RELEASES_API = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases?per_page=30`;
+  const RELEASES_API = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases?per_page=100`;
   const ABSUP_USER_API = 'https://api.github.com/users/ABsUP';
   const CONTRIBUTORS_API = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contributors?per_page=20`;
   const TELEMETRY_VISITOR_KEY = 'admxtv_telemetry_visitor_v1';
-  const RELEASES_CACHE_KEY = 'admxtv_gh_releases_cache_v2';
+  const RELEASES_CACHE_KEY = 'admxtv_gh_releases_cache_v3';
 
   const depthMeta = document.querySelector('meta[name="admxtv-depth"]');
   const DEPTH = depthMeta ? Number(depthMeta.getAttribute('content') || 0) : 0;
@@ -69,7 +69,10 @@
               <i class="fas fa-home"></i> Home
             </a>
             <a href="${routeUrl('APPs/')}" class="portal-nav-link ${activeRoute === 'apps' ? 'active' : ''}">
-              <i class="fas fa-download"></i> APPs
+              <i class="fas fa-th-large"></i> APPs
+            </a>
+            <a href="${routeUrl('APPs/V/')}" class="portal-nav-link ${activeRoute === 'versions' ? 'active' : ''}">
+              <i class="fas fa-layer-group"></i> All Versions
             </a>
             <a href="${routeUrl('RoadMap/')}" class="portal-nav-link ${activeRoute === 'roadmap' ? 'active' : ''}">
               <i class="fas fa-map-signs"></i> RoadMap
@@ -82,9 +85,17 @@
             </a>
           </nav>
           <div class="portal-header-actions">
+            <a href="https://github.com/ADMsHUB/IPTV" target="_blank" rel="noopener noreferrer" class="portal-gh-btn" title="ADMxTV on GitHub">
+              <i class="fab fa-github"></i>
+              <span>GitHub</span>
+            </a>
             <a href="https://t.me/s/ABWEBS" target="_blank" rel="noopener noreferrer" class="portal-tg-btn" title="Join 💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️ on Telegram">
               <i class="fab fa-telegram-plane"></i>
               <span>💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️</span>
+            </a>
+            <a href="${routeUrl('APPs/')}" class="portal-dl-cta" title="Download ADMxTV Apps">
+              <i class="fas fa-download"></i>
+              <span>Download</span>
             </a>
           </div>
         </div>
@@ -96,22 +107,26 @@
       footer.className = 'portal-footer';
       footer.innerHTML = `
         <div class="portal-footer-inner">
-          <div>
-            <strong>ADMxTV</strong> &bull;
-            Primary Author &amp; Contributor:
-            <a href="https://github.com/ABsUP" target="_blank" rel="noopener noreferrer" style="color:var(--cyan);font-weight:700;">@ABsUP</a>
-            &bull;
-            <a href="mailto:ADMsHUB@ABsUP.dev" style="color:var(--text-muted);">ADMsHUB@ABsUP.dev</a>
+          <div class="portal-footer-brand">
+            <img src="${routeUrl('assets/icon-192.png')}" alt="ADMxTV" style="width:28px;height:28px;border-radius:8px;border:1px solid rgba(139,92,246,0.35);">
+            <div>
+              <strong>ADMxTV</strong> &bull;
+              <span>One ecosystem. Every screen.</span> &bull;
+              Author:
+              <a href="https://github.com/ABsUP" target="_blank" rel="noopener noreferrer" style="color:var(--cyan);font-weight:700;">@ABsUP</a>
+              &bull;
+              <a href="mailto:ADMsHUB@ABsUP.dev" style="color:var(--text-muted);">ADMsHUB@ABsUP.dev</a>
+            </div>
           </div>
           <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
             <a href="${routeUrl('APPs/')}">APPs</a>
+            <a href="${routeUrl('APPs/V/')}" style="color:var(--cyan);font-weight:700;">All Versions</a>
             <a href="${routeUrl('RoadMap/')}">RoadMap</a>
             <a href="${routeUrl('Status/')}">Status</a>
             <a href="${routeUrl('WEB/')}">WEB</a>
             <a href="${routeUrl('PrivacyPolicy/')}">Privacy Policy</a>
             <a href="${routeUrl('TermsAndConditions/')}">Terms &amp; Conditions</a>
             <a href="${routeUrl('DMCA/')}">DMCA</a>
-            <a href="https://admshub.github.io/IPTV/" target="_blank" rel="noopener noreferrer" style="color:var(--cyan);">Official Site</a>
             <a href="https://t.me/s/ABWEBS" target="_blank" rel="noopener noreferrer" style="color:#7dd3fc;">Telegram</a>
             <a href="https://github.com/ADMsHUB/IPTV" target="_blank" rel="noopener noreferrer">GitHub</a>
           </div>
@@ -378,7 +393,7 @@
         totalDownloads,
         perPlatform,
         latestAssets,
-        releases: list.slice(0, 8),
+        releases: list,
       };
       try {
         sessionStorage.setItem(RELEASES_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: summary }));
@@ -537,6 +552,8 @@
     showPortalToast,
     formatNumber,
     formatBytes,
+    classifyAssetPlatform,
+    assetPriorityScore,
     registerGuestVisitOnce,
     recordAppDownload,
     fetchLiveMetrics,
