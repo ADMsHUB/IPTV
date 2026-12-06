@@ -117,6 +117,12 @@
       'https://www.googleapis.com/auth/userinfo.profile',
     ];
 
+    function isValidFirebaseApiKey(key) {
+      return /^AIza[0-9A-Za-z_-]{20,}$/.test(String(key || '').trim());
+    }
+
+    let invalidKeyDiagnosis = '';
+
     async function loadFirebaseWebConfig() {
       const host = (location.hostname || '').toLowerCase();
       const candidates = ['./firebase-config.json'];
@@ -130,8 +136,14 @@
           const res = await fetch(url, { cache: 'no-store' });
           if (!res.ok) continue;
           const json = await res.json();
-          if (json && typeof json.apiKey === 'string' && json.apiKey.trim()) {
-            return { ...FIREBASE_BASE_CONFIG, ...json, authDomain: 'livefyiptv.firebaseapp.com' };
+          const rawKey = json && typeof json.apiKey === 'string' ? json.apiKey.trim() : '';
+          if (isValidFirebaseApiKey(rawKey)) {
+            return { ...FIREBASE_BASE_CONFIG, ...json, apiKey: rawKey, authDomain: 'livefyiptv.firebaseapp.com' };
+          }
+          if (rawKey && !invalidKeyDiagnosis) {
+            invalidKeyDiagnosis = rawKey.startsWith('GOCSPX-')
+              ? 'Invalid FIREBASE_WEB_API_KEY (OAuth Client Secret GOCSPX-... found instead of AIza... Firebase Web API Key).'
+              : 'Invalid FIREBASE_WEB_API_KEY (expected key starting with AIza...).';
           }
         } catch (_) {}
       }
@@ -140,7 +152,7 @@
 
     const fbConfig = await loadFirebaseWebConfig();
     if (!fbConfig) {
-      document.getElementById('errorMsg').textContent = 'Firebase Web configuration missing. Open livefyiptv.web.app or set FIREBASE_WEB_API_KEY.';
+      document.getElementById('errorMsg').textContent = invalidKeyDiagnosis || 'Firebase Web configuration missing. Set GitHub Secret FIREBASE_WEB_API_KEY to your AIza... Firebase Web API Key.';
       document.getElementById('signInBtn').disabled = true;
       throw new Error('Firebase Web config unavailable');
     }

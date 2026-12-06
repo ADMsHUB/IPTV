@@ -136,12 +136,21 @@
   }
 
   let resolvedConfigPromise = null;
+  function isValidFirebaseApiKey(key) {
+    return /^AIza[0-9A-Za-z_-]{20,}$/.test(String(key || '').trim());
+  }
+
   function resolveFirebaseConfig() {
     if (resolvedConfigPromise) return resolvedConfigPromise;
     resolvedConfigPromise = (async () => {
       const injected = typeof window !== 'undefined' ? window.__ADMXTV_FIREBASE_CONFIG__ : null;
-      if (injected && injected.apiKey) {
-        return { ...FIREBASE_BASE_CONFIG, ...injected, authDomain: 'livefyiptv.firebaseapp.com' };
+      if (injected && isValidFirebaseApiKey(injected.apiKey)) {
+        return {
+          ...FIREBASE_BASE_CONFIG,
+          ...injected,
+          apiKey: String(injected.apiKey).trim(),
+          authDomain: 'livefyiptv.firebaseapp.com',
+        };
       }
 
       const candidates = [routeUrl('firebase-config.json')];
@@ -157,8 +166,9 @@
           const res = await fetch(url, { cache: 'no-store' });
           if (!res.ok) continue;
           const json = await res.json();
-          if (json && typeof json.apiKey === 'string' && json.apiKey.trim()) {
-            return { ...FIREBASE_BASE_CONFIG, ...json, authDomain: 'livefyiptv.firebaseapp.com' };
+          const rawKey = json && typeof json.apiKey === 'string' ? json.apiKey.trim() : '';
+          if (isValidFirebaseApiKey(rawKey)) {
+            return { ...FIREBASE_BASE_CONFIG, ...json, apiKey: rawKey, authDomain: 'livefyiptv.firebaseapp.com' };
           }
         } catch (_) {}
       }

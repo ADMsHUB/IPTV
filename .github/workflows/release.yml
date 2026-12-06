@@ -129,8 +129,13 @@ jobs:
           if [ -n "$FIREBASE_WEB_API_KEY" ]; then
             node -e "
               const fs = require('fs');
+              const key = String(process.env.FIREBASE_WEB_API_KEY || '').trim();
+              if (!/^AIza[0-9A-Za-z_-]{20,}$/.test(key)) {
+                console.log('::error::FIREBASE_WEB_API_KEY is not a valid Firebase Web API Key (must start with AIza...). Skipping staging/firebase-config.json.');
+                process.exit(0);
+              }
               const cfg = JSON.parse(fs.readFileSync('public/firebase-config.example.json', 'utf8'));
-              cfg.apiKey = process.env.FIREBASE_WEB_API_KEY;
+              cfg.apiKey = key;
               fs.writeFileSync('staging/firebase-config.json', JSON.stringify(cfg, null, 2) + '\n');
             "
           fi
@@ -329,8 +334,13 @@ jobs:
           if [ -n "$FIREBASE_WEB_API_KEY" ]; then
             node -e "
               const fs = require('fs');
+              const key = String(process.env.FIREBASE_WEB_API_KEY || '').trim();
+              if (!/^AIza[0-9A-Za-z_-]{20,}$/.test(key)) {
+                console.log('::error::FIREBASE_WEB_API_KEY is not a valid Firebase Web API Key (must start with AIza...). Skipping public/firebase-config.json.');
+                process.exit(0);
+              }
               const cfg = JSON.parse(fs.readFileSync('public/firebase-config.example.json', 'utf8'));
-              cfg.apiKey = process.env.FIREBASE_WEB_API_KEY;
+              cfg.apiKey = key;
               fs.writeFileSync('public/firebase-config.json', JSON.stringify(cfg, null, 2) + '\n');
             "
           fi
@@ -405,7 +415,13 @@ jobs:
           mkdir -p ios/Resources/www
           cp -r public/. ios/Resources/www/
           if [ -n "$FIREBASE_WEB_API_KEY" ]; then
-            python3 -c 'import json, os; cfg = json.load(open("public/firebase-config.example.json", encoding="utf-8")); cfg["apiKey"] = os.environ["FIREBASE_WEB_API_KEY"]; open("ios/Resources/www/firebase-config.json", "w", encoding="utf-8").write(json.dumps(cfg, indent=2) + "\n")'
+            python3 -c 'import json, os, re; key = os.environ["FIREBASE_WEB_API_KEY"].strip();
+if re.match(r"^AIza[0-9A-Za-z_-]{20,}$", key):
+  cfg = json.load(open("public/firebase-config.example.json", encoding="utf-8"))
+  cfg["apiKey"] = key
+  open("ios/Resources/www/firebase-config.json", "w", encoding="utf-8").write(json.dumps(cfg, indent=2) + "\n")
+else:
+  print("::error::FIREBASE_WEB_API_KEY is not a valid Firebase Web API Key (must start with AIza...). Skipping ios firebase-config.json.")'
           fi
 
       - name: 🏗️ Generate Xcode project & build iOS app

@@ -63,13 +63,35 @@ const FIREBASE_BASE_CONFIG = {
 };
 const FIRESTORE_DATABASE_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';
 let resolvedFirebaseConfigPromise = null;
+let firebaseConfigDiagnosis = '';
+
+function isValidFirebaseApiKey(key) {
+  return /^AIza[0-9A-Za-z_-]{20,}$/.test(String(key || '').trim());
+}
+
+function describeInvalidApiKey(rawKey) {
+  const key = String(rawKey || '').trim();
+  if (!key) return '';
+  if (key.startsWith('GOCSPX-')) {
+    return 'Invalid FIREBASE_WEB_API_KEY: OAuth Client Secret (GOCSPX-...) was configured instead of Firebase Web API Key (AIza...).';
+  }
+  return 'Invalid FIREBASE_WEB_API_KEY: expected a Firebase Web API Key starting with "AIza...".';
+}
 
 function resolveFirebaseWebConfig() {
   if (resolvedFirebaseConfigPromise) return resolvedFirebaseConfigPromise;
   resolvedFirebaseConfigPromise = (async () => {
+    firebaseConfigDiagnosis = '';
     const injected = typeof window !== 'undefined' ? window.__ADMXTV_FIREBASE_CONFIG__ : null;
-    if (injected && injected.apiKey) {
-      return { ...FIREBASE_BASE_CONFIG, ...injected, authDomain: 'livefyiptv.firebaseapp.com' };
+    if (injected && isValidFirebaseApiKey(injected.apiKey)) {
+      return {
+        ...FIREBASE_BASE_CONFIG,
+        ...injected,
+        apiKey: String(injected.apiKey).trim(),
+        authDomain: 'livefyiptv.firebaseapp.com',
+      };
+    } else if (injected && injected.apiKey) {
+      firebaseConfigDiagnosis = describeInvalidApiKey(injected.apiKey);
     }
 
     const candidates = [`${getRootPrefix()}firebase-config.json`];
@@ -86,10 +108,18 @@ function resolveFirebaseWebConfig() {
         const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) continue;
         const json = await res.json();
-        if (json && typeof json.apiKey === 'string' && json.apiKey.trim()) {
-          return { ...FIREBASE_BASE_CONFIG, ...json, authDomain: 'livefyiptv.firebaseapp.com' };
+        const rawKey = json && typeof json.apiKey === 'string' ? json.apiKey.trim() : '';
+        if (isValidFirebaseApiKey(rawKey)) {
+          firebaseConfigDiagnosis = '';
+          return { ...FIREBASE_BASE_CONFIG, ...json, apiKey: rawKey, authDomain: 'livefyiptv.firebaseapp.com' };
+        }
+        if (rawKey && !firebaseConfigDiagnosis) {
+          firebaseConfigDiagnosis = describeInvalidApiKey(rawKey);
         }
       } catch (_) {}
+    }
+    if (!firebaseConfigDiagnosis) {
+      firebaseConfigDiagnosis = 'Firebase Web API Key (AIza...) is not configured on this host.';
     }
     return null;
   })();
@@ -1436,7 +1466,7 @@ function updateCloudSyncUi() {
   }
 
   if (!banner) return;
-  if (currentCategory !== 'favorites' && !fbUser) {
+  if (currentCategory !== 'favorites' && !fbUser && fbSyncState !== 'error') {
     banner.style.display = 'none';
     return;
   }
@@ -2278,8 +2308,9 @@ async function ensureFirebaseInitialized() {
   try {
     const fbConfig = await resolveFirebaseWebConfig();
     if (!fbConfig) {
-      fbSyncState = 'signed_out';
-      fbSyncError = 'Firebase Web config unavailable on this host.';
+      resolvedFirebaseConfigPromise = null;
+      fbSyncState = firebaseConfigDiagnosis.includes('Invalid FIREBASE_WEB_API_KEY') ? 'error' : 'signed_out';
+      fbSyncError = firebaseConfigDiagnosis || 'Firebase Web config unavailable on this host.';
       updateCloudSyncUi();
       return false;
     }
@@ -2487,7 +2518,7 @@ async function handleCloudSyncButton(skipConfirm = false) {
 
   const ready = await ensureFirebaseInitialized();
   if (!ready || !fbSdk || !fbAuth) {
-    showToast('Cloud Sync unavailable offline');
+    showToast(fbSyncError || 'Cloud Sync unavailable offline');
     return;
   }
 
@@ -2525,6 +2556,13 @@ async function handleCloudSyncButton(skipConfirm = false) {
       fbSyncError = `Authorize "${location.hostname}" in Firebase Console → Auth → Settings.`;
       updateCloudSyncUi();
       showToast('Authorize this domain in Firebase Auth settings');
+      return;
+    }
+    if (code.includes('api-key-not-valid')) {
+      fbSyncState = 'error';
+      fbSyncError = 'Invalid Firebase Web API Key. Set GitHub Secret FIREBASE_WEB_API_KEY to your AIza... key and redeploy.';
+      updateCloudSyncUi();
+      showToast(fbSyncError);
       return;
     }
     fbSyncState = 'error';
@@ -3293,19 +3331,6 @@ function setupEvents() {
   if (headerSettingsBtn) headerSettingsBtn.onclick = openSettingsSmart;
   if (playerSettingsTriggerBtn) playerSettingsTriggerBtn.onclick = openSettingsSmart;
   if (pinnedOpenModalBtn) pinnedOpenModalBtn.onclick = () => openAddPlaylistModal('settings');
-
-  const enjoyBtn = document.getElementById('enjoyStreamingBtn');
-  if (enjoyBtn) {
-    enjoyBtn.onclick = () => {
-      if (activePlayingChannel) {
-        if (video.paused) video.play().catch(() => {});
-        document.getElementById('playerContainer').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      } else if (allChannels.length > 0) {
-        playChannel(0);
-      }
-      showToast('Streaming active!');
-    };
-  }
 
   const myFavCard = document.getElementById('myFavoritesSummaryCard');
   if (myFavCard) {
