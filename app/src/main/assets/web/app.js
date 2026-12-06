@@ -1432,7 +1432,6 @@ function updateCloudSyncUi() {
   const headerLabel = document.getElementById('cloudSyncLabel');
   const settingsLabel = document.getElementById('settingsCloudAccountLabel');
   const settingsBadge = document.getElementById('settingsCloudBadge');
-  const pinnedCloudStatus = document.getElementById('pinnedCloudStatus');
   const banner = document.getElementById('favoritesSyncBanner');
 
   if (headerBtn && headerLabel) {
@@ -1441,14 +1440,6 @@ function updateCloudSyncUi() {
     headerBtn.title = fbUser
       ? `Synced as ${fbUser.email || 'Google User'} (Click to Sign Out)`
       : 'Sign in with Google to sync Favorites across devices';
-  }
-
-  if (pinnedCloudStatus) {
-    const isConnected = Boolean(fbUser && (fbSyncState === 'synced' || fbSyncState === 'syncing'));
-    pinnedCloudStatus.classList.toggle('connected', isConnected);
-    pinnedCloudStatus.innerHTML = isConnected
-      ? '<i class="fas fa-circle"></i> Connected'
-      : '<i class="fas fa-circle"></i> Sign In';
   }
 
   updateFavoritesCountUi();
@@ -3284,8 +3275,6 @@ function setupEvents() {
   }
   document.getElementById('cloudSyncBtn').onclick = () => handleCloudSyncButton(false);
   document.getElementById('settingsCloudSyncBtn').onclick = () => handleCloudSyncButton(true);
-  const pinnedCloudBtn = document.getElementById('pinnedCloudSyncBtn');
-  if (pinnedCloudBtn) pinnedCloudBtn.onclick = () => handleCloudSyncButton(false);
 
   const shareAppLinkBtn = document.getElementById('shareAppLinkBtn');
   const shareAppLinkText = document.getElementById('shareAppLinkText');
@@ -3315,22 +3304,13 @@ function setupEvents() {
   document.getElementById('savePlaylistBtn').onclick = savePlaylist;
   document.getElementById('sleepOpenBtn').onclick = () => document.getElementById('sleepModal').classList.add('show');
 
-  const openSettingsSmart = () => {
-    const pinnedEl = document.getElementById('pinnedPlaylistSettings');
-    if (window.innerWidth >= 1120 && pinnedEl) {
-      pinnedEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      pinnedEl.style.boxShadow = '0 0 28px rgba(34, 211, 238, 0.45)';
-      setTimeout(() => { pinnedEl.style.boxShadow = ''; }, 1400);
-    } else {
-      openAddPlaylistModal('settings');
-    }
-  };
+  const openSettingsModal = () => openAddPlaylistModal('settings');
   const headerSettingsBtn = document.getElementById('headerSettingsBtn');
   const playerSettingsTriggerBtn = document.getElementById('playerSettingsTriggerBtn');
-  const pinnedOpenModalBtn = document.getElementById('pinnedOpenModalBtn');
-  if (headerSettingsBtn) headerSettingsBtn.onclick = openSettingsSmart;
-  if (playerSettingsTriggerBtn) playerSettingsTriggerBtn.onclick = openSettingsSmart;
-  if (pinnedOpenModalBtn) pinnedOpenModalBtn.onclick = () => openAddPlaylistModal('settings');
+  if (headerSettingsBtn) headerSettingsBtn.onclick = openSettingsModal;
+  if (playerSettingsTriggerBtn) playerSettingsTriggerBtn.onclick = openSettingsModal;
+  const closeModalHeaderBtn = document.getElementById('closeModalHeaderBtn');
+  if (closeModalHeaderBtn) closeModalHeaderBtn.onclick = closeAddPlaylistModal;
 
   const myFavCard = document.getElementById('myFavoritesSummaryCard');
   if (myFavCard) {
@@ -3553,23 +3533,17 @@ function setupEvents() {
   }
   function updatePreviewPositionUi() {
     const mode = getPreviewPlacement();
-    document.querySelectorAll('#previewPositionButtons .setting-seg-btn, #pinnedPreviewPosButtons .pinned-seg-btn').forEach((btn) => {
+    document.querySelectorAll('#previewPositionButtons .setting-seg-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.previewMode === mode);
     });
   }
   function updateAllSettings() {
     updateSettingBadge('autoSkipStatus', 'sf_autoskip');
-    updateSettingBadge('pinnedAutoSkipBadge', 'sf_autoskip');
     updateSettingBadge('autoPlayStatus', 'sf_autoplay');
-    updateSettingBadge('pinnedAutoPlayBadge', 'sf_autoplay');
     updateSettingBadge('watermarkStatus', 'sf_watermark');
-    updateSettingBadge('pinnedWatermarkBadge', 'sf_watermark');
     updateSettingBadge('lowDataStatus', 'sf_lowdata');
-    updateSettingBadge('pinnedLowDataBadge', 'sf_lowdata');
     updateSettingBadge('clockStatus', 'sf_clock');
-    updateSettingBadge('pinnedClockBadge', 'sf_clock');
     updateSettingBadge('lockStatus', 'sf_lock');
-    updateSettingBadge('pinnedLockBadge', 'sf_lock');
     const upNextAuto = document.getElementById('upNextAutoPlayToggle');
     if (upNextAuto) upNextAuto.checked = localStorage.getItem('sf_autoplay') === 'true';
     updatePreviewPositionUi();
@@ -3591,14 +3565,6 @@ function setupEvents() {
   document.getElementById('autoPlayToggle').onclick = () => toggleKey('sf_autoplay', 'Auto-play');
   document.getElementById('watermarkToggle').onclick = () => toggleKey('sf_watermark', 'Watermark');
   document.getElementById('clockToggle').onclick = () => toggleKey('sf_clock', 'Player clock');
-  const bindPinnedToggle = (id, fn) => {
-    const el = document.getElementById(id);
-    if (el) el.onclick = fn;
-  };
-  bindPinnedToggle('pinnedAutoSkipToggle', () => toggleKey('sf_autoskip', 'Auto-skip'));
-  bindPinnedToggle('pinnedAutoPlayToggle', () => toggleKey('sf_autoplay', 'Auto-play'));
-  bindPinnedToggle('pinnedWatermarkToggle', () => toggleKey('sf_watermark', 'Watermark'));
-  bindPinnedToggle('pinnedClockToggle', () => toggleKey('sf_clock', 'Player clock'));
   const upNextAutoEl = document.getElementById('upNextAutoPlayToggle');
   if (upNextAutoEl) {
     upNextAutoEl.onchange = () => {
@@ -3608,7 +3574,7 @@ function setupEvents() {
     };
   }
 
-  document.querySelectorAll('#previewPositionButtons .setting-seg-btn, #pinnedPreviewPosButtons .pinned-seg-btn').forEach((btn) => {
+  document.querySelectorAll('#previewPositionButtons .setting-seg-btn').forEach((btn) => {
     btn.onclick = () => {
       const mode = btn.dataset.previewMode;
       if (mode !== 'top' && mode !== 'popup' && mode !== 'logo') return;
@@ -3628,7 +3594,6 @@ function setupEvents() {
     if (hlsPlayer) hlsPlayer.currentLevel = on ? 0 : -1;
   };
   document.getElementById('lowDataToggle').onclick = handleLowDataToggle;
-  bindPinnedToggle('pinnedLowDataToggle', handleLowDataToggle);
 
   const handleLockToggle = () => {
     const isOn = localStorage.getItem('sf_lock') === 'true';
@@ -3645,56 +3610,6 @@ function setupEvents() {
     showToast(localStorage.getItem('sf_lock') === 'true' ? 'Parental lock enabled' : 'Parental lock disabled');
   };
   document.getElementById('lockToggle').onclick = handleLockToggle;
-  bindPinnedToggle('pinnedLockToggle', handleLockToggle);
-
-  const playPinnedSingleUrl = () => {
-    const inp = document.getElementById('pinnedSingleUrl');
-    const url = inp ? inp.value.trim() : '';
-    if (!url) { showToast('Enter a direct stream URL'); return; }
-    const filename = decodeURIComponent(url.split('/').pop() || '').replace(/\.[^.]+$/, '').replace(/[-_]/g, ' ').trim();
-    const ch = {
-      name: filename || 'Direct Stream',
-      url,
-      logo: DEFAULT_CHANNEL_LOGO,
-      group: 'Custom',
-      isLive: !/\.(mp4|mkv|webm)(\?|$)/i.test(url),
-      isMovie: /\.(mp4|mkv|webm)(\?|$)/i.test(url),
-    };
-    inp.value = '';
-    playChannelFromList(ch, 0);
-  };
-  const pinnedPlaySingleBtn = document.getElementById('pinnedPlaySingleBtn');
-  const pinnedSingleUrl = document.getElementById('pinnedSingleUrl');
-  if (pinnedPlaySingleBtn) pinnedPlaySingleBtn.onclick = playPinnedSingleUrl;
-  if (pinnedSingleUrl) {
-    pinnedSingleUrl.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); playPinnedSingleUrl(); }
-    });
-  }
-
-  const pinnedSaveBtn = document.getElementById('pinnedSaveSettingsBtn');
-  if (pinnedSaveBtn) {
-    pinnedSaveBtn.onclick = () => {
-      const nameInp = document.getElementById('pinnedPlaylistName');
-      const urlInp = document.getElementById('pinnedPlaylistUrl');
-      const nameVal = nameInp ? nameInp.value.trim() : '';
-      const urlVal = urlInp ? urlInp.value.trim() : '';
-      if (nameVal && urlVal) {
-        const playlist = { id: Date.now().toString(), name: nameVal, url: urlVal, image: '' };
-        customPlaylists.push(playlist);
-        localStorage.setItem('sf_playlists', JSON.stringify(customPlaylists));
-        nameInp.value = '';
-        urlInp.value = '';
-        renderCustomPlaylists();
-        showToast('Playlist saved & settings applied');
-        loadCustomPlaylist(playlist);
-      } else if (urlVal && !nameVal) {
-        showToast('Enter a Playlist Name alongside M3U URL');
-      } else {
-        showToast('Playback settings saved');
-      }
-    };
-  }
 
   const pinBoxes = ['pin1', 'pin2', 'pin3', 'pin4'].map((id) => document.getElementById(id));
   pinBoxes.forEach((box, i) => {
@@ -4262,7 +4177,7 @@ function setupEvents() {
 
   document.getElementById('pageRefreshBtn').onclick = () => location.reload();
 
-  // Sleep Timer (Modal + Pinned Settings Dropdown synced)
+  // Sleep Timer (Modal + Settings Select synced)
   let sleepTick = null;
   let sleepRemaining = 0;
   const updSleep = () => {
@@ -4270,8 +4185,8 @@ function setupEvents() {
   };
   const applySleepMinutes = (min) => {
     document.querySelectorAll('.sleep-opt').forEach((b) => b.classList.toggle('active', parseInt(b.dataset.min, 10) === min));
-    const pinnedSleepSelect = document.getElementById('pinnedSleepSelect');
-    if (pinnedSleepSelect) pinnedSleepSelect.value = String(min);
+    const modalSleepSelect = document.getElementById('modalSleepSelect');
+    if (modalSleepSelect) modalSleepSelect.value = String(min);
     clearInterval(sleepTick);
     const badge = document.getElementById('sleepBadge');
     if (min === 0) {
@@ -4286,7 +4201,7 @@ function setupEvents() {
         if (sleepRemaining <= 0) {
           clearInterval(sleepTick);
           badge.classList.remove('show');
-          if (pinnedSleepSelect) pinnedSleepSelect.value = '0';
+          if (modalSleepSelect) modalSleepSelect.value = '0';
           video.pause();
           showToast('Sleep timer expired');
         } else updSleep();
@@ -4301,10 +4216,10 @@ function setupEvents() {
       document.getElementById('sleepModal').classList.remove('show');
     };
   });
-  const pinnedSleepSelect = document.getElementById('pinnedSleepSelect');
-  if (pinnedSleepSelect) {
-    pinnedSleepSelect.onchange = () => {
-      applySleepMinutes(parseInt(pinnedSleepSelect.value, 10) || 0);
+  const modalSleepSelect = document.getElementById('modalSleepSelect');
+  if (modalSleepSelect) {
+    modalSleepSelect.onchange = () => {
+      applySleepMinutes(parseInt(modalSleepSelect.value, 10) || 0);
     };
   }
 
