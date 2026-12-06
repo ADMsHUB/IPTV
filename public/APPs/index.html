@@ -204,34 +204,6 @@
     </div>
   </section>
 
-  <!-- Detailed Per-Device Download Cards -->
-  <section>
-    <div class="section-head" style="margin-bottom:16px;">
-      <div>
-        <h2 class="section-title">Downloads by <span class="accent">Device Platform</span></h2>
-        <p class="section-sub">Recommended device appears first. Each platform tracks live combined downloads in real time.</p>
-      </div>
-      <a href="V/" class="btn btn-cyan" style="min-height:42px;padding:8px 14px;font-size:13px;"><i class="fas fa-layer-group"></i> View All Versions</a>
-    </div>
-
-    <div class="cards-grid" id="deviceDownloadGrid"></div>
-  </section>
-
-  <!-- Release Assets Table -->
-  <section>
-    <div class="section-head" style="margin-bottom:14px;">
-      <div>
-        <h2 class="section-title">Latest Release <span class="accent">Packages</span></h2>
-        <p class="section-sub" id="releasePackagesSub">Fetching published packages from GitHub Releases API...</p>
-      </div>
-      <a href="V/" class="btn btn-ghost" style="min-height:42px;padding:8px 14px;font-size:13px;"><i class="fas fa-archive" style="color:var(--cyan);"></i> Older Versions (/APPs/V)</a>
-    </div>
-
-    <div class="panel-card" id="releaseAssetsCard" style="gap:10px;">
-      <div style="color:var(--text-muted);font-size:14px;"><i class="fas fa-spinner fa-spin"></i> Loading release packages...</div>
-    </div>
-  </section>
-
   <!-- Ready CTA + FAQ Bottom Split -->
   <section class="bottom-cta-faq-grid">
     <div class="ready-cta-card">
@@ -1016,182 +988,6 @@
       });
     }
 
-    function renderGrid(combined) {
-      const grid = document.getElementById('deviceDownloadGrid');
-      const total = Math.max(1, combined.totalDownloads);
-      const activeKey = getActiveRecommendedKey();
-      const isAuto = !selectedPlatformOverride || selectedPlatformOverride === detectedDevice.platformKey;
-
-      const orderedPlatforms = [
-        ...PLATFORMS.filter((p) => p.key === activeKey),
-        ...PLATFORMS.filter((p) => p.key !== activeKey),
-      ];
-
-      grid.innerHTML = orderedPlatforms.map((p) => {
-        const isRecommended = p.key === activeKey;
-        const count = combined.perDevice[p.key] || 0;
-        const pct = Math.min(100, Math.round((count / total) * 100));
-        const allAssets = getAssetsForPlatform(p.key);
-        const primaryAsset = getPrimaryAssetForPlatform(p.key, isRecommended && isAuto ? detectedDevice.preferFormat : null);
-        const secondaryAssets = allAssets.filter((a) => !primaryAsset || a.name !== primaryAsset.name);
-        const dlUrl = (primaryAsset && primaryAsset.url) || ghSummary.latestUrl || 'https://github.com/ADMsHUB/IPTV/releases/latest';
-        const sizeLabel = primaryAsset
-          ? `${formatShortBadge(p.key, primaryAsset.name)} · ${P.formatBytes(primaryAsset.size)}${primaryAsset.releaseTag ? ` (${primaryAsset.releaseTag})` : ''}`
-          : 'GitHub Release';
-        const primaryBtnText = primaryAsset
-          ? `Download ${formatShortBadge(p.key, primaryAsset.name)} (${P.formatBytes(primaryAsset.size)})`
-          : 'Open Releases';
-
-        return `
-          <article class="panel-card ${isRecommended ? 'is-recommended' : ''}" data-platform="${p.key}">
-            ${isRecommended ? `
-              <span class="recommended-chip">
-                <i class="fas fa-check-circle"></i>
-                ${isAuto ? `Recommended for ${escapeHtml(detectedDevice.deviceLabel)}` : 'Selected Platform'}
-              </span>
-            ` : ''}
-            <div class="card-top-row">
-              <div style="display:flex;align-items:center;gap:12px;">
-                <div class="device-icon" style="color:${p.tileColor};"><i class="${p.icon}"></i></div>
-                <div>
-                  <h3 style="font-size:17px;font-weight:800;">${escapeHtml(p.title)}</h3>
-                  <div style="font-size:12px;color:var(--text-muted);">${escapeHtml(sizeLabel)}</div>
-                </div>
-              </div>
-              <span class="count-pill" id="count-${p.key}">${P.formatNumber(count)} downloads</span>
-            </div>
-
-            <p style="font-size:13.5px;color:var(--text-muted);">${escapeHtml(p.desc)}</p>
-
-            <div class="chip-row">
-              ${p.formats.map((f) => `<span class="chip">${escapeHtml(f)}</span>`).join('')}
-            </div>
-
-            <div>
-              <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--text-muted);margin-bottom:5px;">
-                <span>Platform share</span>
-                <span>${combined.totalDownloads > 0 ? pct : 0}%</span>
-              </div>
-              <div class="meter-track"><div class="meter-fill" style="width:${combined.totalDownloads > 0 ? pct : 0}%"></div></div>
-            </div>
-
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;">
-              <a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener noreferrer"
-                 class="btn btn-primary download-trigger-btn"
-                 data-device="${p.key}"
-                 style="flex:1;min-height:44px;padding:10px 14px;font-size:13px;">
-                <i class="fas fa-download"></i> ${escapeHtml(primaryBtnText)}
-              </a>
-              ${p.isWeb ? `<a href="../WEB/" class="btn btn-cyan" style="min-height:44px;padding:10px 14px;font-size:13px;"><i class="fas fa-play"></i> Open /WEB</a>` : ''}
-            </div>
-            ${secondaryAssets.length > 0 ? `
-              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                <span style="font-size:11px;color:var(--text-muted);">Other formats:</span>
-                ${secondaryAssets.map((alt) => `
-                  <a href="${escapeHtml(alt.url)}" target="_blank" rel="noopener noreferrer"
-                     class="chip download-trigger-btn"
-                     data-device="${p.key}"
-                     title="${escapeHtml(alt.name)} (${escapeHtml(P.formatBytes(alt.size))})"
-                     style="text-decoration:none;cursor:pointer;${/\.aab$/i.test(alt.name) ? 'opacity:0.7;' : 'color:var(--cyan);border-color:rgba(34,211,238,0.35);'}">
-                    <i class="fas fa-arrow-down" style="font-size:10px;"></i> ${escapeHtml(formatShortBadge(p.key, alt.name))}
-                  </a>
-                `).join('')}
-              </div>
-            ` : ''}
-          </article>
-        `;
-      }).join('');
-
-      bindDownloadTriggers(grid);
-    }
-
-    function describeAssetRole(name) {
-      const n = String(name || '').toLowerCase();
-      if (n.endsWith('.apk')) return '🟢 Recommended · Direct Android Phone & TV Installer (.APK)';
-      if (n.endsWith('.xapk')) return '📦 Packaged Android Bundle (.XAPK)';
-      if (n.endsWith('.aab')) return '🛠️ Developer Play Store Bundle (.AAB — phones cannot install directly; use .APK)';
-      if (n.endsWith('.exe') && n.includes('setup')) return '🪟 Windows Installer (.EXE)';
-      if (n.endsWith('.exe')) return '🪟 Windows Portable Executable (.EXE)';
-      if (n.endsWith('.dmg')) return '🍎 macOS Universal Disk Image (.DMG)';
-      if (n.endsWith('.zip') && (n.includes('mac') || n.includes('darwin'))) return '🍎 macOS Universal Archive (.ZIP)';
-      if (n.endsWith('.appimage')) return '🐧 Linux Portable AppImage';
-      if (n.endsWith('.deb')) return '🐧 Debian / Ubuntu Package (.DEB)';
-      if (n.endsWith('.ipa')) return '📱 iOS Unsigned Package (.IPA — Sideloadly / AltStore)';
-      if (n.includes('-web') && n.endsWith('.zip')) return '🌐 Standalone Web Suite Archive (.ZIP)';
-      return '📦 Release Artifact';
-    }
-
-    function assetSortRank(name) {
-      const n = String(name || '').toLowerCase();
-      if (n.endsWith('.apk')) return 10;
-      if (n.endsWith('.xapk')) return 20;
-      if (n.endsWith('.exe') && n.includes('setup')) return 30;
-      if (n.endsWith('.exe')) return 35;
-      if (n.endsWith('.dmg')) return 40;
-      if (n.endsWith('.zip') && (n.includes('mac') || n.includes('darwin'))) return 45;
-      if (n.endsWith('.appimage')) return 50;
-      if (n.endsWith('.deb')) return 55;
-      if (n.endsWith('.ipa')) return 60;
-      if (n.includes('-web') && n.endsWith('.zip')) return 70;
-      if (n.endsWith('.aab')) return 95;
-      return 80;
-    }
-
-    function renderReleaseAssets() {
-      const card = document.getElementById('releaseAssetsCard');
-      const sub = document.getElementById('releasePackagesSub');
-      const rel = (ghSummary.releases && ghSummary.releases.find((r) => Array.isArray(r.assets) && r.assets.length > 0)) || null;
-      if (!rel) {
-        sub.textContent = `Showing release archive for ${ghSummary.latestTag || 'v1.1.02'}`;
-        card.innerHTML = `
-          <div class="endpoint-row">
-            <div>
-              <div style="font-weight:700;font-size:14px;">GitHub Releases Archive</div>
-              <div style="font-size:12px;color:var(--text-muted);">Inspect all tagged builds directly on GitHub or in All Versions.</div>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <a href="V/" class="btn btn-primary" style="min-height:40px;padding:8px 14px;">All Versions</a>
-              <a href="${escapeHtml(ghSummary.latestUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-cyan" style="min-height:40px;padding:8px 14px;">GitHub Releases</a>
-            </div>
-          </div>
-        `;
-        return;
-      }
-
-      const visibleAssets = rel.assets
-        .filter((asset) => !/\.blockmap$|\.sig$|\.ya?ml$/i.test(String(asset.name || '')))
-        .slice()
-        .sort((a, b) => assetSortRank(a.name) - assetSortRank(b.name));
-
-      sub.textContent = `Tag ${rel.tag_name} • ${visibleAssets.length} downloadable assets`;
-      card.innerHTML = visibleAssets.map((asset) => {
-        const plat = P.classifyAssetPlatform(asset.name) || 'web';
-        const isAab = /\.aab$/i.test(String(asset.name || ''));
-        return `
-          <div class="endpoint-row" style="${isAab ? 'opacity:0.78;' : ''}">
-            <div style="display:flex;flex-direction:column;gap:2px;">
-              <strong style="font-size:13.5px;">${escapeHtml(asset.name)}</strong>
-              <span style="font-size:12px;color:var(--text-muted);">${escapeHtml(describeAssetRole(asset.name))}</span>
-              <span style="font-size:11.5px;color:var(--text-muted);">${P.formatBytes(asset.size)} &bull; ${P.formatNumber(asset.download_count)} GitHub downloads</span>
-            </div>
-            <a href="${escapeHtml(asset.browser_download_url)}" target="_blank" rel="noopener noreferrer"
-               class="btn ${/\.apk$/i.test(String(asset.name || '')) ? 'btn-primary' : 'btn-cyan'} asset-dl-btn"
-               data-device="${plat}" style="min-height:40px;padding:8px 14px;font-size:12.5px;">
-              <i class="fas fa-download"></i> ${isAab ? 'Play .AAB' : 'Download'}
-            </a>
-          </div>
-        `;
-      }).join('');
-
-      card.querySelectorAll('.asset-dl-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const dev = btn.getAttribute('data-device');
-          P.recordAppDownload(dev);
-          P.showPortalToast(`Starting ${String(dev || 'app').toUpperCase()} download (+1 recorded)`);
-        });
-      });
-    }
-
     function updateUi() {
       const combined = P.mergeCombinedMetrics(latestFsMetrics, ghSummary, statusFeed);
       const tag = ghSummary.latestTag || 'v1.1.02';
@@ -1205,7 +1001,6 @@
       document.getElementById('appsLatestReleaseLink').href = ghSummary.latestUrl || 'https://github.com/ADMsHUB/IPTV/releases/latest';
       renderRecommendedSpotlight(combined);
       renderPlatformTiles();
-      renderGrid(combined);
       if (activePopupPlatform) renderPopupContent(activePopupPlatform);
     }
 
@@ -1215,7 +1010,6 @@
     Promise.all([P.fetchGitHubReleasesSummary(), P.fetchStatusFeed()]).then(([gh, feed]) => {
       ghSummary = gh || ghSummary;
       statusFeed = feed;
-      renderReleaseAssets();
       updateUi();
     });
 
