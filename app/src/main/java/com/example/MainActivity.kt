@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -737,10 +738,10 @@ private fun ADMxTVTopBar(
                 Image(
                     painter = painterResource(id = R.drawable.admxtv_official_logo),
                     contentDescription = "ADMxTV logo",
-                    contentScale = ContentScale.Crop,
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .width(52.dp)
-                        .height(33.dp)
+                        .height(34.dp)
+                        .aspectRatio(1.5f)
                         .clip(RoundedCornerShape(8.dp))
                 )
                 Spacer(modifier = Modifier.width(8.dp))

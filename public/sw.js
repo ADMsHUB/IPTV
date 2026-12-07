@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'v1.1.22-admxtv';
+const CACHE_VERSION = 'v1.1.23-admxtv';
 const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;
 const META_CACHE = 'admxtv-meta-v1';
@@ -33,7 +33,8 @@ const CORE_ASSETS = [
   toScopedUrl('assets/icon-192.png'),
   toScopedUrl('assets/icon-512.png'),
   toScopedUrl('assets/aistudio/ADMxTV_Neon_Streaming_Hub_527df586.png'),
-  toScopedUrl('assets/aistudio/ADMxTV_ebfbce72.png'),
+  toScopedUrl('assets/admxtv-logo-sm.webp'),
+  toScopedUrl('assets/admxtv-logo.webp'),
 ];
 
 const STREAM_MEDIA_EXT_RE = /\.(ts|m4s|mp4|mkv|webm|flv|aac|mp3)(\?|$)/i;
