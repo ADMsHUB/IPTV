@@ -96,6 +96,7 @@ import com.example.ui.components.AppUpdateBanner
 import com.example.ui.components.ByokGeminiKeyDialog
 import com.example.ui.components.CenterPreviewPopup
 import com.example.ui.components.ChannelBrowserPanel
+import com.example.ui.components.LiveTranslationSheet
 import com.example.ui.components.NativePlayerStage
 import com.example.ui.components.NowPlayingBroadcastBar
 import com.example.ui.components.SleepTimerDialog
@@ -282,6 +283,7 @@ private fun ADMxTVMainScreen(
     val previewPlayerState by viewModel.previewPlayerState.collectAsStateWithLifecycle()
     val aiSearchState by viewModel.aiSearchState.collectAsStateWithLifecycle()
     val videoAnalysisState by viewModel.videoAnalysisState.collectAsStateWithLifecycle()
+    val liveTranslationState by viewModel.liveTranslationState.collectAsStateWithLifecycle()
     val capturedFrame by viewModel.capturedFramePreview.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
@@ -427,6 +429,9 @@ private fun ADMxTVMainScreen(
                             overrideChannelGroup = group
                         )
                     },
+                    onOpenLiveTranslationRequested = {
+                        viewModel.openLiveTranslation()
+                    },
                     onGoogleSignInRequested = onWebSignInRequested,
                     onSwitchToCinema = {
                         viewModel.setExperienceMode(AppExperienceMode.NATIVE_PLAYER)
@@ -459,6 +464,7 @@ private fun ADMxTVMainScreen(
                             onCycleAspectFit = viewModel::cycleAspectFitMode,
                             onOpenSleepTimer = { viewModel.setSleepTimerOpen(true) },
                             onAnalyzeVideo = { viewModel.analyzeCurrentVideo() },
+                            onOpenLiveTranslation = { viewModel.openLiveTranslation() },
                             onToggleFullscreen = { viewModel.setFullscreen(true) }
                         )
                         NowPlayingBroadcastBar(
@@ -495,6 +501,7 @@ private fun ADMxTVMainScreen(
                         searchHistory = uiState.searchHistory,
                         streamHealthMap = uiState.streamHealthMap,
                         isPollingStreams = uiState.isPollingStreams,
+                        lastStreamPollAtMs = uiState.lastStreamPollAtMs,
                         autoPlayEnabled = uiState.settings.autoPlay,
                         sortMode = uiState.sortMode,
                         isLoadingCatalog = uiState.isLoadingCatalog,
@@ -516,6 +523,9 @@ private fun ADMxTVMainScreen(
                         },
                         onPollVisibleChannels = { list ->
                             viewModel.updateVisiblePollingTargets(list, pollIfUnseeded = true)
+                        },
+                        onForcePollVisibleChannels = { list ->
+                            viewModel.pollVisibleChannelsNow(list, force = true)
                         },
                         onHoverPreview = viewModel::onHoverChannelPreview,
                         onHoverClear = viewModel::onClearHoverChannelPreview,
@@ -557,6 +567,7 @@ private fun ADMxTVMainScreen(
                         onCycleAspectFit = viewModel::cycleAspectFitMode,
                         onOpenSleepTimer = { viewModel.setSleepTimerOpen(true) },
                         onAnalyzeVideo = { viewModel.analyzeCurrentVideo() },
+                        onOpenLiveTranslation = { viewModel.openLiveTranslation() },
                         onToggleFullscreen = { viewModel.setFullscreen(true) }
                     )
                     NowPlayingBroadcastBar(
@@ -584,6 +595,7 @@ private fun ADMxTVMainScreen(
                         searchHistory = uiState.searchHistory,
                         streamHealthMap = uiState.streamHealthMap,
                         isPollingStreams = uiState.isPollingStreams,
+                        lastStreamPollAtMs = uiState.lastStreamPollAtMs,
                         autoPlayEnabled = uiState.settings.autoPlay,
                         sortMode = uiState.sortMode,
                         isLoadingCatalog = uiState.isLoadingCatalog,
@@ -605,6 +617,9 @@ private fun ADMxTVMainScreen(
                         },
                         onPollVisibleChannels = { list ->
                             viewModel.updateVisiblePollingTargets(list, pollIfUnseeded = true)
+                        },
+                        onForcePollVisibleChannels = { list ->
+                            viewModel.pollVisibleChannelsNow(list, force = true)
                         },
                         onHoverPreview = viewModel::onHoverChannelPreview,
                         onHoverClear = viewModel::onClearHoverChannelPreview,
@@ -677,6 +692,7 @@ private fun ADMxTVMainScreen(
                     onCycleAspectFit = viewModel::cycleAspectFitMode,
                     onOpenSleepTimer = { viewModel.setSleepTimerOpen(true) },
                     onAnalyzeVideo = { viewModel.analyzeCurrentVideo() },
+                    onOpenLiveTranslation = { viewModel.openLiveTranslation() },
                     onToggleFullscreen = { viewModel.setFullscreen(false) }
                 )
             }
@@ -690,6 +706,18 @@ private fun ADMxTVMainScreen(
             analysisState = videoAnalysisState,
             onAskQuestion = { q -> viewModel.analyzeCurrentVideo(userQuestion = q) },
             onDismiss = viewModel::dismissVideoAnalyzer
+        )
+    }
+
+    if (uiState.isLiveTranslationOpen) {
+        LiveTranslationSheet(
+            state = liveTranslationState,
+            currentChannel = uiState.currentChannel,
+            onConfigChange = viewModel::updateLiveTranslationConfig,
+            onStart = viewModel::startLiveTranslation,
+            onStop = viewModel::stopLiveTranslation,
+            onClear = viewModel::clearLiveTranslationTranscripts,
+            onDismiss = viewModel::dismissLiveTranslation
         )
     }
 

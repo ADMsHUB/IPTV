@@ -280,6 +280,9 @@
               </div>
             </div>
           </div>
+          <button class="mini-action-btn translate-btn" id="liveTranslateBtn" type="button" title="Real-time voice translation">
+            <i class="fas fa-language"></i> Live Translate
+          </button>
           <button class="mini-action-btn" id="analyzeStreamBtn" type="button" title="Analyze active stream telemetry and metadata">
             <i class="fas fa-chart-bar"></i> Analyze
           </button>
@@ -329,6 +332,9 @@
         </div>
         <button class="ai-search-btn" id="aiSearchBtn" type="button" title="Smart AI Channel Finder">
           <i class="fas fa-wand-magic-sparkles"></i> AI Find
+        </button>
+        <button class="analyze-toolbar-btn" id="liveTranslateToolbarBtn" type="button" title="Real-time speech-to-speech translator">
+          <i class="fas fa-language"></i> Translate
         </button>
         <button class="analyze-toolbar-btn" id="analyzeToolbarBtn" type="button" title="Analyze active stream telemetry">
           <i class="fas fa-chart-column"></i> Analyze
@@ -390,10 +396,14 @@
             <h2>Live Guide</h2>
             <span class="live-now-badge"><span class="live-dot"></span> Live Now</span>
             <span class="channel-stats-pill"><span id="totalChannelCount">0</span> Channels</span>
-            <span class="stream-health-summary" id="streamHealthSummary" title="Real-time stream polling summary">
+            <span class="stream-health-summary" id="streamHealthSummary" title="Real-time stream polling summary (auto-updates every 60s)">
               <span class="shs-dot live"></span><span id="shsLiveCount">0</span> Live
               <span class="shs-sep">&bull;</span>
               <span class="shs-dot offline"></span><span id="shsOfflineCount">0</span> Off
+              <span class="shs-sep">&bull;</span>
+              <span class="shs-dot maintenance"></span><span id="shsMaintCount">0</span> Maint
+              <span class="shs-sep">&bull;</span>
+              <span class="shs-sync-age" id="shsSyncAge">Auto 60s</span>
             </span>
           </div>
           <div class="sidebar-btns">
@@ -729,6 +739,86 @@
     <span class="inline-preview-badge" id="inlinePreviewBadge" hidden>PREVIEW</span>
     <button class="inline-preview-close-btn" id="inlinePreviewCloseBtn" type="button" title="Close preview" aria-label="Close preview" hidden><i class="fas fa-times"></i></button>
     <button class="inline-preview-mute-btn" id="inlinePreviewMuteBtn" type="button" title="Toggle preview sound" aria-label="Toggle preview sound"><i class="fas fa-volume-mute"></i></button>
+  </div>
+</div>
+
+<!-- Live Speech-to-Speech Translation Modal -->
+<div class="modal-overlay" id="liveTranslateModal" role="dialog" aria-modal="true" aria-labelledby="liveTranslateModalTitle">
+  <div class="modal-box live-translate-modal-box">
+    <div class="modal-header-row">
+      <div class="modal-header-title" id="liveTranslateModalTitle">
+        <i class="fas fa-language" style="color:#22d3ee"></i>
+        <span>Live Voice Translation</span>
+      </div>
+      <div class="lt-head-actions">
+        <span class="lt-status-pill" id="ltStatusPill">Ready</span>
+        <button type="button" class="modal-close-icon-btn" id="ltCloseBtn" aria-label="Close Live Translation"><i class="fas fa-times"></i></button>
+      </div>
+    </div>
+
+    <div class="lt-controls-grid">
+      <div class="form-group">
+        <label class="form-label" for="ltSourceLang">Spoken Language</label>
+        <select id="ltSourceLang" class="form-input lt-select">
+          <option value="Auto-detect">Auto Detect</option>
+          <option value="English" selected>English</option>
+          <option value="Bengali">Bengali</option>
+          <option value="Hindi">Hindi</option>
+          <option value="Arabic">Arabic</option>
+          <option value="Spanish">Spanish</option>
+          <option value="French">French</option>
+          <option value="Japanese">Japanese</option>
+          <option value="Korean">Korean</option>
+          <option value="German">German</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ltTargetLang">Translate Into</label>
+        <select id="ltTargetLang" class="form-input lt-select">
+          <option value="Bengali" selected>Bengali</option>
+          <option value="English">English</option>
+          <option value="Hindi">Hindi</option>
+          <option value="Arabic">Arabic</option>
+          <option value="Spanish">Spanish</option>
+          <option value="French">French</option>
+          <option value="Japanese">Japanese</option>
+          <option value="Korean">Korean</option>
+          <option value="German">German</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ltVoiceSelect">Output Voice</label>
+        <select id="ltVoiceSelect" class="form-input lt-select">
+          <option value="Aoede" selected>Aoede</option>
+          <option value="Puck">Puck</option>
+          <option value="Charon">Charon</option>
+          <option value="Kore">Kore</option>
+          <option value="Fenrir">Fenrir</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="lt-transcripts-stack">
+      <div class="lt-transcript-card">
+        <div class="lt-transcript-label"><i class="fas fa-microphone"></i> Input Speech</div>
+        <div class="lt-transcript-body" id="ltInputTranscript">Tap Start Live Translation and speak near your mic...</div>
+      </div>
+      <div class="lt-transcript-card translated">
+        <div class="lt-transcript-label"><i class="fas fa-volume-up"></i> Spoken Translation</div>
+        <div class="lt-transcript-body" id="ltOutputTranscript">Real-time translated audio and captions appear here.</div>
+      </div>
+    </div>
+
+    <div class="lt-engine-note" id="ltEngineNote">
+      Uses your personal Gemini key on-device for 16kHz PCM mic capture &amp; 24kHz real-time voice output.
+    </div>
+
+    <div class="lt-footer-actions">
+      <button type="button" class="modal-btn lt-start-btn" id="ltToggleBtn">
+        <i class="fas fa-microphone"></i> Start Live Translation
+      </button>
+      <button type="button" class="modal-btn secondary lt-clear-btn" id="ltClearBtn">Clear</button>
+    </div>
   </div>
 </div>
 

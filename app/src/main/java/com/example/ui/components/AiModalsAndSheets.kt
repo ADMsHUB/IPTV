@@ -1,6 +1,10 @@
 package com.example.ui.components
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -21,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,8 +42,11 @@ import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AssistChip
@@ -49,6 +57,8 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -79,8 +89,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -90,12 +102,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.text.style.TextAlign
+import androidx.core.content.ContextCompat
 import com.example.BuildConfig
+import com.example.R
 import com.example.data.AppUpdateInfo
 import com.example.model.AppSettings
 import com.example.model.Channel
+import com.example.model.LiveTranslationStatus
+import com.example.model.LiveTranslationUiState
 import com.example.model.PreviewPlacement
 import com.example.model.VideoAnalysisUiState
+import com.example.ui.theme.AmberGold
 import com.example.ui.theme.BroadcastCrimson
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardSlate
@@ -1261,3 +1278,381 @@ fun ByokGeminiKeyDialog(
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun LiveTranslationSheet(
+    state: LiveTranslationUiState,
+    currentChannel: Channel?,
+    onConfigChange: (sourceLanguage: String?, targetLanguage: String?, voiceName: String?) -> Unit,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var hasMicPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var micPermissionDenied by remember { mutableStateOf(false) }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasMicPermission = granted
+        micPermissionDenied = !granted
+        if (granted) {
+            onStart()
+        }
+    }
+
+    val isRunning = state.status == LiveTranslationStatus.CONNECTING ||
+        state.status == LiveTranslationStatus.LISTENING ||
+        state.status == LiveTranslationStatus.TRANSLATING
+
+    val statusColor = when (state.status) {
+        LiveTranslationStatus.IDLE -> TextMuted
+        LiveTranslationStatus.CONNECTING -> AmberGold
+        LiveTranslationStatus.LISTENING -> LiveEmerald
+        LiveTranslationStatus.TRANSLATING -> ElectricCyan
+        LiveTranslationStatus.ERROR -> BroadcastCrimson
+    }
+
+    val sourceLanguages = listOf("Auto", "English", "Bengali", "Hindi", "Arabic", "Spanish")
+    val targetLanguages = listOf("Bengali", "English", "Hindi", "Arabic", "Spanish", "French")
+    val voices = listOf("Aoede", "Puck", "Charon", "Kore", "Fenrir")
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = ElevatedSlate,
+        contentColor = Color.White
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 26.dp)
+                .verticalScroll(rememberScrollState())
+                .testTag("live_translation_sheet")
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Translate,
+                        contentDescription = null,
+                        tint = ElectricCyan
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = stringResource(R.string.live_translate_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = currentChannel?.name?.let { "$it • ${stringResource(R.string.live_translate_subtitle)}" }
+                                ?: stringResource(R.string.live_translate_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("live_translate_close_button")
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = "Close live translation", tint = TextMuted)
+                }
+            }
+
+            // Live Status Pill
+            Surface(
+                color = CardSlate,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, statusColor.copy(alpha = 0.55f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                ) {
+                    if (state.status == LiveTranslationStatus.CONNECTING) {
+                        CircularProgressIndicator(
+                            color = statusColor,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(statusColor)
+                        )
+                    }
+                    Text(
+                        text = state.errorMessage ?: state.statusDetail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (state.status == LiveTranslationStatus.ERROR) BroadcastCrimson else Color.White,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            if (micPermissionDenied && !hasMicPermission) {
+                Surface(
+                    color = BroadcastCrimson.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, BroadcastCrimson.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = stringResource(R.string.live_translate_mic_denied),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            } else if (!hasMicPermission) {
+                Text(
+                    text = stringResource(R.string.live_translate_permission_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted
+                )
+            }
+
+            // Source Language
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Source Speech Language",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextMuted
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    sourceLanguages.forEach { lang ->
+                        val selected = state.sourceLanguage == lang
+                        FilterChip(
+                            selected = selected,
+                            enabled = !isRunning,
+                            onClick = { onConfigChange(lang, null, null) },
+                            label = { Text(lang, style = MaterialTheme.typography.labelSmall) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = CardSlate,
+                                labelColor = TextMuted,
+                                selectedContainerColor = NeonViolet,
+                                selectedLabelColor = Color.White
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = !isRunning,
+                                selected = selected,
+                                borderColor = CardBorder,
+                                selectedBorderColor = ElectricCyan
+                            )
+                        )
+                    }
+                }
+            }
+
+            // Target Language
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Translate To (Audio + Text)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextMuted
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    targetLanguages.forEach { lang ->
+                        val selected = state.targetLanguage == lang
+                        FilterChip(
+                            selected = selected,
+                            enabled = !isRunning,
+                            onClick = { onConfigChange(null, lang, null) },
+                            label = { Text(lang, style = MaterialTheme.typography.labelSmall) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = CardSlate,
+                                labelColor = TextMuted,
+                                selectedContainerColor = ElectricCyan.copy(alpha = 0.28f),
+                                selectedLabelColor = ElectricCyan
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = !isRunning,
+                                selected = selected,
+                                borderColor = CardBorder,
+                                selectedBorderColor = ElectricCyan
+                            )
+                        )
+                    }
+                }
+            }
+
+            // Voice Preset
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Translator Voice",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextMuted
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    voices.forEach { voice ->
+                        val selected = state.voiceName == voice
+                        FilterChip(
+                            selected = selected,
+                            enabled = !isRunning,
+                            onClick = { onConfigChange(null, null, voice) },
+                            label = { Text(voice, style = MaterialTheme.typography.labelSmall) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = CardSlate,
+                                labelColor = TextMuted,
+                                selectedContainerColor = LiveEmerald.copy(alpha = 0.25f),
+                                selectedLabelColor = LiveEmerald
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = !isRunning,
+                                selected = selected,
+                                borderColor = CardBorder,
+                                selectedBorderColor = LiveEmerald
+                            )
+                        )
+                    }
+                }
+            }
+
+            // Spoken & Translated Transcripts
+            TranscriptCard(
+                title = stringResource(R.string.live_translate_input_caption),
+                content = state.inputTranscript.ifBlank { "Listening captions will appear here..." },
+                isPlaceholder = state.inputTranscript.isBlank(),
+                accent = TextMuted
+            )
+
+            TranscriptCard(
+                title = "${stringResource(R.string.live_translate_output_caption)} (${state.targetLanguage})",
+                content = state.outputTranscript.ifBlank { "Live speech-to-speech translation output will appear here..." },
+                isPlaceholder = state.outputTranscript.isBlank(),
+                accent = ElectricCyan
+            )
+
+            // Controls Row
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Button(
+                    onClick = {
+                        if (isRunning) {
+                            onStop()
+                        } else {
+                            val granted = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.RECORD_AUDIO
+                            ) == PackageManager.PERMISSION_GRANTED
+                            hasMicPermission = granted
+                            if (granted) {
+                                onStart()
+                            } else {
+                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isRunning) BroadcastCrimson else ElectricCyan,
+                        contentColor = if (isRunning) Color.White else Color(0xFF04101C)
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("live_translate_toggle_button")
+                ) {
+                    Icon(
+                        imageVector = if (isRunning) Icons.Default.Stop else Icons.Default.Mic,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isRunning) {
+                            stringResource(R.string.live_translate_stop)
+                        } else {
+                            stringResource(R.string.live_translate_start)
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onClear,
+                    border = BorderStroke(1.dp, CardBorder),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("live_translate_clear_button")
+                ) {
+                    Text(
+                        text = stringResource(R.string.live_translate_clear),
+                        color = Color.White
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TranscriptCard(
+    title: String,
+    content: String,
+    isPlaceholder: Boolean,
+    accent: Color
+) {
+    Surface(
+        color = CardSlate,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, CardBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(12.dp)
+        ) {
+            Text(
+                text = title.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = accent,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = content,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (isPlaceholder) TextMuted else Color.White
+            )
+        }
+    }
+}
+

@@ -139,3 +139,23 @@ sealed interface ChannelStatsUiState {
     data class Unavailable(val reason: String) : ChannelStatsUiState
 }
 
+enum class LiveTranslationStatus {
+    IDLE,
+    CONNECTING,
+    LISTENING,
+    TRANSLATING,
+    ERROR
+}
+
+data class LiveTranslationUiState(
+    val status: LiveTranslationStatus = LiveTranslationStatus.IDLE,
+    val sourceLanguage: String = "Auto",
+    val targetLanguage: String = "Bengali",
+    val voiceName: String = "Aoede",
+    val inputTranscript: String = "",
+    val outputTranscript: String = "",
+    val statusDetail: String = "Tap Start to begin real-time voice translation.",
+    val errorMessage: String? = null,
+    val wasInterrupted: Boolean = false
+)
+

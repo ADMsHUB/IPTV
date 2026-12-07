@@ -22,8 +22,9 @@ const APP_URL = (() => {
 const ITEMS_PER_PAGE = 24;
 const ADMXTV_APP_VERSION = '1.1.02';
 const SEARCH_HISTORY_KEY = 'sf_search_history';
-const STREAM_POLL_INTERVAL_MS = 45000;
-const STREAM_STATUS_JSON_REFRESH_MS = 300000;
+const STREAM_POLL_INTERVAL_MS = 60000;
+const STREAM_STATUS_JSON_REFRESH_MS = 60000;
+const STREAM_POLL_COOLDOWN_MS = 50000;
 const USER_GEMINI_KEY_STORAGE = 'sf_user_gemini_key';
 const BYOK_PROMPT_DISMISSED_KEY = 'sf_byok_prompt_dismissed';
 const AI_KNOWLEDGE_CACHE_KEY = 'sf_ai_knowledge_cache_v1';
@@ -71,8 +72,11 @@ let playbackPositions = JSON.parse(localStorage.getItem('sf_positions') || '{}')
 let streamStatusMap = {};
 let currentPageItems = [];
 let streamPollTimer = null;
+let streamSnapshotPollTimer = null;
 let streamPollDebounceTimer = null;
+let streamLifecycleBound = false;
 let isPollingStreams = false;
+let lastStreamPollAt = 0;
 let viewAllExpanded = false;
 
 const FIREBASE_BASE_CONFIG = {
@@ -854,17 +858,41 @@ function renderStatusBadgeHtml(status) {
 function updateStreamHealthSummaryUi() {
   const liveEl = document.getElementById('shsLiveCount');
   const offEl = document.getElementById('shsOfflineCount');
+  const maintEl = document.getElementById('shsMaintCount');
+  const ageEl = document.getElementById('shsSyncAge');
+  const summaryEl = document.getElementById('streamHealthSummary');
+  const pollBtn = document.getElementById('pollNowBtn');
   if (!liveEl || !offEl) return;
   const list = currentPageItems.length > 0 ? currentPageItems : displayedChannels;
   let liveCount = 0;
   let offCount = 0;
+  let maintCount = 0;
   list.forEach((ch) => {
     const st = getChannelHealthStatus(ch.url);
     if (st === 'live') liveCount += 1;
-    else if (st === 'offline' || st === 'maintenance') offCount += 1;
+    else if (st === 'maintenance') maintCount += 1;
+    else if (st === 'offline') offCount += 1;
   });
   liveEl.textContent = String(liveCount);
   offEl.textContent = String(offCount);
+  if (maintEl) maintEl.textContent = String(maintCount);
+  if (ageEl) {
+    if (isPollingStreams) {
+      ageEl.textContent = 'Checking...';
+    } else if (lastStreamPollAt > 0) {
+      const elapsedSec = Math.max(0, Math.round((Date.now() - lastStreamPollAt) / 1000));
+      ageEl.textContent = elapsedSec < 12 ? 'Just now • 60s' : `Auto 60s`;
+      if (summaryEl) {
+        summaryEl.title = `Live: ${liveCount} • Offline: ${offCount} • Maintenance: ${maintCount} • Last checked ${elapsedSec}s ago (60s auto-poll)`;
+      }
+    } else {
+      ageEl.textContent = 'Auto 60s';
+    }
+  }
+  if (pollBtn) {
+    pollBtn.classList.toggle('is-polling', isPollingStreams);
+    pollBtn.disabled = isPollingStreams;
+  }
 }
 
 function applyStreamStatusBadgesToDom() {
@@ -875,9 +903,12 @@ function applyStreamStatusBadgesToDom() {
     const meta = getStreamBadgeMeta(status);
     const badge = card.querySelector('.stream-status-badge');
     if (badge) {
-      badge.className = `stream-status-badge ${meta.cls}`;
-      badge.title = `Stream status: ${meta.label}`;
-      badge.innerHTML = `<span class="ssb-dot"></span>${meta.label}`;
+      const nextCls = `stream-status-badge ${meta.cls}`;
+      if (badge.className !== nextCls) {
+        badge.className = nextCls;
+        badge.title = `Stream status: ${meta.label}`;
+        badge.innerHTML = `<span class="ssb-dot"></span>${meta.label}`;
+      }
     }
   });
   document.querySelectorAll('#upNextList .up-next-item').forEach((item) => {
@@ -885,7 +916,10 @@ function applyStreamStatusBadgesToDom() {
     if (!url) return;
     const status = getChannelHealthStatus(url);
     const dot = item.querySelector('.up-next-status-dot');
-    if (dot) dot.className = `up-next-status-dot ${status}`;
+    if (dot) {
+      const nextCls = `up-next-status-dot ${status}`;
+      if (dot.className !== nextCls) dot.className = nextCls;
+    }
   });
   updateStreamHealthSummaryUi();
 }
@@ -907,15 +941,17 @@ async function loadStreamStatusSnapshot() {
     if (!res.ok) return;
     const payload = await res.json();
     if (!payload || !payload.channels || typeof payload.channels !== 'object') return;
+    const now = Date.now();
     Object.entries(payload.channels).forEach(([url, info]) => {
       if (!url || !info || !info.status) return;
       const existing = streamStatusMap[url];
-      if (!existing || !existing.clientPolled) {
+      const recentlyClientPolled = Boolean(existing && existing.clientPolled && typeof existing.checkedAt === 'number' && (now - existing.checkedAt < 55000));
+      if (!recentlyClientPolled) {
         streamStatusMap[url] = {
           status: info.status,
           code: info.code || 0,
           latencyMs: info.latencyMs || 0,
-          checkedAt: info.checkedAt || payload.generatedAt || Date.now(),
+          checkedAt: info.checkedAt || payload.generatedAt || now,
           clientPolled: false,
         };
       }
@@ -963,20 +999,23 @@ async function probeSingleVisibleStream(url) {
 
 async function pollVisibleChannelStatuses(force = false) {
   if (isPollingStreams) return;
+  if (!force && typeof document !== 'undefined' && document.hidden) return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   const targets = currentPageItems.slice(0, 24).filter((ch) => ch && ch.url);
   if (targets.length === 0) return;
 
   isPollingStreams = true;
+  updateStreamHealthSummaryUi();
   try {
     const batchSize = 4;
     const now = Date.now();
     for (let i = 0; i < targets.length; i += batchSize) {
+      if (!force && typeof document !== 'undefined' && document.hidden) break;
       const batch = targets.slice(i, i + batchSize);
       await Promise.all(
         batch.map(async (ch) => {
           const prev = streamStatusMap[ch.url];
-          if (!force && prev && prev.clientPolled && typeof prev.checkedAt === 'number' && now - prev.checkedAt < 40000) {
+          if (!force && prev && prev.clientPolled && typeof prev.checkedAt === 'number' && now - prev.checkedAt < STREAM_POLL_COOLDOWN_MS) {
             return;
           }
           const result = await probeSingleVisibleStream(ch.url);
@@ -988,8 +1027,10 @@ async function pollVisibleChannelStatuses(force = false) {
       );
       applyStreamStatusBadgesToDom();
     }
+    lastStreamPollAt = Date.now();
   } finally {
     isPollingStreams = false;
+    updateStreamHealthSummaryUi();
   }
 }
 
@@ -1000,14 +1041,31 @@ function scheduleVisibleStreamPoll(delayMs = 400) {
   }, delayMs);
 }
 
+function runScheduled60sPollTick() {
+  if (typeof document !== 'undefined' && document.hidden) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  loadStreamStatusSnapshot().finally(() => {
+    pollVisibleChannelStatuses(false);
+  });
+}
+
 function startPeriodicStreamPolling() {
   clearInterval(streamPollTimer);
-  streamPollTimer = setInterval(() => {
-    pollVisibleChannelStatuses(false);
-  }, STREAM_POLL_INTERVAL_MS);
-  setInterval(() => {
-    loadStreamStatusSnapshot();
-  }, STREAM_STATUS_JSON_REFRESH_MS);
+  clearInterval(streamSnapshotPollTimer);
+  streamPollTimer = setInterval(runScheduled60sPollTick, STREAM_POLL_INTERVAL_MS);
+  if (!streamLifecycleBound && typeof document !== 'undefined') {
+    streamLifecycleBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && Date.now() - lastStreamPollAt >= STREAM_POLL_COOLDOWN_MS) {
+        runScheduled60sPollTick();
+      }
+    });
+    window.addEventListener('online', () => {
+      if (!document.hidden) {
+        runScheduled60sPollTick();
+      }
+    });
+  }
 }
 
 function renderUpNextQueue() {
@@ -4214,6 +4272,8 @@ function setupEvents() {
   const aiSearchBtn = document.getElementById('aiSearchBtn');
   const analyzeBtn = document.getElementById('analyzeStreamBtn');
   const analyzeToolbarBtn = document.getElementById('analyzeToolbarBtn');
+  const liveTranslateBtn = document.getElementById('liveTranslateBtn');
+  const liveTranslateToolbarBtn = document.getElementById('liveTranslateToolbarBtn');
   if (aiSearchBtn) {
     aiSearchBtn.style.display = 'inline-flex';
     aiSearchBtn.onclick = () => runWebSmartAiFind();
@@ -4224,6 +4284,344 @@ function setupEvents() {
   }
   if (analyzeToolbarBtn) {
     analyzeToolbarBtn.onclick = runWebStreamAnalyze;
+  }
+
+  // Real-Time Speech-to-Speech Live Translation (Android Bridge -> Native Firebase AI Live, Browser -> BYOK WebSocket)
+  const ltModal = document.getElementById('liveTranslateModal');
+  const ltCloseBtn = document.getElementById('ltCloseBtn');
+  const ltToggleBtn = document.getElementById('ltToggleBtn');
+  const ltClearBtn = document.getElementById('ltClearBtn');
+  const ltStatusPill = document.getElementById('ltStatusPill');
+  const ltSourceLang = document.getElementById('ltSourceLang');
+  const ltTargetLang = document.getElementById('ltTargetLang');
+  const ltVoiceSelect = document.getElementById('ltVoiceSelect');
+  const ltInputEl = document.getElementById('ltInputTranscript');
+  const ltOutputEl = document.getElementById('ltOutputTranscript');
+
+  const ltState = {
+    active: false,
+    ws: null,
+    micStream: null,
+    captureCtx: null,
+    captureNode: null,
+    playbackCtx: null,
+    nextPlayTime: 0,
+    activeSources: [],
+    inputText: '',
+    outputText: '',
+  };
+
+  function setLtStatus(label, cls = '') {
+    if (!ltStatusPill) return;
+    ltStatusPill.textContent = label;
+    ltStatusPill.className = `lt-status-pill${cls ? ` ${cls}` : ''}`;
+  }
+
+  function flushLtPlaybackQueue() {
+    ltState.activeSources.forEach((src) => {
+      try { src.stop(0); } catch (_) {}
+      try { src.disconnect(); } catch (_) {}
+    });
+    ltState.activeSources = [];
+    if (ltState.playbackCtx) {
+      ltState.nextPlayTime = ltState.playbackCtx.currentTime;
+    } else {
+      ltState.nextPlayTime = 0;
+    }
+  }
+
+  function downsampleTo16kPcm16(float32Buffer, inputSampleRate) {
+    const targetRate = 16000;
+    if (inputSampleRate === targetRate) {
+      const pcm = new Int16Array(float32Buffer.length);
+      for (let i = 0; i < float32Buffer.length; i += 1) {
+        const s = Math.max(-1, Math.min(1, float32Buffer[i]));
+        pcm[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+      }
+      return new Uint8Array(pcm.buffer);
+    }
+    const ratio = inputSampleRate / targetRate;
+    const outLen = Math.max(1, Math.floor(float32Buffer.length / ratio));
+    const pcm = new Int16Array(outLen);
+    let offsetResult = 0;
+    let offsetBuffer = 0;
+    while (offsetResult < outLen) {
+      const nextOffsetBuffer = Math.min(float32Buffer.length, Math.round((offsetResult + 1) * ratio));
+      let accum = 0;
+      let count = 0;
+      for (let i = offsetBuffer; i < nextOffsetBuffer; i += 1) {
+        accum += float32Buffer[i];
+        count += 1;
+      }
+      const avg = count > 0 ? accum / count : 0;
+      const clamped = Math.max(-1, Math.min(1, avg));
+      pcm[offsetResult] = clamped < 0 ? clamped * 0x8000 : clamped * 0x7FFF;
+      offsetResult += 1;
+      offsetBuffer = nextOffsetBuffer;
+    }
+    return new Uint8Array(pcm.buffer);
+  }
+
+  function bytesToBase64(bytes) {
+    let bin = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+    }
+    return btoa(bin);
+  }
+
+  function playPcm24kChunk(base64Data) {
+    if (!base64Data) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!ltState.playbackCtx) {
+      ltState.playbackCtx = new AudioCtx({ sampleRate: 24000 });
+      ltState.nextPlayTime = ltState.playbackCtx.currentTime;
+    }
+    const ctx = ltState.playbackCtx;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    const binary = atob(base64Data);
+    const len = binary.length;
+    const buf = new ArrayBuffer(len);
+    const bytes = new Uint8Array(buf);
+    for (let i = 0; i < len; i += 1) bytes[i] = binary.charCodeAt(i);
+    const int16 = new Int16Array(buf);
+    if (int16.length === 0) return;
+    const audioBuf = ctx.createBuffer(1, int16.length, 24000);
+    const channelData = audioBuf.getChannelData(0);
+    for (let i = 0; i < int16.length; i += 1) {
+      channelData[i] = int16[i] / 32768.0;
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = audioBuf;
+    source.connect(ctx.destination);
+    const startAt = Math.max(ctx.currentTime + 0.02, ltState.nextPlayTime);
+    source.start(startAt);
+    ltState.nextPlayTime = startAt + audioBuf.duration;
+    ltState.activeSources.push(source);
+    source.onended = () => {
+      ltState.activeSources = ltState.activeSources.filter((s) => s !== source);
+    };
+  }
+
+  function stopLiveTranslationSession(reasonLabel = 'Ready') {
+    ltState.active = false;
+    flushLtPlaybackQueue();
+    if (ltState.captureNode) {
+      try { ltState.captureNode.disconnect(); } catch (_) {}
+      ltState.captureNode = null;
+    }
+    if (ltState.captureCtx) {
+      try { ltState.captureCtx.close(); } catch (_) {}
+      ltState.captureCtx = null;
+    }
+    if (ltState.micStream) {
+      ltState.micStream.getTracks().forEach((t) => {
+        try { t.stop(); } catch (_) {}
+      });
+      ltState.micStream = null;
+    }
+    if (ltState.ws) {
+      try { ltState.ws.close(); } catch (_) {}
+      ltState.ws = null;
+    }
+    if (ltToggleBtn) {
+      ltToggleBtn.classList.remove('active');
+      ltToggleBtn.innerHTML = '<i class="fas fa-microphone"></i> Start Live Translation';
+    }
+    setLtStatus(reasonLabel, reasonLabel.toLowerCase().includes('error') ? 'error' : '');
+  }
+
+  window.__admxtvStopLiveTranslation = () => stopLiveTranslationSession('Ready');
+
+  async function startLiveTranslationSession() {
+    const userKey = getUserGeminiKey();
+    if (!userKey) {
+      closeLiveTranslateModal();
+      openAiByokModal('');
+      showToast('Add your free Gemini key to run Live Voice Translation in browser');
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setLtStatus('Mic Unsupported', 'error');
+      showToast('Microphone capture is not supported in this browser');
+      return;
+    }
+
+    stopLiveTranslationSession('Connecting');
+    ltState.active = true;
+    setLtStatus('Connecting...', 'connecting');
+    if (ltToggleBtn) {
+      ltToggleBtn.classList.add('active');
+      ltToggleBtn.innerHTML = '<i class="fas fa-stop"></i> Stop Translation';
+    }
+
+    const srcLang = ltSourceLang ? ltSourceLang.value : 'Auto-detect';
+    const tgtLang = ltTargetLang ? ltTargetLang.value : 'Bengali';
+    const voiceName = ltVoiceSelect ? ltVoiceSelect.value : 'Aoede';
+
+    try {
+      ltState.micStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          sampleRate: 16000,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+    } catch (micErr) {
+      stopLiveTranslationSession('Mic Denied');
+      showToast(micErr && micErr.message ? micErr.message : 'Microphone permission denied');
+      return;
+    }
+
+    const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(userKey)}`;
+    const ws = new WebSocket(wsUrl);
+    ltState.ws = ws;
+
+    ws.onopen = () => {
+      if (!ltState.active) return;
+      const setupPayload = {
+        setup: {
+          model: 'models/gemini-2.5-flash-native-audio-preview-12-2025',
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName },
+              },
+            },
+          },
+          inputAudioTranscription: {},
+          outputAudioTranscription: {},
+          systemInstruction: {
+            parts: [{
+              text: `You are a simultaneous speech-to-speech translator. Listen to spoken ${srcLang} audio and immediately speak ONLY the natural, accurate translation in ${tgtLang}. Never answer questions or add commentary.`,
+            }],
+          },
+        },
+      };
+      ws.send(JSON.stringify(setupPayload));
+    };
+
+    ws.onmessage = async (event) => {
+      try {
+        const rawText = event.data instanceof Blob ? await event.data.text() : String(event.data || '');
+        if (!rawText) return;
+        const msg = JSON.parse(rawText);
+        if (msg.setupComplete) {
+          setLtStatus('Live', 'live');
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          const capCtx = new AudioCtx({ sampleRate: 16000 });
+          ltState.captureCtx = capCtx;
+          const srcNode = capCtx.createMediaStreamSource(ltState.micStream);
+          const procNode = capCtx.createScriptProcessor(2048, 1, 1);
+          ltState.captureNode = procNode;
+          procNode.onaudioprocess = (e) => {
+            if (!ltState.active || !ltState.ws || ltState.ws.readyState !== WebSocket.OPEN) return;
+            const samples = e.inputBuffer.getChannelData(0);
+            const pcmBytes = downsampleTo16kPcm16(samples, capCtx.sampleRate);
+            const b64 = bytesToBase64(pcmBytes);
+            ltState.ws.send(JSON.stringify({
+              realtimeInput: {
+                mediaChunks: [{
+                  mimeType: 'audio/pcm;rate=16000',
+                  data: b64,
+                }],
+              },
+            }));
+          };
+          srcNode.connect(procNode);
+          procNode.connect(capCtx.destination);
+          return;
+        }
+        const sc = msg.serverContent;
+        if (!sc) return;
+        if (sc.interrupted) {
+          flushLtPlaybackQueue();
+          setLtStatus('Listening', 'live');
+        }
+        if (sc.inputTranscription && sc.inputTranscription.text) {
+          ltState.inputText = `${ltState.inputText} ${sc.inputTranscription.text}`.trim();
+          if (ltInputEl) {
+            ltInputEl.textContent = ltState.inputText;
+            ltInputEl.scrollTop = ltInputEl.scrollHeight;
+          }
+        }
+        if (sc.outputTranscription && sc.outputTranscription.text) {
+          ltState.outputText = `${ltState.outputText} ${sc.outputTranscription.text}`.trim();
+          if (ltOutputEl) {
+            ltOutputEl.textContent = ltState.outputText;
+            ltOutputEl.scrollTop = ltOutputEl.scrollHeight;
+          }
+        }
+        if (sc.modelTurn && Array.isArray(sc.modelTurn.parts)) {
+          sc.modelTurn.parts.forEach((part) => {
+            const inline = part && part.inlineData;
+            if (inline && inline.data && String(inline.mimeType || '').startsWith('audio/pcm')) {
+              setLtStatus('Translating', 'live');
+              playPcm24kChunk(inline.data);
+            }
+          });
+        }
+        if (sc.turnComplete && ltState.active) {
+          setLtStatus('Live', 'live');
+        }
+      } catch (_) {}
+    };
+
+    ws.onerror = () => {
+      if (ltState.active) {
+        stopLiveTranslationSession('Connection Error');
+        showToast('Live Translation connection failed. Verify your Gemini key.');
+      }
+    };
+
+    ws.onclose = () => {
+      if (ltState.active) {
+        stopLiveTranslationSession('Disconnected');
+      }
+    };
+  }
+
+  function openLiveTranslateModal() {
+    if (window.AndroidADMxTV && typeof window.AndroidADMxTV.openLiveTranslation === 'function') {
+      try {
+        window.AndroidADMxTV.openLiveTranslation();
+        return;
+      } catch (_) {}
+    }
+    if (ltModal) ltModal.classList.add('show');
+  }
+
+  function closeLiveTranslateModal() {
+    stopLiveTranslationSession('Ready');
+    if (ltModal) ltModal.classList.remove('show');
+  }
+
+  if (liveTranslateBtn) liveTranslateBtn.onclick = openLiveTranslateModal;
+  if (liveTranslateToolbarBtn) liveTranslateToolbarBtn.onclick = openLiveTranslateModal;
+  if (ltCloseBtn) ltCloseBtn.onclick = closeLiveTranslateModal;
+  if (ltModal) {
+    ltModal.onclick = (e) => {
+      if (e.target === ltModal) closeLiveTranslateModal();
+    };
+  }
+  if (ltToggleBtn) {
+    ltToggleBtn.onclick = () => {
+      if (ltState.active) stopLiveTranslationSession('Ready');
+      else startLiveTranslationSession();
+    };
+  }
+  if (ltClearBtn) {
+    ltClearBtn.onclick = () => {
+      ltState.inputText = '';
+      ltState.outputText = '';
+      if (ltInputEl) ltInputEl.textContent = 'Tap Start Live Translation and speak near your mic...';
+      if (ltOutputEl) ltOutputEl.textContent = 'Real-time translated audio and captions appear here.';
+    };
   }
 
   document.getElementById('resumeBadge').onclick = () => {
@@ -5109,6 +5507,10 @@ function populateFsDrawer(query = '') {
 }
 
 window.__admxtvCleanup = () => {
+  try { clearInterval(streamPollTimer); } catch (_) {}
+  try { clearInterval(streamSnapshotPollTimer); } catch (_) {}
+  try { clearTimeout(streamPollDebounceTimer); } catch (_) {}
+  try { if (window.__admxtvStopLiveTranslation) window.__admxtvStopLiveTranslation(); } catch (_) {}
   try { stopSidebarVideoPreview(); } catch (_) {}
   try { destroyActivePlayers(); } catch (_) {}
 };

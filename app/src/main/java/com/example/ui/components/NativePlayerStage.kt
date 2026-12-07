@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -117,6 +118,7 @@ fun NativePlayerStage(
     onCycleAspectFit: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     onAnalyzeVideo: () -> Unit,
+    onOpenLiveTranslation: () -> Unit = {},
     onToggleFullscreen: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -667,6 +669,38 @@ fun NativePlayerStage(
                                 )
                             }
                         }
+
+                        // Gemini Live Voice Translate CTA
+                        Surface(
+                            color = LiveEmerald.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, LiveEmerald.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable(onClick = onOpenLiveTranslation)
+                                .testTag("live_translate_button")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 9.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Translate,
+                                    contentDescription = "Live voice translation",
+                                    tint = LiveEmerald,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Translate",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LiveEmerald
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(6.dp))
 
                         // Gemini 4 Neon Video Analyzer CTA
                         Surface(

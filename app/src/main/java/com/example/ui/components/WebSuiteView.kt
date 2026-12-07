@@ -80,6 +80,7 @@ fun WebSuiteView(
     onSaveUserGeminiKey: (String) -> Unit = {},
     onAiSearchRequested: (String) -> Unit,
     onAnalyzeChannelRequested: (name: String, group: String) -> Unit,
+    onOpenLiveTranslationRequested: () -> Unit = {},
     onGoogleSignInRequested: (onResult: (idToken: String?, error: String?) -> Unit) -> Unit = { cb ->
         cb(null, null)
     },
@@ -111,6 +112,7 @@ fun WebSuiteView(
                     onSaveUserGeminiKey = onSaveUserGeminiKey,
                     onAiSearchRequested = onAiSearchRequested,
                     onAnalyzeChannelRequested = onAnalyzeChannelRequested,
+                    onOpenLiveTranslationRequested = onOpenLiveTranslationRequested,
                     onGoogleSignInRequested = onGoogleSignInRequested,
                     onRendererGone = { didCrash ->
                         Log.e(
@@ -136,6 +138,7 @@ private fun WebSuiteInstance(
     onSaveUserGeminiKey: (String) -> Unit,
     onAiSearchRequested: (String) -> Unit,
     onAnalyzeChannelRequested: (name: String, group: String) -> Unit,
+    onOpenLiveTranslationRequested: () -> Unit,
     onGoogleSignInRequested: (onResult: (idToken: String?, error: String?) -> Unit) -> Unit,
     onRendererGone: (didCrash: Boolean) -> Unit
 ) {
@@ -252,6 +255,11 @@ private fun WebSuiteInstance(
                     @JavascriptInterface
                     fun analyzeCurrentChannel(name: String, group: String) {
                         mainHandler.post { onAnalyzeChannelRequested(name, group) }
+                    }
+
+                    @JavascriptInterface
+                    fun openLiveTranslation() {
+                        mainHandler.post { onOpenLiveTranslationRequested() }
                     }
 
                     @JavascriptInterface

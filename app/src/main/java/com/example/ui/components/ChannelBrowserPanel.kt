@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -79,7 +80,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -149,6 +154,7 @@ fun ChannelBrowserPanel(
     searchHistory: List<String> = emptyList(),
     streamHealthMap: Map<String, StreamHealthStatus> = emptyMap(),
     isPollingStreams: Boolean = false,
+    lastStreamPollAtMs: Long = 0L,
     autoPlayEnabled: Boolean = true,
     sortMode: SortMode,
     isLoadingCatalog: Boolean,
@@ -167,6 +173,7 @@ fun ChannelBrowserPanel(
     onSelectChannel: (Channel) -> Unit,
     onToggleAutoPlay: (Boolean) -> Unit = {},
     onPollVisibleChannels: (List<Channel>) -> Unit = {},
+    onForcePollVisibleChannels: (List<Channel>) -> Unit = onPollVisibleChannels,
     onHoverPreview: (Channel) -> Unit,
     onHoverClear: (Channel) -> Unit,
     onFocusPreview: (Channel) -> Unit,
@@ -186,15 +193,35 @@ fun ChannelBrowserPanel(
 ) {
     val uriHandler = LocalUriHandler.current
     val isMovieGrid = selectedCategory == ChannelCategory.MOVIES && activeCustomPlaylistId == null
+    val gridState = rememberLazyGridState()
+    val currentChannels by rememberUpdatedState(channels)
+    var currentVisibleSubset by remember { mutableStateOf<List<Channel>>(emptyList()) }
 
-    val visibleKey = remember(channels) {
-        channels.take(18).joinToString("|") { it.streamUrl }
-    }
-    LaunchedEffect(visibleKey) {
-        if (channels.isNotEmpty()) {
-            kotlinx.coroutines.delay(350L)
-            onPollVisibleChannels(channels.take(18))
+    LaunchedEffect(gridState, channels) {
+        if (channels.isEmpty()) {
+            currentVisibleSubset = emptyList()
+            return@LaunchedEffect
         }
+        snapshotFlow {
+            val visibleItems = gridState.layoutInfo.visibleItemsInfo
+            if (visibleItems.isEmpty()) {
+                currentChannels.take(18)
+            } else {
+                visibleItems.mapNotNull { info -> currentChannels.getOrNull(info.index) }
+                    .distinctBy { it.streamUrl }
+                    .take(18)
+            }
+        }
+            .distinctUntilChanged { old, new ->
+                old.size == new.size && old.zip(new).all { (a, b) -> a.streamUrl == b.streamUrl }
+            }
+            .collectLatest { visible ->
+                currentVisibleSubset = visible
+                kotlinx.coroutines.delay(350L)
+                if (visible.isNotEmpty()) {
+                    onPollVisibleChannels(visible)
+                }
+            }
     }
 
     Column(
@@ -495,7 +522,11 @@ fun ChannelBrowserPanel(
                             ),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .clickable { onPollVisibleChannels(channels.take(18)) }
+                                .clickable {
+                                    onForcePollVisibleChannels(
+                                        currentVisibleSubset.ifEmpty { channels.take(18) }
+                                    )
+                                }
                                 .testTag("poll_stream_health_button")
                         ) {
                             Row(
@@ -773,6 +804,31 @@ fun ChannelBrowserPanel(
             }
         }
 
+        if (channels.isNotEmpty()) {
+            val inspectedSubset = remember(currentVisibleSubset, channels) {
+                currentVisibleSubset.ifEmpty { channels.take(18) }
+            }
+            val liveCount = remember(inspectedSubset, streamHealthMap) {
+                inspectedSubset.count { streamHealthMap[it.streamUrl] == StreamHealthStatus.LIVE }
+            }
+            val offlineCount = remember(inspectedSubset, streamHealthMap) {
+                inspectedSubset.count { streamHealthMap[it.streamUrl] == StreamHealthStatus.OFFLINE }
+            }
+            val maintCount = remember(inspectedSubset, streamHealthMap) {
+                inspectedSubset.count { streamHealthMap[it.streamUrl] == StreamHealthStatus.MAINTENANCE }
+            }
+            StreamHealthSummaryBar(
+                liveCount = liveCount,
+                offlineCount = offlineCount,
+                maintCount = maintCount,
+                isPolling = isPollingStreams,
+                lastPollAtMs = lastStreamPollAtMs,
+                onRefreshStatus = {
+                    onForcePollVisibleChannels(inspectedSubset)
+                }
+            )
+        }
+
         if (selectedCategory == ChannelCategory.FAVORITES && activeCustomPlaylistId == null) {
             FavoritesSyncStatusBanner(
                 favoritesSyncStatus = favoritesSyncStatus,
@@ -824,6 +880,7 @@ fun ChannelBrowserPanel(
 
             else -> {
                 LazyVerticalGrid(
+                    state = gridState,
                     columns = GridCells.Adaptive(minSize = if (isMovieGrid) 122.dp else 108.dp),
                     contentPadding = PaddingValues(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1806,6 +1863,102 @@ fun CenterPreviewPopup(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StreamHealthSummaryBar(
+    liveCount: Int,
+    offlineCount: Int,
+    maintCount: Int,
+    isPolling: Boolean,
+    lastPollAtMs: Long,
+    onRefreshStatus: () -> Unit
+) {
+    Surface(
+        color = CardSlate.copy(alpha = 0.72f),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, if (isPolling) ElectricCyan.copy(alpha = 0.5f) else CardBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .padding(bottom = 6.dp)
+            .testTag("stream_health_summary_bar")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SummaryDotCount(color = LiveEmerald, count = liveCount, label = "Live")
+                SummaryDotCount(color = BroadcastCrimson, count = offlineCount, label = "Offline")
+                SummaryDotCount(color = AmberGold, count = maintCount, label = "Maint")
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable(onClick = onRefreshStatus)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .testTag("stream_health_sync_pill")
+            ) {
+                if (isPolling) {
+                    CircularProgressIndicator(
+                        color = ElectricCyan,
+                        strokeWidth = 1.5.dp,
+                        modifier = Modifier.size(11.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Poll visible stream status",
+                        tint = ElectricCyan,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+                Text(
+                    text = when {
+                        isPolling -> "Checking..."
+                        lastPollAtMs > 0L -> "Auto 60s"
+                        else -> "60s Poll"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ElectricCyan,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryDotCount(
+    color: Color,
+    count: Int,
+    label: String
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Text(
+            text = "$count $label",
+            style = MaterialTheme.typography.labelSmall,
+            color = TextMuted,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
 
