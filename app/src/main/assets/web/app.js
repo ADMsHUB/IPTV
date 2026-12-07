@@ -4271,9 +4271,7 @@ function setupEvents() {
 
   const aiSearchBtn = document.getElementById('aiSearchBtn');
   const analyzeBtn = document.getElementById('analyzeStreamBtn');
-  const analyzeToolbarBtn = document.getElementById('analyzeToolbarBtn');
   const liveTranslateBtn = document.getElementById('liveTranslateBtn');
-  const liveTranslateToolbarBtn = document.getElementById('liveTranslateToolbarBtn');
   if (aiSearchBtn) {
     aiSearchBtn.style.display = 'inline-flex';
     aiSearchBtn.onclick = () => runWebSmartAiFind();
@@ -4281,9 +4279,6 @@ function setupEvents() {
   if (analyzeBtn) {
     analyzeBtn.style.display = 'inline-flex';
     analyzeBtn.onclick = runWebStreamAnalyze;
-  }
-  if (analyzeToolbarBtn) {
-    analyzeToolbarBtn.onclick = runWebStreamAnalyze;
   }
 
   // Real-Time Speech-to-Speech Live Translation (Android Bridge -> Native Firebase AI Live, Browser -> BYOK WebSocket)
@@ -4602,7 +4597,6 @@ function setupEvents() {
   }
 
   if (liveTranslateBtn) liveTranslateBtn.onclick = openLiveTranslateModal;
-  if (liveTranslateToolbarBtn) liveTranslateToolbarBtn.onclick = openLiveTranslateModal;
   if (ltCloseBtn) ltCloseBtn.onclick = closeLiveTranslateModal;
   if (ltModal) {
     ltModal.onclick = (e) => {
