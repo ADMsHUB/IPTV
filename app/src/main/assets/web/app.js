@@ -3452,13 +3452,41 @@ function setupEvents() {
     aiResultCloseBtn.onclick = () => { aiResultBanner.hidden = true; };
   }
 
+  let byokOpenedFromLiveTranslate = false;
+
+  function normalizeGeminiApiKey(rawKey) {
+    const stripped = String(rawKey || '')
+      .replace(/[\u200B-\u200D\uFEFF\r\n\t]/g, '')
+      .trim()
+      .replace(/^['"`]+|['"`]+$/g, '')
+      .trim();
+    if (!stripped) return '';
+    const directMatch = stripped.match(/(?:AIza[0-9A-Za-z_-]{16,}|AQ\.[0-9A-Za-z._-]{16,})/);
+    if (directMatch) return directMatch[0];
+    const compact = stripped.replace(/\s+/g, '');
+    const compactMatch = compact.match(/(?:AIza[0-9A-Za-z_-]{16,}|AQ\.[0-9A-Za-z._-]{16,})/);
+    return compactMatch ? compactMatch[0] : compact;
+  }
+
   function isValidGeminiApiKey(key) {
-    return /^AIza[0-9A-Za-z_-]{20,}$/.test(String(key || '').trim());
+    const normalized = normalizeGeminiApiKey(key);
+    return /^(?:AIza[0-9A-Za-z_-]{16,}|AQ\.[0-9A-Za-z._-]{16,})$/.test(normalized);
+  }
+
+  function explainGeminiKeyValidationError(rawKey) {
+    const clean = normalizeGeminiApiKey(rawKey);
+    if (!clean) {
+      return 'Please paste your Gemini API key from Google AI Studio first.';
+    }
+    if (/^Alza/i.test(clean)) {
+      return 'Gemini keys start with "AIza" (capital i, not L). Copy & paste your key directly from Google AI Studio.';
+    }
+    return 'Invalid Gemini key format. Paste the full API key from Google AI Studio (starts with AIza...).';
   }
 
   function getUserGeminiKey() {
     try {
-      const k = String(localStorage.getItem(USER_GEMINI_KEY_STORAGE) || '').trim();
+      const k = normalizeGeminiApiKey(localStorage.getItem(USER_GEMINI_KEY_STORAGE) || '');
       return isValidGeminiApiKey(k) ? k : '';
     } catch (_) {
       return '';
@@ -3466,7 +3494,7 @@ function setupEvents() {
   }
 
   function saveUserGeminiKey(rawKey) {
-    const clean = String(rawKey || '').trim();
+    const clean = normalizeGeminiApiKey(rawKey);
     if (!clean) {
       try { localStorage.removeItem(USER_GEMINI_KEY_STORAGE); } catch (_) {}
       if (window.AndroidADMxTV && typeof window.AndroidADMxTV.saveUserGeminiKey === 'function') {
@@ -3503,7 +3531,7 @@ function setupEvents() {
     }
     if (input) {
       input.value = '';
-      input.placeholder = key ? `Saved: ${maskGeminiKey(key)}` : 'Paste Gemini key (AIza...)';
+      input.placeholder = key ? `Saved: ${maskGeminiKey(key)}` : 'Paste Gemini key (AIzaSy...)';
     }
     if (clearBtn) {
       clearBtn.hidden = !key;
@@ -3517,14 +3545,20 @@ function setupEvents() {
     }
   }
 
-  function openAiByokModal(query) {
+  function openAiByokModal(query, options = {}) {
     pendingAiFindQuery = query;
+    byokOpenedFromLiveTranslate = Boolean(options && options.fromLiveTranslate);
     const modal = document.getElementById('aiByokModal');
     const keyInput = document.getElementById('aiByokKeyInput');
+    const errHint = document.getElementById('aiByokErrorHint');
     const dontAsk = document.getElementById('aiByokDontAskCheck');
     if (keyInput) {
       keyInput.value = '';
       keyInput.type = 'password';
+    }
+    if (errHint) {
+      errHint.hidden = true;
+      errHint.textContent = '';
     }
     if (dontAsk) {
       dontAsk.checked = localStorage.getItem(BYOK_PROMPT_DISMISSED_KEY) === 'true';
@@ -3534,6 +3568,11 @@ function setupEvents() {
 
   function closeAiByokModal() {
     const modal = document.getElementById('aiByokModal');
+    const errHint = document.getElementById('aiByokErrorHint');
+    if (errHint) {
+      errHint.hidden = true;
+      errHint.textContent = '';
+    }
     if (modal) modal.classList.remove('show');
   }
 
@@ -4195,12 +4234,27 @@ function setupEvents() {
   const settingsByokSaveBtn = document.getElementById('settingsByokSaveBtn');
   const settingsByokClearBtn = document.getElementById('settingsByokClearBtn');
   const settingsByokInput = document.getElementById('settingsByokInput');
+  const settingsByokToggleVisBtn = document.getElementById('settingsByokToggleVisBtn');
+  if (settingsByokToggleVisBtn && settingsByokInput) {
+    settingsByokToggleVisBtn.onclick = () => {
+      const show = settingsByokInput.type === 'password';
+      settingsByokInput.type = show ? 'text' : 'password';
+      settingsByokToggleVisBtn.innerHTML = show ? '<i class="fas fa-eye-slash"></i>' : '<i class="fas fa-eye"></i>';
+    };
+  }
   if (settingsByokSaveBtn && settingsByokInput) {
     settingsByokSaveBtn.onclick = () => {
-      const saved = saveUserGeminiKey(settingsByokInput.value);
-      if (saved === null) {
-        showToast('Enter a valid Gemini API key starting with AIza...');
-      } else if (saved) {
+      const raw = settingsByokInput.value;
+      if (!String(raw || '').trim()) {
+        showToast('Paste your Gemini API key first (or tap Clear to remove saved key)');
+        settingsByokInput.focus();
+        return;
+      }
+      const saved = saveUserGeminiKey(raw);
+      if (saved === null || !saved) {
+        showToast(explainGeminiKeyValidationError(raw));
+        settingsByokInput.focus();
+      } else {
         showToast('Personal Gemini key saved on this device');
       }
     };
@@ -4217,7 +4271,15 @@ function setupEvents() {
   const aiByokSaveAndSearchBtn = document.getElementById('aiByokSaveAndSearchBtn');
   const aiByokSkipFreeBtn = document.getElementById('aiByokSkipFreeBtn');
   const aiByokModalEl = document.getElementById('aiByokModal');
+  const aiByokKeyInputEl = document.getElementById('aiByokKeyInput');
+  const aiByokErrorHintEl = document.getElementById('aiByokErrorHint');
 
+  if (aiByokKeyInputEl && aiByokErrorHintEl) {
+    aiByokKeyInputEl.oninput = () => {
+      aiByokErrorHintEl.hidden = true;
+      aiByokErrorHintEl.textContent = '';
+    };
+  }
   if (aiByokCloseBtn) aiByokCloseBtn.onclick = closeAiByokModal;
   if (aiByokModalEl) {
     aiByokModalEl.onclick = (e) => {
@@ -4236,20 +4298,44 @@ function setupEvents() {
   if (aiByokSaveAndSearchBtn) {
     aiByokSaveAndSearchBtn.onclick = () => {
       const inp = document.getElementById('aiByokKeyInput');
+      const rawVal = inp ? inp.value : '';
+      if (!String(rawVal || '').trim()) {
+        const msg = explainGeminiKeyValidationError('');
+        if (aiByokErrorHintEl) {
+          aiByokErrorHintEl.textContent = msg;
+          aiByokErrorHintEl.hidden = false;
+        }
+        showToast(msg);
+        if (inp) inp.focus();
+        return;
+      }
+      const saved = saveUserGeminiKey(rawVal);
+      if (!saved) {
+        const msg = explainGeminiKeyValidationError(rawVal);
+        if (aiByokErrorHintEl) {
+          aiByokErrorHintEl.textContent = msg;
+          aiByokErrorHintEl.hidden = false;
+        }
+        showToast(msg);
+        if (inp) inp.focus();
+        return;
+      }
       const dontAsk = document.getElementById('aiByokDontAskCheck');
       if (dontAsk && dontAsk.checked) {
         try { localStorage.setItem(BYOK_PROMPT_DISMISSED_KEY, 'true'); } catch (_) {}
       }
-      const saved = saveUserGeminiKey(inp ? inp.value : '');
-      if (!saved) {
-        showToast('Paste a valid Gemini key starting with AIza...');
-        return;
-      }
+      const resumeLiveTranslate = byokOpenedFromLiveTranslate;
       const q = pendingAiFindQuery !== null ? pendingAiFindQuery : document.getElementById('channelSearch').value.trim();
       pendingAiFindQuery = null;
+      byokOpenedFromLiveTranslate = false;
       closeAiByokModal();
       showToast('Gemini key saved locally!');
-      runWebSmartAiFind({ skipPromptCheck: true, forceByok: true, overrideQuery: q });
+      if (resumeLiveTranslate) {
+        openLiveTranslateModal();
+        startLiveTranslationSession();
+      } else if (q) {
+        runWebSmartAiFind({ skipPromptCheck: true, forceByok: true, overrideQuery: q });
+      }
     };
   }
   if (aiByokSkipFreeBtn) {
@@ -4262,8 +4348,11 @@ function setupEvents() {
       }
       const q = pendingAiFindQuery !== null ? pendingAiFindQuery : document.getElementById('channelSearch').value.trim();
       pendingAiFindQuery = null;
+      byokOpenedFromLiveTranslate = false;
       closeAiByokModal();
-      runWebSmartAiFind({ skipPromptCheck: true, overrideQuery: q });
+      if (q) {
+        runWebSmartAiFind({ skipPromptCheck: true, overrideQuery: q });
+      }
     };
   }
 
@@ -4434,7 +4523,7 @@ function setupEvents() {
     const userKey = getUserGeminiKey();
     if (!userKey) {
       closeLiveTranslateModal();
-      openAiByokModal('');
+      openAiByokModal('', { fromLiveTranslate: true });
       showToast('Add your free Gemini key to run Live Voice Translation in browser');
       return;
     }

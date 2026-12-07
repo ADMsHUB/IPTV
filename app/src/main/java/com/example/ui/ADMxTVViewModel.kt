@@ -1214,7 +1214,17 @@ class ADMxTVViewModel(
     }
 
     fun saveUserGeminiKey(rawKey: String, runPendingSearch: Boolean = false) {
-        val clean = rawKey.trim()
+        val rawTrimmed = rawKey.trim()
+        val clean = ADMxTVAiRepository.normalizeApiKey(rawKey)
+        if (rawTrimmed.isNotEmpty() && !ADMxTVAiRepository.isValidByokFormat(clean)) {
+            val msg = if (clean.startsWith("Alza", ignoreCase = true)) {
+                "Keys start with \"AIza\" (capital I, not L). Paste your key from Google AI Studio."
+            } else {
+                "Invalid Gemini key format. Paste the full key starting with AIza..."
+            }
+            _uiState.value = _uiState.value.copy(toastMessage = msg)
+            return
+        }
         val pendingQuery = _uiState.value.pendingAiQuery
         _uiState.value = _uiState.value.copy(
             isByokPromptOpen = false,

@@ -62,6 +62,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -93,6 +94,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -105,6 +107,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.core.content.ContextCompat
 import com.example.BuildConfig
 import com.example.R
+import com.example.ai.ADMxTVAiRepository
 import com.example.data.AppUpdateInfo
 import com.example.model.AppSettings
 import com.example.model.Channel
@@ -435,6 +438,7 @@ fun AddAndSettingsDialog(
     var newPin by remember { mutableStateOf("") }
     var byokInput by remember(settings.userGeminiApiKey) { mutableStateOf(settings.userGeminiApiKey) }
     var showByokKey by remember { mutableStateOf(false) }
+    var byokValidationError by remember { mutableStateOf<String?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -700,8 +704,13 @@ fun AddAndSettingsDialog(
 
                                     OutlinedTextField(
                                         value = byokInput,
-                                        onValueChange = { byokInput = it },
-                                        placeholder = { Text("Paste personal Gemini API key (AIza...)") },
+                                        onValueChange = {
+                                            byokInput = it
+                                            byokValidationError = null
+                                        },
+                                        placeholder = { Text("Paste personal Gemini API key (AIzaSy...)") },
+                                        textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
+                                        isError = byokValidationError != null,
                                         singleLine = true,
                                         visualTransformation = if (showByokKey) VisualTransformation.None else PasswordVisualTransformation(),
                                         trailingIcon = {
@@ -718,12 +727,39 @@ fun AddAndSettingsDialog(
                                             .testTag("settings_byok_input")
                                     )
 
+                                    if (!byokValidationError.isNullOrBlank()) {
+                                        Text(
+                                            text = byokValidationError!!,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = BroadcastCrimson
+                                        )
+                                    }
+
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Button(
-                                            onClick = { onSaveUserGeminiKey(byokInput) },
+                                            onClick = {
+                                                val clean = ADMxTVAiRepository.normalizeApiKey(byokInput)
+                                                when {
+                                                    clean.isBlank() -> {
+                                                        byokValidationError = "Paste your Gemini API key first (starts with AIza, capital i)."
+                                                    }
+                                                    !ADMxTVAiRepository.isValidByokFormat(clean) -> {
+                                                        byokValidationError = if (clean.startsWith("Alza")) {
+                                                            "Keys start with \"AIza\" (capital i, not L). Check the 2nd letter."
+                                                        } else {
+                                                            "Invalid Gemini key format. Keys start with AIza (capital i)."
+                                                        }
+                                                    }
+                                                    else -> {
+                                                        byokValidationError = null
+                                                        byokInput = clean
+                                                        onSaveUserGeminiKey(clean)
+                                                    }
+                                                }
+                                            },
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = NeonViolet,
                                                 contentColor = Color.White
@@ -738,6 +774,7 @@ fun AddAndSettingsDialog(
                                             OutlinedButton(
                                                 onClick = {
                                                     byokInput = ""
+                                                    byokValidationError = null
                                                     onClearUserGeminiKey()
                                                 },
                                                 border = BorderStroke(1.dp, BroadcastCrimson.copy(alpha = 0.6f)),
@@ -1126,6 +1163,7 @@ fun ByokGeminiKeyDialog(
     var apiKeyInput by remember { mutableStateOf("") }
     var showKey by remember { mutableStateOf(false) }
     var dontAskAgain by remember { mutableStateOf(false) }
+    var validationError by remember { mutableStateOf<String?>(null) }
     val trimmed = apiKeyInput.trim()
 
     Dialog(onDismissRequest = onDismiss) {
@@ -1184,9 +1222,14 @@ fun ByokGeminiKeyDialog(
 
                 OutlinedTextField(
                     value = apiKeyInput,
-                    onValueChange = { apiKeyInput = it },
+                    onValueChange = {
+                        apiKeyInput = it
+                        validationError = null
+                    },
                     label = { Text("Personal Gemini API Key (Optional)") },
-                    placeholder = { Text("AIza...") },
+                    placeholder = { Text("AIzaSy... (starts with capital i)") },
+                    textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
+                    isError = validationError != null,
                     singleLine = true,
                     visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
@@ -1208,6 +1251,14 @@ fun ByokGeminiKeyDialog(
                         .fillMaxWidth()
                         .testTag("byok_dialog_input")
                 )
+
+                if (!validationError.isNullOrBlank()) {
+                    Text(
+                        text = validationError!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BroadcastCrimson
+                    )
+                }
 
                 TextButton(
                     onClick = { uriHandler.openUri("https://aistudio.google.com/apikey") },
@@ -1250,7 +1301,25 @@ fun ByokGeminiKeyDialog(
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = { onSaveAndSearch(trimmed) },
+                        onClick = {
+                            val clean = ADMxTVAiRepository.normalizeApiKey(apiKeyInput)
+                            when {
+                                clean.isBlank() -> {
+                                    validationError = "Paste your Gemini API key first (starts with AIza, capital i)."
+                                }
+                                !ADMxTVAiRepository.isValidByokFormat(clean) -> {
+                                    validationError = if (clean.startsWith("Alza")) {
+                                        "Keys start with \"AIza\" (capital i, not L). Check the 2nd letter."
+                                    } else {
+                                        "Invalid Gemini key format. Keys start with AIza (capital i)."
+                                    }
+                                }
+                                else -> {
+                                    validationError = null
+                                    onSaveAndSearch(clean)
+                                }
+                            }
+                        },
                         enabled = trimmed.isNotEmpty(),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = NeonViolet,
