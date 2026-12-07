@@ -1,0 +1,66 @@
+# Global AI Search Knowledge Base Sync (authored & maintained with @ABsUP)
+name: "🧠 ADMxTV // Global AI Knowledge Sync"
+run-name: "🧠 ADMxTV AI KNOWLEDGE • ${{ github.ref_name }}"
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches:
+      - AB
+      - main
+      - master
+    paths:
+      - ".github/scripts/update-ai-knowledge.js"
+      - ".github/workflows/ai-knowledge-sync.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: "ai-knowledge-${{ github.ref }}"
+  cancel-in-progress: false
+
+jobs:
+  ai-knowledge-sync:
+    name: 🧠 01 // GLOBAL AI KNOWLEDGE SYNC
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
+
+      - name: 🟢 Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 🧠 Build global AI knowledge index
+        run: node .github/scripts/update-ai-knowledge.js
+
+      - name: 🔐 Commit & push global AI knowledge attributed to @ABsUP
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TARGET_BRANCH="${GITHUB_REF_NAME:-AB}"
+          ABSUP_EMAIL=$(node -e "
+            const headers = { 'User-Agent': 'ADMxTV-CI' };
+            if (process.env.GITHUB_TOKEN) headers.Authorization = 'Bearer ' + process.env.GITHUB_TOKEN;
+            fetch('https://api.github.com/users/ABsUP', { headers })
+              .then(r => r.ok ? r.json() : null)
+              .then(u => console.log(u && u.id ? (u.id + '+ABsUP@users.noreply.github.com') : '278271922+ABsUP@users.noreply.github.com'))
+              .catch(() => console.log('278271922+ABsUP@users.noreply.github.com'));
+          ")
+          git config user.name "ABsUP"
+          git config user.email "$ABSUP_EMAIL"
+          if [ -n "$(git status --porcelain public/data/ai-knowledge.json app/src/main/assets/web/data/ai-knowledge.json)" ]; then
+            git add public/data/ai-knowledge.json app/src/main/assets/web/data/ai-knowledge.json
+            git commit -m "chore(ai-knowledge): sync global zero-credit AI search index" --author="ABsUP <$ABSUP_EMAIL>"
+            git pull --rebase origin "$TARGET_BRANCH" || true
+            git push origin "HEAD:${TARGET_BRANCH}"
+          else
+            echo "No changes to ai-knowledge.json"
+          fi

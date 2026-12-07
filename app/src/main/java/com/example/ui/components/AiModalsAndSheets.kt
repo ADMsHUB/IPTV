@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bedtime
@@ -34,13 +35,18 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -59,6 +65,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -72,11 +79,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -384,8 +393,11 @@ fun AddAndSettingsDialog(
     userEmail: String?,
     isCheckingUpdate: Boolean = false,
     availableUpdate: AppUpdateInfo? = null,
+    globalKnowledgeCount: Int = 0,
     onCheckUpdates: () -> Unit = {},
     onUpdateNow: (AppUpdateInfo) -> Unit = {},
+    onSaveUserGeminiKey: (String) -> Unit = {},
+    onClearUserGeminiKey: () -> Unit = {},
     onAddPlaylist: (name: String, url: String, imageUrl: String) -> Unit,
     onPlayUrl: (url: String, title: String) -> Unit,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
@@ -396,6 +408,7 @@ fun AddAndSettingsDialog(
     onSignOut: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val uriHandler = LocalUriHandler.current
     var selectedTab by remember { mutableIntStateOf(0) }
     var plName by remember { mutableStateOf("") }
     var plUrl by remember { mutableStateOf("") }
@@ -403,6 +416,8 @@ fun AddAndSettingsDialog(
     var directUrl by remember { mutableStateOf("") }
     var directTitle by remember { mutableStateOf("") }
     var newPin by remember { mutableStateOf("") }
+    var byokInput by remember(settings.userGeminiApiKey) { mutableStateOf(settings.userGeminiApiKey) }
+    var showByokKey by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -612,6 +627,124 @@ fun AddAndSettingsDialog(
                                 Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = BroadcastCrimson)
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Clear Watch History & Resume Positions", color = Color.White)
+                            }
+
+                            HorizontalDivider(color = CardBorder)
+
+                            val hasSavedKey = settings.userGeminiApiKey.isNotBlank()
+                            val maskedKey = if (hasSavedKey && settings.userGeminiApiKey.length > 8) {
+                                "${settings.userGeminiApiKey.take(6)}••••${settings.userGeminiApiKey.takeLast(4)}"
+                            } else if (hasSavedKey) {
+                                "••••"
+                            } else {
+                                ""
+                            }
+
+                            Surface(
+                                color = CardSlate,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (hasSavedKey) NeonViolet.copy(alpha = 0.55f) else ElectricCyan.copy(alpha = 0.35f)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_byok_card")
+                            ) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(12.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.Key,
+                                            contentDescription = null,
+                                            tint = if (hasSavedKey) NeonViolet else ElectricCyan,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Personal Gemini Key (BYOK)",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = Color.White
+                                            )
+                                            Text(
+                                                text = if (hasSavedKey) {
+                                                    "Active on-device ($maskedKey) • 0 developer credits"
+                                                } else {
+                                                    "Optional • Global AI Index ($globalKnowledgeCount queries) & Local Search active"
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (hasSavedKey) LiveEmerald else TextMuted
+                                            )
+                                        }
+                                    }
+
+                                    OutlinedTextField(
+                                        value = byokInput,
+                                        onValueChange = { byokInput = it },
+                                        placeholder = { Text("Paste personal Gemini API key (AIza...)") },
+                                        singleLine = true,
+                                        visualTransformation = if (showByokKey) VisualTransformation.None else PasswordVisualTransformation(),
+                                        trailingIcon = {
+                                            IconButton(onClick = { showByokKey = !showByokKey }) {
+                                                Icon(
+                                                    imageVector = if (showByokKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                                    contentDescription = if (showByokKey) "Hide key" else "Show key",
+                                                    tint = TextMuted
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("settings_byok_input")
+                                    )
+
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Button(
+                                            onClick = { onSaveUserGeminiKey(byokInput) },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = NeonViolet,
+                                                contentColor = Color.White
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("settings_byok_save_button")
+                                        ) {
+                                            Text("Save Key", fontWeight = FontWeight.Bold)
+                                        }
+                                        if (hasSavedKey) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    byokInput = ""
+                                                    onClearUserGeminiKey()
+                                                },
+                                                border = BorderStroke(1.dp, BroadcastCrimson.copy(alpha = 0.6f)),
+                                                modifier = Modifier.testTag("settings_byok_clear_button")
+                                            ) {
+                                                Text("Clear", color = BroadcastCrimson)
+                                            }
+                                        }
+                                        OutlinedButton(
+                                            onClick = { uriHandler.openUri("https://aistudio.google.com/apikey") },
+                                            border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.5f)),
+                                            modifier = Modifier.testTag("settings_byok_get_key_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                                contentDescription = "Get free Gemini key",
+                                                tint = ElectricCyan,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Get Key", color = ElectricCyan)
+                                        }
+                                    }
+                                }
                             }
 
                             HorizontalDivider(color = CardBorder)
@@ -958,6 +1091,170 @@ fun SleepTimerDialog(
                         ) {
                             Text(label, fontWeight = FontWeight.SemiBold)
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ByokGeminiKeyDialog(
+    pendingQuery: String?,
+    onSaveAndSearch: (String) -> Unit,
+    onSkipWithFreeSmartSearch: (dontAskAgain: Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val uriHandler = LocalUriHandler.current
+    var apiKeyInput by remember { mutableStateOf("") }
+    var showKey by remember { mutableStateOf(false) }
+    var dontAskAgain by remember { mutableStateOf(false) }
+    val trimmed = apiKeyInput.trim()
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            color = ElevatedSlate,
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, NeonViolet.copy(alpha = 0.55f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("byok_prompt_dialog")
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(18.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = ElectricCyan
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Use Your Own Gemini Key",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = TextMuted)
+                    }
+                }
+
+                Text(
+                    text = "Add your free Google AI Studio key (saved only on this device) for unlimited personal AI searches, or skip to use Free Local & Global Smart Search (0 credits).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted
+                )
+
+                if (!pendingQuery.isNullOrBlank()) {
+                    Text(
+                        text = "Searching for: \"$pendingQuery\"",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ElectricCyan
+                    )
+                }
+
+                OutlinedTextField(
+                    value = apiKeyInput,
+                    onValueChange = { apiKeyInput = it },
+                    label = { Text("Personal Gemini API Key (Optional)") },
+                    placeholder = { Text("AIza...") },
+                    singleLine = true,
+                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showKey = !showKey }) {
+                            Icon(
+                                imageVector = if (showKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (showKey) "Hide key" else "Show key",
+                                tint = TextMuted
+                            )
+                        }
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = ElectricCyan,
+                        unfocusedBorderColor = CardBorder,
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("byok_dialog_input")
+                )
+
+                TextButton(
+                    onClick = { uriHandler.openUri("https://aistudio.google.com/apikey") },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                    modifier = Modifier.testTag("byok_dialog_get_key")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                        tint = ElectricCyan,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Get a free Gemini API key at Google AI Studio", color = ElectricCyan)
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { dontAskAgain = !dontAskAgain }
+                        .padding(vertical = 2.dp)
+                ) {
+                    Checkbox(
+                        checked = dontAskAgain,
+                        onCheckedChange = { dontAskAgain = it },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = ElectricCyan,
+                            checkmarkColor = Color(0xFF04101C)
+                        ),
+                        modifier = Modifier.testTag("byok_dialog_dont_ask")
+                    )
+                    Text(
+                        text = "Don't ask again (always use free smart search)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { onSaveAndSearch(trimmed) },
+                        enabled = trimmed.isNotEmpty(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = NeonViolet,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("byok_dialog_save_button")
+                    ) {
+                        Text("Save Key & AI Search", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = { onSkipWithFreeSmartSearch(dontAskAgain) },
+                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("byok_dialog_skip_button")
+                    ) {
+                        Text("Skip & Use Free Smart Search", color = Color.White)
                     }
                 }
             }

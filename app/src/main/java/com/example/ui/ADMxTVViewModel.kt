@@ -5,6 +5,9 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.ADMxTVAiRepository
+import com.example.ai.AiChannelSearchResult
+import com.example.ai.AiKnowledgeEngine
+import com.example.ai.AiKnowledgeSnapshot
 import com.example.data.AppUpdateInfo
 import com.example.data.AppUpdateRepository
 import com.example.data.ChannelStatsRepository
@@ -21,6 +24,7 @@ import com.example.model.Channel
 import com.example.model.ChannelCategory
 import com.example.model.ChannelStatsUiState
 import com.example.model.CustomPlaylist
+import com.example.model.LearnedAiQueryEntry
 import com.example.model.PlaybackPosition
 import com.example.model.SortMode
 import com.example.model.StreamHealthStatus
@@ -29,6 +33,7 @@ import com.example.player.ADMxTVPlayerManager
 import com.example.player.ChannelPreviewPlayer
 import com.example.player.PlayerRuntimeState
 import com.example.player.PreviewPlayerState
+import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -108,6 +113,9 @@ data class ADMxTVUiState(
     val searchHistory: List<String> = emptyList(),
     val streamHealthMap: Map<String, StreamHealthStatus> = emptyMap(),
     val isPollingStreams: Boolean = false,
+    val isByokPromptOpen: Boolean = false,
+    val pendingAiQuery: String? = null,
+    val globalKnowledgeCount: Int = 0,
     val toastMessage: String? = null
 )
 
@@ -121,7 +129,9 @@ class ADMxTVViewModel(
     private val updateRepo: AppUpdateRepository = AppUpdateRepository(),
     private val channelStatsRepo: ChannelStatsRepository = ChannelStatsRepository(null),
     val previewPlayer: ChannelPreviewPlayer? = null,
-    private val streamStatusAssetLoader: (() -> String?)? = null
+    private val streamStatusAssetLoader: (() -> String?)? = null,
+    private val aiKnowledgeAssetLoader: (() -> String?)? = null,
+    private val firestoreDb: FirebaseFirestore? = null
 ) : ViewModel() {
 
     val playerState: StateFlow<PlayerRuntimeState> = playerManager.state
@@ -220,13 +230,19 @@ class ADMxTVViewModel(
     private var initialAutoPlayDone = false
     private var startupProbeRemaining = 0
     private var localMigrationAttempted = false
+    @Volatile
+    private var globalKnowledgeSnapshot = AiKnowledgeSnapshot()
+    @Volatile
+    private var localLearnedQueries: Map<String, LearnedAiQueryEntry> = emptyMap()
 
     init {
         observeSettingsEffects()
+        observeLearnedAiQueries()
         observePlayerErrors()
         observeCloudMirror()
         startProgressPolling()
         loadInitialStreamStatusSnapshot()
+        loadGlobalAiKnowledge()
         startPeriodicStreamHealthPolling()
         loadAllPlaylists()
         checkForAppUpdate(manual = false)
@@ -270,6 +286,44 @@ class ADMxTVViewModel(
                     if (settings.parentalLockEnabled && settings.parentalPin.length == 4) {
                         _uiState.value = _uiState.value.copy(isPinLocked = true)
                     }
+                }
+            }
+        }
+    }
+
+    private fun observeLearnedAiQueries() {
+        viewModelScope.launch {
+            prefsRepo.learnedAiQueriesFlow.collect { map ->
+                localLearnedQueries = map
+            }
+        }
+    }
+
+    private fun loadGlobalAiKnowledge() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val bundledRaw = aiKnowledgeAssetLoader?.invoke()
+            if (!bundledRaw.isNullOrBlank()) {
+                val parsed = AiKnowledgeEngine.parseKnowledgeJson(bundledRaw)
+                globalKnowledgeSnapshot = parsed
+                _uiState.value = _uiState.value.copy(globalKnowledgeCount = parsed.learnedQueries.size)
+            }
+            val remoteRaw = runCatching {
+                val conn = (URL("https://admshub.github.io/IPTV/data/ai-knowledge.json").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 4000
+                    readTimeout = 4000
+                }
+                if (conn.responseCode in 200..299) {
+                    conn.inputStream.bufferedReader().use { it.readText() }
+                } else {
+                    null
+                }
+            }.getOrNull()
+            if (!remoteRaw.isNullOrBlank()) {
+                val remoteParsed = AiKnowledgeEngine.parseKnowledgeJson(remoteRaw)
+                if (remoteParsed.synonyms.isNotEmpty() || remoteParsed.learnedQueries.isNotEmpty()) {
+                    globalKnowledgeSnapshot = remoteParsed
+                    _uiState.value = _uiState.value.copy(globalKnowledgeCount = remoteParsed.learnedQueries.size)
                 }
             }
         }
@@ -1062,8 +1116,71 @@ class ADMxTVViewModel(
         _uiState.value = _uiState.value.copy(toastMessage = null)
     }
 
-    // Fast AI Channel Discovery powered by gemini-3.1-flash-lite
-    fun runAiChannelSearch(rawQuery: String? = null) {
+    fun saveUserGeminiKey(rawKey: String, runPendingSearch: Boolean = false) {
+        val clean = rawKey.trim()
+        val pendingQuery = _uiState.value.pendingAiQuery
+        _uiState.value = _uiState.value.copy(
+            isByokPromptOpen = false,
+            pendingAiQuery = null
+        )
+        viewModelScope.launch {
+            prefsRepo.setUserGeminiApiKey(clean)
+            if (clean.isNotEmpty()) {
+                prefsRepo.setByokPromptDismissed(false)
+            }
+            _uiState.value = _uiState.value.copy(
+                toastMessage = if (clean.isNotEmpty()) {
+                    "Personal Gemini key saved on this device."
+                } else {
+                    "Personal Gemini key removed."
+                }
+            )
+            if (runPendingSearch && !pendingQuery.isNullOrBlank()) {
+                runAiChannelSearch(
+                    rawQuery = pendingQuery,
+                    skipPrompt = true,
+                    forceByok = clean.isNotEmpty()
+                )
+            }
+        }
+    }
+
+    fun clearUserGeminiKey() {
+        viewModelScope.launch {
+            prefsRepo.setUserGeminiApiKey("")
+            _uiState.value = _uiState.value.copy(toastMessage = "Personal Gemini key cleared.")
+        }
+    }
+
+    fun skipByokPrompt(dontAskAgain: Boolean) {
+        val pendingQuery = _uiState.value.pendingAiQuery
+        _uiState.value = _uiState.value.copy(
+            isByokPromptOpen = false,
+            pendingAiQuery = null
+        )
+        viewModelScope.launch {
+            if (dontAskAgain) {
+                prefsRepo.setByokPromptDismissed(true)
+            }
+            if (!pendingQuery.isNullOrBlank()) {
+                runAiChannelSearch(rawQuery = pendingQuery, skipPrompt = true, forceByok = false)
+            }
+        }
+    }
+
+    fun dismissByokPrompt() {
+        _uiState.value = _uiState.value.copy(
+            isByokPromptOpen = false,
+            pendingAiQuery = null
+        )
+    }
+
+    // 4-Tier AI Channel Discovery: Local/Global Knowledge (0 credits) -> User BYOK -> Firebase AI Logic Fallback
+    fun runAiChannelSearch(
+        rawQuery: String? = null,
+        skipPrompt: Boolean = false,
+        forceByok: Boolean = false
+    ) {
         val query = (rawQuery ?: _uiState.value.searchQuery).trim()
         if (query.isBlank()) {
             _uiState.value = _uiState.value.copy(toastMessage = "Type a genre, sport, language, or channel to search with AI.")
@@ -1077,26 +1194,124 @@ class ADMxTVViewModel(
 
         _uiState.value = _uiState.value.copy(searchQuery = query)
         commitSearchHistory(query)
+
+        val activeSettings = uiState.value.settings
+        val userKey = activeSettings.userGeminiApiKey.trim()
+        if (!skipPrompt && userKey.isEmpty() && !activeSettings.byokPromptDismissed) {
+            _uiState.value = _uiState.value.copy(
+                isByokPromptOpen = true,
+                pendingAiQuery = query
+            )
+            return
+        }
+
+        // Tier 1: Zero-Credit Local Smart Search + Global Knowledge Base
+        val tier1Result: AiChannelSearchResult? = if (!forceByok) {
+            AiKnowledgeEngine.searchLocalAndGlobal(
+                rawQuery = query,
+                catalog = catalog,
+                localLearned = localLearnedQueries,
+                globalKnowledge = globalKnowledgeSnapshot
+            )
+        } else {
+            null
+        }
+
+        val tokenCount = AiKnowledgeEngine.tokenizeQuery(query).size
+        if (tier1Result != null && (userKey.isEmpty() || tokenCount < 3)) {
+            val matched = AiKnowledgeEngine.resolveChannelsByNames(tier1Result.matchedNames, catalog)
+            if (matched.isNotEmpty()) {
+                _aiSearchState.value = AiSearchUiState.Results(
+                    query = query,
+                    summary = tier1Result.summary,
+                    matchedChannels = matched,
+                    sourceBadge = tier1Result.sourceBadge
+                )
+                return
+            }
+        }
+
         _aiSearchState.value = AiSearchUiState.Loading
         viewModelScope.launch {
             try {
-                val result = aiRepo.searchChannelsWithAi(query, catalog)
-                val byLowerName = catalog.associateBy { it.name.lowercase() }
-                val matched = result.matchedNames.mapNotNull { name ->
-                    byLowerName[name.lowercase()]
-                        ?: catalog.firstOrNull {
-                            it.name.contains(name, ignoreCase = true) ||
-                                name.contains(it.name, ignoreCase = true)
+                // Tier 3: User's Personal Gemini Key (BYOK — 0 developer credits)
+                if (userKey.isNotEmpty()) {
+                    try {
+                        val tier3 = aiRepo.searchWithUserByokGemini(query, catalog, userKey)
+                        val matchedByok = AiKnowledgeEngine.resolveChannelsByNames(tier3.matchedNames, catalog)
+                        if (matchedByok.isNotEmpty()) {
+                            persistAndShareAiDiscovery(query, tier3.keywords, matchedByok, tier3.sourceKey)
+                            _aiSearchState.value = AiSearchUiState.Results(
+                                query = query,
+                                summary = tier3.summary,
+                                matchedChannels = matchedByok,
+                                sourceBadge = tier3.sourceBadge
+                            )
+                            return@launch
                         }
-                }.distinctBy { "${it.name}_${it.streamUrl}" }
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (byokErr: Exception) {
+                        Log.w(TAG, "User BYOK search failed, checking fallback", byokErr)
+                        _uiState.value = _uiState.value.copy(
+                            toastMessage = byokErr.localizedMessage ?: "Your Gemini key failed; trying free fallback"
+                        )
+                    }
+                    if (tier1Result != null) {
+                        val matchedTier1 = AiKnowledgeEngine.resolveChannelsByNames(tier1Result.matchedNames, catalog)
+                        if (matchedTier1.isNotEmpty()) {
+                            _aiSearchState.value = AiSearchUiState.Results(
+                                query = query,
+                                summary = tier1Result.summary,
+                                matchedChannels = matchedTier1,
+                                sourceBadge = tier1Result.sourceBadge
+                            )
+                            return@launch
+                        }
+                    }
+                }
 
-                _aiSearchState.value = AiSearchUiState.Results(
-                    query = query,
-                    summary = result.summary,
-                    matchedChannels = matched
-                )
+                // Tier 4: Automatic Firebase AI Logic Fallback ONLY on 0 local matches (teaches global index)
+                val tier4 = aiRepo.searchChannelsWithFirebaseAi(query, catalog)
+                val matchedCloud = AiKnowledgeEngine.resolveChannelsByNames(tier4.matchedNames, catalog)
+                if (matchedCloud.isNotEmpty()) {
+                    persistAndShareAiDiscovery(query, tier4.keywords, matchedCloud, tier4.sourceKey)
+                    _aiSearchState.value = AiSearchUiState.Results(
+                        query = query,
+                        summary = tier4.summary,
+                        matchedChannels = matchedCloud,
+                        sourceBadge = tier4.sourceBadge
+                    )
+                    _uiState.value = _uiState.value.copy(
+                        toastMessage = "Learned new AI search intent for global catalog!"
+                    )
+                } else {
+                    val fallbackMatched = tier1Result?.let {
+                        AiKnowledgeEngine.resolveChannelsByNames(it.matchedNames, catalog)
+                    }.orEmpty()
+                    _aiSearchState.value = AiSearchUiState.Results(
+                        query = query,
+                        summary = if (fallbackMatched.isNotEmpty()) tier1Result?.summary.orEmpty() else "No exact catalog match for \"$query\"",
+                        matchedChannels = fallbackMatched,
+                        sourceBadge = tier1Result?.sourceBadge ?: "Local Smart"
+                    )
+                }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 Log.e(TAG, "AI channel search error", e)
+                if (tier1Result != null) {
+                    val fallbackMatched = AiKnowledgeEngine.resolveChannelsByNames(tier1Result.matchedNames, catalog)
+                    if (fallbackMatched.isNotEmpty()) {
+                        _aiSearchState.value = AiSearchUiState.Results(
+                            query = query,
+                            summary = tier1Result.summary,
+                            matchedChannels = fallbackMatched,
+                            sourceBadge = tier1Result.sourceBadge
+                        )
+                        return@launch
+                    }
+                }
                 _aiSearchState.value = AiSearchUiState.Error(
                     e.localizedMessage ?: "AI channel search failed. Please check your connection and try again."
                 )
@@ -1104,7 +1319,33 @@ class ADMxTVViewModel(
         }
     }
 
-    // Live Video Content Analyzer powered by gemini-4-neon
+    private fun persistAndShareAiDiscovery(
+        rawQuery: String,
+        keywords: List<String>,
+        matchedChannels: List<Channel>,
+        source: String
+    ) {
+        val names = matchedChannels.map { it.name }.distinct().take(12)
+        if (names.isEmpty()) return
+        val normalized = rawQuery.trim().lowercase()
+        viewModelScope.launch {
+            prefsRepo.saveLearnedAiQuery(
+                normalizedQuery = normalized,
+                keywords = keywords,
+                matchedChannels = names,
+                source = source
+            )
+            AiKnowledgeEngine.recordDiscoveryToFirestore(
+                db = firestoreDb,
+                rawQuery = rawQuery,
+                keywords = keywords,
+                matchedNames = names,
+                source = source
+            )
+        }
+    }
+
+    // Live Video Content Analyzer (prefers User BYOK if saved, otherwise Firebase AI Logic)
     fun analyzeCurrentVideo(
         userQuestion: String? = null,
         overrideChannelName: String? = null,
@@ -1130,6 +1371,7 @@ class ADMxTVViewModel(
         _uiState.value = _uiState.value.copy(isVideoAnalyzerOpen = true)
         _videoAnalysisState.value = VideoAnalysisUiState.Loading
 
+        val userByokKey = uiState.value.settings.userGeminiApiKey
         videoAnalysisJob?.cancel()
         videoAnalysisJob = viewModelScope.launch {
             try {
@@ -1137,12 +1379,15 @@ class ADMxTVViewModel(
                 aiRepo.analyzeVideoContentStream(
                     capturedFrame = frame,
                     channel = activeChannel,
-                    userQuestion = userQuestion
+                    userQuestion = userQuestion,
+                    userGeminiApiKey = userByokKey
                 ).collect { partial ->
                     finalText = partial
                     _videoAnalysisState.value = VideoAnalysisUiState.Streaming(partial)
                 }
                 _videoAnalysisState.value = VideoAnalysisUiState.Success(finalText)
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 Log.e(TAG, "Video analysis error", e)
                 _videoAnalysisState.value = VideoAnalysisUiState.Error(

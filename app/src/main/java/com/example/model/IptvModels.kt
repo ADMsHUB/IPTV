@@ -82,7 +82,17 @@ data class AppSettings(
     val showClock: Boolean = false,
     val parentalLockEnabled: Boolean = false,
     val parentalPin: String = "",
-    val previewPlacement: PreviewPlacement = PreviewPlacement.TOP_OF_CHANNELS
+    val previewPlacement: PreviewPlacement = PreviewPlacement.TOP_OF_CHANNELS,
+    val userGeminiApiKey: String = "",
+    val byokPromptDismissed: Boolean = false
+)
+
+data class LearnedAiQueryEntry(
+    val normalizedQuery: String,
+    val keywords: List<String>,
+    val matchedChannels: List<String>,
+    val source: String = "local",
+    val updatedAt: Long = 0L
 )
 
 data class AiChannelMatch(
@@ -96,7 +106,8 @@ sealed interface AiSearchUiState {
     data class Results(
         val query: String,
         val summary: String,
-        val matchedChannels: List<Channel>
+        val matchedChannels: List<Channel>,
+        val sourceBadge: String = "Local Smart"
     ) : AiSearchUiState
     data class Error(val message: String) : AiSearchUiState
 }

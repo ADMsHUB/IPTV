@@ -401,3 +401,85 @@ test("Channel stats doc supports real-time viewer enter/leave, peak tracking, an
   await assertFails(channelRef.delete());
 });
 
+test("AI knowledge pool and index enforce strict schema, non-listing, +1 hit increments, and deny deletion", async () => {
+  const guestDb = testEnv.unauthenticatedContext().firestore();
+  const validQueryId = "q_0123456789abcdef0123456789abcdef";
+  const poolRef = guestDb.collection("ai_knowledge_pool").doc(validQueryId);
+  const indexRef = guestDb.collection("ai_knowledge_index").doc("latest");
+  const t1 = new Date(Date.now() - 4000);
+
+  await assertSucceeds(
+    poolRef.set({
+      normalizedQuery: "live cricket bd",
+      displayQuery: "live cricket bd",
+      intentKeywords: ["cricket", "sports", "bangla"],
+      matchedChannels: ["T Sports HD", "GTV Live"],
+      source: "firebase_ai",
+      hits: 1,
+      updatedAt: t1,
+    })
+  );
+
+  await assertSucceeds(poolRef.get());
+  await assertFails(guestDb.collection("ai_knowledge_pool").get());
+  await assertFails(guestDb.collection("ai_knowledge_pool").doc("bad_query").get());
+
+  // Valid +1 hit increment
+  await assertSucceeds(
+    poolRef.update({
+      displayQuery: "Live Cricket BD",
+      intentKeywords: ["cricket", "sports", "bangla", "tsports"],
+      matchedChannels: ["T Sports HD", "GTV Live"],
+      source: "byok",
+      hits: 2,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject hit bulk jump (+10)
+  await assertFails(
+    poolRef.update({
+      hits: 12,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Reject normalizedQuery mutation or ghost PII field
+  await assertFails(
+    poolRef.update({
+      normalizedQuery: "hijacked query",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    guestDb.collection("ai_knowledge_pool").doc("q_abcdefabcdefabcdefabcdefabcdefab").set({
+      normalizedQuery: "movies",
+      displayQuery: "movies",
+      intentKeywords: ["movie"],
+      matchedChannels: ["HBO"],
+      source: "byok",
+      hits: 1,
+      userId: ALICE_UID,
+      updatedAt: t1,
+    })
+  );
+
+  // Reject deletion
+  await assertFails(poolRef.delete());
+
+  // Singleton index doc 'latest'
+  await assertSucceeds(
+    indexRef.set({
+      entriesJson: JSON.stringify([
+        { q: "live cricket bd", kw: ["cricket", "sports"], ch: ["T Sports HD"], src: "firebase_ai" },
+      ]),
+      updatedAt: t1,
+    })
+  );
+  await assertSucceeds(indexRef.get());
+  await assertFails(guestDb.collection("ai_knowledge_index").get());
+  await assertFails(guestDb.collection("ai_knowledge_index").doc("other").get());
+  await assertFails(indexRef.delete());
+});
+
+

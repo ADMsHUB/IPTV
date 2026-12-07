@@ -93,6 +93,7 @@ import com.example.player.ChannelPreviewPlayer
 import com.example.ui.ADMxTVViewModel
 import com.example.ui.components.AddAndSettingsDialog
 import com.example.ui.components.AppUpdateBanner
+import com.example.ui.components.ByokGeminiKeyDialog
 import com.example.ui.components.CenterPreviewPopup
 import com.example.ui.components.ChannelBrowserPanel
 import com.example.ui.components.NativePlayerStage
@@ -204,7 +205,15 @@ class MainActivity : ComponentActivity() {
                                                 .bufferedReader()
                                                 .use { it.readText() }
                                         }.getOrNull()
-                                    }
+                                    },
+                                    aiKnowledgeAssetLoader = {
+                                        runCatching {
+                                            app.assets.open("web/data/ai-knowledge.json")
+                                                .bufferedReader()
+                                                .use { it.readText() }
+                                        }.getOrNull()
+                                    },
+                                    firestoreDb = db
                                 )
                             }
                         }
@@ -404,6 +413,10 @@ private fun ADMxTVMainScreen(
         ) {
             if (uiState.experienceMode == AppExperienceMode.WEB_SUITE) {
                 WebSuiteView(
+                    userGeminiApiKey = uiState.settings.userGeminiApiKey,
+                    onSaveUserGeminiKey = { key ->
+                        viewModel.saveUserGeminiKey(key, runPendingSearch = false)
+                    },
                     onAiSearchRequested = { query ->
                         viewModel.setExperienceMode(AppExperienceMode.NATIVE_PLAYER)
                         viewModel.runAiChannelSearch(query)
@@ -689,8 +702,11 @@ private fun ADMxTVMainScreen(
             userEmail = userEmail,
             isCheckingUpdate = uiState.isCheckingUpdate,
             availableUpdate = uiState.availableUpdate,
+            globalKnowledgeCount = uiState.globalKnowledgeCount,
             onCheckUpdates = { viewModel.checkForAppUpdate(manual = true) },
             onUpdateNow = openUpdateDownload,
+            onSaveUserGeminiKey = { key -> viewModel.saveUserGeminiKey(key, runPendingSearch = false) },
+            onClearUserGeminiKey = viewModel::clearUserGeminiKey,
             onAddPlaylist = viewModel::addCustomPlaylist,
             onPlayUrl = viewModel::playSingleStreamUrl,
             onUpdateSettings = viewModel::updateSetting,
@@ -700,6 +716,19 @@ private fun ADMxTVMainScreen(
             onSignIn = onSignIn,
             onSignOut = onSignOut,
             onDismiss = { viewModel.setAddSettingsOpen(false) }
+        )
+    }
+
+    if (uiState.isByokPromptOpen) {
+        ByokGeminiKeyDialog(
+            pendingQuery = uiState.pendingAiQuery,
+            onSaveAndSearch = { key ->
+                viewModel.saveUserGeminiKey(key, runPendingSearch = true)
+            },
+            onSkipWithFreeSmartSearch = { dontAskAgain ->
+                viewModel.skipByokPrompt(dontAskAgain)
+            },
+            onDismiss = viewModel::dismissByokPrompt
         )
     }
 

@@ -267,5 +267,77 @@ service cloud.firestore {
       allow update: if isValidChannelKey(channelKey) && isValidChannelStatsUpdate(incoming(), existing());
       allow delete: if false;
     }
+
+    function isValidQueryHash(id) {
+      return id is string && id.size() >= 18 && id.size() <= 66 && id.matches('^q_[a-f0-9]{16,64}$');
+    }
+
+    function isValidAiKnowledgeCommon(data) {
+      return data.keys().hasAll([
+               'normalizedQuery', 'displayQuery', 'intentKeywords',
+               'matchedChannels', 'source', 'hits', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'normalizedQuery', 'displayQuery', 'intentKeywords',
+               'matchedChannels', 'source', 'hits', 'updatedAt'
+             ]) &&
+             data.normalizedQuery is string &&
+             data.normalizedQuery.size() >= 2 &&
+             data.normalizedQuery.size() <= 100 &&
+             data.displayQuery is string &&
+             data.displayQuery.size() >= 2 &&
+             data.displayQuery.size() <= 100 &&
+             data.intentKeywords is list &&
+             data.intentKeywords.size() >= 1 &&
+             data.intentKeywords.size() <= 12 &&
+             data.matchedChannels is list &&
+             data.matchedChannels.size() >= 1 &&
+             data.matchedChannels.size() <= 12 &&
+             data.source is string &&
+             data.source in ['byok', 'firebase_ai', 'chrome_ai'] &&
+             data.hits is int &&
+             data.hits >= 1 &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidAiKnowledgeCreate(data) {
+      return isValidAiKnowledgeCommon(data) && data.hits == 1;
+    }
+
+    function isValidAiKnowledgeUpdate(inData, exData) {
+      return isValidAiKnowledgeCommon(inData) &&
+             inData.normalizedQuery == exData.normalizedQuery &&
+             inData.diff(exData).affectedKeys().hasOnly([
+               'displayQuery', 'intentKeywords', 'matchedChannels', 'source', 'hits', 'updatedAt'
+             ]) &&
+             isUnitIncrementCounter(inData.hits, exData.hits);
+    }
+
+    function isValidAiKnowledgeIndex(data) {
+      return data.keys().hasAll(['entriesJson', 'updatedAt']) &&
+             data.keys().hasOnly(['entriesJson', 'updatedAt']) &&
+             data.entriesJson is string &&
+             data.entriesJson.size() >= 2 &&
+             data.entriesJson.size() <= 24000 &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /ai_knowledge_pool/{queryHash} {
+      allow get: if isValidQueryHash(queryHash);
+      allow list: if false;
+      allow create: if isValidQueryHash(queryHash) && isValidAiKnowledgeCreate(incoming());
+      allow update: if isValidQueryHash(queryHash) && isValidAiKnowledgeUpdate(incoming(), existing());
+      allow delete: if false;
+    }
+
+    match /ai_knowledge_index/{indexId} {
+      allow get: if indexId == 'latest';
+      allow list: if false;
+      allow create: if indexId == 'latest' && isValidAiKnowledgeIndex(incoming());
+      allow update: if indexId == 'latest' && isValidAiKnowledgeIndex(incoming());
+      allow delete: if false;
+    }
   }
 }

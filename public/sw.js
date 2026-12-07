@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'v1.1.25-admxtv';
+const CACHE_VERSION = 'v1.1.26-admxtv';
 const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;
 const META_CACHE = 'admxtv-meta-v1';
@@ -73,6 +73,7 @@ function shouldBypassCache(request, url) {
   if (url.pathname.startsWith('/__/')) return true;
   if (url.pathname.endsWith('/data/status.json') || url.pathname === '/data/status.json') return true;
   if (url.pathname.endsWith('/data/stream-status.json') || url.pathname === '/data/stream-status.json') return true;
+  if (url.pathname.endsWith('/data/ai-knowledge.json') || url.pathname === '/data/ai-knowledge.json') return true;
   if (url.pathname.endsWith('/firebase-config.json') || url.pathname === '/firebase-config.json') return true;
   if (url.pathname === '/auth' || url.pathname.startsWith('/auth/') || url.pathname === '/auth.html') return true;
   if (request.headers.has('range')) return true;
@@ -83,6 +84,9 @@ function shouldBypassCache(request, url) {
     host.includes('firestore.googleapis.com') ||
     host.includes('identitytoolkit.googleapis.com') ||
     host.includes('securetoken.googleapis.com') ||
+    host.includes('generativelanguage.googleapis.com') ||
+    host.includes('firebasevertexai.googleapis.com') ||
+    host.includes('firebaseai.googleapis.com') ||
     host === 'api.github.com'
   ) {
     return true;

@@ -159,6 +159,72 @@
         "desktopViewers",
         "updatedAt"
       ]
+    },
+    "AiKnowledgePoolEntry": {
+      "title": "AiKnowledgePoolEntry",
+      "description": "Zero-PII anonymized AI search discovery mapping a normalized query to intent keywords and matched catalog channel names.",
+      "type": "object",
+      "properties": {
+        "normalizedQuery": {
+          "type": "string",
+          "description": "Lowercased normalized search query (2..100 chars)."
+        },
+        "displayQuery": {
+          "type": "string",
+          "description": "Sanitized display search query (2..100 chars)."
+        },
+        "intentKeywords": {
+          "type": "string",
+          "description": "Comma-safe keyword list stored as Firestore array (1..12 items)."
+        },
+        "matchedChannels": {
+          "type": "string",
+          "description": "Matched catalog channel names stored as Firestore array (1..12 items)."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["byok", "firebase_ai", "chrome_ai"],
+          "description": "Discovery origin tier."
+        },
+        "hits": {
+          "type": "integer",
+          "description": "Cumulative lookup hit counter incremented by +1 per cache hit."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "normalizedQuery",
+        "displayQuery",
+        "intentKeywords",
+        "matchedChannels",
+        "source",
+        "hits",
+        "updatedAt"
+      ]
+    },
+    "AiKnowledgeIndex": {
+      "title": "AiKnowledgeIndex",
+      "description": "Singleton capped discovery feed harvested by GitHub Actions to update global static ai-knowledge.json.",
+      "type": "object",
+      "properties": {
+        "entriesJson": {
+          "type": "string",
+          "description": "Bounded JSON array of anonymized recent query-to-channel discoveries (<= 24000 chars)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest feed update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "entriesJson",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -185,6 +251,18 @@
         "$ref": "#/entities/ChannelStats"
       },
       "description": "Per-channel real-time viewer count, peak concurrency, total views, and platform distribution."
+    },
+    "/ai_knowledge_pool/{queryHash}": {
+      "schema": {
+        "$ref": "#/entities/AiKnowledgePoolEntry"
+      },
+      "description": "Zero-PII anonymized AI query discovery cache keyed by deterministic query hash."
+    },
+    "/ai_knowledge_index/{indexId}": {
+      "schema": {
+        "$ref": "#/entities/AiKnowledgeIndex"
+      },
+      "description": "Singleton 'latest' discovery relay polled by GitHub Actions to publish global ai-knowledge.json."
     }
   }
 }

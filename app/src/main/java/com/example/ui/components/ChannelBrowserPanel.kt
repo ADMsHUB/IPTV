@@ -1080,7 +1080,10 @@ private fun AiSearchResultStrip(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Icon(
                         imageVector = Icons.Default.AutoAwesome,
                         contentDescription = null,
@@ -1093,6 +1096,28 @@ private fun AiSearchResultStrip(
                         style = MaterialTheme.typography.labelLarge,
                         color = ElectricCyan
                     )
+                    if (aiSearchState is AiSearchUiState.Results && aiSearchState.sourceBadge.isNotBlank()) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        val badgeColor = when {
+                            aiSearchState.sourceBadge.contains("Gemini Key", ignoreCase = true) -> NeonViolet
+                            aiSearchState.sourceBadge.contains("Cloud", ignoreCase = true) -> BroadcastCrimson
+                            else -> LiveEmerald
+                        }
+                        Surface(
+                            color = badgeColor.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.6f))
+                        ) {
+                            Text(
+                                text = aiSearchState.sourceBadge.uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                 }
                 IconButton(
                     onClick = onDismiss,

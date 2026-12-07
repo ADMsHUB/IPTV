@@ -76,6 +76,8 @@ private const val MAX_AUTO_RECOVERIES = 2
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun WebSuiteView(
+    userGeminiApiKey: String = "",
+    onSaveUserGeminiKey: (String) -> Unit = {},
     onAiSearchRequested: (String) -> Unit,
     onAnalyzeChannelRequested: (name: String, group: String) -> Unit,
     onGoogleSignInRequested: (onResult: (idToken: String?, error: String?) -> Unit) -> Unit = { cb ->
@@ -105,6 +107,8 @@ fun WebSuiteView(
         } else {
             key(recoveryAttempt) {
                 WebSuiteInstance(
+                    userGeminiApiKey = userGeminiApiKey,
+                    onSaveUserGeminiKey = onSaveUserGeminiKey,
                     onAiSearchRequested = onAiSearchRequested,
                     onAnalyzeChannelRequested = onAnalyzeChannelRequested,
                     onGoogleSignInRequested = onGoogleSignInRequested,
@@ -128,6 +132,8 @@ fun WebSuiteView(
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun WebSuiteInstance(
+    userGeminiApiKey: String,
+    onSaveUserGeminiKey: (String) -> Unit,
     onAiSearchRequested: (String) -> Unit,
     onAnalyzeChannelRequested: (name: String, group: String) -> Unit,
     onGoogleSignInRequested: (onResult: (idToken: String?, error: String?) -> Unit) -> Unit,
@@ -169,6 +175,16 @@ private fun WebSuiteInstance(
 
                 override fun onPageFinished(view: WebView, url: String?) {
                     super.onPageFinished(view, url)
+                    val cleanKey = userGeminiApiKey.trim()
+                    if (cleanKey.isNotEmpty()) {
+                        runCatching {
+                            val quotedKey = JSONObject.quote(cleanKey)
+                            view.evaluateJavascript(
+                                "try{localStorage.setItem('sf_user_gemini_key',$quotedKey);window.dispatchEvent(new Event('admxtv-byok-sync'));}catch(_){}",
+                                null
+                            )
+                        }
+                    }
                     runCatching {
                         val app = FirebaseApp.getApps(context.applicationContext).firstOrNull()
                         val opts = app?.options
@@ -236,6 +252,11 @@ private fun WebSuiteInstance(
                     @JavascriptInterface
                     fun analyzeCurrentChannel(name: String, group: String) {
                         mainHandler.post { onAnalyzeChannelRequested(name, group) }
+                    }
+
+                    @JavascriptInterface
+                    fun saveUserGeminiKey(rawKey: String) {
+                        mainHandler.post { onSaveUserGeminiKey(rawKey) }
                     }
 
                     @JavascriptInterface

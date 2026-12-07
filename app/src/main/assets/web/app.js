@@ -24,6 +24,27 @@ const ADMXTV_APP_VERSION = '1.1.02';
 const SEARCH_HISTORY_KEY = 'sf_search_history';
 const STREAM_POLL_INTERVAL_MS = 45000;
 const STREAM_STATUS_JSON_REFRESH_MS = 300000;
+const USER_GEMINI_KEY_STORAGE = 'sf_user_gemini_key';
+const BYOK_PROMPT_DISMISSED_KEY = 'sf_byok_prompt_dismissed';
+const AI_KNOWLEDGE_CACHE_KEY = 'sf_ai_knowledge_cache_v1';
+const AI_LEARNED_LOCAL_KEY = 'sf_ai_learned_queries_v1';
+
+let globalAiKnowledge = (() => {
+  try {
+    const cached = JSON.parse(localStorage.getItem(AI_KNOWLEDGE_CACHE_KEY) || 'null');
+    if (cached && typeof cached === 'object') return cached;
+  } catch (_) {}
+  return { synonyms: {}, groupKeywords: {}, learnedQueries: {}, generatedAt: '' };
+})();
+let localLearnedAiQueries = (() => {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(AI_LEARNED_LOCAL_KEY) || '{}');
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+})();
+let pendingAiFindQuery = null;
 
 let tmdbCache = JSON.parse(localStorage.getItem('sf_tmdb') || '{}');
 let favorites = JSON.parse(localStorage.getItem('sf_fav') || '[]');
@@ -3363,7 +3384,7 @@ function setupEvents() {
     };
   }
 
-  // Always-visible AI Find & Analyze (Native Gemini on Android, Smart Catalog & Telemetry on Web/Desktop/iOS)
+  // Zero-Credit 4-Tier AI Channel Finder & BYOK Stream Analyzer
   const aiResultBanner = document.getElementById('aiResultBanner');
   const aiResultBadge = document.getElementById('aiResultBadge');
   const aiResultTitle = document.getElementById('aiResultTitle');
@@ -3373,8 +3394,546 @@ function setupEvents() {
     aiResultCloseBtn.onclick = () => { aiResultBanner.hidden = true; };
   }
 
-  function runWebSmartAiFind() {
-    const rawQuery = document.getElementById('channelSearch').value.trim();
+  function isValidGeminiApiKey(key) {
+    return /^AIza[0-9A-Za-z_-]{20,}$/.test(String(key || '').trim());
+  }
+
+  function getUserGeminiKey() {
+    try {
+      const k = String(localStorage.getItem(USER_GEMINI_KEY_STORAGE) || '').trim();
+      return isValidGeminiApiKey(k) ? k : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function saveUserGeminiKey(rawKey) {
+    const clean = String(rawKey || '').trim();
+    if (!clean) {
+      try { localStorage.removeItem(USER_GEMINI_KEY_STORAGE); } catch (_) {}
+      if (window.AndroidADMxTV && typeof window.AndroidADMxTV.saveUserGeminiKey === 'function') {
+        try { window.AndroidADMxTV.saveUserGeminiKey(''); } catch (_) {}
+      }
+      updateSettingsByokUi();
+      return '';
+    }
+    if (!isValidGeminiApiKey(clean)) {
+      return null;
+    }
+    try { localStorage.setItem(USER_GEMINI_KEY_STORAGE, clean); } catch (_) {}
+    if (window.AndroidADMxTV && typeof window.AndroidADMxTV.saveUserGeminiKey === 'function') {
+      try { window.AndroidADMxTV.saveUserGeminiKey(clean); } catch (_) {}
+    }
+    updateSettingsByokUi();
+    return clean;
+  }
+
+  function maskGeminiKey(key) {
+    if (!key || key.length < 10) return key || '';
+    return `${key.slice(0, 6)}••••••${key.slice(-4)}`;
+  }
+
+  function updateSettingsByokUi() {
+    const key = getUserGeminiKey();
+    const badge = document.getElementById('settingsByokBadge');
+    const input = document.getElementById('settingsByokInput');
+    const clearBtn = document.getElementById('settingsByokClearBtn');
+    const knowledgeStatus = document.getElementById('settingsAiKnowledgeStatus');
+    if (badge) {
+      badge.textContent = key ? 'ACTIVE (BYOK)' : 'NOT SET';
+      badge.classList.toggle('on', Boolean(key));
+    }
+    if (input) {
+      input.value = '';
+      input.placeholder = key ? `Saved: ${maskGeminiKey(key)}` : 'Paste Gemini key (AIza...)';
+    }
+    if (clearBtn) {
+      clearBtn.hidden = !key;
+    }
+    if (knowledgeStatus) {
+      const synCount = Object.keys(globalAiKnowledge.synonyms || {}).length;
+      const learnedCount =
+        Object.keys(globalAiKnowledge.learnedQueries || {}).length +
+        Object.keys(localLearnedAiQueries || {}).length;
+      knowledgeStatus.textContent = `Global AI Index: ${synCount} intents • ${learnedCount} learned`;
+    }
+  }
+
+  function openAiByokModal(query) {
+    pendingAiFindQuery = query;
+    const modal = document.getElementById('aiByokModal');
+    const keyInput = document.getElementById('aiByokKeyInput');
+    const dontAsk = document.getElementById('aiByokDontAskCheck');
+    if (keyInput) {
+      keyInput.value = '';
+      keyInput.type = 'password';
+    }
+    if (dontAsk) {
+      dontAsk.checked = localStorage.getItem(BYOK_PROMPT_DISMISSED_KEY) === 'true';
+    }
+    if (modal) modal.classList.add('show');
+  }
+
+  function closeAiByokModal() {
+    const modal = document.getElementById('aiByokModal');
+    if (modal) modal.classList.remove('show');
+  }
+
+  function tokenizeAiQuery(text) {
+    return String(text || '')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+      .split(/\s+/)
+      .filter((t) => t.length >= 2);
+  }
+
+  function parseAiJsonResponse(rawText) {
+    const clean = String(rawText || '').trim();
+    if (!clean) return null;
+    try {
+      return JSON.parse(clean);
+    } catch (_) {
+      const firstBrace = clean.indexOf('{');
+      const lastBrace = clean.lastIndexOf('}');
+      if (firstBrace >= 0 && lastBrace > firstBrace) {
+        try {
+          return JSON.parse(clean.slice(firstBrace, lastBrace + 1));
+        } catch (__) {}
+      }
+      return null;
+    }
+  }
+
+  function resolveCatalogChannelsByNames(names, pool) {
+    const byLower = new Map();
+    pool.forEach((ch) => {
+      const lower = String(ch.name || '').toLowerCase();
+      if (lower && !byLower.has(lower)) byLower.set(lower, ch);
+    });
+    const matched = [];
+    const seenUrls = new Set();
+    (Array.isArray(names) ? names : []).forEach((candidate) => {
+      const candStr = String(candidate || '').trim();
+      if (!candStr) return;
+      const candLower = candStr.toLowerCase();
+      const hit =
+        byLower.get(candLower) ||
+        pool.find((c) => {
+          const n = String(c.name || '').toLowerCase();
+          return n.includes(candLower) || candLower.includes(n);
+        });
+      if (hit && !seenUrls.has(hit.url)) {
+        seenUrls.add(hit.url);
+        matched.push(hit);
+      }
+    });
+    return matched.slice(0, 8);
+  }
+
+  function runTier1LocalSmartSearch(rawQuery, pool) {
+    const qLower = String(rawQuery || '').trim().toLowerCase();
+    const baseSynonyms = {
+      cricket: ['sports', 't sports', 'gtv', 'star sports', 'ptv', 'willow', 'ten', 'sony'],
+      football: ['sports', 'bein', 'espn', 'sky', 'premier', 'fox', 'sony'],
+      match: ['sports', 'live', 't sports', 'star', 'ptv'],
+      news: ['news', 'somoy', 'jamuna', 'ekattor', 'bbc', 'cnn', 'al jazeera', '24'],
+      cartoon: ['kids', 'nick', 'disney', 'cartoon', 'pogo', 'duronto', 'anime'],
+      kids: ['kids', 'cartoon', 'disney', 'nick', 'pogo', 'duronto'],
+      music: ['music', 'mtv', 'vh1', '9xm', 'gan', 'sangeet'],
+      bangla: ['bangla', 'bd', 'somoy', 'jamuna', 'channel i', 'atn', 'ntv', 'rtv', 'gtv'],
+      movie: ['movie', 'cinema', 'film', 'hbo', 'star gold', 'sony max', 'zee cinema'],
+    };
+
+    if (!qLower) {
+      const top = [...pool]
+        .sort((a, b) => {
+          let sa = 0;
+          let sb = 0;
+          if (a.isLive) sa += 4;
+          if (b.isLive) sb += 4;
+          if (isFavoriteName(a.name)) sa += 6;
+          if (isFavoriteName(b.name)) sb += 6;
+          if (getChannelHealthStatus(a.url) === 'live') sa += 3;
+          if (getChannelHealthStatus(b.url) === 'live') sb += 3;
+          return sb - sa;
+        })
+        .slice(0, 6);
+      return {
+        channels: top,
+        summary: 'Recommended Live & Trending Channels',
+        tierLabel: 'LOCAL SMART',
+        tierClass: '',
+      };
+    }
+
+    // Check learned cache (device-local first, then global GitHub knowledge pack)
+    const learnedMap = {
+      ...(globalAiKnowledge.learnedQueries || {}),
+      ...(localLearnedAiQueries || {}),
+    };
+    const exactLearned = learnedMap[qLower];
+    if (exactLearned && Array.isArray(exactLearned.channels) && exactLearned.channels.length > 0) {
+      const cachedHits = resolveCatalogChannelsByNames(exactLearned.channels, pool);
+      if (cachedHits.length > 0) {
+        const isLocalCache = Boolean(localLearnedAiQueries[qLower]);
+        return {
+          channels: cachedHits,
+          summary: `Instant match from ${isLocalCache ? 'your cached AI memory' : 'Global AI Knowledge'} for "${rawQuery}"`,
+          tierLabel: isLocalCache ? 'LOCAL AI CACHE' : 'GLOBAL KNOWLEDGE',
+          tierClass: '',
+        };
+      }
+    }
+
+    const rawTokens = tokenizeAiQuery(qLower);
+    const mergedSynonyms = { ...baseSynonyms, ...(globalAiKnowledge.synonyms || {}) };
+    const expandedTokens = new Set(rawTokens);
+
+    rawTokens.forEach((tok) => {
+      Object.entries(mergedSynonyms).forEach(([k, syns]) => {
+        if (tok === k || (tok.length >= 3 && (tok.includes(k) || k.includes(tok)))) {
+          (Array.isArray(syns) ? syns : []).forEach((s) => expandedTokens.add(String(s).toLowerCase()));
+        }
+      });
+    });
+
+    // Check group keywords from global knowledge
+    const groupChannels = new Set();
+    Object.entries(globalAiKnowledge.groupKeywords || {}).forEach(([gName, chNames]) => {
+      if (rawTokens.some((tok) => gName.includes(tok))) {
+        (Array.isArray(chNames) ? chNames : []).forEach((n) => groupChannels.add(String(n).toLowerCase()));
+      }
+    });
+
+    const scored = pool.map((ch) => {
+      const nameL = String(ch.name || '').toLowerCase();
+      const groupL = String(ch.group || '').toLowerCase();
+      let score = 0;
+      if (nameL.includes(qLower)) score += 14;
+      if (groupL.includes(qLower)) score += 9;
+      if (groupChannels.has(nameL)) score += 5;
+      expandedTokens.forEach((tok) => {
+        if (nameL.includes(tok)) score += 5;
+        if (groupL.includes(tok)) score += 4;
+      });
+      if (score > 0 && getChannelHealthStatus(ch.url) === 'live') score += 2;
+      return { ch, score };
+    });
+
+    scored.sort((a, b) => b.score - a.score);
+    const strong = scored.filter((x) => x.score >= 4).slice(0, 8).map((x) => x.ch);
+    if (strong.length > 0) {
+      return {
+        channels: strong,
+        summary: `Zero-credit smart matches for "${rawQuery}"`,
+        tierLabel: 'LOCAL SMART',
+        tierClass: '',
+      };
+    }
+    return null;
+  }
+
+  function buildCompactCatalogForAi(pool, rawQuery) {
+    const tokens = tokenizeAiQuery(rawQuery);
+    const ranked = [...pool]
+      .map((ch) => {
+        const hay = `${ch.name} ${ch.group}`.toLowerCase();
+        const boost = tokens.reduce((acc, t) => acc + (hay.includes(t) ? 5 : 0), 0);
+        return { ch, boost };
+      })
+      .sort((a, b) => b.boost - a.boost)
+      .slice(0, 180)
+      .map((x) => `${x.ch.name} [${x.ch.group || 'TV'}${x.ch.isMovie ? ', Movie' : ''}]`);
+    return ranked.join('\n');
+  }
+
+  async function tryTier2ChromeBuiltInAi(rawQuery, pool) {
+    const lmApi = window.LanguageModel || (window.ai && window.ai.languageModel);
+    if (!lmApi || typeof lmApi.create !== 'function') return null;
+    let session = null;
+    try {
+      if (typeof lmApi.availability === 'function') {
+        const avail = await lmApi.availability();
+        if (avail !== 'available' && avail !== 'readily') return null;
+      } else if (typeof lmApi.capabilities === 'function') {
+        const cap = await lmApi.capabilities();
+        if (!cap || (cap.available !== 'readily' && cap.available !== 'available')) return null;
+      }
+      session = await lmApi.create({
+        systemPrompt: 'You match IPTV channel requests against a catalog. Reply strictly in JSON: {"summary":"...","keywords":["..."],"matchedChannels":["exact channel name"]}.',
+      });
+      const compact = buildCompactCatalogForAi(pool, rawQuery);
+      const reply = await session.prompt(
+        `Query: "${rawQuery}"\nPick up to 8 exact channel names from the list below:\n${compact}`
+      );
+      const parsed = parseAiJsonResponse(reply);
+      if (!parsed || !Array.isArray(parsed.matchedChannels)) return null;
+      const matched = resolveCatalogChannelsByNames(parsed.matchedChannels, pool);
+      if (matched.length === 0) return null;
+      return {
+        channels: matched,
+        summary: String(parsed.summary || `On-device AI matches for "${rawQuery}"`),
+        keywords: Array.isArray(parsed.keywords) ? parsed.keywords : tokenizeAiQuery(rawQuery),
+        tierLabel: 'ON-DEVICE AI',
+        tierClass: '',
+        sourceKey: 'chrome_ai',
+      };
+    } catch (_) {
+      return null;
+    } finally {
+      if (session && typeof session.destroy === 'function') {
+        try { session.destroy(); } catch (_) {}
+      }
+    }
+  }
+
+  async function callUserByokGeminiJson(userKey, promptText) {
+    const models = ['gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+    let lastError = null;
+    for (const modelName of models) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20000);
+      try {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          signal: controller.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': userKey,
+          },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: promptText }] }],
+            generationConfig: {
+              temperature: 0.2,
+              responseMimeType: 'application/json',
+            },
+          }),
+        });
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          lastError = new Error(`Gemini API HTTP ${res.status}: ${errText.slice(0, 120)}`);
+          if (res.status === 400 || res.status === 401 || res.status === 403) {
+            throw lastError;
+          }
+          continue;
+        }
+        const json = await res.json();
+        const text =
+          json &&
+          json.candidates &&
+          json.candidates[0] &&
+          json.candidates[0].content &&
+          json.candidates[0].content.parts &&
+          json.candidates[0].content.parts[0] &&
+          json.candidates[0].content.parts[0].text;
+        if (text) return text;
+      } catch (err) {
+        lastError = err;
+        if (err && /HTTP (400|401|403)/.test(String(err.message))) throw err;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    throw lastError || new Error('Unable to reach Gemini API with your key.');
+  }
+
+  async function tryTier3UserByokSearch(rawQuery, pool, userKey) {
+    const compact = buildCompactCatalogForAi(pool, rawQuery);
+    const prompt = `You are ADMxTV's international IPTV channel finder.\nUser query: "${rawQuery}"\nReturn strict JSON ONLY: {"summary":"1 short sentence","keywords":["3 to 8 lowercase intent keywords"],"matchedChannels":["up to 8 exact names from Catalog"]}.\n\nCatalog:\n${compact}`;
+    const rawJson = await callUserByokGeminiJson(userKey, prompt);
+    const parsed = parseAiJsonResponse(rawJson);
+    if (!parsed) throw new Error('Invalid JSON returned by your Gemini key.');
+    const matched = resolveCatalogChannelsByNames(parsed.matchedChannels || [], pool);
+    return {
+      channels: matched,
+      summary: String(parsed.summary || `AI matches using your personal Gemini key`),
+      keywords: Array.isArray(parsed.keywords) ? parsed.keywords : tokenizeAiQuery(rawQuery),
+      tierLabel: 'YOUR GEMINI KEY',
+      tierClass: 'byok',
+      sourceKey: 'byok',
+    };
+  }
+
+  async function tryTier4FirebaseAiFallback(rawQuery, pool) {
+    const ready = await ensureFirebaseInitialized();
+    if (!ready || !fbSdk || !fbSdk.appMod) return null;
+    try {
+      const aiMod = await import('https://www.gstatic.com/firebasejs/13.4.0/firebase-ai.js');
+      const app = fbSdk.appMod.getApps().length > 0 ? fbSdk.appMod.getApp() : null;
+      if (!app || typeof aiMod.getAI !== 'function' || typeof aiMod.getGenerativeModel !== 'function') {
+        return null;
+      }
+      const backend = typeof aiMod.GoogleAIBackend === 'function' ? new aiMod.GoogleAIBackend() : undefined;
+      const aiInstance = backend ? aiMod.getAI(app, { backend }) : aiMod.getAI(app);
+      const compact = buildCompactCatalogForAi(pool, rawQuery);
+      const prompt = `You are ADMxTV's IPTV channel finder.\nUser query: "${rawQuery}"\nReturn strict JSON ONLY: {"summary":"1 short sentence","keywords":["3 to 8 lowercase intent keywords"],"matchedChannels":["up to 8 exact names from Catalog"]}.\n\nCatalog:\n${compact}`;
+
+      const modelNames = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
+      for (const modelName of modelNames) {
+        try {
+          const model = aiMod.getGenerativeModel(aiInstance, {
+            model: modelName,
+            generationConfig: {
+              temperature: 0.2,
+              responseMimeType: 'application/json',
+            },
+          });
+          const res = await model.generateContent(prompt);
+          const rawText = res && res.response && typeof res.response.text === 'function' ? res.response.text() : '';
+          const parsed = parseAiJsonResponse(rawText);
+          if (parsed && Array.isArray(parsed.matchedChannels)) {
+            const matched = resolveCatalogChannelsByNames(parsed.matchedChannels, pool);
+            if (matched.length > 0) {
+              return {
+                channels: matched,
+                summary: String(parsed.summary || `Learned & matched via Cloud AI for "${rawQuery}"`),
+                keywords: Array.isArray(parsed.keywords) ? parsed.keywords : tokenizeAiQuery(rawQuery),
+                tierLabel: 'CLOUD AI LEARNED',
+                tierClass: 'cloud',
+                sourceKey: 'firebase_ai',
+              };
+            }
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  async function saveAndShareAiDiscovery(rawQuery, result) {
+    if (!result || !Array.isArray(result.channels) || result.channels.length === 0) return;
+    const displayQuery = String(rawQuery || '').trim().slice(0, 100);
+    const normalizedQuery = displayQuery.toLowerCase();
+    if (normalizedQuery.length < 2) return;
+
+    const cleanKeywords = [...new Set(
+      (result.keywords || tokenizeAiQuery(normalizedQuery))
+        .map((k) => String(k || '').toLowerCase().trim())
+        .filter((k) => k.length >= 2 && k.length <= 40)
+    )].slice(0, 12);
+    if (cleanKeywords.length === 0) cleanKeywords.push(...tokenizeAiQuery(normalizedQuery).slice(0, 6));
+    if (cleanKeywords.length === 0) cleanKeywords.push(normalizedQuery.slice(0, 32));
+
+    const matchedNames = result.channels.map((c) => String(c.name || '').trim()).filter(Boolean).slice(0, 12);
+    if (matchedNames.length === 0) return;
+
+    // 1. Save locally so future lookups are 0 API cost immediately
+    localLearnedAiQueries[normalizedQuery] = {
+      keywords: cleanKeywords,
+      channels: matchedNames,
+      source: result.sourceKey || 'byok',
+      updatedAt: Date.now(),
+    };
+    try {
+      const keys = Object.keys(localLearnedAiQueries);
+      if (keys.length > 120) {
+        keys
+          .sort((a, b) => (localLearnedAiQueries[a].updatedAt || 0) - (localLearnedAiQueries[b].updatedAt || 0))
+          .slice(0, keys.length - 120)
+          .forEach((oldKey) => { delete localLearnedAiQueries[oldKey]; });
+      }
+      localStorage.setItem(AI_LEARNED_LOCAL_KEY, JSON.stringify(localLearnedAiQueries));
+      updateSettingsByokUi();
+    } catch (_) {}
+
+    // 2. Relay zero-PII discovery to Firestore pool + singleton index for GitHub Actions global sync
+    try {
+      const ready = await ensureFirebaseInitialized();
+      if (!ready || !fbDb || !fbSdk || !fbSdk.fsMod) return;
+      const { fsMod } = fbSdk;
+      const hashHex = (await sha256Hex(normalizedQuery)).slice(0, 32);
+      const poolId = `q_${hashHex}`;
+      const poolRef = fsMod.doc(fbDb, 'ai_knowledge_pool', poolId);
+      const source = ['byok', 'firebase_ai', 'chrome_ai'].includes(result.sourceKey) ? result.sourceKey : 'byok';
+
+      const snap = await fsMod.getDoc(poolRef).catch(() => null);
+      if (snap && snap.exists()) {
+        const curHits = Number((snap.data() || {}).hits) || 1;
+        await fsMod.updateDoc(poolRef, {
+          displayQuery,
+          intentKeywords: cleanKeywords,
+          matchedChannels: matchedNames,
+          source,
+          hits: curHits + 1,
+          updatedAt: fsMod.serverTimestamp(),
+        }).catch(() => {});
+      } else {
+        await fsMod.setDoc(poolRef, {
+          normalizedQuery,
+          displayQuery,
+          intentKeywords: cleanKeywords,
+          matchedChannels: matchedNames,
+          source,
+          hits: 1,
+          updatedAt: fsMod.serverTimestamp(),
+        }).catch(() => {});
+      }
+
+      const indexRef = fsMod.doc(fbDb, 'ai_knowledge_index', 'latest');
+      const idxSnap = await fsMod.getDoc(indexRef).catch(() => null);
+      let existingArr = [];
+      if (idxSnap && idxSnap.exists()) {
+        try {
+          const parsed = JSON.parse((idxSnap.data() || {}).entriesJson || '[]');
+          if (Array.isArray(parsed)) existingArr = parsed;
+        } catch (_) {}
+      }
+      const nextEntry = {
+        q: normalizedQuery,
+        kw: cleanKeywords.slice(0, 8),
+        ch: matchedNames.slice(0, 8),
+        src: source,
+        ts: Date.now(),
+      };
+      const filtered = existingArr.filter((e) => e && e.q !== normalizedQuery);
+      filtered.unshift(nextEntry);
+      let capped = filtered.slice(0, 40);
+      let serialized = JSON.stringify(capped);
+      while (serialized.length > 23500 && capped.length > 1) {
+        capped = capped.slice(0, capped.length - 1);
+        serialized = JSON.stringify(capped);
+      }
+      await fsMod.setDoc(indexRef, {
+        entriesJson: serialized,
+        updatedAt: fsMod.serverTimestamp(),
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
+  function renderAiSearchResultBanner({ rawQuery, summary, channels, tierLabel, tierClass }) {
+    if (!aiResultBanner || !aiResultTitle || !aiResultBody || !aiResultBadge) return;
+    aiResultBadge.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> AI FIND';
+    aiResultTitle.innerHTML = `${escapeHtml(summary)} <span class="ai-result-tier-pill ${escapeHtml(tierClass || '')}">${escapeHtml(tierLabel || 'LOCAL SMART')}</span>`;
+    aiResultBody.innerHTML = '';
+    if (!channels || channels.length === 0) {
+      aiResultBody.innerHTML = `<div style="font-size:12px;color:#94a3b8">No catalog match found for "${escapeHtml(rawQuery)}". Try a broader sport, language, or channel keyword.</div>`;
+    } else {
+      channels.forEach((ch) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'ai-pick-chip';
+        const st = getChannelHealthStatus(ch.url);
+        chip.innerHTML = `<span class="up-next-status-dot ${st}"></span> ${escapeHtml(ch.name)} <span style="font-size:10px;color:#94a3b8">(${escapeHtml(ch.group || 'TV')})</span>`;
+        chip.onclick = () => {
+          const list = getCurrentChannelList();
+          const idx = list.findIndex((item) => item.url === ch.url);
+          playChannelFromList(ch, idx >= 0 ? idx : 0);
+        };
+        aiResultBody.appendChild(chip);
+      });
+    }
+    aiResultBanner.hidden = false;
+  }
+
+  async function runWebSmartAiFind(options = {}) {
+    const skipPromptCheck = Boolean(options && options.skipPromptCheck);
+    const forceByok = Boolean(options && options.forceByok);
+    const rawQuery = (typeof options.overrideQuery === 'string'
+      ? options.overrideQuery
+      : document.getElementById('channelSearch').value
+    ).trim();
+
     if (window.AndroidADMxTV && typeof window.AndroidADMxTV.openAiSearch === 'function') {
       if (rawQuery) saveSearchHistoryTerm(rawQuery);
       window.AndroidADMxTV.openAiSearch(rawQuery);
@@ -3390,80 +3949,130 @@ function setupEvents() {
       return;
     }
 
-    const intentSynonyms = {
-      cricket: ['sports', 't sports', 'gtv', 'star sports', 'ptv', 'willow', 'ten', 'sony'],
-      football: ['sports', 'bein', 'espn', 'sky', 'premier', 'fox', 'sony'],
-      match: ['sports', 'live', 't sports', 'star', 'ptv'],
-      news: ['news', 'somoy', 'jamuna', 'ekattor', 'bbc', 'cnn', 'al jazeera', '24'],
-      cartoon: ['kids', 'nick', 'disney', 'cartoon', 'pogo', 'duronto', 'anime'],
-      kids: ['kids', 'cartoon', 'disney', 'nick', 'pogo', 'duronto'],
-      music: ['music', 'mtv', 'vh1', '9xm', 'gan', 'sangeet'],
-      bangla: ['bangla', 'bd', 'somoy', 'jamuna', 'channel i', 'atn', 'ntv', 'rtv', 'gtv'],
-      movie: ['movie', 'cinema', 'film', 'hbo', 'star gold', 'sony max', 'zee cinema'],
-    };
-
-    const qLower = rawQuery.toLowerCase();
     if (rawQuery) saveSearchHistoryTerm(rawQuery);
-    const rawTokens = qLower.split(/\s+/).filter((t) => t.length >= 2);
-    const expandedTokens = new Set(rawTokens);
-    rawTokens.forEach((tok) => {
-      Object.entries(intentSynonyms).forEach(([k, syns]) => {
-        if (tok.includes(k) || k.includes(tok)) {
-          syns.forEach((s) => expandedTokens.add(s));
-        }
+
+    const userKey = getUserGeminiKey();
+    if (!skipPromptCheck && !userKey && rawQuery && localStorage.getItem(BYOK_PROMPT_DISMISSED_KEY) !== 'true') {
+      openAiByokModal(rawQuery);
+      return;
+    }
+
+    // Tier 1: Zero-Credit Local Smart Search + Global GitHub Knowledge Base
+    const tier1 = !forceByok ? runTier1LocalSmartSearch(rawQuery, pool) : null;
+    if (tier1 && (!userKey || tokenizeAiQuery(rawQuery).length < 3 || !rawQuery)) {
+      renderAiSearchResultBanner({
+        rawQuery,
+        summary: tier1.summary,
+        channels: tier1.channels,
+        tierLabel: tier1.tierLabel,
+        tierClass: tier1.tierClass,
       });
-    });
+      if (rawQuery) refreshCurrentChannelGrid(1);
+      return;
+    }
 
-    const scored = pool.map((ch) => {
-      const nameL = String(ch.name || '').toLowerCase();
-      const groupL = String(ch.group || '').toLowerCase();
-      let score = 0;
-      if (qLower && nameL.includes(qLower)) score += 12;
-      if (qLower && groupL.includes(qLower)) score += 7;
-      expandedTokens.forEach((tok) => {
-        if (nameL.includes(tok)) score += 5;
-        if (groupL.includes(tok)) score += 3;
-      });
-      if (!qLower) {
-        if (ch.isLive) score += 4;
-        if (isFavoriteName(ch.name)) score += 6;
-      }
-      if (getChannelHealthStatus(ch.url) === 'live') score += 3;
-      return { ch, score };
-    });
-
-    scored.sort((a, b) => b.score - a.score);
-    const picks = scored.filter((x) => x.score > 0).slice(0, 6).map((x) => x.ch);
-    const finalPicks = picks.length > 0 ? picks : pool.slice(0, 6);
-
+    // Show non-blocking loading banner while checking Chrome AI / BYOK / Cloud Fallback
     if (aiResultBanner && aiResultTitle && aiResultBody && aiResultBadge) {
-      aiResultBadge.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> AI FIND';
-      aiResultTitle.textContent = rawQuery
-        ? `Top smart matches for "${rawQuery}"`
-        : 'Recommended Live & Trending Channels';
+      aiResultBadge.innerHTML = '<i class="fas fa-spinner fa-spin"></i> AI FIND';
+      aiResultTitle.textContent = userKey
+        ? `Asking your Gemini key for "${rawQuery}"...`
+        : `Checking on-device & global AI for "${rawQuery}"...`;
       aiResultBody.innerHTML = '';
-      finalPicks.forEach((ch) => {
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = 'ai-pick-chip';
-        const st = getChannelHealthStatus(ch.url);
-        chip.innerHTML = `<span class="up-next-status-dot ${st}"></span> ${escapeHtml(ch.name)} <span style="font-size:10px;color:#94a3b8">(${escapeHtml(ch.group || 'TV')})</span>`;
-        chip.onclick = () => {
-          const list = getCurrentChannelList();
-          const idx = list.findIndex((item) => item.url === ch.url);
-          playChannelFromList(ch, idx >= 0 ? idx : 0);
-        };
-        aiResultBody.appendChild(chip);
-      });
       aiResultBanner.hidden = false;
     }
 
-    if (rawQuery) {
-      refreshCurrentChannelGrid(1);
+    // Tier 2: Chrome Built-in On-Device AI (0 credits)
+    if (!forceByok && !userKey) {
+      const tier2 = await tryTier2ChromeBuiltInAi(rawQuery, pool);
+      if (tier2 && tier2.channels.length > 0) {
+        renderAiSearchResultBanner({
+          rawQuery,
+          summary: tier2.summary,
+          channels: tier2.channels,
+          tierLabel: tier2.tierLabel,
+          tierClass: tier2.tierClass,
+        });
+        saveAndShareAiDiscovery(rawQuery, tier2);
+        if (rawQuery) refreshCurrentChannelGrid(1);
+        return;
+      }
     }
+
+    // Tier 3: User's Own Personal Gemini Key (BYOK — 0 developer credits)
+    if (userKey) {
+      try {
+        const tier3 = await tryTier3UserByokSearch(rawQuery, pool, userKey);
+        if (tier3.channels.length > 0) {
+          renderAiSearchResultBanner({
+            rawQuery,
+            summary: tier3.summary,
+            channels: tier3.channels,
+            tierLabel: tier3.tierLabel,
+            tierClass: tier3.tierClass,
+          });
+          saveAndShareAiDiscovery(rawQuery, tier3);
+          if (rawQuery) refreshCurrentChannelGrid(1);
+          return;
+        }
+        if (tier1) {
+          renderAiSearchResultBanner({
+            rawQuery,
+            summary: tier1.summary,
+            channels: tier1.channels,
+            tierLabel: tier1.tierLabel,
+            tierClass: tier1.tierClass,
+          });
+          if (rawQuery) refreshCurrentChannelGrid(1);
+          return;
+        }
+      } catch (err) {
+        showToast(err && err.message ? err.message : 'Your Gemini key call failed; checking free fallback');
+        if (tier1) {
+          renderAiSearchResultBanner({
+            rawQuery,
+            summary: tier1.summary,
+            channels: tier1.channels,
+            tierLabel: tier1.tierLabel,
+            tierClass: tier1.tierClass,
+          });
+          if (rawQuery) refreshCurrentChannelGrid(1);
+          return;
+        }
+      }
+    }
+
+    // Tier 4: Automatic Firebase AI Logic Fallback ONLY on 0 local/on-device matches (teaches global index)
+    if (aiResultTitle) {
+      aiResultTitle.textContent = `No local match yet — asking Cloud AI & teaching global index...`;
+    }
+    const tier4 = await tryTier4FirebaseAiFallback(rawQuery, pool);
+    if (tier4 && tier4.channels.length > 0) {
+      renderAiSearchResultBanner({
+        rawQuery,
+        summary: tier4.summary,
+        channels: tier4.channels,
+        tierLabel: tier4.tierLabel,
+        tierClass: tier4.tierClass,
+      });
+      saveAndShareAiDiscovery(rawQuery, tier4);
+      showToast('Learned new AI search intent for global catalog!');
+      if (rawQuery) refreshCurrentChannelGrid(1);
+      return;
+    }
+
+    // Final graceful empty state (or fallback to any broad token matches)
+    const fallbackPicks = tier1 ? tier1.channels : [];
+    renderAiSearchResultBanner({
+      rawQuery,
+      summary: fallbackPicks.length > 0 ? tier1.summary : `No exact catalog match for "${rawQuery}"`,
+      channels: fallbackPicks,
+      tierLabel: 'LOCAL SMART',
+      tierClass: '',
+    });
+    if (rawQuery) refreshCurrentChannelGrid(1);
   }
 
-  function runWebStreamAnalyze() {
+  async function runWebStreamAnalyze() {
     const ch = activePlayingChannel || getCurrentChannelList()[currentIndex];
     if (window.AndroidADMxTV && typeof window.AndroidADMxTV.analyzeCurrentChannel === 'function') {
       window.AndroidADMxTV.analyzeCurrentChannel(ch ? ch.name : 'Live Stream', ch ? ch.group : 'TV');
@@ -3486,26 +4095,128 @@ function setupEvents() {
       }
     } catch (_) {}
 
+    const userKey = getUserGeminiKey();
     if (aiResultBanner && aiResultTitle && aiResultBody && aiResultBadge) {
       aiResultBadge.innerHTML = '<i class="fas fa-chart-column"></i> STREAM ANALYZE';
-      aiResultTitle.textContent = `${ch.name} • ${ch.group || 'TV'}`;
+      aiResultTitle.innerHTML = `${escapeHtml(ch.name)} • ${escapeHtml(ch.group || 'TV')} <span class="ai-result-tier-pill ${userKey ? 'byok' : ''}">${userKey ? 'YOUR GEMINI KEY' : 'TELEMETRY'}</span>`;
       aiResultBody.innerHTML = `
         <div class="ai-diag-grid">
           <div class="ai-diag-card"><span>Stream Status</span><strong>${escapeHtml(st)} (${escapeHtml(latency)})</strong></div>
           <div class="ai-diag-card"><span>Protocol</span><strong>${escapeHtml(format)}</strong></div>
           <div class="ai-diag-card"><span>Resolution &amp; Tracks</span><strong>${escapeHtml(resStr)} &bull; ${levelsCount} lvl</strong></div>
           <div class="ai-diag-card"><span>Buffer Health</span><strong>${escapeHtml(String(bufferedSec))}s ahead</strong></div>
-        </div>`;
+        </div>
+        <div class="ai-insight-note" id="aiStreamInsightNote">${
+          userKey
+            ? '<i class="fas fa-spinner fa-spin"></i> Asking your personal Gemini key for broadcast &amp; stream context...'
+            : 'Add your personal free Gemini key in <strong>Settings &rarr; Personal Gemini Key (BYOK)</strong> for AI broadcast insights at 0 developer cost.'
+        }</div>`;
       aiResultBanner.hidden = false;
     }
+
+    if (userKey) {
+      try {
+        const insightPrompt = `Give a 2-sentence helpful viewer overview for IPTV channel "${ch.name}" (Category: ${ch.group || 'TV'}, Type: ${ch.isMovie ? 'Movie/VOD' : 'Live TV'}, Protocol: ${format}, Status: ${st}). Return JSON: {"insight":"..."}`;
+        const raw = await callUserByokGeminiJson(userKey, insightPrompt);
+        const parsed = parseAiJsonResponse(raw);
+        const noteEl = document.getElementById('aiStreamInsightNote');
+        if (noteEl && parsed && parsed.insight) {
+          noteEl.textContent = parsed.insight;
+        }
+      } catch (err) {
+        const noteEl = document.getElementById('aiStreamInsightNote');
+        if (noteEl) {
+          noteEl.textContent = `Could not fetch Gemini insight (${err && err.message ? err.message : 'network error'}).`;
+        }
+      }
+    }
   }
+
+  // Bind Settings BYOK card & Smart AI Setup Modal
+  updateSettingsByokUi();
+  const settingsByokSaveBtn = document.getElementById('settingsByokSaveBtn');
+  const settingsByokClearBtn = document.getElementById('settingsByokClearBtn');
+  const settingsByokInput = document.getElementById('settingsByokInput');
+  if (settingsByokSaveBtn && settingsByokInput) {
+    settingsByokSaveBtn.onclick = () => {
+      const saved = saveUserGeminiKey(settingsByokInput.value);
+      if (saved === null) {
+        showToast('Enter a valid Gemini API key starting with AIza...');
+      } else if (saved) {
+        showToast('Personal Gemini key saved on this device');
+      }
+    };
+  }
+  if (settingsByokClearBtn) {
+    settingsByokClearBtn.onclick = () => {
+      saveUserGeminiKey('');
+      showToast('Personal Gemini key removed');
+    };
+  }
+
+  const aiByokCloseBtn = document.getElementById('aiByokCloseBtn');
+  const aiByokToggleVisBtn = document.getElementById('aiByokToggleVisBtn');
+  const aiByokSaveAndSearchBtn = document.getElementById('aiByokSaveAndSearchBtn');
+  const aiByokSkipFreeBtn = document.getElementById('aiByokSkipFreeBtn');
+  const aiByokModalEl = document.getElementById('aiByokModal');
+
+  if (aiByokCloseBtn) aiByokCloseBtn.onclick = closeAiByokModal;
+  if (aiByokModalEl) {
+    aiByokModalEl.onclick = (e) => {
+      if (e.target === aiByokModalEl) closeAiByokModal();
+    };
+  }
+  if (aiByokToggleVisBtn) {
+    aiByokToggleVisBtn.onclick = () => {
+      const inp = document.getElementById('aiByokKeyInput');
+      if (!inp) return;
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      aiByokToggleVisBtn.innerHTML = show ? '<i class="fas fa-eye-slash"></i>' : '<i class="fas fa-eye"></i>';
+    };
+  }
+  if (aiByokSaveAndSearchBtn) {
+    aiByokSaveAndSearchBtn.onclick = () => {
+      const inp = document.getElementById('aiByokKeyInput');
+      const dontAsk = document.getElementById('aiByokDontAskCheck');
+      if (dontAsk && dontAsk.checked) {
+        try { localStorage.setItem(BYOK_PROMPT_DISMISSED_KEY, 'true'); } catch (_) {}
+      }
+      const saved = saveUserGeminiKey(inp ? inp.value : '');
+      if (!saved) {
+        showToast('Paste a valid Gemini key starting with AIza...');
+        return;
+      }
+      const q = pendingAiFindQuery !== null ? pendingAiFindQuery : document.getElementById('channelSearch').value.trim();
+      pendingAiFindQuery = null;
+      closeAiByokModal();
+      showToast('Gemini key saved locally!');
+      runWebSmartAiFind({ skipPromptCheck: true, forceByok: true, overrideQuery: q });
+    };
+  }
+  if (aiByokSkipFreeBtn) {
+    aiByokSkipFreeBtn.onclick = () => {
+      const dontAsk = document.getElementById('aiByokDontAskCheck');
+      if (dontAsk) {
+        try {
+          localStorage.setItem(BYOK_PROMPT_DISMISSED_KEY, dontAsk.checked ? 'true' : 'false');
+        } catch (_) {}
+      }
+      const q = pendingAiFindQuery !== null ? pendingAiFindQuery : document.getElementById('channelSearch').value.trim();
+      pendingAiFindQuery = null;
+      closeAiByokModal();
+      runWebSmartAiFind({ skipPromptCheck: true, overrideQuery: q });
+    };
+  }
+
+  window.__admxtvRefreshByokUi = updateSettingsByokUi;
 
   const aiSearchBtn = document.getElementById('aiSearchBtn');
   const analyzeBtn = document.getElementById('analyzeStreamBtn');
   const analyzeToolbarBtn = document.getElementById('analyzeToolbarBtn');
   if (aiSearchBtn) {
     aiSearchBtn.style.display = 'inline-flex';
-    aiSearchBtn.onclick = runWebSmartAiFind;
+    aiSearchBtn.onclick = () => runWebSmartAiFind();
   }
   if (analyzeBtn) {
     analyzeBtn.style.display = 'inline-flex';
@@ -4618,6 +5329,29 @@ function renderSearchHistory() {
   }
 }
 
+async function loadGlobalAiKnowledge() {
+  try {
+    const url = `${getRootPrefix()}data/ai-knowledge.json`;
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) return;
+    const json = await res.json();
+    if (json && typeof json === 'object') {
+      globalAiKnowledge = {
+        synonyms: json.synonyms && typeof json.synonyms === 'object' ? json.synonyms : {},
+        groupKeywords: json.groupKeywords && typeof json.groupKeywords === 'object' ? json.groupKeywords : {},
+        learnedQueries: json.learnedQueries && typeof json.learnedQueries === 'object' ? json.learnedQueries : {},
+        generatedAt: json.generatedAt || '',
+      };
+      try {
+        localStorage.setItem(AI_KNOWLEDGE_CACHE_KEY, JSON.stringify(globalAiKnowledge));
+      } catch (_) {}
+      if (typeof window.__admxtvRefreshByokUi === 'function') {
+        window.__admxtvRefreshByokUi();
+      }
+    }
+  } catch (_) {}
+}
+
 async function init() {
   registerADMxTVServiceWorker();
   bindVideoListeners();
@@ -4627,6 +5361,7 @@ async function init() {
   renderContinueWatching();
   updateCloudSyncUi();
   loadStreamStatusSnapshot();
+  loadGlobalAiKnowledge();
   if (!window.AndroidADMxTV) {
     ensureFirebaseInitialized();
   }
