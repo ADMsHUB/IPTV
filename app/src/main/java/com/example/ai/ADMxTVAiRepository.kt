@@ -468,24 +468,24 @@ class ADMxTVAiRepository {
     }
 
     companion object {
-        private val KEY_TOKEN_REGEX = Regex("(?:AIza[0-9A-Za-z_-]{16,}|AQ\\.[0-9A-Za-z._-]{16,})")
-
         fun normalizeApiKey(raw: String): String {
-            val stripped = raw
+            return raw
                 .replace(Regex("[\\u200B-\\u200D\\uFEFF\\r\\n\\t]"), "")
                 .trim()
                 .trim('\'', '"', '`')
                 .trim()
-            if (stripped.isEmpty()) return ""
-            KEY_TOKEN_REGEX.find(stripped)?.let { return it.value }
-            val compact = stripped.replace(Regex("\\s+"), "")
-            KEY_TOKEN_REGEX.find(compact)?.let { return it.value }
-            return compact
         }
 
         fun isValidByokFormat(raw: String): Boolean {
-            val clean = normalizeApiKey(raw)
-            return KEY_TOKEN_REGEX.matches(clean)
+            return normalizeApiKey(raw).isNotBlank()
+        }
+
+        fun explainValidationError(raw: String): String {
+            return if (normalizeApiKey(raw).isBlank()) {
+                "Paste your API key first."
+            } else {
+                ""
+            }
         }
     }
 }

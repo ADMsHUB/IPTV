@@ -708,7 +708,7 @@ fun AddAndSettingsDialog(
                                             byokInput = it
                                             byokValidationError = null
                                         },
-                                        placeholder = { Text("Paste personal Gemini API key (AIzaSy...)") },
+                                        placeholder = { Text("Paste your API key") },
                                         textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
                                         isError = byokValidationError != null,
                                         singleLine = true,
@@ -742,22 +742,12 @@ fun AddAndSettingsDialog(
                                         Button(
                                             onClick = {
                                                 val clean = ADMxTVAiRepository.normalizeApiKey(byokInput)
-                                                when {
-                                                    clean.isBlank() -> {
-                                                        byokValidationError = "Paste your Gemini API key first (starts with AIza, capital i)."
-                                                    }
-                                                    !ADMxTVAiRepository.isValidByokFormat(clean) -> {
-                                                        byokValidationError = if (clean.startsWith("Alza")) {
-                                                            "Keys start with \"AIza\" (capital i, not L). Check the 2nd letter."
-                                                        } else {
-                                                            "Invalid Gemini key format. Keys start with AIza (capital i)."
-                                                        }
-                                                    }
-                                                    else -> {
-                                                        byokValidationError = null
-                                                        byokInput = clean
-                                                        onSaveUserGeminiKey(clean)
-                                                    }
+                                                if (clean.isBlank()) {
+                                                    byokValidationError = ADMxTVAiRepository.explainValidationError(byokInput)
+                                                } else {
+                                                    byokValidationError = null
+                                                    byokInput = clean
+                                                    onSaveUserGeminiKey(clean)
                                                 }
                                             },
                                             colors = ButtonDefaults.buttonColors(
@@ -1227,7 +1217,7 @@ fun ByokGeminiKeyDialog(
                         validationError = null
                     },
                     label = { Text("Personal Gemini API Key (Optional)") },
-                    placeholder = { Text("AIzaSy... (starts with capital i)") },
+                    placeholder = { Text("Paste your API key") },
                     textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
                     isError = validationError != null,
                     singleLine = true,
@@ -1303,21 +1293,11 @@ fun ByokGeminiKeyDialog(
                     Button(
                         onClick = {
                             val clean = ADMxTVAiRepository.normalizeApiKey(apiKeyInput)
-                            when {
-                                clean.isBlank() -> {
-                                    validationError = "Paste your Gemini API key first (starts with AIza, capital i)."
-                                }
-                                !ADMxTVAiRepository.isValidByokFormat(clean) -> {
-                                    validationError = if (clean.startsWith("Alza")) {
-                                        "Keys start with \"AIza\" (capital i, not L). Check the 2nd letter."
-                                    } else {
-                                        "Invalid Gemini key format. Keys start with AIza (capital i)."
-                                    }
-                                }
-                                else -> {
-                                    validationError = null
-                                    onSaveAndSearch(clean)
-                                }
+                            if (clean.isBlank()) {
+                                validationError = ADMxTVAiRepository.explainValidationError(apiKeyInput)
+                            } else {
+                                validationError = null
+                                onSaveAndSearch(clean)
                             }
                         },
                         enabled = trimmed.isNotEmpty(),

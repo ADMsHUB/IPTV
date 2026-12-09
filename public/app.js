@@ -3455,33 +3455,21 @@ function setupEvents() {
   let byokOpenedFromLiveTranslate = false;
 
   function normalizeGeminiApiKey(rawKey) {
-    const stripped = String(rawKey || '')
+    return String(rawKey || '')
       .replace(/[\u200B-\u200D\uFEFF\r\n\t]/g, '')
       .trim()
       .replace(/^['"`]+|['"`]+$/g, '')
       .trim();
-    if (!stripped) return '';
-    const directMatch = stripped.match(/(?:AIza[0-9A-Za-z_-]{16,}|AQ\.[0-9A-Za-z._-]{16,})/);
-    if (directMatch) return directMatch[0];
-    const compact = stripped.replace(/\s+/g, '');
-    const compactMatch = compact.match(/(?:AIza[0-9A-Za-z_-]{16,}|AQ\.[0-9A-Za-z._-]{16,})/);
-    return compactMatch ? compactMatch[0] : compact;
   }
 
   function isValidGeminiApiKey(key) {
-    const normalized = normalizeGeminiApiKey(key);
-    return /^(?:AIza[0-9A-Za-z_-]{16,}|AQ\.[0-9A-Za-z._-]{16,})$/.test(normalized);
+    return normalizeGeminiApiKey(key).length > 0;
   }
 
   function explainGeminiKeyValidationError(rawKey) {
-    const clean = normalizeGeminiApiKey(rawKey);
-    if (!clean) {
-      return 'Please paste your Gemini API key from Google AI Studio first.';
-    }
-    if (/^Alza/i.test(clean)) {
-      return 'Gemini keys start with "AIza" (capital i, not L). Copy & paste your key directly from Google AI Studio.';
-    }
-    return 'Invalid Gemini key format. Paste the full API key from Google AI Studio (starts with AIza...).';
+    return normalizeGeminiApiKey(rawKey).length === 0
+      ? 'Please paste your API key first.'
+      : '';
   }
 
   function getUserGeminiKey() {
@@ -3531,7 +3519,7 @@ function setupEvents() {
     }
     if (input) {
       input.value = '';
-      input.placeholder = key ? `Saved: ${maskGeminiKey(key)}` : 'Paste Gemini key (AIzaSy...)';
+      input.placeholder = key ? `Saved: ${maskGeminiKey(key)}` : 'Paste your API key';
     }
     if (clearBtn) {
       clearBtn.hidden = !key;
@@ -4246,7 +4234,7 @@ function setupEvents() {
     settingsByokSaveBtn.onclick = () => {
       const raw = settingsByokInput.value;
       if (!String(raw || '').trim()) {
-        showToast('Paste your Gemini API key first (or tap Clear to remove saved key)');
+        showToast('Please paste your API key first (or tap Clear to remove saved key)');
         settingsByokInput.focus();
         return;
       }
