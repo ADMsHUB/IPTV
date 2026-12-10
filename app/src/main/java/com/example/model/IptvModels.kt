@@ -48,7 +48,9 @@ data class Channel(
     val tmdbRating: String = "",
     val playlistId: String? = null,
     val userAgent: String? = null,
-    val referrer: String? = null
+    val referrer: String? = null,
+    val tvgId: String = "",
+    val tvgName: String = ""
 )
 
 data class CustomPlaylist(

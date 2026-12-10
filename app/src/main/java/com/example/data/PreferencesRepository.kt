@@ -10,6 +10,7 @@ import com.example.model.CustomPlaylist
 import com.example.model.LearnedAiQueryEntry
 import com.example.model.PlaybackPosition
 import com.example.model.PreviewPlacement
+import com.example.model.ShowReminder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
@@ -36,6 +37,8 @@ class PreferencesRepository(private val context: Context) {
         val USER_GEMINI_KEY = stringPreferencesKey("user_gemini_api_key")
         val BYOK_PROMPT_DISMISSED = booleanPreferencesKey("byok_prompt_dismissed")
         val AI_LEARNED_QUERIES = stringPreferencesKey("ai_learned_queries_json")
+        val CUSTOM_XMLTV_URLS = stringPreferencesKey("custom_xmltv_urls_json")
+        val SHOW_REMINDERS = stringPreferencesKey("show_reminders_json")
     }
 
     val favoritesFlow: Flow<List<String>> = context.admxtvDataStore.data.map { prefs ->
@@ -91,6 +94,14 @@ class PreferencesRepository(private val context: Context) {
 
     val learnedAiQueriesFlow: Flow<Map<String, LearnedAiQueryEntry>> = context.admxtvDataStore.data.map { prefs ->
         decodeLearnedQueries(prefs[Keys.AI_LEARNED_QUERIES])
+    }
+
+    val customXmltvUrlsFlow: Flow<List<String>> = context.admxtvDataStore.data.map { prefs ->
+        decodeStringList(prefs[Keys.CUSTOM_XMLTV_URLS])
+    }
+
+    val remindersFlow: Flow<List<ShowReminder>> = context.admxtvDataStore.data.map { prefs ->
+        decodeReminders(prefs[Keys.SHOW_REMINDERS])
     }
 
     val settingsFlow: Flow<AppSettings> = context.admxtvDataStore.data.map { prefs ->
@@ -245,6 +256,54 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun addCustomXmltvUrl(url: String) {
+        val clean = url.trim()
+        if (clean.isBlank()) return
+        context.admxtvDataStore.edit { prefs ->
+            val list = decodeStringList(prefs[Keys.CUSTOM_XMLTV_URLS]).toMutableList()
+            if (list.none { it.equals(clean, ignoreCase = true) }) {
+                list.add(clean)
+                prefs[Keys.CUSTOM_XMLTV_URLS] = JSONArray(list).toString()
+            }
+        }
+    }
+
+    suspend fun removeCustomXmltvUrl(url: String) {
+        context.admxtvDataStore.edit { prefs ->
+            val list = decodeStringList(prefs[Keys.CUSTOM_XMLTV_URLS])
+                .filterNot { it.equals(url, ignoreCase = true) }
+            prefs[Keys.CUSTOM_XMLTV_URLS] = JSONArray(list).toString()
+        }
+    }
+
+    suspend fun saveReminder(reminder: ShowReminder) {
+        context.admxtvDataStore.edit { prefs ->
+            val now = System.currentTimeMillis()
+            val list = decodeReminders(prefs[Keys.SHOW_REMINDERS])
+                .filter { it.endTimeMs > now && it.id != reminder.id }
+                .toMutableList()
+            list.add(reminder)
+            prefs[Keys.SHOW_REMINDERS] = encodeReminders(list.sortedBy { it.startTimeMs })
+        }
+    }
+
+    suspend fun removeReminder(reminderId: String) {
+        context.admxtvDataStore.edit { prefs ->
+            val list = decodeReminders(prefs[Keys.SHOW_REMINDERS])
+                .filterNot { it.id == reminderId }
+            prefs[Keys.SHOW_REMINDERS] = encodeReminders(list)
+        }
+    }
+
+    suspend fun markReminderTriggered(reminderId: String) {
+        context.admxtvDataStore.edit { prefs ->
+            val list = decodeReminders(prefs[Keys.SHOW_REMINDERS]).map { r ->
+                if (r.id == reminderId) r.copy(triggered = true) else r
+            }
+            prefs[Keys.SHOW_REMINDERS] = encodeReminders(list)
+        }
+    }
+
     suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
         context.admxtvDataStore.edit { prefs ->
             val current = AppSettings(
@@ -372,5 +431,52 @@ class PreferencesRepository(private val context: Context) {
             root.put(q, obj)
         }
         return root.toString()
+    }
+
+    private fun decodeReminders(raw: String?): List<ShowReminder> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val now = System.currentTimeMillis()
+            (0 until arr.length()).mapNotNull { idx ->
+                val obj = arr.optJSONObject(idx) ?: return@mapNotNull null
+                val endMs = obj.optLong("endTimeMs", 0L)
+                if (endMs <= now - 3_600_000L) return@mapNotNull null
+                ShowReminder(
+                    id = obj.optString("id"),
+                    channelId = obj.optString("channelId"),
+                    channelName = obj.optString("channelName"),
+                    channelLogo = obj.optString("channelLogo"),
+                    streamUrl = obj.optString("streamUrl"),
+                    programTitle = obj.optString("programTitle"),
+                    startTimeMs = obj.optLong("startTimeMs", 0L),
+                    endTimeMs = endMs,
+                    notifyAtMs = obj.optLong("notifyAtMs", 0L),
+                    triggered = obj.optBoolean("triggered", false)
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun encodeReminders(list: List<ShowReminder>): String {
+        val arr = JSONArray()
+        list.forEach { r ->
+            arr.put(
+                JSONObject()
+                    .put("id", r.id)
+                    .put("channelId", r.channelId)
+                    .put("channelName", r.channelName)
+                    .put("channelLogo", r.channelLogo)
+                    .put("streamUrl", r.streamUrl)
+                    .put("programTitle", r.programTitle)
+                    .put("startTimeMs", r.startTimeMs)
+                    .put("endTimeMs", r.endTimeMs)
+                    .put("notifyAtMs", r.notifyAtMs)
+                    .put("triggered", r.triggered)
+            )
+        }
+        return arr.toString()
     }
 }

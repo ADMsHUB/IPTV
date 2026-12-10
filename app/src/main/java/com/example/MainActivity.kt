@@ -1,12 +1,16 @@
 package com.example
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -86,7 +90,10 @@ import com.example.data.FavoritesSyncRepository
 import com.example.data.M3uRepository
 import com.example.data.PreferencesRepository
 import com.example.data.resolveFirestoreInstance
+import com.example.epg.EpgReminderScheduler
 import com.example.model.AppExperienceMode
+import com.example.model.Channel
+import com.example.model.EpgProgram
 import com.example.model.PreviewPlacement
 import com.example.player.ADMxTVPlayerManager
 import com.example.player.ChannelPreviewPlayer
@@ -96,6 +103,8 @@ import com.example.ui.components.AppUpdateBanner
 import com.example.ui.components.ByokGeminiKeyDialog
 import com.example.ui.components.CenterPreviewPopup
 import com.example.ui.components.ChannelBrowserPanel
+import com.example.ui.components.EpgTimelineModal
+import com.example.ui.components.InAppShowReminderBanner
 import com.example.ui.components.LiveTranslationSheet
 import com.example.ui.components.NativePlayerStage
 import com.example.ui.components.NowPlayingBroadcastBar
@@ -120,11 +129,20 @@ import kotlinx.coroutines.flow.flowOf
 
 class MainActivity : ComponentActivity() {
 
+    private var latestIntentState = mutableStateOf<Intent?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        latestIntentState.value = intent
+    }
+
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Initialize Firebase App Check synchronously before any Firebase AI calls or ViewModels
         configureAppCheck(this, intent)
+        latestIntentState.value = intent
         enableEdgeToEdge()
 
         setContent {
@@ -214,11 +232,25 @@ class MainActivity : ComponentActivity() {
                                                 .use { it.readText() }
                                         }.getOrNull()
                                     },
-                                    firestoreDb = db
+                                    firestoreDb = db,
+                                    appContext = app.applicationContext
                                 )
                             }
                         }
                     )
+                    val activeIntent by latestIntentState
+                    LaunchedEffect(activeIntent, viewModel) {
+                        val i = activeIntent ?: return@LaunchedEffect
+                        val streamUrl = i.getStringExtra(EpgReminderScheduler.EXTRA_TUNE_STREAM_URL)
+                        val chId = i.getStringExtra(EpgReminderScheduler.EXTRA_TUNE_CHANNEL_ID)
+                        val chName = i.getStringExtra(EpgReminderScheduler.EXTRA_TUNE_CHANNEL_NAME)
+                        if (!streamUrl.isNullOrBlank() || !chId.isNullOrBlank() || !chName.isNullOrBlank()) {
+                            viewModel.handleExternalTuneIntent(streamUrl, chId, chName)
+                            i.removeExtra(EpgReminderScheduler.EXTRA_TUNE_STREAM_URL)
+                            i.removeExtra(EpgReminderScheduler.EXTRA_TUNE_CHANNEL_ID)
+                            i.removeExtra(EpgReminderScheduler.EXTRA_TUNE_CHANNEL_NAME)
+                        }
+                    }
                     ADMxTVMainScreen(
                         viewModel = viewModel,
                         isSignedIn = signedInUser != null,
@@ -289,6 +321,34 @@ private fun ADMxTVMainScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
+    var pendingReminderPair by remember { mutableStateOf<Pair<Channel, EpgProgram>?>(null) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val pair = pendingReminderPair
+        pendingReminderPair = null
+        if (pair != null) {
+            viewModel.toggleProgramReminder(pair.first, pair.second, notificationPermissionGranted = granted)
+        }
+    }
+
+    val requestToggleReminder: (Channel, EpgProgram) -> Unit = { ch, prog ->
+        val id = viewModel.reminderIdFor(ch, prog)
+        val alreadyExists = uiState.reminders.any { it.id == id }
+        if (alreadyExists || EpgReminderScheduler.hasNotificationPermission(context)) {
+            viewModel.toggleProgramReminder(
+                channel = ch,
+                program = prog,
+                notificationPermissionGranted = EpgReminderScheduler.hasNotificationPermission(context)
+            )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pendingReminderPair = ch to prog
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            viewModel.toggleProgramReminder(ch, prog, notificationPermissionGranted = true)
+        }
+    }
 
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
@@ -401,6 +461,14 @@ private fun ADMxTVMainScreen(
                             update = pendingUpdate,
                             onUpdateNow = { openUpdateDownload(pendingUpdate) },
                             onDismiss = viewModel::dismissUpdateBanner
+                        )
+                    }
+                    val activeReminder = uiState.activeInAppReminder
+                    if (activeReminder != null) {
+                        InAppShowReminderBanner(
+                            reminder = activeReminder,
+                            onWatchNow = { viewModel.tuneToReminderChannel(activeReminder) },
+                            onDismiss = viewModel::dismissInAppReminder
                         )
                     }
                 }
@@ -542,6 +610,11 @@ private fun ADMxTVMainScreen(
                         onSignInClick = onSignIn,
                         onCycleSort = viewModel::cycleSortMode,
                         onRefresh = { viewModel.loadAllPlaylists(forceRefresh = true) },
+                        epgProgramsByChannel = uiState.epgProgramsByChannel,
+                        epgClockMs = uiState.epgClockMs,
+                        activeReminderCount = uiState.reminders.size,
+                        isLoadingEpg = uiState.isLoadingEpg,
+                        onOpenEpgTimeline = { viewModel.setEpgTimelineOpen(true) },
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -636,6 +709,11 @@ private fun ADMxTVMainScreen(
                         onSignInClick = onSignIn,
                         onCycleSort = viewModel::cycleSortMode,
                         onRefresh = { viewModel.loadAllPlaylists(forceRefresh = true) },
+                        epgProgramsByChannel = uiState.epgProgramsByChannel,
+                        epgClockMs = uiState.epgClockMs,
+                        activeReminderCount = uiState.reminders.size,
+                        isLoadingEpg = uiState.isLoadingEpg,
+                        onOpenEpgTimeline = { viewModel.setEpgTimelineOpen(true) },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -765,6 +843,43 @@ private fun ADMxTVMainScreen(
             remainingSec = uiState.sleepRemainingSec,
             onSelectMinutes = viewModel::startSleepTimer,
             onDismiss = { viewModel.setSleepTimerOpen(false) }
+        )
+    }
+
+    if (uiState.isEpgTimelineOpen) {
+        val timelinePool = remember(
+            uiState.liveChannels,
+            uiState.mainChannels,
+            uiState.customPlaylistChannels,
+            uiState.activeCustomPlaylistId
+        ) {
+            if (uiState.activeCustomPlaylistId != null) {
+                uiState.customPlaylistChannels[uiState.activeCustomPlaylistId].orEmpty()
+            } else {
+                (uiState.liveChannels + uiState.mainChannels).distinctBy { it.streamUrl }
+            }
+        }
+        EpgTimelineModal(
+            channels = timelinePool,
+            favorites = uiState.favorites,
+            streamHealthMap = uiState.streamHealthMap,
+            epgProgramsByChannel = uiState.epgProgramsByChannel,
+            epgSources = uiState.epgSources,
+            reminders = uiState.reminders,
+            epgClockMs = uiState.epgClockMs,
+            isLoadingEpg = uiState.isLoadingEpg,
+            reminderIdResolver = viewModel::reminderIdFor,
+            onRefreshEpg = { viewModel.refreshEpgNow(silent = false) },
+            onAddCustomXmltv = viewModel::addCustomXmltvSource,
+            onRemoveCustomXmltv = viewModel::removeCustomXmltvSource,
+            onToggleReminder = requestToggleReminder,
+            onRemoveReminder = viewModel::removeReminderById,
+            onWatchChannel = { ch ->
+                viewModel.setEpgTimelineOpen(false)
+                viewModel.selectChannel(ch, fromUser = true)
+            },
+            onTuneToReminder = viewModel::tuneToReminderChannel,
+            onDismiss = { viewModel.setEpgTimelineOpen(false) }
         )
     }
 }

@@ -29,6 +29,17 @@ const USER_GEMINI_KEY_STORAGE = 'sf_user_gemini_key';
 const BYOK_PROMPT_DISMISSED_KEY = 'sf_byok_prompt_dismissed';
 const AI_KNOWLEDGE_CACHE_KEY = 'sf_ai_knowledge_cache_v1';
 const AI_LEARNED_LOCAL_KEY = 'sf_ai_learned_queries_v1';
+const CUSTOM_XMLTV_URLS_KEY = 'admxtv_custom_xmltv_urls';
+const SHOW_REMINDERS_KEY = 'admxtv_show_reminders';
+const EPG_PAST_WINDOW_MS = 2 * 60 * 60 * 1000;
+const EPG_FUTURE_WINDOW_MS = 24 * 60 * 60 * 1000;
+const EPG_REMINDER_LEAD_MS = 5 * 60 * 1000;
+const DEFAULT_PUBLIC_EPG_SOURCES = [
+  { id: 'pub_in1', label: 'South Asia & India Public EPG', url: 'https://epgshare01.online/epgshare01/epg_ripper_IN1.xml.gz', origin: 'PUBLIC_EPG' },
+  { id: 'pub_pk1', label: 'Regional Sports & PK Public EPG', url: 'https://epgshare01.online/epgshare01/epg_ripper_PK1.xml.gz', origin: 'PUBLIC_EPG' },
+  { id: 'pub_us_sports', label: 'US Sports Public EPG', url: 'https://epgshare01.online/epgshare01/epg_ripper_US_SPORTS1.xml.gz', origin: 'PUBLIC_EPG' },
+  { id: 'pub_uk1', label: 'UK & Global Sports Public EPG', url: 'https://epgshare01.online/epgshare01/epg_ripper_UK1.xml.gz', origin: 'PUBLIC_EPG' },
+];
 
 let globalAiKnowledge = (() => {
   try {
@@ -78,6 +89,36 @@ let streamLifecycleBound = false;
 let isPollingStreams = false;
 let lastStreamPollAt = 0;
 let viewAllExpanded = false;
+
+let discoveredPlaylistEpgUrls = [];
+let customXmltvUrls = (() => {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(CUSTOM_XMLTV_URLS_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed.filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u.trim())) : [];
+  } catch (_) {
+    return [];
+  }
+})();
+let showReminders = (() => {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SHOW_REMINDERS_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed.filter((r) => r && r.id && r.endTimeMs) : [];
+  } catch (_) {
+    return [];
+  }
+})();
+let epgSources = [];
+let epgProgramsByChannelKey = new Map();
+let activeInAppReminder = null;
+let epgTimelineOpen = false;
+let epgFilterMode = 'matched';
+let epgSearchQuery = '';
+let epgSourcesDrawerOpen = false;
+let epgDetailContext = null;
+let epgLoading = false;
+let epgLastUpdatedMs = 0;
+let epgClockTimer = null;
+let epgReminderTimer = null;
 
 const FIREBASE_BASE_CONFIG = {
   authDomain: 'livefyiptv.firebaseapp.com',
@@ -397,12 +438,33 @@ function sortMoviesList(list) {
   });
 }
 
+function registerDiscoveredPlaylistEpgUrl(rawAttr) {
+  if (!rawAttr) return;
+  String(rawAttr)
+    .split(',')
+    .map((u) => u.trim())
+    .filter((u) => /^https?:\/\//i.test(u))
+    .forEach((u) => {
+      if (!discoveredPlaylistEpgUrls.includes(u)) {
+        discoveredPlaylistEpgUrls.push(u);
+      }
+    });
+}
+
 function parseM3U(text, isLive, isMovie) {
   const channels = [];
   const normalized = text.replace(/#EXTINF:/g, '\n#EXTINF:').replace(/#EXTM3U/g, '\n#EXTM3U');
   const lines = normalized.split('\n').map((l) => l.trim()).filter(Boolean);
 
   for (let i = 0; i < lines.length; i++) {
+    if (lines[i].startsWith('#EXTM3U')) {
+      const hdr = lines[i];
+      const urlTvgMatch = hdr.match(/url-tvg="([^"]*)"/i);
+      if (urlTvgMatch && urlTvgMatch[1]) registerDiscoveredPlaylistEpgUrl(urlTvgMatch[1]);
+      const xTvgMatch = hdr.match(/x-tvg-url="([^"]*)"/i);
+      if (xTvgMatch && xTvgMatch[1]) registerDiscoveredPlaylistEpgUrl(xTvgMatch[1]);
+      continue;
+    }
     if (!lines[i].startsWith('#EXTINF:')) continue;
     const info = lines[i];
     let rawUrl = '';
@@ -442,6 +504,11 @@ function parseM3U(text, isLive, isMovie) {
     const logoMatch = info.match(/tvg-logo="([^"]*)"/i);
     let logo = logoMatch ? logoMatch[1].trim() : '';
 
+    const tvgIdMatch = info.match(/tvg-id="([^"]*)"/i);
+    const tvgId = tvgIdMatch ? tvgIdMatch[1].trim() : '';
+    const tvgNameMatch = info.match(/tvg-name="([^"]*)"/i);
+    const tvgName = tvgNameMatch ? tvgNameMatch[1].trim() : '';
+
     let group = isLive ? 'Sports' : isMovie ? 'Movies' : 'General';
     const groupMatches = info.match(/group-title="([^"]*)"/gi);
     if (groupMatches && groupMatches.length > 0) {
@@ -460,6 +527,8 @@ function parseM3U(text, isLive, isMovie) {
       logo,
       url,
       group,
+      tvgId,
+      tvgName,
       isLive: Boolean(isLive),
       isMovie: Boolean(isMovie),
       hasLogo: hasRealLogo,
@@ -542,6 +611,7 @@ async function loadPlaylists() {
       }
     }
 
+    loadEpgForCatalog(false);
     loadMoviesInBackground();
   } catch (_) {
     const lastMeta = await loadLastChannelMetadataFromCache();
@@ -652,6 +722,7 @@ async function loadCustomPlaylist(playlist) {
     const searchEl = document.getElementById('channelSearch');
     if (searchEl) searchEl.value = '';
     renderChannels(customPlaylistChannels, 1);
+    loadEpgForCatalog(false);
 
     document.querySelectorAll('.category-nav li').forEach((li) => li.classList.remove('active'));
     document.querySelectorAll('.playlist-card').forEach((c) => c.classList.toggle('active', c.dataset.id === playlist.id));
@@ -1203,6 +1274,14 @@ function renderChannels(list, page = 1) {
         playChannelFromList(ch, viewIdx);
       };
     } else {
+      const epgNow = getCurrentProgramForChannel(ch);
+      const epgPct = epgNow
+        ? Math.max(0, Math.min(100, ((Date.now() - epgNow.startTimeMs) / Math.max(1, epgNow.endTimeMs - epgNow.startTimeMs)) * 100))
+        : 0;
+      const epgHtml = epgNow
+        ? `<div class="channel-epg-now" title="${escapeHtml(epgNow.title)}">${escapeHtml(epgNow.title)}</div>
+           <div class="channel-epg-progress"><div class="channel-epg-progress-fill" style="width:${epgPct.toFixed(1)}%"></div></div>`
+        : '';
       card.className = 'channel-item' + (isActive ? ' active-channel' : '') + (isPreviewed ? ' preview-highlight' : '');
       card.innerHTML = `
         <div class="channel-logo-wrap">
@@ -1212,7 +1291,8 @@ function renderChannels(list, page = 1) {
           <button class="channel-fav-btn ${isFav ? 'active' : ''}" data-name="${safeName}" aria-label="Favorite ${safeName}"><i class="fas fa-heart"></i></button>
         </div>
         <div class="channel-title">${safeName}</div>
-        <div class="channel-group">${safeGroup}</div>`;
+        <div class="channel-group">${safeGroup}</div>
+        ${epgHtml}`;
       card.onclick = (e) => {
         if (suppressNextCardClick) {
           suppressNextCardClick = false;
@@ -4358,6 +4438,8 @@ function setupEvents() {
     analyzeBtn.onclick = runWebStreamAnalyze;
   }
 
+  setupEpgEvents();
+
   // Real-Time Speech-to-Speech Live Translation (Android Bridge -> Native Firebase AI Live, Browser -> BYOK WebSocket)
   const ltModal = document.getElementById('liveTranslateModal');
   const ltCloseBtn = document.getElementById('ltCloseBtn');
@@ -5802,6 +5884,939 @@ function renderSearchHistory() {
   }
 }
 
+// =========================================================
+// Interactive XMLTV Program Guide & 5-Minute Show Reminders
+// =========================================================
+
+function normalizeEpgChannelName(raw) {
+  const lower = String(raw || '')
+    .toLowerCase()
+    .replace(/&amp;/g, 'and')
+    .replace(/&/g, 'and')
+    .replace(/\[.*?\]|\(.*?\)/g, ' ');
+  const stripped = lower.replace(/\b(hd|fhd|uhd|4k|sd|tv|live|channel|bd|bangla|english|uk|us|usa|in|pk)\b/gi, ' ');
+  const compact = stripped.replace(/[^a-z0-9]+/g, '');
+  return compact || lower.replace(/[^a-z0-9]+/g, '');
+}
+
+function parseXmltvTimestampMs(raw) {
+  const s = String(raw || '').trim();
+  if (s.length < 12) return null;
+  const m = s.match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?(?:\s*([+-]\d{2}:?\d{2}|Z))?$/);
+  if (m) {
+    const year = m[1];
+    const mon = m[2];
+    const day = m[3];
+    const hh = m[4];
+    const mm = m[5];
+    const ss = m[6] || '00';
+    let tz = (m[7] || 'Z').trim();
+    if (tz && tz !== 'Z' && !tz.includes(':')) {
+      tz = `${tz.slice(0, 3)}:${tz.slice(3, 5)}`;
+    }
+    const ms = Date.parse(`${year}-${mon}-${day}T${hh}:${mm}:${ss}${tz || 'Z'}`);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  const iso = Date.parse(s);
+  return Number.isFinite(iso) ? iso : null;
+}
+
+function formatClockHhMm(ms) {
+  try {
+    return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  } catch (_) {
+    return '--:--';
+  }
+}
+
+function getAllLiveCatalogChannels() {
+  const seen = new Set();
+  const result = [];
+  [...allChannels, ...customPlaylistChannels].forEach((ch) => {
+    if (!ch || ch.isMovie || !ch.url || seen.has(ch.url)) return;
+    seen.add(ch.url);
+    result.push(ch);
+  });
+  return result;
+}
+
+function getCurrentProgramForChannel(ch, nowMs = Date.now()) {
+  if (!ch || ch.isMovie || !ch.url) return null;
+  const list = epgProgramsByChannelKey.get(ch.url);
+  if (!list || list.length === 0) return null;
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    if (nowMs >= p.startTimeMs && nowMs < p.endTimeMs) return p;
+  }
+  return null;
+}
+
+function updateVisibleChannelCardsEpg() {
+  if (!channelGrid) return;
+  const cards = channelGrid.querySelectorAll('.channel-item');
+  const nowMs = Date.now();
+  cards.forEach((card) => {
+    const url = card.dataset.url;
+    if (!url) return;
+    const ch = getAllLiveCatalogChannels().find((c) => c.url === url);
+    if (!ch) return;
+    const epgNow = getCurrentProgramForChannel(ch, nowMs);
+    let nowEl = card.querySelector('.channel-epg-now');
+    let progEl = card.querySelector('.channel-epg-progress');
+    if (epgNow) {
+      const pct = Math.max(0, Math.min(100, ((nowMs - epgNow.startTimeMs) / Math.max(1, epgNow.endTimeMs - epgNow.startTimeMs)) * 100));
+      if (!nowEl) {
+        nowEl = document.createElement('div');
+        nowEl.className = 'channel-epg-now';
+        card.appendChild(nowEl);
+      }
+      nowEl.textContent = epgNow.title;
+      nowEl.title = epgNow.title;
+      if (!progEl) {
+        progEl = document.createElement('div');
+        progEl.className = 'channel-epg-progress';
+        progEl.innerHTML = '<div class="channel-epg-progress-fill"></div>';
+        card.appendChild(progEl);
+      }
+      const fillEl = progEl.querySelector('.channel-epg-progress-fill');
+      if (fillEl) fillEl.style.width = `${pct.toFixed(1)}%`;
+    } else {
+      if (nowEl) nowEl.remove();
+      if (progEl) progEl.remove();
+    }
+  });
+}
+
+function buildEpgSourceList() {
+  const list = [];
+  const seenUrls = new Set();
+  const pushSrc = (id, label, url, origin) => {
+    const clean = String(url || '').trim();
+    if (!/^https?:\/\//i.test(clean) || seenUrls.has(clean)) return;
+    seenUrls.add(clean);
+    const prev = epgSources.find((s) => s.url === clean);
+    list.push({
+      id,
+      label,
+      url: clean,
+      origin,
+      programCount: prev ? prev.programCount : 0,
+      lastError: prev ? prev.lastError : '',
+    });
+  };
+  discoveredPlaylistEpgUrls.forEach((u, idx) => pushSrc(`pl_${idx}`, `Playlist EPG #${idx + 1}`, u, 'PLAYLIST_HEADER'));
+  customXmltvUrls.forEach((u, idx) => pushSrc(`cust_${idx}`, `Custom EPG #${idx + 1}`, u, 'CUSTOM_URL'));
+  DEFAULT_PUBLIC_EPG_SOURCES.forEach((s) => pushSrc(s.id, s.label, s.url, s.origin));
+  return list;
+}
+
+async function fetchXmltvTextWithGzipFallback(url) {
+  const tryUrl = async (targetUrl) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 22000);
+    try {
+      const res = await fetch(targetUrl, { signal: controller.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const buf = await res.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      const isGzip = (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) || /\.gz(\?|$)/i.test(url);
+      if (isGzip && bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
+        if (typeof DecompressionStream !== 'undefined') {
+          const ds = new DecompressionStream('gzip');
+          const stream = new Blob([buf]).stream().pipeThrough(ds);
+          return await new Response(stream).text();
+        }
+        throw new Error('GZIP unsupported in this browser');
+      }
+      return new TextDecoder('utf-8').decode(bytes);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  try {
+    return await tryUrl(url);
+  } catch (directErr) {
+    if (PROXY_URL) {
+      try {
+        return await tryUrl(`${PROXY_URL}?url=${encodeURIComponent(url)}`);
+      } catch (proxyErr) {
+        throw proxyErr;
+      }
+    }
+    throw directErr;
+  }
+}
+
+function buildEpgLookupIndex(catalog) {
+  const byTvgId = new Map();
+  const byNormName = new Map();
+  const addKey = (map, key, chUrl) => {
+    if (!key) return;
+    let set = map.get(key);
+    if (!set) {
+      set = new Set();
+      map.set(key, set);
+    }
+    set.add(chUrl);
+  };
+  catalog.forEach((ch) => {
+    if (ch.tvgId) {
+      addKey(byTvgId, ch.tvgId.trim().toLowerCase(), ch.url);
+    }
+    if (ch.tvgName) {
+      addKey(byNormName, normalizeEpgChannelName(ch.tvgName), ch.url);
+    }
+    if (ch.name) {
+      addKey(byNormName, normalizeEpgChannelName(ch.name), ch.url);
+    }
+  });
+  return { byTvgId, byNormName };
+}
+
+function parseXmltvDocument(xmlText, lookupIndex, windowStartMs, windowEndMs) {
+  const out = new Map();
+  if (!xmlText || !xmlText.includes('<')) return out;
+  const doc = new DOMParser().parseFromString(xmlText, 'text/xml');
+  if (!doc || doc.querySelector('parsererror')) return out;
+
+  const xmlChanMatches = new Map();
+  const channelNodes = doc.getElementsByTagName('channel');
+  for (let i = 0; i < channelNodes.length; i++) {
+    const chEl = channelNodes[i];
+    const xmlId = (chEl.getAttribute('id') || '').trim();
+    if (!xmlId) continue;
+    const matched = new Set();
+    const idHits = lookupIndex.byTvgId.get(xmlId.toLowerCase());
+    if (idHits) idHits.forEach((u) => matched.add(u));
+    const normIdHits = lookupIndex.byNormName.get(normalizeEpgChannelName(xmlId));
+    if (normIdHits) normIdHits.forEach((u) => matched.add(u));
+    const dns = chEl.getElementsByTagName('display-name');
+    for (let j = 0; j < dns.length; j++) {
+      const dn = (dns[j].textContent || '').trim();
+      const dnHits = lookupIndex.byNormName.get(normalizeEpgChannelName(dn));
+      if (dnHits) dnHits.forEach((u) => matched.add(u));
+    }
+    if (matched.size > 0) xmlChanMatches.set(xmlId, matched);
+  }
+
+  const progNodes = doc.getElementsByTagName('programme');
+  for (let i = 0; i < progNodes.length; i++) {
+    const pEl = progNodes[i];
+    const xmlChanId = (pEl.getAttribute('channel') || '').trim();
+    if (!xmlChanId) continue;
+    let targetUrls = xmlChanMatches.get(xmlChanId);
+    if (!targetUrls) {
+      const directSet = new Set();
+      const idHits = lookupIndex.byTvgId.get(xmlChanId.toLowerCase());
+      if (idHits) idHits.forEach((u) => directSet.add(u));
+      const normHits = lookupIndex.byNormName.get(normalizeEpgChannelName(xmlChanId));
+      if (normHits) normHits.forEach((u) => directSet.add(u));
+      if (directSet.size > 0) {
+        xmlChanMatches.set(xmlChanId, directSet);
+        targetUrls = directSet;
+      }
+    }
+    if (!targetUrls || targetUrls.size === 0) continue;
+
+    const startMs = parseXmltvTimestampMs(pEl.getAttribute('start'));
+    if (startMs === null) continue;
+    const parsedEnd = parseXmltvTimestampMs(pEl.getAttribute('stop'));
+    const endMs = parsedEnd && parsedEnd > startMs ? parsedEnd : startMs + 30 * 60 * 1000;
+    if (endMs < windowStartMs || startMs > windowEndMs) continue;
+
+    const titleEl = pEl.getElementsByTagName('title')[0];
+    const title = titleEl ? (titleEl.textContent || '').trim() : '';
+    if (!title) continue;
+    const descEl = pEl.getElementsByTagName('desc')[0];
+    const catEl = pEl.getElementsByTagName('category')[0];
+    const progObj = {
+      id: `${xmlChanId}|${startMs}|${title.toLowerCase()}`,
+      channelId: xmlChanId,
+      title,
+      description: descEl ? (descEl.textContent || '').trim() : '',
+      category: catEl ? (catEl.textContent || '').trim() : '',
+      startTimeMs: startMs,
+      endTimeMs: endMs,
+    };
+
+    targetUrls.forEach((u) => {
+      let bucket = out.get(u);
+      if (!bucket) {
+        bucket = [];
+        out.set(u, bucket);
+      }
+      bucket.push(progObj);
+    });
+  }
+  return out;
+}
+
+async function loadEpgForCatalog(forceRefresh = false) {
+  if (epgLoading) return;
+  if (!forceRefresh && epgLastUpdatedMs > 0 && Date.now() - epgLastUpdatedMs < 15 * 60 * 1000) {
+    return;
+  }
+  const liveCatalog = getAllLiveCatalogChannels();
+  epgSources = buildEpgSourceList();
+  if (liveCatalog.length === 0) return;
+
+  epgLoading = true;
+  updateEpgHeaderMetaUi();
+  if (epgSourcesDrawerOpen) renderEpgSourcesList();
+
+  try {
+    const nowMs = Date.now();
+    const windowStartMs = nowMs - EPG_PAST_WINDOW_MS;
+    const windowEndMs = nowMs + EPG_FUTURE_WINDOW_MS;
+    const lookupIndex = buildEpgLookupIndex(liveCatalog);
+
+    const merged = new Map();
+    const results = await Promise.all(
+      epgSources.map(async (src) => {
+        try {
+          const xmlText = await fetchXmltvTextWithGzipFallback(src.url);
+          const parsedMap = parseXmltvDocument(xmlText, lookupIndex, windowStartMs, windowEndMs);
+          let count = 0;
+          parsedMap.forEach((list) => { count += list.length; });
+          return {
+            source: { ...src, programCount: count, lastError: '' },
+            parsedMap,
+          };
+        } catch (err) {
+          return {
+            source: { ...src, programCount: 0, lastError: err && err.message ? err.message : 'Load failed' },
+            parsedMap: new Map(),
+          };
+        }
+      })
+    );
+
+    epgSources = results.map((r) => r.source);
+    results.forEach(({ parsedMap }) => {
+      parsedMap.forEach((list, chUrl) => {
+        let bucket = merged.get(chUrl);
+        if (!bucket) {
+          bucket = [];
+          merged.set(chUrl, bucket);
+        }
+        list.forEach((p) => {
+          if (!bucket.some((x) => x.startTimeMs === p.startTimeMs && x.title === p.title)) {
+            bucket.push(p);
+          }
+        });
+      });
+    });
+
+    merged.forEach((list) => list.sort((a, b) => a.startTimeMs - b.startTimeMs));
+    epgProgramsByChannelKey = merged;
+    epgLastUpdatedMs = Date.now();
+  } finally {
+    epgLoading = false;
+    updateEpgHeaderMetaUi();
+    updateVisibleChannelCardsEpg();
+    if (epgSourcesDrawerOpen) renderEpgSourcesList();
+    if (epgTimelineOpen) {
+      if (epgFilterMode === 'reminders') renderEpgRemindersPane();
+      else renderEpgTimeline();
+    }
+  }
+}
+
+function saveCustomXmltvUrlsStorage() {
+  try {
+    localStorage.setItem(CUSTOM_XMLTV_URLS_KEY, JSON.stringify(customXmltvUrls));
+  } catch (_) {}
+}
+
+function saveShowRemindersStorage() {
+  try {
+    localStorage.setItem(SHOW_REMINDERS_KEY, JSON.stringify(showReminders));
+  } catch (_) {}
+  updateEpgHeaderMetaUi();
+}
+
+function updateEpgHeaderMetaUi() {
+  const badge = document.getElementById('epgGuideReminderBadge');
+  const activeCount = showReminders.length;
+  if (badge) {
+    badge.textContent = String(activeCount);
+    badge.hidden = activeCount === 0;
+  }
+  const remFilterCount = document.getElementById('epgFilterRemCount');
+  if (remFilterCount) {
+    remFilterCount.textContent = activeCount > 0 ? `(${activeCount})` : '';
+  }
+  const metaEl = document.getElementById('epgHeadMeta');
+  if (metaEl) {
+    if (epgLoading) {
+      metaEl.textContent = 'Syncing XMLTV feeds...';
+    } else {
+      metaEl.textContent = `${epgProgramsByChannelKey.size} channels matched • ${activeCount} reminders`;
+    }
+  }
+  const refreshBtn = document.getElementById('epgRefreshBtn');
+  if (refreshBtn) {
+    const icon = refreshBtn.querySelector('i');
+    if (icon) icon.classList.toggle('fa-spin', epgLoading);
+  }
+}
+
+function renderEpgSourcesList() {
+  const container = document.getElementById('epgSourcesList');
+  if (!container) return;
+  container.innerHTML = '';
+  epgSources.forEach((src) => {
+    const row = document.createElement('div');
+    row.className = 'epg-source-item';
+    const isCustom = src.origin === 'CUSTOM_URL';
+    const statusCls = src.lastError ? 'err' : src.programCount > 0 ? 'ok' : '';
+    const statusText = src.lastError
+      ? src.lastError
+      : src.programCount > 0
+        ? `${src.programCount} shows`
+        : epgLoading
+          ? 'Syncing...'
+          : '0 matches';
+    row.innerHTML = `
+      <div style="min-width:0;flex:1">
+        <div style="font-weight:700;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(src.label)}</div>
+        <div style="font-size:10px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(src.url)}</div>
+      </div>
+      <span class="epg-source-status ${statusCls}">${escapeHtml(statusText)}</span>
+      ${isCustom ? `<button type="button" class="epg-icon-btn" style="width:26px;height:26px;color:#f87171" title="Remove source" aria-label="Remove source"><i class="fas fa-trash-alt"></i></button>` : ''}`;
+    if (isCustom) {
+      const delBtn = row.querySelector('button');
+      if (delBtn) {
+        delBtn.onclick = () => {
+          customXmltvUrls = customXmltvUrls.filter((u) => u !== src.url);
+          saveCustomXmltvUrlsStorage();
+          loadEpgForCatalog(true);
+        };
+      }
+    }
+    container.appendChild(row);
+  });
+}
+
+function renderEpgTimeline(scrollToNow = false) {
+  const scroller = document.getElementById('epgGridScroller');
+  const canvas = document.getElementById('epgTimelineCanvas');
+  const remPane = document.getElementById('epgRemindersPane');
+  if (!scroller || !canvas || !remPane) return;
+
+  scroller.hidden = false;
+  remPane.hidden = true;
+
+  const nowMs = Date.now();
+  const baseCatalog = getAllLiveCatalogChannels();
+  const q = epgSearchQuery.trim().toLowerCase();
+
+  let filtered = baseCatalog.filter((ch) => {
+    const progs = epgProgramsByChannelKey.get(ch.url) || [];
+    if (epgFilterMode === 'matched' && progs.length === 0) return false;
+    if (epgFilterMode === 'sports' && !/sport|cricket|football|soccer|ten|star sports|sony|ptv|t sports|willow|espn|bein/i.test(`${ch.group} ${ch.name}`)) return false;
+    if (epgFilterMode === 'favorites' && !isFavoriteName(ch.name)) return false;
+    if (!q) return true;
+    return ch.name.toLowerCase().includes(q)
+      || (ch.group || '').toLowerCase().includes(q)
+      || progs.some((p) => p.title.toLowerCase().includes(q));
+  });
+
+  if (epgFilterMode === 'matched' && filtered.length === 0 && baseCatalog.length > 0 && !epgLoading) {
+    filtered = baseCatalog.slice(0, 60);
+  }
+
+  if (filtered.length === 0) {
+    canvas.innerHTML = `<div class="epg-empty-box"><i class="fas fa-tv" style="font-size:24px;color:#22d3ee;margin-bottom:8px;display:block"></i>${
+      epgLoading ? 'Loading XMLTV channel schedules...' : 'No channels match the current TV Guide filter.'
+    }</div>`;
+    return;
+  }
+
+  const slotAnchorMs = nowMs - (nowMs % (30 * 60 * 1000)) - 60 * 60 * 1000; // 1h before current 30m slot
+  const windowEndMs = slotAnchorMs + 12 * 60 * 60 * 1000; // 12h timeline viewport
+  const PX_PER_MIN = 2.6;
+  const totalMinutes = (windowEndMs - slotAnchorMs) / 60000;
+  const trackWidthPx = Math.round(totalMinutes * PX_PER_MIN);
+  const nowOffsetPx = Math.max(0, Math.min(trackWidthPx, ((nowMs - slotAnchorMs) / 60000) * PX_PER_MIN));
+
+  const frag = document.createDocumentFragment();
+
+  // Header time ruler
+  const rulerRow = document.createElement('div');
+  rulerRow.className = 'epg-ruler-row';
+  const corner = document.createElement('div');
+  corner.className = 'epg-rail-corner';
+  corner.textContent = 'CHANNELS';
+  rulerRow.appendChild(corner);
+
+  const rulerTrack = document.createElement('div');
+  rulerTrack.className = 'epg-ruler-track';
+  rulerTrack.style.width = `${trackWidthPx}px`;
+
+  for (let t = slotAnchorMs; t < windowEndMs; t += 30 * 60 * 1000) {
+    const slot = document.createElement('div');
+    slot.className = 'epg-ruler-slot';
+    slot.style.width = `${Math.round(30 * PX_PER_MIN)}px`;
+    slot.textContent = formatClockHhMm(t);
+    rulerTrack.appendChild(slot);
+  }
+  const nowPill = document.createElement('span');
+  nowPill.className = 'epg-now-pill';
+  nowPill.style.left = `${nowOffsetPx}px`;
+  nowPill.textContent = 'NOW';
+  rulerTrack.appendChild(nowPill);
+  rulerRow.appendChild(rulerTrack);
+  frag.appendChild(rulerRow);
+
+  // Channel rows (cap at 140 for snappy DOM performance)
+  const remindedSet = new Set(showReminders.map((r) => `${r.channelUrl}|${r.startTimeMs}|${r.title}`));
+  const rowsToRender = filtered.slice(0, 140);
+
+  rowsToRender.forEach((ch) => {
+    const row = document.createElement('div');
+    row.className = 'epg-row';
+
+    const rail = document.createElement('div');
+    rail.className = 'epg-rail-cell';
+    rail.title = `Watch ${ch.name}`;
+    rail.innerHTML = `
+      <img src="${escapeHtml(ch.logo || DEFAULT_CHANNEL_LOGO)}" alt="" onerror="this.src='${DEFAULT_CHANNEL_LOGO}'">
+      <div class="epg-rail-meta">
+        <div class="epg-rail-name">${escapeHtml(ch.name)}</div>
+        <div class="epg-rail-group">${escapeHtml(ch.group || 'LIVE')}</div>
+      </div>`;
+    rail.onclick = () => {
+      closeEpgTimelineModal();
+      tuneToWebChannelObject(ch);
+    };
+    row.appendChild(rail);
+
+    const track = document.createElement('div');
+    track.className = 'epg-track';
+    track.style.width = `${trackWidthPx}px`;
+
+    const nowLine = document.createElement('div');
+    nowLine.className = 'epg-now-line';
+    nowLine.style.left = `${nowOffsetPx}px`;
+    track.appendChild(nowLine);
+
+    const progs = (epgProgramsByChannelKey.get(ch.url) || []).filter(
+      (p) => p.endTimeMs > slotAnchorMs && p.startTimeMs < windowEndMs
+    );
+
+    if (progs.length === 0) {
+      const block = document.createElement('div');
+      block.className = 'epg-prog-block placeholder';
+      block.style.left = '2px';
+      block.style.width = `${Math.max(180, Math.round(120 * PX_PER_MIN))}px`;
+      block.innerHTML = `
+        <div class="epg-prog-title">Live Broadcast • ${escapeHtml(ch.name)}</div>
+        <div class="epg-prog-time">No XMLTV schedule matched</div>`;
+      block.onclick = () => {
+        closeEpgTimelineModal();
+        tuneToWebChannelObject(ch);
+      };
+      track.appendChild(block);
+    } else {
+      progs.forEach((prog) => {
+        const visStart = Math.max(prog.startTimeMs, slotAnchorMs);
+        const visEnd = Math.min(prog.endTimeMs, windowEndMs);
+        const leftPx = Math.round(((visStart - slotAnchorMs) / 60000) * PX_PER_MIN);
+        const widthPx = Math.max(46, Math.round(((visEnd - visStart) / 60000) * PX_PER_MIN) - 3);
+        const isAiring = nowMs >= prog.startTimeMs && nowMs < prog.endTimeMs;
+        const isReminded = remindedSet.has(`${ch.url}|${prog.startTimeMs}|${prog.title}`);
+
+        const block = document.createElement('div');
+        block.className = 'epg-prog-block' + (isAiring ? ' airing' : '') + (isReminded ? ' reminded' : '');
+        block.style.left = `${leftPx}px`;
+        block.style.width = `${widthPx}px`;
+        const progressPct = isAiring
+          ? Math.max(0, Math.min(100, ((nowMs - prog.startTimeMs) / Math.max(1, prog.endTimeMs - prog.startTimeMs)) * 100))
+          : 0;
+        block.innerHTML = `
+          <div class="epg-prog-title">${isReminded ? '<i class="fas fa-bell" style="color:#f59e0b;margin-right:4px"></i>' : ''}${escapeHtml(prog.title)}</div>
+          <div class="epg-prog-time">${formatClockHhMm(prog.startTimeMs)} - ${formatClockHhMm(prog.endTimeMs)}</div>
+          ${isAiring ? `<div class="epg-prog-bar" style="width:${progressPct.toFixed(1)}%"></div>` : ''}`;
+        block.onclick = () => openEpgProgramDetail(ch, prog);
+        track.appendChild(block);
+      });
+    }
+
+    row.appendChild(track);
+    frag.appendChild(row);
+  });
+
+  canvas.innerHTML = '';
+  canvas.appendChild(frag);
+
+  if (scrollToNow) {
+    requestAnimationFrame(() => {
+      scroller.scrollLeft = Math.max(0, nowOffsetPx - 120);
+    });
+  }
+}
+
+function renderEpgRemindersPane() {
+  const scroller = document.getElementById('epgGridScroller');
+  const remPane = document.getElementById('epgRemindersPane');
+  if (!scroller || !remPane) return;
+
+  scroller.hidden = true;
+  remPane.hidden = false;
+  remPane.innerHTML = '';
+
+  const q = epgSearchQuery.trim().toLowerCase();
+  const list = showReminders.filter((r) =>
+    !q || r.title.toLowerCase().includes(q) || r.channelName.toLowerCase().includes(q)
+  );
+
+  if (list.length === 0) {
+    remPane.innerHTML = `<div class="epg-empty-box"><i class="fas fa-bell-slash" style="font-size:24px;color:#f59e0b;margin-bottom:8px;display:block"></i>No show reminders set yet. Tap any upcoming program in the TV Guide timeline to get alerted 5 minutes before it begins.</div>`;
+    return;
+  }
+
+  list.sort((a, b) => a.startTimeMs - b.startTimeMs).forEach((rem) => {
+    const card = document.createElement('div');
+    card.className = 'epg-rem-card';
+    card.innerHTML = `
+      <img src="${escapeHtml(rem.channelLogo || DEFAULT_CHANNEL_LOGO)}" alt="" onerror="this.src='${DEFAULT_CHANNEL_LOGO}'">
+      <div style="flex:1;min-width:0">
+        <div style="font-size:13px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(rem.title)}</div>
+        <div style="font-size:11px;color:#fbbf24">${escapeHtml(rem.channelName)} &bull; ${formatClockHhMm(rem.startTimeMs)} - ${formatClockHhMm(rem.endTimeMs)}</div>
+        <div style="font-size:10px;color:#94a3b8">${rem.notified ? 'Alert triggered' : 'Alerts 5 min before broadcast'}</div>
+      </div>
+      <button type="button" class="epg-rem-watch-btn" title="Watch channel"><i class="fas fa-play"></i></button>
+      <button type="button" class="epg-rem-dismiss-btn" title="Cancel reminder" aria-label="Cancel reminder"><i class="fas fa-trash-alt"></i></button>`;
+    const [watchBtn, delBtn] = card.querySelectorAll('button');
+    watchBtn.onclick = () => {
+      closeEpgTimelineModal();
+      tuneToWebReminderChannel(rem);
+    };
+    delBtn.onclick = () => {
+      showReminders = showReminders.filter((x) => x.id !== rem.id);
+      saveShowRemindersStorage();
+      renderEpgRemindersPane();
+    };
+    remPane.appendChild(card);
+  });
+}
+
+function openEpgProgramDetail(ch, prog) {
+  epgDetailContext = { ch, prog };
+  const modal = document.getElementById('epgProgramDetailModal');
+  if (!modal) return;
+  const nowMs = Date.now();
+  const isAiring = nowMs >= prog.startTimeMs && nowMs < prog.endTimeMs;
+  const isUpcoming = prog.startTimeMs > nowMs;
+  const isReminded = showReminders.some((r) => r.channelUrl === ch.url && r.startTimeMs === prog.startTimeMs && r.title === prog.title);
+
+  document.getElementById('epgDetailLogo').src = ch.logo || DEFAULT_CHANNEL_LOGO;
+  document.getElementById('epgDetailChannelName').textContent = ch.name;
+  document.getElementById('epgDetailWindow').textContent = `${formatClockHhMm(prog.startTimeMs)} - ${formatClockHhMm(prog.endTimeMs)}`;
+  const pill = document.getElementById('epgDetailStatusPill');
+  pill.textContent = isAiring ? 'LIVE NOW' : isUpcoming ? 'UPCOMING' : 'ENDED';
+  pill.classList.toggle('upcoming', isUpcoming);
+  document.getElementById('epgDetailTitle').textContent = prog.title;
+  document.getElementById('epgDetailSubtitle').textContent = prog.category || ch.group || '';
+  document.getElementById('epgDetailSubtitle').hidden = !(prog.category || ch.group);
+  document.getElementById('epgDetailDesc').textContent = prog.description || 'Live TV broadcast schedule entry from XMLTV program guide.';
+
+  const remindBtn = document.getElementById('epgDetailRemindBtn');
+  remindBtn.hidden = !isUpcoming;
+  remindBtn.innerHTML = isReminded
+    ? '<i class="fas fa-bell-slash"></i> Cancel Reminder'
+    : '<i class="fas fa-bell"></i> Remind Me (5m before)';
+
+  modal.classList.add('show');
+}
+
+function closeEpgProgramDetail() {
+  const modal = document.getElementById('epgProgramDetailModal');
+  if (modal) modal.classList.remove('show');
+  epgDetailContext = null;
+}
+
+async function toggleWebProgramReminder(ch, prog) {
+  if (!ch || !prog || prog.startTimeMs <= Date.now()) {
+    showToast('Only upcoming shows can have reminders.');
+    return;
+  }
+  const existingIdx = showReminders.findIndex(
+    (r) => r.channelUrl === ch.url && r.startTimeMs === prog.startTimeMs && r.title === prog.title
+  );
+  if (existingIdx >= 0) {
+    showReminders.splice(existingIdx, 1);
+    saveShowRemindersStorage();
+    showToast(`Reminder removed for "${prog.title}"`);
+  } else {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      try { await Notification.requestPermission(); } catch (_) {}
+    }
+    const id = `rem_${ch.url.length}_${prog.startTimeMs}_${prog.title.slice(0, 16).replace(/\W+/g, '')}`;
+    showReminders.push({
+      id,
+      channelUrl: ch.url,
+      channelName: ch.name,
+      channelLogo: ch.logo || DEFAULT_CHANNEL_LOGO,
+      title: prog.title,
+      startTimeMs: prog.startTimeMs,
+      endTimeMs: prog.endTimeMs,
+      notified: false,
+    });
+    saveShowRemindersStorage();
+    const minLeft = Math.max(0, Math.round((prog.startTimeMs - Date.now()) / 60000));
+    showToast(minLeft <= 5
+      ? `Reminder set: "${prog.title}" starts soon!`
+      : `Reminder set for 5 min before "${prog.title}"`);
+    checkDueShowReminders(Date.now());
+  }
+
+  closeEpgProgramDetail();
+  if (epgTimelineOpen) {
+    if (epgFilterMode === 'reminders') renderEpgRemindersPane();
+    else renderEpgTimeline();
+  }
+}
+
+function tuneToWebChannelObject(ch) {
+  if (!ch || !ch.url) return;
+  const idx = getCurrentChannelList().findIndex((c) => c.url === ch.url);
+  playChannelFromList(ch, idx >= 0 ? idx : 0, true);
+}
+
+function tuneToWebReminderChannel(rem) {
+  if (!rem) return;
+  const matched = getAllLiveCatalogChannels().find((c) => c.url === rem.channelUrl || c.name === rem.channelName)
+    || { name: rem.channelName, url: rem.channelUrl, logo: rem.channelLogo || DEFAULT_CHANNEL_LOGO, group: 'Live TV', isLive: true, isMovie: false };
+  tuneToWebChannelObject(matched);
+}
+
+function showInAppReminderBanner(rem) {
+  activeInAppReminder = rem;
+  const banner = document.getElementById('epgReminderBanner');
+  if (!banner) return;
+  const minLeft = Math.max(0, Math.round((rem.startTimeMs - Date.now()) / 60000));
+  document.getElementById('epgRemBannerTitle').textContent = `Starting soon: ${rem.title}`;
+  document.getElementById('epgRemBannerSub').textContent = minLeft <= 0
+    ? `${rem.channelName} is starting now`
+    : `${rem.channelName} starts in ~${minLeft} min (${formatClockHhMm(rem.startTimeMs)})`;
+  banner.hidden = false;
+}
+
+function checkDueShowReminders(nowMs = Date.now()) {
+  let changed = false;
+  const kept = [];
+  showReminders.forEach((rem) => {
+    if (nowMs > rem.endTimeMs + 15 * 60 * 1000) {
+      changed = true;
+      return;
+    }
+    const triggerAtMs = rem.startTimeMs - EPG_REMINDER_LEAD_MS;
+    if (!rem.notified && nowMs >= triggerAtMs && nowMs < rem.endTimeMs) {
+      rem.notified = true;
+      changed = true;
+      showInAppReminderBanner(rem);
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        try {
+          const minLeft = Math.max(0, Math.round((rem.startTimeMs - nowMs) / 60000));
+          const n = new Notification(`Starting soon: ${rem.title}`, {
+            body: minLeft <= 0
+              ? `${rem.channelName} is live now`
+              : `${rem.channelName} starts in ${minLeft} min (${formatClockHhMm(rem.startTimeMs)})`,
+            icon: rem.channelLogo || DEFAULT_CHANNEL_LOGO,
+            tag: rem.id,
+          });
+          n.onclick = () => {
+            window.focus();
+            tuneToWebReminderChannel(rem);
+            n.close();
+          };
+        } catch (_) {}
+      }
+    }
+    kept.push(rem);
+  });
+
+  if (changed) {
+    showReminders = kept;
+    saveShowRemindersStorage();
+    if (epgTimelineOpen && epgFilterMode === 'reminders') renderEpgRemindersPane();
+  }
+}
+
+function openEpgTimelineModal() {
+  const modal = document.getElementById('epgTimelineModal');
+  if (!modal) return;
+  epgTimelineOpen = true;
+  modal.classList.add('show');
+  updateEpgHeaderMetaUi();
+  if (epgFilterMode === 'reminders') renderEpgRemindersPane();
+  else renderEpgTimeline(true);
+  if (epgProgramsByChannelKey.size === 0 && !epgLoading) {
+    loadEpgForCatalog(false);
+  }
+}
+
+function closeEpgTimelineModal() {
+  const modal = document.getElementById('epgTimelineModal');
+  if (modal) modal.classList.remove('show');
+  epgTimelineOpen = false;
+  closeEpgProgramDetail();
+}
+
+function setupEpgEvents() {
+  const openBtn = document.getElementById('openEpgGuideBtn');
+  if (openBtn) openBtn.onclick = openEpgTimelineModal;
+
+  const modal = document.getElementById('epgTimelineModal');
+  const closeBtn = document.getElementById('epgCloseBtn');
+  if (closeBtn) closeBtn.onclick = closeEpgTimelineModal;
+  if (modal) {
+    modal.onclick = (e) => {
+      if (e.target === modal) closeEpgTimelineModal();
+    };
+  }
+
+  const jumpNowBtn = document.getElementById('epgJumpNowBtn');
+  if (jumpNowBtn) {
+    jumpNowBtn.onclick = () => {
+      if (epgFilterMode === 'reminders') {
+        epgFilterMode = 'matched';
+        document.querySelectorAll('#epgFilterChips .epg-chip').forEach((c) => {
+          c.classList.toggle('active', c.dataset.epgFilter === 'matched');
+        });
+      }
+      renderEpgTimeline(true);
+    };
+  }
+
+  const sourcesBtn = document.getElementById('epgSourcesToggleBtn');
+  const sourcesDrawer = document.getElementById('epgSourcesDrawer');
+  if (sourcesBtn && sourcesDrawer) {
+    sourcesBtn.onclick = () => {
+      epgSourcesDrawerOpen = !epgSourcesDrawerOpen;
+      sourcesDrawer.hidden = !epgSourcesDrawerOpen;
+      sourcesBtn.classList.toggle('active', epgSourcesDrawerOpen);
+      if (epgSourcesDrawerOpen) {
+        if (epgSources.length === 0) epgSources = buildEpgSourceList();
+        renderEpgSourcesList();
+      }
+    };
+  }
+
+  const refreshBtn = document.getElementById('epgRefreshBtn');
+  if (refreshBtn) {
+    refreshBtn.onclick = () => loadEpgForCatalog(true);
+  }
+
+  const addUrlInput = document.getElementById('epgCustomUrlInput');
+  const addUrlBtn = document.getElementById('epgCustomUrlAddBtn');
+  const handleAddCustomEpgUrl = () => {
+    if (!addUrlInput) return;
+    const raw = addUrlInput.value.trim();
+    if (!/^https?:\/\/.+/i.test(raw)) {
+      showToast('Enter a valid http(s) XMLTV URL');
+      return;
+    }
+    if (!customXmltvUrls.includes(raw)) {
+      customXmltvUrls.push(raw);
+      saveCustomXmltvUrlsStorage();
+    }
+    addUrlInput.value = '';
+    loadEpgForCatalog(true);
+  };
+  if (addUrlBtn) addUrlBtn.onclick = handleAddCustomEpgUrl;
+  if (addUrlInput) {
+    addUrlInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleAddCustomEpgUrl();
+      }
+    });
+  }
+
+  const searchInput = document.getElementById('epgSearchInput');
+  if (searchInput) {
+    searchInput.addEventListener('input', () => {
+      epgSearchQuery = searchInput.value || '';
+      if (epgFilterMode === 'reminders') renderEpgRemindersPane();
+      else renderEpgTimeline(false);
+    });
+  }
+
+  const filterChips = document.getElementById('epgFilterChips');
+  if (filterChips) {
+    filterChips.querySelectorAll('.epg-chip').forEach((chip) => {
+      chip.onclick = () => {
+        epgFilterMode = chip.dataset.epgFilter || 'matched';
+        filterChips.querySelectorAll('.epg-chip').forEach((c) => c.classList.toggle('active', c === chip));
+        if (epgFilterMode === 'reminders') renderEpgRemindersPane();
+        else renderEpgTimeline(true);
+      };
+    });
+  }
+
+  const detailModal = document.getElementById('epgProgramDetailModal');
+  const detailClose = document.getElementById('epgDetailCloseBtn');
+  const detailWatch = document.getElementById('epgDetailWatchBtn');
+  const detailRemind = document.getElementById('epgDetailRemindBtn');
+  if (detailClose) detailClose.onclick = closeEpgProgramDetail;
+  if (detailModal) {
+    detailModal.onclick = (e) => {
+      if (e.target === detailModal) closeEpgProgramDetail();
+    };
+  }
+  if (detailWatch) {
+    detailWatch.onclick = () => {
+      if (!epgDetailContext) return;
+      const ch = epgDetailContext.ch;
+      closeEpgProgramDetail();
+      closeEpgTimelineModal();
+      tuneToWebChannelObject(ch);
+    };
+  }
+  if (detailRemind) {
+    detailRemind.onclick = () => {
+      if (!epgDetailContext) return;
+      toggleWebProgramReminder(epgDetailContext.ch, epgDetailContext.prog);
+    };
+  }
+
+  const banner = document.getElementById('epgReminderBanner');
+  const bannerWatch = document.getElementById('epgRemBannerWatchBtn');
+  const bannerDismiss = document.getElementById('epgRemBannerDismissBtn');
+  if (bannerWatch) {
+    bannerWatch.onclick = () => {
+      if (banner) banner.hidden = true;
+      if (activeInAppReminder) tuneToWebReminderChannel(activeInAppReminder);
+      activeInAppReminder = null;
+    };
+  }
+  if (bannerDismiss) {
+    bannerDismiss.onclick = () => {
+      if (banner) banner.hidden = true;
+      activeInAppReminder = null;
+    };
+  }
+
+  updateEpgHeaderMetaUi();
+}
+
+function startEpgTicker() {
+  if (epgReminderTimer) clearInterval(epgReminderTimer);
+  if (epgClockTimer) clearInterval(epgClockTimer);
+  checkDueShowReminders(Date.now());
+  epgReminderTimer = setInterval(() => checkDueShowReminders(Date.now()), 15000);
+  epgClockTimer = setInterval(() => {
+    updateVisibleChannelCardsEpg();
+    if (epgTimelineOpen && epgFilterMode !== 'reminders') {
+      renderEpgTimeline(false);
+    }
+  }, 60000);
+}
+
 async function loadGlobalAiKnowledge() {
   try {
     const url = `${getRootPrefix()}data/ai-knowledge.json`;
@@ -5835,6 +6850,7 @@ async function init() {
   updateCloudSyncUi();
   loadStreamStatusSnapshot();
   loadGlobalAiKnowledge();
+  startEpgTicker();
   if (!window.AndroidADMxTV) {
     ensureFirebaseInitialized();
   }

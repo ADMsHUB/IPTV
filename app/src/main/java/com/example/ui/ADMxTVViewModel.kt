@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -17,6 +18,8 @@ import com.example.data.FavoriteChannel
 import com.example.data.FavoritesSyncRepository
 import com.example.data.M3uRepository
 import com.example.data.PreferencesRepository
+import com.example.data.XmltvRepository
+import com.example.epg.EpgReminderScheduler
 import com.example.model.AiSearchUiState
 import com.example.model.AppExperienceMode
 import com.example.model.AppSettings
@@ -25,9 +28,12 @@ import com.example.model.Channel
 import com.example.model.ChannelCategory
 import com.example.model.ChannelStatsUiState
 import com.example.model.CustomPlaylist
+import com.example.model.EpgProgram
+import com.example.model.EpgSource
 import com.example.model.LearnedAiQueryEntry
 import com.example.model.LiveTranslationUiState
 import com.example.model.PlaybackPosition
+import com.example.model.ShowReminder
 import com.example.model.SortMode
 import com.example.model.StreamHealthStatus
 import com.example.model.VideoAnalysisUiState
@@ -123,6 +129,14 @@ data class ADMxTVUiState(
     val isByokPromptOpen: Boolean = false,
     val pendingAiQuery: String? = null,
     val globalKnowledgeCount: Int = 0,
+    val epgProgramsByChannel: Map<String, List<EpgProgram>> = emptyMap(),
+    val epgSources: List<EpgSource> = emptyList(),
+    val customXmltvUrls: List<String> = emptyList(),
+    val reminders: List<ShowReminder> = emptyList(),
+    val isLoadingEpg: Boolean = false,
+    val isEpgTimelineOpen: Boolean = false,
+    val epgClockMs: Long = System.currentTimeMillis(),
+    val activeInAppReminder: ShowReminder? = null,
     val toastMessage: String? = null
 )
 
@@ -138,7 +152,9 @@ class ADMxTVViewModel(
     val previewPlayer: ChannelPreviewPlayer? = null,
     private val streamStatusAssetLoader: (() -> String?)? = null,
     private val aiKnowledgeAssetLoader: (() -> String?)? = null,
-    private val firestoreDb: FirebaseFirestore? = null
+    private val firestoreDb: FirebaseFirestore? = null,
+    private val xmltvRepo: XmltvRepository = XmltvRepository(),
+    private val appContext: Context? = null
 ) : ViewModel() {
 
     val playerState: StateFlow<PlayerRuntimeState> = playerManager.state
@@ -176,7 +192,9 @@ class ADMxTVViewModel(
         prefsRepo.customPlaylistsFlow,
         prefsRepo.positionsFlow,
         prefsRepo.settingsFlow,
-        prefsRepo.searchHistoryFlow
+        prefsRepo.searchHistoryFlow,
+        prefsRepo.customXmltvUrlsFlow,
+        prefsRepo.remindersFlow
     ) { values ->
         val base = values[0] as ADMxTVUiState
         @Suppress("UNCHECKED_CAST")
@@ -191,6 +209,10 @@ class ADMxTVViewModel(
         val settings = values[6] as AppSettings
         @Suppress("UNCHECKED_CAST")
         val searchHistory = values[7] as List<String>
+        @Suppress("UNCHECKED_CAST")
+        val customXmltv = values[8] as List<String>
+        @Suppress("UNCHECKED_CAST")
+        val savedReminders = values[9] as List<ShowReminder>
 
         val syncedItems = (cloudSyncState as? FavoritesSyncUiState.Synced)?.items.orEmpty()
         val effectiveFavorites = if (cloudSyncState is FavoritesSyncUiState.Synced) {
@@ -207,7 +229,9 @@ class ADMxTVViewModel(
             customPlaylists = playlists,
             playbackPositions = positions,
             settings = settings,
-            searchHistory = searchHistory
+            searchHistory = searchHistory,
+            customXmltvUrls = customXmltv,
+            reminders = savedReminders
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ADMxTVUiState())
 
@@ -231,6 +255,9 @@ class ADMxTVViewModel(
     private var previewStartJob: Job? = null
     private var streamPollingJob: Job? = null
     private var manualPollJob: Job? = null
+    private var epgLoadJob: Job? = null
+    private var epgTickerJob: Job? = null
+    private var pendingExternalTune: Triple<String, String, String>? = null
     private val visiblePollingTargets = MutableStateFlow<List<Channel>>(emptyList())
     private val clientPolledAtMs = ConcurrentHashMap<String, Long>()
     @Volatile
@@ -254,6 +281,7 @@ class ADMxTVViewModel(
         observePlayerErrors()
         observeCloudMirror()
         startProgressPolling()
+        startEpgClockAndReminderTicker()
         loadInitialStreamStatusSnapshot()
         loadGlobalAiKnowledge()
         startPeriodicStreamHealthPolling()
@@ -432,8 +460,15 @@ class ADMxTVViewModel(
                     mainChannels = main,
                     isLoadingCatalog = false
                 )
+                refreshEpgNow(silent = true)
 
-                if ((!initialAutoPlayDone || forceRefresh) && !_uiState.value.isPinLocked) {
+                val extTune = pendingExternalTune
+                if (extTune != null) {
+                    pendingExternalTune = null
+                    handleExternalTuneIntent(extTune.first, extTune.second, extTune.third)
+                }
+
+                if ((!initialAutoPlayDone || forceRefresh) && !_uiState.value.isPinLocked && extTune == null) {
                     val candidates = (live.take(4) + main.take(6))
                     val playableFirst = candidates.firstOrNull { ch ->
                         playerManager.isChannelPlayable(ch.streamUrl, ch.userAgent, ch.referrer)
@@ -824,6 +859,9 @@ class ADMxTVViewModel(
                     customPlaylistChannels = map,
                     toastMessage = if (loaded.isEmpty()) "No playable channels found in ${playlist.name}" else "${playlist.name}: ${loaded.size} channels loaded"
                 )
+                if (loaded.isNotEmpty()) {
+                    refreshEpgNow(silent = true)
+                }
             }
         }
     }
@@ -1732,6 +1770,233 @@ class ADMxTVViewModel(
         }
     }
 
+    fun setEpgTimelineOpen(open: Boolean) {
+        _uiState.value = _uiState.value.copy(
+            isEpgTimelineOpen = open,
+            epgClockMs = System.currentTimeMillis()
+        )
+        if (open && _uiState.value.epgProgramsByChannel.isEmpty() && !_uiState.value.isLoadingEpg) {
+            refreshEpgNow(silent = false)
+        }
+    }
+
+    fun refreshEpgNow(silent: Boolean = false) {
+        val catalog = (_uiState.value.liveChannels +
+            _uiState.value.mainChannels +
+            _uiState.value.customPlaylistChannels.values.flatten())
+            .distinctBy { XmltvRepository.channelMatchKey(it) }
+        if (catalog.isEmpty()) return
+
+        epgLoadJob?.cancel()
+        epgLoadJob = viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoadingEpg = true)
+            val customUrls = prefsRepo.customXmltvUrlsFlow.first()
+            val headerUrls = m3uRepo.discoveredEpgUrls.value
+            val result = runCatching {
+                xmltvRepo.loadEpgForCatalog(
+                    catalog = catalog,
+                    playlistHeaderUrls = headerUrls,
+                    customUrls = customUrls,
+                    nowMs = System.currentTimeMillis()
+                )
+            }.getOrNull()
+
+            if (result != null) {
+                _uiState.value = _uiState.value.copy(
+                    epgProgramsByChannel = result.programsByChannelKey,
+                    epgSources = result.sources,
+                    isLoadingEpg = false,
+                    epgClockMs = System.currentTimeMillis(),
+                    toastMessage = if (!silent) {
+                        "TV Guide synced (${result.programsByChannelKey.size} channels matched)"
+                    } else {
+                        _uiState.value.toastMessage
+                    }
+                )
+            } else {
+                _uiState.value = _uiState.value.copy(
+                    isLoadingEpg = false,
+                    toastMessage = if (!silent) "Could not refresh XMLTV guide right now." else _uiState.value.toastMessage
+                )
+            }
+        }
+    }
+
+    fun addCustomXmltvSource(rawUrl: String) {
+        val clean = rawUrl.trim()
+        if (!clean.startsWith("http://", ignoreCase = true) && !clean.startsWith("https://", ignoreCase = true)) {
+            _uiState.value = _uiState.value.copy(toastMessage = "Enter a valid http:// or https:// XMLTV (.xml / .xml.gz) URL.")
+            return
+        }
+        viewModelScope.launch {
+            prefsRepo.addCustomXmltvUrl(clean)
+            _uiState.value = _uiState.value.copy(toastMessage = "Added custom XMLTV source. Syncing guide...")
+            refreshEpgNow(silent = false)
+        }
+    }
+
+    fun removeCustomXmltvSource(url: String) {
+        viewModelScope.launch {
+            prefsRepo.removeCustomXmltvUrl(url)
+            _uiState.value = _uiState.value.copy(toastMessage = "Removed custom XMLTV source.")
+            refreshEpgNow(silent = true)
+        }
+    }
+
+    fun reminderIdFor(channel: Channel, program: EpgProgram): String {
+        val key = XmltvRepository.channelMatchKey(channel)
+        return "${key.hashCode()}_${program.startTimeMs}_${program.title.hashCode()}"
+    }
+
+    fun toggleProgramReminder(channel: Channel, program: EpgProgram, notificationPermissionGranted: Boolean = true) {
+        val id = reminderIdFor(channel, program)
+        val existing = uiState.value.reminders.firstOrNull { it.id == id }
+        val now = System.currentTimeMillis()
+
+        if (existing != null) {
+            appContext?.let { EpgReminderScheduler.cancelReminder(it, id) }
+            viewModelScope.launch {
+                prefsRepo.removeReminder(id)
+                _uiState.value = _uiState.value.copy(toastMessage = "Reminder cancelled for ${program.title}")
+            }
+            return
+        }
+
+        if (program.endTimeMs <= now) {
+            _uiState.value = _uiState.value.copy(toastMessage = "This broadcast has already ended.")
+            return
+        }
+
+        val notifyAt = program.startTimeMs - 5 * 60_000L
+        val alreadyDue = notifyAt <= now
+        val reminder = ShowReminder(
+            id = id,
+            channelId = channel.id,
+            channelName = channel.name,
+            channelLogo = channel.logoUrl,
+            streamUrl = channel.streamUrl,
+            programTitle = program.title,
+            startTimeMs = program.startTimeMs,
+            endTimeMs = program.endTimeMs,
+            notifyAtMs = notifyAt,
+            triggered = alreadyDue
+        )
+
+        viewModelScope.launch {
+            prefsRepo.saveReminder(reminder)
+            if (alreadyDue) {
+                _uiState.value = _uiState.value.copy(
+                    activeInAppReminder = reminder,
+                    toastMessage = "${program.title} starts very soon on ${channel.name}!"
+                )
+                appContext?.let { ctx ->
+                    EpgReminderScheduler.postReminderNotification(
+                        context = ctx,
+                        reminderId = reminder.id,
+                        channelId = reminder.channelId,
+                        channelName = reminder.channelName,
+                        streamUrl = reminder.streamUrl,
+                        programTitle = reminder.programTitle,
+                        startTimeMs = reminder.startTimeMs
+                    )
+                }
+            } else {
+                appContext?.let { EpgReminderScheduler.scheduleReminder(it, reminder) }
+                _uiState.value = _uiState.value.copy(
+                    toastMessage = if (notificationPermissionGranted) {
+                        "Reminder set 5 min before \"${program.title}\""
+                    } else {
+                        "In-app reminder set 5 min before \"${program.title}\" (notifications off)"
+                    }
+                )
+            }
+        }
+    }
+
+    fun removeReminderById(reminderId: String) {
+        appContext?.let { EpgReminderScheduler.cancelReminder(it, reminderId) }
+        viewModelScope.launch {
+            prefsRepo.removeReminder(reminderId)
+            if (_uiState.value.activeInAppReminder?.id == reminderId) {
+                _uiState.value = _uiState.value.copy(activeInAppReminder = null)
+            }
+            _uiState.value = _uiState.value.copy(toastMessage = "Reminder removed")
+        }
+    }
+
+    fun dismissInAppReminder() {
+        _uiState.value = _uiState.value.copy(activeInAppReminder = null)
+    }
+
+    fun tuneToReminderChannel(reminder: ShowReminder) {
+        _uiState.value = _uiState.value.copy(
+            activeInAppReminder = null,
+            isEpgTimelineOpen = false,
+            experienceMode = AppExperienceMode.NATIVE_PLAYER
+        )
+        handleExternalTuneIntent(reminder.streamUrl, reminder.channelId, reminder.channelName)
+    }
+
+    fun handleExternalTuneIntent(streamUrl: String?, channelId: String?, channelName: String?) {
+        val cleanUrl = streamUrl?.trim().orEmpty()
+        val cleanId = channelId?.trim().orEmpty()
+        val cleanName = channelName?.trim().orEmpty()
+        if (cleanUrl.isEmpty() && cleanId.isEmpty() && cleanName.isEmpty()) return
+
+        val catalog = fullCatalog()
+        if (catalog.isEmpty()) {
+            pendingExternalTune = Triple(cleanUrl, cleanId, cleanName)
+            return
+        }
+
+        val match = catalog.firstOrNull {
+            (cleanUrl.isNotEmpty() && it.streamUrl == cleanUrl) ||
+                (cleanId.isNotEmpty() && it.id == cleanId) ||
+                (cleanName.isNotEmpty() && it.name.equals(cleanName, ignoreCase = true))
+        }
+        if (match != null) {
+            _uiState.value = _uiState.value.copy(
+                experienceMode = AppExperienceMode.NATIVE_PLAYER,
+                isEpgTimelineOpen = false,
+                activeInAppReminder = null
+            )
+            selectChannel(match, fromUser = true)
+        } else if (cleanUrl.startsWith("http://", ignoreCase = true) || cleanUrl.startsWith("https://", ignoreCase = true)) {
+            playSingleStreamUrl(cleanUrl, cleanName.ifBlank { "Scheduled Broadcast" })
+        }
+    }
+
+    private fun startEpgClockAndReminderTicker() {
+        epgTickerJob?.cancel()
+        epgTickerJob = viewModelScope.launch {
+            while (isActive) {
+                val now = System.currentTimeMillis()
+                if (kotlin.math.abs(now - _uiState.value.epgClockMs) >= 30_000L) {
+                    _uiState.value = _uiState.value.copy(epgClockMs = now)
+                }
+                val due = uiState.value.reminders.firstOrNull { r ->
+                    !r.triggered && now >= r.notifyAtMs && now < r.endTimeMs
+                }
+                if (due != null) {
+                    prefsRepo.markReminderTriggered(due.id)
+                    _uiState.value = _uiState.value.copy(activeInAppReminder = due.copy(triggered = true))
+                    appContext?.let { ctx ->
+                        EpgReminderScheduler.postReminderNotification(
+                            context = ctx,
+                            reminderId = due.id,
+                            channelId = due.channelId,
+                            channelName = due.channelName,
+                            streamUrl = due.streamUrl,
+                            programTitle = due.programTitle,
+                            startTimeMs = due.startTimeMs
+                        )
+                    }
+                }
+                delay(15_000L)
+            }
+        }
+    }
+
     override fun onCleared() {
         sleepTimerJob?.cancel()
         autoSkipJob?.cancel()
@@ -1741,6 +2006,8 @@ class ADMxTVViewModel(
         previewStartJob?.cancel()
         streamPollingJob?.cancel()
         manualPollJob?.cancel()
+        epgLoadJob?.cancel()
+        epgTickerJob?.cancel()
         liveTranslationEngine.release()
         val keyToLeave = activeStatsSessionKey
         activeStatsSessionKey = null

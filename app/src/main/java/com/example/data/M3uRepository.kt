@@ -6,6 +6,9 @@ import com.example.model.Channel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -30,6 +33,9 @@ class M3uRepository {
         const val DEFAULT_CHANNEL_LOGO = "https://cdn-icons-png.flaticon.com/512/2534/2534402.png"
         const val DEFAULT_MOVIE_POSTER = "https://cdn-icons-png.flaticon.com/512/3163/3163478.png"
     }
+
+    private val _discoveredEpgUrls = MutableStateFlow<List<String>>(emptyList())
+    val discoveredEpgUrls: StateFlow<List<String>> = _discoveredEpgUrls.asStateFlow()
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -147,6 +153,11 @@ class M3uRepository {
             .replace("#EXTM3U", "\n#EXTM3U")
         val lines = normalized.lines().map { it.trim() }.filter { it.isNotEmpty() }
 
+        val headerUrls = extractUrlTvgFromM3uLines(lines)
+        if (headerUrls.isNotEmpty()) {
+            _discoveredEpgUrls.value = (_discoveredEpgUrls.value + headerUrls).distinct()
+        }
+
         var i = 0
         while (i < lines.size) {
             val line = lines[i]
@@ -221,6 +232,11 @@ class M3uRepository {
                     val group = parsedGroup?.takeIf { it.isNotBlank() }
                         ?: if (isLive) "Sports" else if (isMovie) "Movies" else "General"
 
+                    val tvgId = Regex("""tvg-id="([^"]*)"""", RegexOption.IGNORE_CASE)
+                        .find(line)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+                    val tvgName = Regex("""tvg-name="([^"]*)"""", RegexOption.IGNORE_CASE)
+                        .find(line)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+
                     channels.add(
                         Channel(
                             id = "${url.hashCode()}_${channels.size}",
@@ -232,7 +248,9 @@ class M3uRepository {
                             isMovie = isMovie,
                             playlistId = playlistId,
                             userAgent = pipeUserAgent,
-                            referrer = pipeReferrer
+                            referrer = pipeReferrer,
+                            tvgId = tvgId,
+                            tvgName = tvgName
                         )
                     )
                 }
@@ -240,6 +258,23 @@ class M3uRepository {
             i++
         }
         return channels
+    }
+
+    private fun extractUrlTvgFromM3uLines(lines: List<String>): List<String> {
+        val urls = mutableListOf<String>()
+        val attrRegex = Regex("""(?:url-tvg|x-tvg-url)="([^"]*)"""", RegexOption.IGNORE_CASE)
+        lines.take(8).forEach { line ->
+            if (line.startsWith("#EXTM3U", ignoreCase = true)) {
+                attrRegex.findAll(line).forEach { match ->
+                    match.groupValues.getOrNull(1).orEmpty()
+                        .split(',')
+                        .map { it.trim() }
+                        .filter { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
+                        .forEach { urls.add(it) }
+                }
+            }
+        }
+        return urls.distinct()
     }
 
     private fun sortMovies(list: List<Channel>): List<Channel> {

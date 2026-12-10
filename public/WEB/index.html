@@ -401,6 +401,7 @@
             </span>
           </div>
           <div class="sidebar-btns">
+            <button class="sidebar-btn epg-guide-btn" id="openEpgGuideBtn" type="button" title="Interactive XMLTV TV Guide Timeline"><i class="fas fa-calendar-alt"></i> TV Guide <span class="epg-rem-badge" id="epgGuideReminderBadge" hidden>0</span></button>
             <div class="sort-dropdown">
               <button class="sidebar-btn" id="sortBtn" type="button" title="Sort"><i class="fas fa-sort"></i> Sort</button>
               <div class="sort-menu" id="sortMenu">
@@ -816,6 +817,91 @@
         <i class="fas fa-microphone"></i> Start Live Translation
       </button>
       <button type="button" class="modal-btn secondary lt-clear-btn" id="ltClearBtn">Clear</button>
+    </div>
+  </div>
+</div>
+
+<!-- Floating 5-Minute Pre-Show Reminder Alert Banner -->
+<div class="epg-reminder-banner" id="epgReminderBanner" hidden role="status" aria-live="polite">
+  <div class="epg-rem-banner-icon"><i class="fas fa-bell"></i></div>
+  <div class="epg-rem-banner-copy">
+    <div class="epg-rem-banner-title" id="epgRemBannerTitle">Show starting soon</div>
+    <div class="epg-rem-banner-sub" id="epgRemBannerSub">Channel starts in ~5 minutes</div>
+  </div>
+  <button type="button" class="epg-rem-watch-btn" id="epgRemBannerWatchBtn"><i class="fas fa-play"></i> Watch</button>
+  <button type="button" class="epg-rem-dismiss-btn" id="epgRemBannerDismissBtn" aria-label="Dismiss reminder"><i class="fas fa-times"></i></button>
+</div>
+
+<!-- Interactive XMLTV Program Guide Timeline Modal -->
+<div class="modal-overlay" id="epgTimelineModal" role="dialog" aria-modal="true" aria-labelledby="epgTimelineTitle">
+  <div class="modal-box epg-timeline-modal-box">
+    <div class="modal-header-row">
+      <div class="modal-header-title" id="epgTimelineTitle">
+        <i class="fas fa-calendar-alt" style="color:#22d3ee"></i>
+        <div>
+          <span>XMLTV Program Guide</span>
+          <div class="epg-head-meta" id="epgHeadMeta">0 channels matched &bull; 0 reminders</div>
+        </div>
+      </div>
+      <div class="epg-head-actions">
+        <button type="button" class="epg-now-btn" id="epgJumpNowBtn" title="Jump to Current Time">NOW</button>
+        <button type="button" class="epg-icon-btn" id="epgSourcesToggleBtn" title="Manage XMLTV Sources" aria-label="EPG Sources"><i class="fas fa-satellite-dish"></i></button>
+        <button type="button" class="epg-icon-btn" id="epgRefreshBtn" title="Refresh XMLTV Schedules" aria-label="Refresh EPG"><i class="fas fa-sync-alt"></i></button>
+        <button type="button" class="modal-close-icon-btn" id="epgCloseBtn" aria-label="Close TV Guide"><i class="fas fa-times"></i></button>
+      </div>
+    </div>
+
+    <div class="epg-sources-drawer" id="epgSourcesDrawer" hidden>
+      <div class="epg-sources-title">XMLTV Program Sources (.xml / .xml.gz)</div>
+      <div class="epg-custom-row">
+        <input type="url" id="epgCustomUrlInput" class="form-input" placeholder="https://.../guide.xml or .xml.gz" autocomplete="off">
+        <button type="button" class="setting-byok-btn" id="epgCustomUrlAddBtn"><i class="fas fa-plus"></i> Add</button>
+      </div>
+      <div class="epg-sources-list" id="epgSourcesList"></div>
+    </div>
+
+    <div class="epg-toolbar-row">
+      <div class="epg-search-wrap">
+        <i class="fas fa-search"></i>
+        <input type="text" id="epgSearchInput" class="form-input" placeholder="Search channel or show title..." autocomplete="off">
+      </div>
+      <div class="epg-filter-chips" id="epgFilterChips">
+        <button type="button" class="epg-chip active" data-epg-filter="matched">With Guide</button>
+        <button type="button" class="epg-chip" data-epg-filter="all">All</button>
+        <button type="button" class="epg-chip" data-epg-filter="sports">Sports</button>
+        <button type="button" class="epg-chip" data-epg-filter="favorites">Favorites</button>
+        <button type="button" class="epg-chip" data-epg-filter="reminders">Reminders <span id="epgFilterRemCount"></span></button>
+      </div>
+    </div>
+
+    <div class="epg-grid-scroller" id="epgGridScroller">
+      <div class="epg-timeline-canvas" id="epgTimelineCanvas"></div>
+    </div>
+
+    <div class="epg-reminders-pane" id="epgRemindersPane" hidden></div>
+  </div>
+</div>
+
+<!-- XMLTV Programme Detail & Reminder Sheet -->
+<div class="modal-overlay" id="epgProgramDetailModal" role="dialog" aria-modal="true" aria-labelledby="epgDetailTitle">
+  <div class="modal-box epg-detail-box">
+    <div class="modal-header-row">
+      <div class="epg-detail-chan-row">
+        <img id="epgDetailLogo" src="" alt="" class="epg-detail-logo">
+        <div>
+          <div class="epg-detail-chan-name" id="epgDetailChannelName">Channel</div>
+          <div class="epg-detail-window" id="epgDetailWindow">00:00 - 01:00</div>
+        </div>
+      </div>
+      <button type="button" class="modal-close-icon-btn" id="epgDetailCloseBtn" aria-label="Close"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="epg-detail-status-pill" id="epgDetailStatusPill">LIVE NOW</div>
+    <h3 class="epg-detail-title" id="epgDetailTitle">Program Title</h3>
+    <div class="epg-detail-sub" id="epgDetailSubtitle"></div>
+    <p class="epg-detail-desc" id="epgDetailDesc"></p>
+    <div class="epg-detail-actions">
+      <button type="button" class="modal-btn" id="epgDetailWatchBtn"><i class="fas fa-play"></i> Watch Channel</button>
+      <button type="button" class="modal-btn secondary" id="epgDetailRemindBtn" hidden><i class="fas fa-bell"></i> Remind Me (5m before)</button>
     </div>
   </div>
 </div>

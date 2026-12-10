@@ -43,6 +43,7 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
@@ -53,6 +54,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Refresh
@@ -110,10 +112,12 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.M3uRepository
+import com.example.data.XmltvRepository
 import com.example.model.AiSearchUiState
 import com.example.model.Channel
 import com.example.model.ChannelCategory
 import com.example.model.CustomPlaylist
+import com.example.model.EpgProgram
 import com.example.model.PlaybackPosition
 import com.example.model.PreviewPlacement
 import com.example.model.SortMode
@@ -189,6 +193,11 @@ fun ChannelBrowserPanel(
     onSignInClick: () -> Unit,
     onCycleSort: () -> Unit,
     onRefresh: () -> Unit,
+    epgProgramsByChannel: Map<String, List<EpgProgram>> = emptyMap(),
+    epgClockMs: Long = System.currentTimeMillis(),
+    activeReminderCount: Int = 0,
+    isLoadingEpg: Boolean = false,
+    onOpenEpgTimeline: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uriHandler = LocalUriHandler.current
@@ -778,6 +787,61 @@ fun ChannelBrowserPanel(
                 }
             }
 
+            Surface(
+                color = if (epgProgramsByChannel.isNotEmpty()) ElectricCyan.copy(alpha = 0.16f) else CardSlate,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (epgProgramsByChannel.isNotEmpty()) ElectricCyan.copy(alpha = 0.65f) else CardBorder
+                ),
+                modifier = Modifier
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onOpenEpgTimeline)
+                    .testTag("open_tv_guide_button")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp)
+                ) {
+                    if (isLoadingEpg) {
+                        CircularProgressIndicator(
+                            color = ElectricCyan,
+                            strokeWidth = 1.6.dp,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.CalendarMonth,
+                            contentDescription = stringResource(R.string.tv_guide_label),
+                            tint = ElectricCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.tv_guide_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (activeReminderCount > 0) {
+                        Surface(
+                            color = AmberGold,
+                            shape = CircleShape
+                        ) {
+                            Text(
+                                text = activeReminderCount.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF050816),
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             IconButton(
                 onClick = onCycleSort,
                 modifier = Modifier
@@ -925,6 +989,11 @@ fun ChannelBrowserPanel(
                                 onToggleFavorite = { onToggleFavorite(channel) }
                             )
                         } else {
+                            val chKey = XmltvRepository.channelMatchKey(channel)
+                            val chPrograms = epgProgramsByChannel[chKey].orEmpty()
+                            val currentProgram = chPrograms.firstOrNull { it.isAiringAt(epgClockMs) }
+                            val currentProgress = currentProgram?.progressAt(epgClockMs) ?: 0f
+
                             LiveChannelCard(
                                 index = idx + 1,
                                 channel = channel,
@@ -932,6 +1001,8 @@ fun ChannelBrowserPanel(
                                 isPreviewed = isPreviewed,
                                 isFavorite = isFav,
                                 healthStatus = healthStatus,
+                                currentProgramTitle = currentProgram?.title,
+                                currentProgramProgress = currentProgress,
                                 showInlinePreview = showInlineLogoPreview,
                                 isPreviewPinned = isPreviewPinned,
                                 previewPlayer = if (showInlineLogoPreview) previewPlayer else null,
@@ -2016,6 +2087,8 @@ private fun LiveChannelCard(
     isPreviewed: Boolean,
     isFavorite: Boolean,
     healthStatus: StreamHealthStatus? = null,
+    currentProgramTitle: String? = null,
+    currentProgramProgress: Float = 0f,
     showInlinePreview: Boolean = false,
     isPreviewPinned: Boolean = false,
     previewPlayer: ChannelPreviewPlayer? = null,
@@ -2281,6 +2354,37 @@ private fun LiveChannelCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (!currentProgramTitle.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = currentProgramTitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ElectricCyan,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color.White.copy(alpha = 0.12f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(currentProgramProgress.coerceIn(0.03f, 1f))
+                                .height(3.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(ElectricCyan, NeonViolet)
+                                    )
+                                )
+                        )
+                    }
+                }
             }
         }
     }
