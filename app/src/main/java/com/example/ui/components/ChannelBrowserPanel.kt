@@ -183,7 +183,7 @@ fun ChannelBrowserPanel(
     onFocusPreview: (Channel) -> Unit,
     onPinPreview: (Channel) -> Unit,
     onClearPreview: () -> Unit,
-    previewPlacement: PreviewPlacement = PreviewPlacement.TOP_OF_CHANNELS,
+    previewPlacement: PreviewPlacement = PreviewPlacement.CARD_LOGO,
     previewPlayer: ChannelPreviewPlayer? = null,
     previewPlayerState: PreviewPlayerState = PreviewPlayerState(),
     onTogglePreviewMute: () -> Unit = {},
@@ -238,20 +238,6 @@ fun ChannelBrowserPanel(
             .fillMaxSize()
             .background(ObsidianBg)
     ) {
-        if (previewPlacement == PreviewPlacement.TOP_OF_CHANNELS) {
-            // YouTube-style Live Video & Thumbnail Preview Panel at top of Sidebar
-            SidebarPreviewPanel(
-                previewChannel = previewChannel,
-                currentChannel = currentChannel,
-                isPreviewPinned = isPreviewPinned,
-                previewPlayer = previewPlayer,
-                previewPlayerState = previewPlayerState,
-                onWatchChannel = onSelectChannel,
-                onClearPreview = onClearPreview,
-                onToggleMute = onTogglePreviewMute,
-                onPanelHoverChanged = onPreviewPanelHoverChanged
-            )
-        }
         // Search Bar + Gemini 3.1 Flash Lite AI Find CTA
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -962,8 +948,7 @@ fun ChannelBrowserPanel(
                         val isFav = favorites.any { it.equals(channel.name, ignoreCase = true) }
                         val savedPos = playbackPositions[channel.streamUrl]
                         val healthStatus = streamHealthMap[channel.streamUrl]
-                        val showInlineLogoPreview = previewPlacement == PreviewPlacement.CARD_LOGO &&
-                            isPreviewed &&
+                        val showInlineLogoPreview = isPreviewed &&
                             !isActive &&
                             previewPlayer != null
 

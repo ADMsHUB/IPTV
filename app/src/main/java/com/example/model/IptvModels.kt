@@ -71,8 +71,7 @@ enum class PreviewPlacement(val key: String, val label: String, val shortLabel: 
     CARD_LOGO("logo", "In Card Logo", "In Logo");
 
     companion object {
-        fun fromKey(raw: String?): PreviewPlacement =
-            entries.firstOrNull { it.key == raw } ?: TOP_OF_CHANNELS
+        fun fromKey(raw: String?): PreviewPlacement = CARD_LOGO
     }
 }
 
@@ -84,7 +83,7 @@ data class AppSettings(
     val showClock: Boolean = false,
     val parentalLockEnabled: Boolean = false,
     val parentalPin: String = "",
-    val previewPlacement: PreviewPlacement = PreviewPlacement.TOP_OF_CHANNELS,
+    val previewPlacement: PreviewPlacement = PreviewPlacement.CARD_LOGO,
     val userGeminiApiKey: String = "",
     val byokPromptDismissed: Boolean = false
 )

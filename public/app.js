@@ -2077,27 +2077,16 @@ function switchChannelStatsPresence(ch) {
 }
 
 function getPreviewPlacement() {
-  const mode = localStorage.getItem('sf_preview_mode');
-  return mode === 'popup' || mode === 'logo' ? mode : 'top';
+  return 'logo';
 }
 
 function getActivePreviewTargets() {
-  const mode = getPreviewPlacement();
-  if (mode === 'logo') {
-    return {
-      videoEl: document.getElementById('inlinePreviewVideo'),
-      wrapEl: document.getElementById('inlineCardPreviewHost'),
-      loaderEl: document.getElementById('inlinePreviewLoader'),
-      badgeEl: document.getElementById('inlinePreviewBadge'),
-      muteBtnEl: document.getElementById('inlinePreviewMuteBtn'),
-    };
-  }
   return {
-    videoEl: document.getElementById('spcPreviewVideo'),
-    wrapEl: document.getElementById('spcThumbWrap'),
-    loaderEl: document.getElementById('spcPreviewLoader'),
-    badgeEl: document.getElementById('spcTypeBadge'),
-    muteBtnEl: document.getElementById('spcMuteBtn'),
+    videoEl: document.getElementById('inlinePreviewVideo'),
+    wrapEl: document.getElementById('inlineCardPreviewHost'),
+    loaderEl: document.getElementById('inlinePreviewLoader'),
+    badgeEl: document.getElementById('inlinePreviewBadge'),
+    muteBtnEl: document.getElementById('inlinePreviewMuteBtn'),
   };
 }
 
@@ -2347,60 +2336,13 @@ function startSidebarVideoPreview(ch, delayMs = 200) {
 }
 
 function renderSidebarPreview() {
-  const mode = getPreviewPlacement();
-  const slotEl = document.getElementById('sidebarPreviewSlot');
-  const popupBackdropEl = document.getElementById('previewPopupBackdrop');
   const cardEl = document.getElementById('sidebarPreviewCard');
-  const thumbWrap = document.getElementById('spcThumbWrap');
-  const thumbImg = document.getElementById('spcThumbImg');
-  const badgeEl = document.getElementById('spcTypeBadge');
-  const statusEl = document.getElementById('spcStatusLabel');
-  const clearBtn = document.getElementById('spcClearBtn');
-  const titleEl = document.getElementById('spcTitle');
-  const subEl = document.getElementById('spcSub');
-  const watchBtn = document.getElementById('spcWatchBtn');
-  const muteBtn = document.getElementById('spcMuteBtn');
-  if (!cardEl || !titleEl || !subEl) return;
-
-  const target = previewedChannel || activePlayingChannel;
-  const hasExplicit = Boolean(previewedChannel);
-  const isOther = Boolean(previewedChannel && (!activePlayingChannel || previewedChannel.url !== activePlayingChannel.url));
-
-  cardEl.classList.toggle('mode-popup', mode === 'popup');
-  if (mode === 'popup') {
-    if (popupBackdropEl && cardEl.parentElement !== popupBackdropEl) {
-      popupBackdropEl.appendChild(cardEl);
-    }
-    const showPopup = hasExplicit;
-    if (popupBackdropEl) {
-      popupBackdropEl.hidden = !showPopup;
-      popupBackdropEl.classList.toggle('pinned', showPopup && isPreviewPinned);
-    }
-    cardEl.hidden = !showPopup;
-  } else if (mode === 'logo') {
-    if (slotEl && cardEl.parentElement !== slotEl) {
-      slotEl.appendChild(cardEl);
-    }
-    if (popupBackdropEl) {
-      popupBackdropEl.hidden = true;
-      popupBackdropEl.classList.remove('pinned');
-    }
-    cardEl.hidden = true;
-  } else {
-    if (slotEl && cardEl.parentElement !== slotEl) {
-      slotEl.appendChild(cardEl);
-    }
-    if (popupBackdropEl) {
-      popupBackdropEl.hidden = true;
-      popupBackdropEl.classList.remove('pinned');
-    }
-    cardEl.hidden = false;
+  if (cardEl) cardEl.hidden = true;
+  const popupBackdropEl = document.getElementById('previewPopupBackdrop');
+  if (popupBackdropEl) {
+    popupBackdropEl.hidden = true;
+    popupBackdropEl.classList.remove('pinned');
   }
-
-  cardEl.classList.toggle('previewing', isOther || isPreviewPinned);
-  if (clearBtn) clearBtn.hidden = !hasExplicit;
-  if (watchBtn) watchBtn.hidden = !isOther;
-  if (!isOther && muteBtn) muteBtn.hidden = true;
 
   document.querySelectorAll('.channel-item, .movie-item').forEach((item) => {
     item.classList.toggle(
@@ -2411,48 +2353,9 @@ function renderSidebarPreview() {
 
   syncInlineCardPreviewMount();
 
-  if (!target) {
+  if (!previewedChannel) {
     stopSidebarVideoPreview();
-    if (statusEl) {
-      statusEl.textContent = 'CHANNEL PREVIEW';
-      statusEl.classList.remove('previewing');
-    }
-    titleEl.textContent = 'Select or hover a channel';
-    subEl.textContent = 'Hover or hold any card to play live preview';
-    if (badgeEl) {
-      badgeEl.textContent = 'LIVE';
-      badgeEl.classList.remove('vod');
-    }
-    if (thumbWrap) thumbWrap.classList.remove('is-movie', 'video-ready');
-    if (thumbImg) thumbImg.src = DEFAULT_CHANNEL_LOGO;
-    return;
   }
-
-  if (statusEl) {
-    statusEl.textContent = isPreviewPinned ? 'PINNED PREVIEW' : (isOther ? 'PREVIEWING' : 'NOW WATCHING');
-    statusEl.classList.toggle('previewing', isOther || isPreviewPinned);
-  }
-  if (badgeEl) {
-    if (isOther && previewVideoReady && previewVideoUrl === target.url) {
-      badgeEl.textContent = 'PREVIEW';
-      badgeEl.classList.remove('vod');
-    } else {
-      badgeEl.textContent = target.isMovie ? 'VOD' : 'LIVE';
-      badgeEl.classList.toggle('vod', Boolean(target.isMovie));
-    }
-  }
-  if (thumbWrap) thumbWrap.classList.toggle('is-movie', Boolean(target.isMovie));
-  if (thumbImg) {
-    thumbImg.onerror = () => {
-      thumbImg.src = target.isMovie ? DEFAULT_MOVIE_POSTER : DEFAULT_CHANNEL_LOGO;
-    };
-    thumbImg.src = target.logo || (target.isMovie ? DEFAULT_MOVIE_POSTER : DEFAULT_CHANNEL_LOGO);
-  }
-  titleEl.textContent = target.name || 'Live Channel';
-  const parts = [target.group || (target.isMovie ? 'Movies' : 'Live TV')];
-  if (target.tmdbYear) parts.push(target.tmdbYear);
-  if (target.tmdbRating) parts.push(`★ ${target.tmdbRating}`);
-  subEl.textContent = parts.join(' • ');
 }
 
 function setSidebarPreview(ch, { pinned = false, immediateVideo = false } = {}) {
@@ -4799,11 +4702,12 @@ function setupEvents() {
     sf_lowdata: 'false',
     sf_clock: 'false',
     sf_lock: 'false',
-    sf_preview_mode: 'top',
+    sf_preview_mode: 'logo',
   };
   Object.entries(defaults).forEach(([k, v]) => {
     if (localStorage.getItem(k) === null) localStorage.setItem(k, v);
   });
+  localStorage.setItem('sf_preview_mode', 'logo');
 
   function updateSettingBadge(id, key) {
     const on = localStorage.getItem(key) === 'true';
@@ -4811,12 +4715,6 @@ function setupEvents() {
     if (!badge) return;
     badge.textContent = on ? 'ON' : 'OFF';
     badge.classList.toggle('on', on);
-  }
-  function updatePreviewPositionUi() {
-    const mode = getPreviewPlacement();
-    document.querySelectorAll('#previewPositionButtons .setting-seg-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.previewMode === mode);
-    });
   }
   function updateAllSettings() {
     updateSettingBadge('autoSkipStatus', 'sf_autoskip');
@@ -4827,7 +4725,6 @@ function setupEvents() {
     updateSettingBadge('lockStatus', 'sf_lock');
     const upNextAuto = document.getElementById('upNextAutoPlayToggle');
     if (upNextAuto) upNextAuto.checked = localStorage.getItem('sf_autoplay') === 'true';
-    updatePreviewPositionUi();
     document.getElementById('watermark').style.display = localStorage.getItem('sf_watermark') === 'true' ? '' : 'none';
     document.getElementById('playerClock').classList.toggle('show', localStorage.getItem('sf_clock') === 'true');
   }
@@ -4855,21 +4752,6 @@ function setupEvents() {
     };
   }
 
-  document.querySelectorAll('#previewPositionButtons .setting-seg-btn').forEach((btn) => {
-    btn.onclick = () => {
-      const mode = btn.dataset.previewMode;
-      if (mode !== 'top' && mode !== 'popup' && mode !== 'logo') return;
-      localStorage.setItem('sf_preview_mode', mode);
-      stopSidebarVideoPreview();
-      updatePreviewPositionUi();
-      renderSidebarPreview();
-      if (previewedChannel && (!activePlayingChannel || previewedChannel.url !== activePlayingChannel.url)) {
-        startSidebarVideoPreview(previewedChannel, 0);
-      }
-      const modeNames = { top: 'Above Channels', popup: 'Center Popup', logo: 'In Card Logo' };
-      showToast(`Preview mode: ${modeNames[mode] || mode}`);
-    };
-  });
   const handleLowDataToggle = () => {
     const on = toggleKey('sf_lowdata', 'Low data mode');
     if (hlsPlayer) hlsPlayer.currentLevel = on ? 0 : -1;
@@ -4964,7 +4846,7 @@ function setupEvents() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (isViewerStatsPopoverOpen) toggleViewerStatsPopover(false);
-      if (previewedChannel && getPreviewPlacement() !== 'top') clearSidebarPreview();
+      if (previewedChannel) clearSidebarPreview();
     }
   });
   const popupBackdropEl = document.getElementById('previewPopupBackdrop');

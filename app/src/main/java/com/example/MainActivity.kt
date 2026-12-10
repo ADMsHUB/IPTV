@@ -431,7 +431,6 @@ private fun ADMxTVMainScreen(
     }
     BackHandler(
         enabled = uiState.experienceMode == AppExperienceMode.NATIVE_PLAYER &&
-            uiState.settings.previewPlacement != PreviewPlacement.TOP_OF_CHANNELS &&
             uiState.isPreviewPinned &&
             uiState.previewChannel != null
     ) {
@@ -717,24 +716,6 @@ private fun ADMxTVMainScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
-            }
-
-            val popupChannel = uiState.previewChannel
-            if (uiState.experienceMode == AppExperienceMode.NATIVE_PLAYER &&
-                uiState.settings.previewPlacement == PreviewPlacement.CENTER_POPUP &&
-                popupChannel != null
-            ) {
-                CenterPreviewPopup(
-                    previewChannel = popupChannel,
-                    currentChannel = uiState.currentChannel,
-                    isPreviewPinned = uiState.isPreviewPinned,
-                    previewPlayer = viewModel.previewPlayer,
-                    previewPlayerState = previewPlayerState,
-                    onWatchChannel = { viewModel.selectChannel(it) },
-                    onClearPreview = viewModel::clearSidebarPreview,
-                    onToggleMute = viewModel::togglePreviewMute,
-                    onPanelHoverChanged = viewModel::onPreviewPanelHoverChanged
-                )
             }
         }
     }
