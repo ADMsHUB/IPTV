@@ -401,14 +401,20 @@ function registerADMxTVServiceWorker() {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
   if (window.AndroidADMxTV) return;
   if (!/^https?:$/i.test(location.protocol)) return;
+  if (/appassets\.androidplatform\.net/i.test(location.hostname || '')) return;
 
   const rootPrefix = getRootPrefix();
   const swPath = `${rootPrefix}sw.js`;
+  let lastUpdateCheck = Date.now();
 
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register(swPath, { scope: rootPrefix })
+  const registerNow = () => {
+    navigator.serviceWorker.register(swPath, {
+      scope: rootPrefix,
+      updateViaCache: 'none',
+    })
       .then((reg) => {
-        if (reg && reg.waiting) {
+        if (!reg) return;
+        if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });
         }
         reg.addEventListener('updatefound', () => {
@@ -420,9 +426,23 @@ function registerADMxTVServiceWorker() {
             }
           });
         });
+        reg.update().catch(() => {});
+
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible' && Date.now() - lastUpdateCheck > 60000) {
+            lastUpdateCheck = Date.now();
+            reg.update().catch(() => {});
+          }
+        });
       })
       .catch(() => {});
-  }, { once: true });
+  };
+
+  if (document.readyState === 'complete') {
+    registerNow();
+  } else {
+    window.addEventListener('load', registerNow, { once: true });
+  }
 }
 
 function sortMoviesList(list) {
@@ -4799,8 +4819,14 @@ function setupEvents() {
 
   document.getElementById('clearCacheBtn').onclick = () => {
     localStorage.removeItem('sf_tmdb');
+    try { localStorage.removeItem(AI_KNOWLEDGE_CACHE_KEY); } catch (_) {}
     tmdbCache = {};
-    showToast('Poster cache cleared');
+    if (typeof navigator !== 'undefined' && navigator.serviceWorker && navigator.serviceWorker.controller) {
+      try {
+        navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_PORTAL_CACHES' });
+      } catch (_) {}
+    }
+    showToast('Poster & portal cache cleared');
   };
   const clearContinueHistory = () => {
     localStorage.removeItem('sf_continue_watching');

@@ -15,7 +15,11 @@
   const ABSUP_USER_API = 'https://api.github.com/users/ABsUP';
   const CONTRIBUTORS_API = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contributors?per_page=20`;
   const TELEMETRY_VISITOR_KEY = 'admxtv_telemetry_visitor_v1';
-  const RELEASES_CACHE_KEY = 'admxtv_gh_releases_cache_v3';
+  const RELEASES_CACHE_KEY = 'admxtv_gh_releases_cache_v4';
+  const RELEASES_CACHE_TTL_MS = 45 * 1000;
+  const ABSUP_PROFILE_CACHE_KEY = 'admxtv_absup_profile_v1';
+  const ABSUP_PROFILE_TTL_MS = 90 * 1000;
+  const SW_RELOAD_TS_KEY = 'admxtv_sw_reload_ts';
 
   const depthMeta = document.querySelector('meta[name="admxtv-depth"]');
   const DEPTH = depthMeta ? Number(depthMeta.getAttribute('content') || 0) : 0;
@@ -132,6 +136,72 @@
           </div>
         </div>
       `;
+    }
+
+    registerPortalServiceWorker();
+  }
+
+  let swRegistered = false;
+  function registerPortalServiceWorker() {
+    if (swRegistered) return;
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    if (typeof window !== 'undefined' && window.AndroidADMxTV) return;
+    if (typeof location !== 'undefined') {
+      if (!/^https?:$/i.test(location.protocol)) return;
+      if (/appassets\.androidplatform\.net/i.test(location.hostname || '')) return;
+    }
+    swRegistered = true;
+
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let lastUpdateCheck = Date.now();
+    let refreshing = false;
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || refreshing) return;
+      try {
+        const lastReload = Number(sessionStorage.getItem(SW_RELOAD_TS_KEY) || 0);
+        if (Date.now() - lastReload < 12000) return;
+        sessionStorage.setItem(SW_RELOAD_TS_KEY, String(Date.now()));
+      } catch (_) {}
+      refreshing = true;
+      window.location.reload();
+    });
+
+    const startRegistration = () => {
+      navigator.serviceWorker.register(routeUrl('sw.js'), {
+        scope: ROOT_PREFIX,
+        updateViaCache: 'none',
+      })
+        .then((reg) => {
+          if (!reg) return;
+          if (reg.waiting) {
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          }
+          reg.addEventListener('updatefound', () => {
+            const worker = reg.installing;
+            if (!worker) return;
+            worker.addEventListener('statechange', () => {
+              if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+                worker.postMessage({ type: 'SKIP_WAITING' });
+              }
+            });
+          });
+          reg.update().catch(() => {});
+
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && Date.now() - lastUpdateCheck > 60000) {
+              lastUpdateCheck = Date.now();
+              reg.update().catch(() => {});
+            }
+          });
+        })
+        .catch(() => {});
+    };
+
+    if (document.readyState === 'complete') {
+      startRegistration();
+    } else {
+      window.addEventListener('load', startRegistration, { once: true });
     }
   }
 
@@ -345,19 +415,26 @@
     return 50;
   }
 
-  async function fetchGitHubReleasesSummary() {
+  async function fetchGitHubReleasesSummary(options = {}) {
+    let staleBackup = null;
     try {
       const cachedRaw = sessionStorage.getItem(RELEASES_CACHE_KEY);
       if (cachedRaw) {
         const cached = JSON.parse(cachedRaw);
-        if (cached && Date.now() - cached.ts < 5 * 60 * 1000) {
-          return cached.data;
+        if (cached && cached.data) {
+          staleBackup = cached.data;
+          if (!options.force && Date.now() - cached.ts < RELEASES_CACHE_TTL_MS) {
+            return cached.data;
+          }
         }
       }
     } catch (_) {}
 
     try {
-      const res = await fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } });
+      const res = await fetch(RELEASES_API, {
+        cache: 'no-cache',
+        headers: { Accept: 'application/vnd.github+json' },
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const releases = await res.json();
       const perPlatform = { android: 0, windows: 0, macos: 0, linux: 0, ios: 0, web: 0 };
@@ -410,6 +487,9 @@
       } catch (_) {}
       return summary;
     } catch (_) {
+      if (staleBackup) {
+        return { ...staleBackup, stale: true };
+      }
       return {
         ok: false,
         latestTag: 'v1.1.01',
@@ -434,18 +514,41 @@
     }
   }
 
-  async function fetchAbSupProfile() {
+  async function fetchAbSupProfile(options = {}) {
+    let staleProfile = null;
+    try {
+      const cachedRaw = sessionStorage.getItem(ABSUP_PROFILE_CACHE_KEY);
+      if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw);
+        if (cached && cached.data) {
+          staleProfile = cached.data;
+          if (!options.force && Date.now() - cached.ts < ABSUP_PROFILE_TTL_MS) {
+            return cached.data;
+          }
+        }
+      }
+    } catch (_) {}
+
     try {
       const [userRes, contribRes] = await Promise.all([
-        fetch(ABSUP_USER_API, { headers: { Accept: 'application/vnd.github+json' } }),
-        fetch(CONTRIBUTORS_API, { headers: { Accept: 'application/vnd.github+json' } }),
+        fetch(ABSUP_USER_API, {
+          cache: 'no-cache',
+          headers: { Accept: 'application/vnd.github+json' },
+        }),
+        fetch(CONTRIBUTORS_API, {
+          cache: 'no-cache',
+          headers: { Accept: 'application/vnd.github+json' },
+        }),
       ]);
+      if (!userRes.ok && !contribRes.ok) {
+        throw new Error(`HTTP ${userRes.status}`);
+      }
       const user = userRes.ok ? await userRes.json() : null;
       const contributors = contribRes.ok ? await contribRes.json() : [];
       const abEntry = Array.isArray(contributors)
         ? contributors.find((c) => String(c.login || '').toLowerCase() === 'absup')
         : null;
-      return {
+      const profile = {
         login: (user && user.login) || 'ABsUP',
         name: (user && user.name) || 'ABsUP',
         avatarUrl: (user && user.avatar_url) || 'https://github.com/ABsUP.png',
@@ -453,7 +556,14 @@
         bio: (user && user.bio) || 'Core Author & Multi-Platform Contributor for ADMxTV.',
         contributions: abEntry ? abEntry.contributions : null,
       };
+      try {
+        sessionStorage.setItem(ABSUP_PROFILE_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: profile }));
+      } catch (_) {}
+      return profile;
     } catch (_) {
+      if (staleProfile) {
+        return staleProfile;
+      }
       return {
         login: 'ABsUP',
         name: 'ABsUP',

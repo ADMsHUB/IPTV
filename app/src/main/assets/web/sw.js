@@ -1,9 +1,10 @@
 'use strict';
 
-const CACHE_VERSION = 'v1.1.34-admxtv';
+const CACHE_VERSION = 'v1.1.35-admxtv';
 const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;
 const META_CACHE = 'admxtv-meta-v1';
+const MAX_RUNTIME_ENTRIES = 100;
 
 const SCOPE_URL = (self.registration && self.registration.scope)
   ? self.registration.scope
@@ -38,11 +39,18 @@ const CORE_ASSETS = [
   toScopedUrl('assets/roadmap-artwork.webp'),
 ];
 
-const STREAM_MEDIA_EXT_RE = /\.(ts|m4s|mp4|mkv|webm|flv|aac|mp3)(\?|$)/i;
-const MANIFEST_OR_PLAYLIST_RE = /\.(m3u8?|txt)(\?|$)/i;
+const STREAM_MEDIA_EXT_RE = /\.(ts|m4s|mp4|mkv|webm|flv|aac|mp3|mpd)(\?|$)/i;
+const MANIFEST_OR_PLAYLIST_RE = /\.(m3u8?|txt|xml)(\?|$)/i;
+const FRESH_CODE_OR_DOC_RE = /(\/|\.html|\.js|\.css|\.webmanifest|\/manifest\.json)$/i;
 
 function isMetadataRequest(url) {
   return url.href === LAST_CHANNEL_META_URL;
+}
+
+function isFreshDocumentOrCode(request, url) {
+  if (url.origin !== self.location.origin) return false;
+  if (request.mode === 'navigate') return true;
+  return FRESH_CODE_OR_DOC_RE.test(url.pathname);
 }
 
 function isCacheableStaticOrCdn(url) {
@@ -56,7 +64,9 @@ function isCacheableStaticOrCdn(url) {
     host === 'fonts.googleapis.com' ||
     host === 'fonts.gstatic.com' ||
     host === 'image.tmdb.org' ||
-    host === 'cdn-icons-png.flaticon.com'
+    host === 'cdn-icons-png.flaticon.com' ||
+    host === 'avatars.githubusercontent.com' ||
+    (host === 'github.com' && url.pathname.toLowerCase() === '/absup.png')
   );
 }
 
@@ -71,6 +81,7 @@ function isPlaylistOrManifest(url) {
 function shouldBypassCache(request, url) {
   if (request.method !== 'GET') return true;
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return true;
+  if (url.origin === self.location.origin && url.pathname.endsWith('/sw.js')) return true;
   if (url.pathname.startsWith('/__/')) return true;
   if (url.pathname.endsWith('/data/status.json') || url.pathname === '/data/status.json') return true;
   if (url.pathname.endsWith('/data/stream-status.json') || url.pathname === '/data/stream-status.json') return true;
@@ -88,11 +99,54 @@ function shouldBypassCache(request, url) {
     host.includes('generativelanguage.googleapis.com') ||
     host.includes('firebasevertexai.googleapis.com') ||
     host.includes('firebaseai.googleapis.com') ||
+    host === 'www.googleapis.com' ||
     host === 'api.github.com'
   ) {
     return true;
   }
   return false;
+}
+
+function canonicalSameOriginKey(url) {
+  return `${url.origin}${url.pathname}`;
+}
+
+async function trimCache(cacheName, maxEntries) {
+  try {
+    const cache = await caches.open(cacheName);
+    const keys = await cache.keys();
+    if (keys.length <= maxEntries) return;
+    const excess = keys.length - maxEntries;
+    await Promise.all(keys.slice(0, excess).map((req) => cache.delete(req)));
+  } catch (_) {}
+}
+
+async function fetchWithNoCacheTimeout(request, url, timeoutMs, sameOriginOnly) {
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    let fetchReq = request;
+    if (sameOriginOnly) {
+      fetchReq = new Request(url.href, {
+        method: 'GET',
+        cache: 'no-cache',
+        credentials: 'same-origin',
+        signal: controller ? controller.signal : undefined,
+      });
+    } else {
+      try {
+        fetchReq = new Request(request, {
+          cache: 'no-cache',
+          signal: controller ? controller.signal : undefined,
+        });
+      } catch (_) {
+        fetchReq = request;
+      }
+    }
+    return await fetch(fetchReq);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 async function storeLastChannelMetadata(payload) {
@@ -124,13 +178,20 @@ async function readLastChannelMetadata() {
   }
 }
 
-async function staleWhileRevalidate(request, cacheName) {
+async function staleWhileRevalidate(request, url, cacheName) {
   const cache = await caches.open(cacheName);
-  const cached = await cache.match(request);
+  const cached = await cache.match(request, { ignoreSearch: url.origin === self.location.origin });
   const networkPromise = fetch(request)
     .then((response) => {
       if (response && (response.ok || response.type === 'opaque')) {
-        cache.put(request, response.clone()).catch(() => {});
+        cache.put(request, response.clone())
+          .then(() => {
+            if (cacheName === RUNTIME_CACHE) {
+              return trimCache(RUNTIME_CACHE, MAX_RUNTIME_ENTRIES);
+            }
+            return null;
+          })
+          .catch(() => {});
       }
       return response;
     })
@@ -144,17 +205,32 @@ async function staleWhileRevalidate(request, cacheName) {
   return new Response('', { status: 504, statusText: 'Offline' });
 }
 
-async function networkFirstWithCache(request, cacheName) {
+async function networkFirstFresh(request, url, cacheName, timeoutMs, sameOriginOnly) {
   const cache = await caches.open(cacheName);
+  const cacheKey = sameOriginOnly ? canonicalSameOriginKey(url) : request;
   try {
-    const response = await fetch(request);
+    const response = await fetchWithNoCacheTimeout(request, url, timeoutMs, sameOriginOnly);
     if (response && (response.ok || response.type === 'opaque')) {
-      cache.put(request, response.clone()).catch(() => {});
+      cache.put(cacheKey, response.clone())
+        .then(() => {
+          if (cacheName === RUNTIME_CACHE) {
+            return trimCache(RUNTIME_CACHE, MAX_RUNTIME_ENTRIES);
+          }
+          return null;
+        })
+        .catch(() => {});
     }
     return response;
   } catch (_) {
-    const cached = await cache.match(request);
+    const cached = await cache.match(cacheKey, { ignoreSearch: sameOriginOnly });
     if (cached) return cached;
+    if (sameOriginOnly && request.mode === 'navigate') {
+      const normalizedSlash = url.pathname.endsWith('/')
+        ? `${url.origin}${url.pathname}index.html`
+        : `${url.origin}${url.pathname}/`;
+      const alt = await cache.match(normalizedSlash, { ignoreSearch: true });
+      if (alt) return alt;
+    }
     throw new Error('Network and cache unavailable');
   }
 }
@@ -165,7 +241,7 @@ self.addEventListener('install', (event) => {
       .then((cache) =>
         Promise.allSettled(
           CORE_ASSETS.map((assetUrl) =>
-            fetch(assetUrl, { cache: 'reload' }).then((res) => {
+            fetch(assetUrl, { cache: 'no-cache' }).then((res) => {
               if (res && res.ok) {
                 return cache.put(assetUrl, res);
               }
@@ -189,6 +265,7 @@ self.addEventListener('activate', (event) => {
             .map((key) => caches.delete(key))
         )
       )
+      .then(() => trimCache(RUNTIME_CACHE, MAX_RUNTIME_ENTRIES))
       .then(() => self.clients.claim())
   );
 });
@@ -199,6 +276,26 @@ self.addEventListener('message', (event) => {
 
   if (data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+    return;
+  }
+
+  if (data.type === 'CLEAR_PORTAL_CACHES') {
+    event.waitUntil(
+      Promise.all([
+        caches.delete(CORE_CACHE),
+        caches.delete(RUNTIME_CACHE),
+      ])
+        .then(() => {
+          if (event.ports && event.ports[0]) {
+            event.ports[0].postMessage({ ok: true });
+          }
+        })
+        .catch(() => {
+          if (event.ports && event.ports[0]) {
+            event.ports[0].postMessage({ ok: false });
+          }
+        })
+    );
     return;
   }
 
@@ -254,15 +351,18 @@ self.addEventListener('fetch', (event) => {
 
   if (shouldBypassCache(request, url)) return;
 
-  if (request.mode === 'navigate') {
+  if (isFreshDocumentOrCode(request, url)) {
     event.respondWith(
-      networkFirstWithCache(request, CORE_CACHE).catch(async () => {
-        const core = await caches.open(CORE_CACHE);
-        return (
-          (await core.match(toScopedUrl('index.html'))) ||
-          (await core.match(toScopedUrl('./'))) ||
-          new Response('Offline', { status: 503, statusText: 'Offline' })
-        );
+      networkFirstFresh(request, url, CORE_CACHE, 4500, true).catch(async () => {
+        if (request.mode === 'navigate') {
+          const core = await caches.open(CORE_CACHE);
+          return (
+            (await core.match(toScopedUrl('index.html'))) ||
+            (await core.match(toScopedUrl('./'))) ||
+            new Response('Offline', { status: 503, statusText: 'Offline' })
+          );
+        }
+        return new Response('', { status: 504, statusText: 'Offline' });
       })
     );
     return;
@@ -270,7 +370,7 @@ self.addEventListener('fetch', (event) => {
 
   if (isPlaylistOrManifest(url)) {
     event.respondWith(
-      networkFirstWithCache(request, RUNTIME_CACHE).catch(() =>
+      networkFirstFresh(request, url, RUNTIME_CACHE, 6000, false).catch(() =>
         new Response('', { status: 504, statusText: 'Offline' })
       )
     );
@@ -279,6 +379,6 @@ self.addEventListener('fetch', (event) => {
 
   if (isCacheableStaticOrCdn(url)) {
     const cacheTarget = url.origin === self.location.origin ? CORE_CACHE : RUNTIME_CACHE;
-    event.respondWith(staleWhileRevalidate(request, cacheTarget));
+    event.respondWith(staleWhileRevalidate(request, url, cacheTarget));
   }
 });
