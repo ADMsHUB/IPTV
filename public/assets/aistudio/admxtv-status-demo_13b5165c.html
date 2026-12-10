@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#080d1b">
+<title>ADMxTV — System Status</title>
+<style>
+:root{--bg:#080d1b;--panel:#10182b;--panel2:#141e34;--line:rgba(160,185,230,.14);--muted:#91a0bb;--text:#edf4ff;--cyan:#36e5ff;--violet:#a66bff;--pink:#f04bd8;--green:#39e6a0;--amber:#ffc66d;--red:#ff6685}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 12% 0%,#122949 0,transparent 34%),radial-gradient(ellipse at 100% 20%,#24143c 0,transparent 30%),var(--bg);color:var(--text);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.22;background-image:radial-gradient(#8ba6ff 1px,transparent 1px);background-size:46px 46px;mask-image:linear-gradient(to bottom,black,transparent 75%)}
+a{color:inherit;text-decoration:none}.shell{max-width:1500px;margin:auto;padding:0 28px 40px;position:relative}
+.topbar{height:76px;display:flex;align-items:center;gap:34px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(8,13,27,.86);backdrop-filter:blur(18px);z-index:10}
+.brand{font-size:19px;letter-spacing:3px;font-weight:750;white-space:nowrap}.brand b{color:var(--cyan)}.nav{display:flex;gap:26px;align-items:center;height:100%;color:#9aa8c0}.nav a{height:100%;display:flex;align-items:center;position:relative}.nav a.active,.nav a:hover{color:white}.nav a.active:after{content:"";position:absolute;bottom:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--cyan),var(--violet));box-shadow:0 0 14px var(--cyan)}
+.top-actions{margin-left:auto;display:flex;align-items:center;gap:14px}.iconbtn,.btn{border:1px solid var(--line);background:#111b30;color:#dce8ff;border-radius:10px;padding:9px 12px;cursor:pointer}.iconbtn{width:38px;height:38px;padding:0;font-size:17px}.btn.primary{background:linear-gradient(100deg,#174c69,#46316d);border-color:#4a8db4}.btn:hover,.iconbtn:hover{border-color:#51cfe9;box-shadow:0 0 18px #29c8ed22}.profile{display:flex;align-items:center;gap:9px;font-size:12px;color:#dce8ff}.avatar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#31d9ed,#8e5cff);font-weight:800;color:#071321}.profile small{display:block;color:var(--green);font-size:10px}
+.hero{display:flex;justify-content:space-between;align-items:flex-end;padding:30px 0 22px;gap:18px}.eyebrow{color:var(--cyan);font-size:10px;letter-spacing:2px;text-transform:uppercase}.hero h1{font-size:27px;margin:5px 0 2px;letter-spacing:.2px}.sub{color:var(--muted);font-size:12px}.hero-right{display:flex;align-items:center;gap:18px;color:var(--muted);font-size:12px}.live-dot{display:inline-block;width:7px;height:7px;background:var(--green);border-radius:50%;box-shadow:0 0 12px var(--green);margin-right:7px}
+.status-pill{border:1px solid #2d9f7b66;color:var(--green);background:#12382e66;padding:6px 11px;border-radius:20px;font-size:11px}
+.grid{display:grid;gap:14px}.metrics{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:14px}.metric,.panel,.service{background:linear-gradient(145deg,rgba(21,32,54,.94),rgba(12,19,35,.96));border:1px solid var(--line);border-radius:15px;box-shadow:inset 0 1px 0 #ffffff08,0 12px 34px #0003;position:relative;overflow:hidden}.metric{padding:17px 18px;min-height:122px}.metric:after{content:"";position:absolute;width:110px;height:110px;border-radius:50%;right:-40px;top:-54px;background:var(--glow,var(--cyan));filter:blur(55px);opacity:.22}.metric-head{display:flex;justify-content:space-between;color:#aab8d0;font-size:12px}.metric-icon{width:29px;height:29px;border-radius:9px;background:#36e5ff17;color:var(--accent,var(--cyan));display:grid;place-items:center}.metric-value{font-size:29px;font-weight:750;letter-spacing:-1px;margin:6px 0 1px}.metric-foot{font-size:11px;color:var(--muted)}.up{color:var(--green)}.down{color:var(--red)}.spark{position:absolute;right:14px;bottom:15px;width:105px;height:34px;opacity:.85}
+.main-grid{grid-template-columns:minmax(0,1.85fr) minmax(290px,.95fr);margin-bottom:14px}.panel{padding:17px}.panel-title{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:13px}.panel-title h2{font-size:14px;margin:0;font-weight:650}.panel-title p{margin:2px 0 0;color:var(--muted);font-size:11px}.select{background:#111b30;color:#cbd8ef;border:1px solid var(--line);padding:7px 10px;border-radius:8px;font-size:11px}
+.chart-wrap{height:230px;position:relative}.chart-wrap canvas{width:100%;height:100%}.chart-legend{display:flex;gap:15px;flex-wrap:wrap;color:#aab8d0;font-size:10px;margin-top:8px}.legend-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px}
+.health-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.healthbox{background:#0c1528;border:1px solid var(--line);border-radius:12px;padding:13px}.healthbox span{color:var(--muted);font-size:11px}.ring{width:88px;height:88px;border-radius:50%;margin:12px auto 7px;display:grid;place-items:center;background:conic-gradient(var(--ring) var(--pct),#26324a 0);position:relative}.ring:before{content:"";position:absolute;inset:8px;border-radius:50%;background:#10182b}.ring strong{position:relative;font-size:19px}.healthbox small{display:block;text-align:center;color:#aab8d0;font-size:10px}
+.lower-grid{grid-template-columns:minmax(0,1.3fr) minmax(280px,.7fr);margin-bottom:14px}.service-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.service{padding:13px;border-radius:12px;box-shadow:none;background:#0e1729}.service-top{display:flex;justify-content:space-between;align-items:center;gap:7px}.service-name{font-size:12px;font-weight:600}.state{font-size:9px;border-radius:20px;padding:3px 7px;color:var(--green);background:#123c3266;border:1px solid #36dca044}.state.warn{color:var(--amber);background:#49351955;border-color:#ffc66d55}.state.down{color:var(--red);background:#491b2a55;border-color:#ff668555}.service-meta{color:var(--muted);font-size:10px;margin-top:7px}.latency{height:4px;border-radius:9px;background:#263149;margin-top:11px;overflow:hidden}.latency i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,var(--cyan),var(--violet))}
+.uptime-row{display:flex;gap:3px;margin:12px 0 8px}.uptime-row i{height:28px;flex:1;border-radius:3px;background:#2bd99a;opacity:.85}.uptime-row i.warn{background:var(--amber)}.uptime-row i.down{background:var(--red)}.uptime-labels{display:flex;justify-content:space-between;color:var(--muted);font-size:9px}
+.mapbox{height:230px;border-radius:12px;overflow:hidden;position:relative;background:radial-gradient(ellipse at 50% 48%,#1b3454,#0a1224 72%);border:1px solid var(--line)}.mapbox svg{width:100%;height:100%;opacity:.65}.map-dot{position:absolute;width:9px;height:9px;border-radius:50%;background:var(--cyan);box-shadow:0 0 0 5px #36e5ff25,0 0 18px var(--cyan);animation:pulse 2s infinite}.map-dot.p{background:var(--violet);box-shadow:0 0 0 5px #a66bff25,0 0 18px var(--violet)}@keyframes pulse{50%{box-shadow:0 0 0 9px #36e5ff08,0 0 22px var(--cyan)}}
+.incident{display:flex;gap:11px;padding:10px 0;border-bottom:1px solid var(--line)}.incident:last-child{border:0}.incident-icon{width:27px;height:27px;border-radius:8px;display:grid;place-items:center;background:#123b2e;color:var(--green);flex:none}.incident-icon.warn{background:#46351d;color:var(--amber)}.incident strong{display:block;font-size:11px}.incident small{color:var(--muted);font-size:10px}
+.bottom-grid{grid-template-columns:1fr 1fr}.device{display:flex;align-items:center;gap:20px}.donut{width:115px;height:115px;border-radius:50%;background:conic-gradient(var(--pink) 0 56%,var(--violet) 56% 82%,var(--cyan) 82% 100%);position:relative;flex:none}.donut:after{content:"";position:absolute;inset:24px;background:#10182b;border-radius:50%}.device-legend{display:grid;gap:9px;color:#aab8d0;font-size:11px;flex:1}.device-legend span{display:flex;justify-content:space-between}.device-legend b{color:white}.footer{display:flex;justify-content:space-between;gap:12px;padding:20px 2px;color:#74839f;font-size:10px}
+.toast{position:fixed;right:24px;bottom:24px;background:#13253a;border:1px solid #36e5ff66;padding:12px 16px;border-radius:10px;box-shadow:0 10px 30px #0008;opacity:0;transform:translateY(10px);transition:.25s;pointer-events:none;z-index:20}.toast.show{opacity:1;transform:none}
+@media(max-width:1000px){.nav{gap:14px}.main-grid,.lower-grid{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:650px){.shell{padding:0 13px 25px}.topbar{height:62px;gap:15px}.nav{display:none}.brand{font-size:16px}.profile div:last-child{display:none}.hero{padding:22px 0 17px;align-items:flex-start;flex-direction:column}.hero h1{font-size:23px}.hero-right{width:100%;justify-content:space-between}.metrics{gap:9px}.metric{padding:12px;min-height:112px}.metric-value{font-size:24px}.spark{width:70px;opacity:.5}.service-list{grid-template-columns:1fr 1fr}.panel{padding:13px}.chart-wrap{height:195px}.bottom-grid{grid-template-columns:1fr}.footer{flex-direction:column}.mapbox{height:190px}}
+@media(max-width:390px){.service-list{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+<header class="topbar">
+  <a class="brand" href="#"><b>ADM</b>xTV <span style="color:#8291aa;font-weight:400">/ STATUS</span></a>
+  <nav class="nav"><a class="active" href="#overview">Overview</a><a href="#services">Services</a><a href="#incidents">Incidents</a><a href="#analytics">Analytics</a></nav>
+  <div class="top-actions"><button class="iconbtn" title="Search" onclick="notify('Search is a demo feature')">⌕</button><button class="iconbtn" title="Notifications" onclick="notify('You are all caught up')">♧</button><div class="profile"><div class="avatar">A</div><div>ADMxTV Admin<small><span class="live-dot"></span>Monitoring demo</small></div></div></div>
+</header>
+
+<section class="hero" id="overview">
+ <div><div class="eyebrow">Network observability · Control center</div><h1>System Status <span style="color:var(--cyan)">Overview</span></h1><div class="sub">A unified view of platform health, streaming activity and service availability.</div></div>
+ <div class="hero-right"><span><i class="live-dot"></i>All systems operational</span><span class="status-pill">● DEMO MODE</span><button class="btn primary" onclick="refreshDemo()">↻ Refresh data</button></div>
+</section>
+
+<section class="grid metrics">
+ <article class="metric" style="--accent:var(--cyan);--glow:var(--cyan)"><div class="metric-head">Total Users <span class="metric-icon">♙</span></div><div class="metric-value" id="users">24,892</div><div class="metric-foot"><span class="up">▲ 8.4%</span> vs. previous 24 hours</div><svg class="spark" viewBox="0 0 110 35"><polyline points="0,28 12,22 22,25 34,12 46,20 58,8 70,15 82,4 94,12 110,2" fill="none" stroke="#36e5ff" stroke-width="2"/></svg></article>
+ <article class="metric" style="--accent:var(--violet);--glow:var(--violet)"><div class="metric-head">Active Streams <span class="metric-icon">▷</span></div><div class="metric-value" id="streams">1,426</div><div class="metric-foot"><span class="up">▲ 5.2%</span> currently streaming</div><svg class="spark" viewBox="0 0 110 35"><polyline points="0,29 12,26 22,17 34,22 46,8 58,14 70,5 82,13 94,3 110,7" fill="none" stroke="#a66bff" stroke-width="2"/></svg></article>
+ <article class="metric" style="--accent:var(--pink);--glow:var(--pink)"><div class="metric-head">Total App Downloads <span class="metric-icon">⇩</span></div><div class="metric-value" id="downloads">86,310</div><div class="metric-foot"><span class="up">▲ 12.7%</span> GitHub + direct clicks</div><svg class="spark" viewBox="0 0 110 35"><polyline points="0,30 12,22 22,26 34,19 46,22 58,10 70,17 82,7 94,11 110,1" fill="none" stroke="#f04bd8" stroke-width="2"/></svg></article>
+ <article class="metric" style="--accent:var(--green);--glow:var(--green)"><div class="metric-head">Network Uptime <span class="metric-icon">◉</span></div><div class="metric-value">99.98<span style="font-size:17px">%</span></div><div class="metric-foot"><span class="up">● Excellent</span> over the last 30 days</div><svg class="spark" viewBox="0 0 110 35"><polyline points="0,9 12,8 22,9 34,7 46,8 58,6 70,7 82,5 94,6 110,4" fill="none" stroke="#39e6a0" stroke-width="2"/></svg></article>
+</section>
+
+<section class="grid main-grid">
+ <article class="panel">
+  <div class="panel-title"><div><h2>Live Traffic & Streaming Activity</h2><p>Requests, active streams and bandwidth · simulated telemetry</p></div><select class="select" id="range" onchange="drawTraffic()"><option value="24">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></div>
+  <div class="chart-wrap"><canvas id="trafficChart"></canvas></div>
+  <div class="chart-legend"><span><i class="legend-dot" style="background:var(--cyan)"></i>Active streams</span><span><i class="legend-dot" style="background:var(--violet)"></i>Requests</span><span><i class="legend-dot" style="background:var(--pink)"></i>Bandwidth</span></div>
+ </article>
+ <article class="panel">
+  <div class="panel-title"><div><h2>System Health</h2><p>Core infrastructure indicators</p></div><span class="status-pill">HEALTHY</span></div>
+  <div class="health-grid">
+   <div class="healthbox"><span>API Performance</span><div class="ring" style="--pct:96%;--ring:var(--cyan)"><strong>96%</strong></div><small>Excellent</small></div>
+   <div class="healthbox"><span>CDN Efficiency</span><div class="ring" style="--pct:91%;--ring:var(--violet)"><strong>91%</strong></div><small>Optimal</small></div>
+   <div class="healthbox"><span>Server Load</span><div class="ring" style="--pct:42%;--ring:var(--green)"><strong>42%</strong></div><small>Normal</small></div>
+   <div class="healthbox"><span>Error-free</span><div class="ring" style="--pct:99%;--ring:var(--pink)"><strong>99%</strong></div><small>Stable</small></div>
+  </div>
+ </article>
+</section>
+
+<section class="grid lower-grid" id="services">
+ <article class="panel">
+  <div class="panel-title"><div><h2>Service Availability</h2><p>Live endpoint status · demo values</p></div><span class="sub">6 services monitored</span></div>
+  <div class="service-list">
+   <div class="service"><div class="service-top"><span class="service-name">Main Website</span><span class="state">Operational</span></div><div class="service-meta">Response time · 124 ms</div><div class="latency"><i style="width:82%"></i></div></div>
+   <div class="service"><div class="service-top"><span class="service-name">API Gateway</span><span class="state">Operational</span></div><div class="service-meta">Response time · 86 ms</div><div class="latency"><i style="width:91%"></i></div></div>
+   <div class="service"><div class="service-top"><span class="service-name">Live TV Streams</span><span class="state">Operational</span></div><div class="service-meta">Probe latency · 210 ms</div><div class="latency"><i style="width:76%"></i></div></div>
+   <div class="service"><div class="service-top"><span class="service-name">Movies & VOD</span><span class="state">Operational</span></div><div class="service-meta">Response time · 178 ms</div><div class="latency"><i style="width:84%"></i></div></div>
+   <div class="service"><div class="service-top"><span class="service-name">Playlist Service</span><span class="state warn">Degraded</span></div><div class="service-meta">Response time · 680 ms</div><div class="latency"><i style="width:39%;background:linear-gradient(90deg,var(--amber),var(--pink))"></i></div></div>
+   <div class="service"><div class="service-top"><span class="service-name">CDN Delivery</span><span class="state">Operational</span></div><div class="service-meta">Response time · 102 ms</div><div class="latency"><i style="width:94%"></i></div></div>
+  </div>
+ </article>
+ <article class="panel">
+  <div class="panel-title"><div><h2>Uptime Timeline</h2><p>Recent automated health checks</p></div><span class="up" style="font-size:11px">99.98%</span></div>
+  <div class="uptime-row" id="uptimeBars"></div><div class="uptime-labels"><span>30 days ago</span><span>Today</span></div>
+  <div style="display:flex;justify-content:space-between;margin-top:19px"><div><div style="font-size:21px;font-weight:700">30 days</div><div class="sub">Monitoring window</div></div><div style="text-align:right"><div style="font-size:21px;font-weight:700;color:var(--green)">0</div><div class="sub">Major outages</div></div></div>
+ </article>
+</section>
+
+<section class="grid lower-grid" id="analytics">
+ <article class="panel">
+  <div class="panel-title"><div><h2>Global Operations</h2><p>Illustrative edge locations and network activity</p></div><span class="sub">8 regions</span></div>
+  <div class="mapbox">
+   <svg viewBox="0 0 800 360" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+    <g fill="#314665" stroke="#49617f" stroke-width="1" opacity=".62">
+     <path d="M70 93l30-27 55-9 32 18 32-3 25 22-9 24-31 8-13 25-29 9-11 33-25 7-16-25-24-12-8-34-22-12z"/>
+     <path d="M214 205l25 12 20 33-5 43-20 43-17-20-8-44-17-37z"/>
+     <path d="M365 89l34-20 50 7 22 21-12 22-36 4-14 27-31-8-25-24z"/>
+     <path d="M400 150l42-17 54 10 24 28-17 47-30 25-26-16-23-38-28-11z"/>
+     <path d="M475 90l62-25 89 9 47 28-19 29-57 3-27 24-40-13-23-30-40 4z"/>
+     <path d="M570 198l38-17 43 19 18 36-29 29-48-12-29-28z"/>
+    </g>
+    <g stroke="#36e5ff" stroke-opacity=".22" fill="none"><path d="M145 120Q390 10 650 150"/><path d="M230 245Q420 110 600 220"/><path d="M420 110Q500 190 650 150"/></g>
+   </svg>
+   <i class="map-dot" style="left:18%;top:35%"></i><i class="map-dot p" style="left:23%;top:43%"></i><i class="map-dot" style="left:48%;top:29%"></i><i class="map-dot p" style="left:53%;top:34%"></i><i class="map-dot" style="left:61%;top:42%"></i><i class="map-dot p" style="left:70%;top:38%"></i><i class="map-dot" style="left:78%;top:61%"></i><i class="map-dot p" style="left:83%;top:56%"></i><i class="map-dot" style="left:42%;top:61%"></i>
+  </div>
+ </article>
+ <article class="panel" id="incidents">
+  <div class="panel-title"><div><h2>Recent Incidents</h2><p>Latest platform events</p></div><a href="#incidents" class="sub">View all →</a></div>
+  <div class="incident"><div class="incident-icon">✓</div><div><strong>API response time recovered</strong><small>Resolved · Today, 09:42 UTC</small></div></div>
+  <div class="incident"><div class="incident-icon warn">!</div><div><strong>Playlist service experiencing delays</strong><small>Monitoring · Today, 08:15 UTC</small></div></div>
+  <div class="incident"><div class="incident-icon">✓</div><div><strong>Scheduled CDN maintenance completed</strong><small>Resolved · Yesterday, 22:10 UTC</small></div></div>
+  <div class="incident"><div class="incident-icon">✓</div><div><strong>All systems operational</strong><small>Update · Yesterday, 18:30 UTC</small></div></div>
+ </article>
+</section>
+
+<section class="grid bottom-grid">
+ <article class="panel"><div class="panel-title"><div><h2>Audience Device Breakdown</h2><p>Illustrative active viewer distribution</p></div></div><div class="device"><div class="donut"></div><div class="device-legend"><span><i><i class="legend-dot" style="background:var(--pink)"></i>Android / Mobile</i><b>56%</b></span><span><i><i class="legend-dot" style="background:var(--violet)"></i>Desktop / Web</i><b>26%</b></span><span><i><i class="legend-dot" style="background:var(--cyan)"></i>Smart TV / Other</i><b>18%</b></span></div></div></article>
+ <article class="panel"><div class="panel-title"><div><h2>Platform Resources</h2><p>Infrastructure capacity snapshot</p></div><span class="sub">Demo metrics</span></div>
+  <div style="display:grid;gap:14px"><div><div style="display:flex;justify-content:space-between;font-size:11px"><span>Compute</span><b>62%</b></div><div class="latency"><i style="width:62%"></i></div></div><div><div style="display:flex;justify-content:space-between;font-size:11px"><span>Memory</span><b>74%</b></div><div class="latency"><i style="width:74%;background:linear-gradient(90deg,var(--violet),var(--pink))"></i></div></div><div><div style="display:flex;justify-content:space-between;font-size:11px"><span>Storage</span><b>38%</b></div><div class="latency"><i style="width:38%;background:linear-gradient(90deg,var(--green),var(--cyan))"></i></div></div></div>
+ </article>
+</section>
+<footer class="footer"><span>© 2026 ADMxTV · System Status Center</span><span>Demo dashboard · Metrics are simulated · Last refreshed <b id="lastUpdated">just now</b></span><span>Designed for clarity · Built for uptime</span></footer>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+function notify(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2300)}
+function refreshDemo(){const n=(base,spread)=>base+Math.floor(Math.random()*spread-spread/2);$('users').textContent=n(24892,140).toLocaleString();$('streams').textContent=n(1426,60).toLocaleString();$('downloads').textContent=n(86310,90).toLocaleString();$('lastUpdated').textContent='just now';drawTraffic();notify('Demo telemetry refreshed');}
+function drawTraffic(){const c=$('trafficChart'),ctx=c.getContext('2d'),w=c.clientWidth,h=c.clientHeight,dpr=window.devicePixelRatio||1;c.width=w*dpr;c.height=h*dpr;ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);
+const count=Number($('range').value),labels=count===24?['00','04','08','12','16','20','24']:count===7?['Mon','Tue','Wed','Thu','Fri','Sat','Sun']:['1','5','10','15','20','25','30'];
+const series=[{color:'#36e5ff',vals:[25,42,37,58,49,75,68]},{color:'#a66bff',vals:[18,27,23,42,37,54,48]},{color:'#f04bd8',vals:[10,18,14,31,25,40,35]}];
+const left=34,right=8,top=12,bottom=24,cw=w-left-right,ch=h-top-bottom;
+ctx.font='10px system-ui';ctx.fillStyle='#7e8da8';ctx.strokeStyle='rgba(150,175,220,.13)';ctx.lineWidth=1;
+for(let i=0;i<5;i++){let y=top+ch*i/4;ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(w-right,y);ctx.stroke();ctx.fillText(String(100-i*25),2,y+3)}
+labels.forEach((l,i)=>{let x=left+cw*i/(labels.length-1);ctx.fillText(l,x-5,h-5)});
+series.forEach(s=>{let pts=s.vals.map((v,i)=>({x:left+cw*i/(s.vals.length-1),y:top+ch*(1-v/100)}));ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.strokeStyle=s.color;ctx.lineWidth=2;ctx.shadowColor=s.color;ctx.shadowBlur=8;ctx.stroke();ctx.shadowBlur=0;pts.forEach(p=>{ctx.beginPath();ctx.arc(p.x,p.y,3,0,Math.PI*2);ctx.fillStyle=s.color;ctx.fill()})});
+}
+function makeUptime(){const el=$('uptimeBars');for(let i=0;i<30;i++){const b=document.createElement('i');if(i===17)b.className='warn';el.appendChild(b)}}
+makeUptime();drawTraffic();window.addEventListener('resize',drawTraffic);
+setInterval(()=>{const el=$('lastUpdated');if(el)el.textContent='auto-updated';},45000);
+</script>
+</body>
+</html>

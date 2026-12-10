@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="../portal.css?v=1.1.35">
+  <link rel="stylesheet" href="../portal.css?v=1.1.36">
 </head>
 <body>
 
@@ -25,223 +25,913 @@
   <section class="status-banner" id="overallStatusBanner">
     <div>
       <div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.7px;color:var(--live);" id="overallStatusEyebrow">
-        <span class="pulse-dot" style="display:inline-block;margin-right:6px;"></span> System Health Monitor
+        <span class="pulse-dot" style="display:inline-block;margin-right:6px;"></span> Live System Command Center
       </div>
-      <h1 style="font-size:26px;font-weight:800;margin-top:4px;" id="overallStatusHeading">All Systems Operational</h1>
+      <h1 style="font-size:clamp(22px,3vw,28px);font-weight:800;margin-top:4px;" id="overallStatusHeading">All Systems Operational</h1>
       <div style="font-size:13px;color:var(--text-muted);margin-top:4px;" id="statusLastChecked">
-        Combining GitHub Actions hourly checks, GitHub API, Cloud Firestore &amp; live browser probes.
+        Combining Cloud Firestore telemetry, GitHub Releases API, CI probes &amp; live stream status.
       </div>
     </div>
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+    <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
       <div style="text-align:right;">
-        <div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;">Recorded Uptime</div>
-        <div style="font-family:'Orbitron',sans-serif;font-size:26px;font-weight:700;color:var(--live);" id="statusUptimePct">100.00%</div>
+        <div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.5px;">Recorded Uptime</div>
+        <div style="font-family:'Orbitron',sans-serif;font-size:26px;font-weight:700;color:var(--live);" id="statusUptimePct">--</div>
       </div>
       <button type="button" class="btn btn-cyan" id="runLiveProbeBtn"><i class="fas fa-sync-alt"></i> Re-check Now</button>
     </div>
   </section>
 
-  <!-- Live User & Download Analytics KPIs -->
+  <!-- Live KPI Sparkline Cards -->
   <section>
     <div class="section-head" style="margin-bottom:14px;">
       <div>
-        <h2 class="section-title">Live User &amp; Download Analytics</h2>
-        <p class="section-sub">Real-time Cloud Firestore telemetry combined with GitHub Releases API data.</p>
+        <h2 class="section-title">Live Telemetry &amp; Analytics</h2>
+        <p class="section-sub">100% live metrics from Cloud Firestore, GitHub Releases API, CI status checks &amp; stream probes.</p>
       </div>
     </div>
 
     <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">Total Users <i class="fas fa-users" style="color:var(--cyan)"></i></div>
+      <article class="kpi-card status-kpi-card" style="--kpi-accent:var(--cyan);--kpi-glow:var(--cyan);">
+        <div class="kpi-label">
+          <span>Total Users</span>
+          <span class="status-kpi-icon" style="background:rgba(34,211,238,0.14);color:var(--cyan);"><i class="fas fa-users"></i></span>
+        </div>
         <div class="kpi-value" id="statTotalUsers">--</div>
-        <div class="kpi-sub">All unique users across web &amp; apps</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Guest Users <i class="fas fa-user-clock" style="color:var(--amber)"></i></div>
-        <div class="kpi-value" id="statGuestUsers">--</div>
-        <div class="kpi-sub">Visitors streaming without Google Sign-In</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Cloud Sync Users <i class="fas fa-cloud" style="color:var(--live)"></i></div>
-        <div class="kpi-value" id="statSignedInUsers">--</div>
-        <div class="kpi-sub">Google-authenticated Cloud Favorites accounts</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Total App Downloads <i class="fas fa-download" style="color:var(--accent)"></i></div>
+        <div class="status-kpi-bottom">
+          <div class="kpi-sub"><span id="statGuestUsers">--</span> Guest • <span id="statSignedInUsers">--</span> Cloud</div>
+          <svg class="status-spark" id="sparkUsers" viewBox="0 0 110 34" aria-hidden="true"></svg>
+        </div>
+      </article>
+
+      <article class="kpi-card status-kpi-card" style="--kpi-accent:var(--accent);--kpi-glow:var(--accent);">
+        <div class="kpi-label">
+          <span>Live Probed Streams</span>
+          <span class="status-kpi-icon" style="background:rgba(139,92,246,0.16);color:var(--accent);"><i class="fas fa-broadcast-tower"></i></span>
+        </div>
+        <div class="kpi-value" id="statLiveStreams">--</div>
+        <div class="status-kpi-bottom">
+          <div class="kpi-sub" id="statStreamsBreakdown">Loading stream probe summary...</div>
+          <svg class="status-spark" id="sparkStreams" viewBox="0 0 110 34" aria-hidden="true"></svg>
+        </div>
+      </article>
+
+      <article class="kpi-card status-kpi-card" style="--kpi-accent:var(--pink);--kpi-glow:var(--pink);">
+        <div class="kpi-label">
+          <span>Total App Downloads</span>
+          <span class="status-kpi-icon" style="background:rgba(236,72,153,0.15);color:var(--pink);"><i class="fas fa-download"></i></span>
+        </div>
         <div class="kpi-value" id="statTotalDownloads">--</div>
-        <div class="kpi-sub"><span id="statGhDownloads">--</span> GitHub + <span id="statPortalDownloads">--</span> Live clicks</div>
-      </div>
+        <div class="status-kpi-bottom">
+          <div class="kpi-sub"><span id="statGhDownloads">--</span> GitHub + <span id="statPortalDownloads">--</span> Clicks</div>
+          <svg class="status-spark" id="sparkDownloads" viewBox="0 0 110 34" aria-hidden="true"></svg>
+        </div>
+      </article>
+
+      <article class="kpi-card status-kpi-card" style="--kpi-accent:var(--live);--kpi-glow:var(--live);">
+        <div class="kpi-label">
+          <span>Network Uptime</span>
+          <span class="status-kpi-icon" style="background:rgba(16,185,129,0.15);color:var(--live);"><i class="fas fa-heartbeat"></i></span>
+        </div>
+        <div class="kpi-value" id="statUptimePctKpi">--</div>
+        <div class="status-kpi-bottom">
+          <div class="kpi-sub" id="statLatestLatencySub">Latest avg latency: --</div>
+          <svg class="status-spark" id="sparkLatency" viewBox="0 0 110 34" aria-hidden="true"></svg>
+        </div>
+      </article>
     </div>
   </section>
 
-  <!-- Uptime Timeline & Incidents -->
-  <section class="cards-grid" style="grid-template-columns:1.25fr 0.75fr;">
+  <!-- Main Grid: Interactive Telemetry Chart + 4 Conic System Health Rings -->
+  <section class="status-main-grid">
     <article class="panel-card">
-      <div class="card-top-row">
+      <div class="card-top-row" style="flex-wrap:wrap;">
         <div>
-          <h3 style="font-size:18px;font-weight:800;">Uptime / Downtime Check Timeline</h3>
-          <p style="font-size:12.5px;color:var(--text-muted);" id="timelineSummary">Each bar represents an automated GitHub Actions health check.</p>
+          <h3 style="font-size:18px;font-weight:800;">Network Latency &amp; Availability</h3>
+          <p style="font-size:12.5px;color:var(--text-muted);" id="telemetryChartSub">Historical CI latency &amp; endpoint availability from recorded probes.</p>
         </div>
-        <span class="status-tag up" id="downtimeCountBadge">0 Downtimes</span>
+        <select class="status-select" id="telemetryRange" aria-label="Telemetry timeframe">
+          <option value="24">Last 24 Checks</option>
+          <option value="7d">Last 7 Days</option>
+          <option value="all" selected>All Recorded</option>
+        </select>
       </div>
-      <div class="uptime-bars" id="uptimeBarsContainer"></div>
-      <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);">
-        <span>Oldest check</span>
-        <span>Latest check</span>
+      <div class="status-chart-wrap" id="telemetryChartWrap">
+        <canvas id="telemetryChart"></canvas>
+        <div class="status-chart-tooltip" id="telemetryTooltip" role="status"></div>
+      </div>
+      <div class="status-legend-row">
+        <span><i class="status-legend-dot" style="background:var(--cyan);"></i>Avg Latency (ms)</span>
+        <span><i class="status-legend-dot" style="background:var(--live);"></i>Endpoints Up (%)</span>
+        <span style="margin-left:auto;font-size:11.5px;" id="telemetryPointsMeta">-- checks plotted</span>
       </div>
     </article>
 
     <article class="panel-card">
-      <h3 style="font-size:18px;font-weight:800;">Downtime History</h3>
-      <div id="downtimeIncidentsList" style="display:flex;flex-direction:column;gap:8px;">
-        <div style="font-size:13px;color:var(--text-muted);">Loading incident log...</div>
+      <div class="card-top-row">
+        <div>
+          <h3 style="font-size:18px;font-weight:800;">System Health</h3>
+          <p style="font-size:12.5px;color:var(--text-muted);">Live composite scores</p>
+        </div>
+        <span class="status-tag up" id="systemHealthPill">HEALTHY</span>
+      </div>
+      <div class="status-health-grid">
+        <div class="status-health-box">
+          <div class="status-health-title">Endpoint Health</div>
+          <div class="status-ring" id="ringEndpoints" style="--pct:0%;--ring-color:var(--cyan);">
+            <strong id="ringEndpointsPct">--</strong>
+          </div>
+          <div class="status-health-sub" id="ringEndpointsSub">Probing...</div>
+        </div>
+        <div class="status-health-box">
+          <div class="status-health-title">Live Stream Ratio</div>
+          <div class="status-ring" id="ringStreams" style="--pct:0%;--ring-color:var(--accent);">
+            <strong id="ringStreamsPct">--</strong>
+          </div>
+          <div class="status-health-sub" id="ringStreamsSub">Loading catalog...</div>
+        </div>
+        <div class="status-health-box">
+          <div class="status-health-title">Recorded Uptime</div>
+          <div class="status-ring" id="ringUptime" style="--pct:0%;--ring-color:var(--live);">
+            <strong id="ringUptimePct">--</strong>
+          </div>
+          <div class="status-health-sub" id="ringUptimeSub">From CI logs</div>
+        </div>
+        <div class="status-health-box">
+          <div class="status-health-title">Response Speed</div>
+          <div class="status-ring" id="ringSpeed" style="--pct:0%;--ring-color:var(--pink);">
+            <strong id="ringSpeedPct">--</strong>
+          </div>
+          <div class="status-health-sub" id="ringSpeedSub">Measuring ms...</div>
+        </div>
       </div>
     </article>
   </section>
 
-  <!-- Live Endpoint Probes + Per-Device Download Breakdown -->
-  <section class="cards-grid" style="grid-template-columns:1fr 1fr;">
+  <!-- Lower Grid: 8 Monitored Services + Uptime Timeline -->
+  <section class="status-lower-grid">
     <article class="panel-card">
-      <div class="card-top-row">
+      <div class="card-top-row" style="flex-wrap:wrap;">
         <div>
-          <h3 style="font-size:18px;font-weight:800;">Live Endpoint Checks</h3>
-          <p style="font-size:12.5px;color:var(--text-muted);">Real-time browser probes from your connection + CI status monitor.</p>
+          <h3 style="font-size:18px;font-weight:800;">Service Availability</h3>
+          <p style="font-size:12.5px;color:var(--text-muted);">Live browser latency combined with CI HTTP checks across all 8 ADMxTV endpoints.</p>
         </div>
+        <span class="chip" id="servicesMonitoredChip">8 endpoints monitored</span>
       </div>
-      <div id="endpointChecksList" style="display:flex;flex-direction:column;gap:10px;"></div>
+      <div class="status-service-grid" id="serviceAvailabilityGrid"></div>
     </article>
 
     <article class="panel-card">
       <div class="card-top-row">
         <div>
-          <h3 style="font-size:18px;font-weight:800;">Per-Device Download Breakdown</h3>
-          <p style="font-size:12.5px;color:var(--text-muted);">Individual platform download counts &amp; share distribution.</p>
+          <h3 style="font-size:18px;font-weight:800;">Uptime Timeline</h3>
+          <p style="font-size:12.5px;color:var(--text-muted);" id="timelineSummary">Latest 45 automated CI health checks.</p>
         </div>
-        <a href="../APPs/" style="font-size:12px;color:var(--cyan);font-weight:700;">Open /APPs &rarr;</a>
+        <span class="status-tag up" id="downtimeCountBadge">0 Incidents</span>
       </div>
-      <div id="deviceBreakdownList" style="display:flex;flex-direction:column;gap:12px;"></div>
+      <div class="uptime-bars" id="uptimeBarsContainer"></div>
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);">
+        <span id="timelineStartLabel">Oldest check</span>
+        <span id="timelineEndLabel">Latest check</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:auto;padding-top:8px;border-top:1px solid var(--border);">
+        <div>
+          <div style="font-family:'Orbitron',sans-serif;font-size:20px;font-weight:700;color:#fff;" id="timelineChecksCount">--</div>
+          <div style="font-size:11.5px;color:var(--text-muted);">Recorded Checks</div>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-family:'Orbitron',sans-serif;font-size:20px;font-weight:700;color:var(--live);" id="timelineOutageCount">--</div>
+          <div style="font-size:11.5px;color:var(--text-muted);">Degraded / Outages</div>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <!-- Global Operations Map + Recent Incidents / Events -->
+  <section class="status-analytics-grid">
+    <article class="panel-card">
+      <div class="card-top-row" style="flex-wrap:wrap;">
+        <div>
+          <h3 style="font-size:18px;font-weight:800;">Global Operations &amp; Edge Telemetry</h3>
+          <p style="font-size:12.5px;color:var(--text-muted);">Live edge delivery hubs powered by GitHub CDN, Cloudflare Workers &amp; Firebase Hosting.</p>
+        </div>
+        <span class="chip" id="globalEdgePill"><i class="fas fa-globe" style="color:var(--cyan);margin-right:5px;"></i>Live Telemetry</span>
+      </div>
+      <div class="status-mapbox">
+        <img class="status-mapbox-bg" src="../assets/aistudio/ABxIPTVxStatus_4c7f9448.jpg" alt="ADMxTV Global Network Telemetry Map" loading="lazy">
+        <div class="status-mapbox-vignette"></div>
+        <span class="status-map-node" style="left:21%;top:31%;" title="North America GitHub Edge"></span>
+        <span class="status-map-node violet" style="left:33%;top:36%;" title="US East Edge Node"></span>
+        <span class="status-map-node live" style="left:49%;top:27%;" title="Europe CDN Core"></span>
+        <span class="status-map-node" style="left:55%;top:42%;" title="Middle East / EMEA Node"></span>
+        <span class="status-map-node violet" style="left:66%;top:39%;" title="South Asia / BD Edge"></span>
+        <span class="status-map-node live" style="left:75%;top:47%;" title="APAC Streaming Relay"></span>
+        <span class="status-map-node" style="left:82%;top:62%;" title="Oceania CDN Edge"></span>
+        <div class="status-map-hud">
+          <div class="status-hud-pill">
+            <small>Endpoints Up</small>
+            <strong id="hudEndpointsUp">--</strong>
+          </div>
+          <div class="status-hud-pill">
+            <small>Avg Latency</small>
+            <strong id="hudAvgLatency">--</strong>
+          </div>
+          <div class="status-hud-pill">
+            <small>Live TV Feeds</small>
+            <strong id="hudLiveFeeds">--</strong>
+          </div>
+          <div class="status-hud-pill">
+            <small>Latest Build</small>
+            <strong id="hudLatestTag">--</strong>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <article class="panel-card" id="incidents">
+      <div class="card-top-row">
+        <div>
+          <h3 style="font-size:18px;font-weight:800;">Recent Incidents &amp; Events</h3>
+          <p style="font-size:12.5px;color:var(--text-muted);">Live anomalies, latency spikes &amp; verified release events.</p>
+        </div>
+      </div>
+      <div id="downtimeIncidentsList" style="display:flex;flex-direction:column;gap:9px;">
+        <div style="font-size:13px;color:var(--text-muted);">Loading telemetry history...</div>
+      </div>
+    </article>
+  </section>
+
+  <!-- Bottom Analytics: Per-Device Donut + Catalog & Platform Distribution -->
+  <section class="status-bottom-grid">
+    <article class="panel-card">
+      <div class="card-top-row" style="flex-wrap:wrap;">
+        <div>
+          <h3 style="font-size:18px;font-weight:800;">Per-Device Download Breakdown</h3>
+          <p style="font-size:12.5px;color:var(--text-muted);">Combined GitHub Releases &amp; portal click distribution.</p>
+        </div>
+        <a href="../APPs/" style="font-size:12.5px;color:var(--cyan);font-weight:700;">Open /APPs &rarr;</a>
+      </div>
+      <div class="status-device-wrap">
+        <div class="status-donut" id="deviceDonut" aria-label="Downloads by platform">
+          <div class="status-donut-center">
+            <strong id="donutTotalDownloads">--</strong>
+            <small>Downloads</small>
+          </div>
+        </div>
+        <div class="status-device-legend" id="deviceBreakdownLegend">
+          <div style="font-size:13px;color:var(--text-muted);">Loading platform distribution...</div>
+        </div>
+      </div>
+    </article>
+
+    <article class="panel-card">
+      <div class="card-top-row">
+        <div>
+          <h3 style="font-size:18px;font-weight:800;">Catalog &amp; Platform Health</h3>
+          <p style="font-size:12.5px;color:var(--text-muted);">Live ratios derived directly from catalog probes &amp; Firestore.</p>
+        </div>
+        <span class="chip" id="catalogUpdatedChip">Live Sync</span>
+      </div>
+      <div id="catalogBreakdownList" style="display:flex;flex-direction:column;gap:14px;">
+        <div style="font-size:13px;color:var(--text-muted);">Loading catalog ratios...</div>
+      </div>
     </article>
   </section>
 </main>
 
 <footer id="portalFooter"></footer>
 
-<script src="../portal.js?v=1.1.35"></script>
+<script src="../portal.js?v=1.1.36"></script>
 <script>
   (function initStatusPage() {
     const P = window.ADMxTVPortal;
     P.mountPortalChrome('status');
     P.registerGuestVisitOnce();
 
-    const BROWSER_ENDPOINTS = [
-      { id: 'gh_home', name: 'GitHub Pages Home (/)', url: 'https://admshub.github.io/IPTV/' },
-      { id: 'gh_web', name: 'GitHub Pages WEB Player (/WEB)', url: 'https://admshub.github.io/IPTV/WEB/' },
-      { id: 'gh_apps', name: 'GitHub Pages APPs (/APPs)', url: 'https://admshub.github.io/IPTV/APPs/' },
-      { id: 'gh_roadmap', name: 'GitHub Pages RoadMap (/RoadMap)', url: 'https://admshub.github.io/IPTV/RoadMap/' },
-      { id: 'fb_home', name: 'Firebase Hosting (livefyiptv.web.app)', url: 'https://livefyiptv.web.app/' },
+    const MONITORED_ENDPOINTS = [
+      { id: 'gh_home', name: 'Portal Home (/)', url: 'https://admshub.github.io/IPTV/' },
+      { id: 'gh_web', name: 'WEB Player (/WEB)', url: 'https://admshub.github.io/IPTV/WEB/' },
+      { id: 'gh_apps', name: 'App Downloads (/APPs)', url: 'https://admshub.github.io/IPTV/APPs/' },
+      { id: 'gh_roadmap', name: 'RoadMap (/RoadMap)', url: 'https://admshub.github.io/IPTV/RoadMap/' },
+      { id: 'gh_status', name: 'Status Hub (/Status)', url: 'https://admshub.github.io/IPTV/Status/' },
+      { id: 'fb_home', name: 'Firebase Hosting', url: 'https://livefyiptv.web.app/' },
       { id: 'gh_api', name: 'GitHub Releases API', url: 'https://api.github.com/repos/ADMsHUB/IPTV/releases?per_page=1', corsMode: 'cors' },
-      { id: 'proxy', name: 'HLS Stream Proxy Worker', url: 'https://white-meadow-5b0f.sksuruj345.workers.dev/' },
+      { id: 'hls_proxy', name: 'HLS Proxy Worker', url: 'https://white-meadow-5b0f.sksuruj345.workers.dev/' },
     ];
 
-    const DEVICE_LABELS = [
-      { key: 'android', label: 'Android / TV', icon: 'fab fa-android' },
-      { key: 'windows', label: 'Windows', icon: 'fab fa-windows' },
-      { key: 'macos', label: 'macOS', icon: 'fab fa-apple' },
-      { key: 'linux', label: 'Linux', icon: 'fab fa-linux' },
-      { key: 'ios', label: 'iOS', icon: 'fas fa-mobile-alt' },
-      { key: 'web', label: 'Web Suite', icon: 'fas fa-globe' },
+    const DEVICE_META = [
+      { key: 'android', label: 'Android / TV', icon: 'fab fa-android', color: '#10b981' },
+      { key: 'windows', label: 'Windows', icon: 'fab fa-windows', color: '#22d3ee' },
+      { key: 'linux', label: 'Linux', icon: 'fab fa-linux', color: '#8b5cf6' },
+      { key: 'web', label: 'Web Suite', icon: 'fas fa-globe', color: '#3b82f6' },
+      { key: 'macos', label: 'macOS', icon: 'fab fa-apple', color: '#ec4899' },
+      { key: 'ios', label: 'iOS', icon: 'fas fa-mobile-alt', color: '#f59e0b' },
     ];
 
     let ghSummary = null;
     let statusFeed = null;
+    let streamFeed = null;
     let latestFsMetrics = {};
+    let browserProbeResults = new Map();
+    let activeChartPoints = [];
 
-    function renderUptimeFeed(feed) {
+    function esc(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function clamp(val, min, max) {
+      return Math.max(min, Math.min(max, val));
+    }
+
+    function getHistoryTimestamp(entry) {
+      return (entry && (entry.timestamp || entry.ts)) || '';
+    }
+
+    function getHistoryUpRatio(entry) {
+      if (!entry) return 100;
+      if (typeof entry.upCount === 'number' && typeof entry.totalCount === 'number' && entry.totalCount > 0) {
+        return clamp(Math.round((entry.upCount / entry.totalCount) * 100), 0, 100);
+      }
+      if (typeof entry.uptime === 'number') {
+        return clamp(Math.round(entry.uptime), 0, 100);
+      }
+      return entry.status === 'down' ? 0 : entry.status === 'degraded' ? 75 : 100;
+    }
+
+    function renderSparkPolyline(svgId, values, color) {
+      const svg = document.getElementById(svgId);
+      if (!svg) return;
+      const clean = (Array.isArray(values) ? values : [])
+        .map((n) => Number(n))
+        .filter((n) => Number.isFinite(n));
+
+      if (clean.length === 0) {
+        svg.innerHTML = `<line x1="2" y1="24" x2="108" y2="24" stroke="${color}" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="3 3" />`;
+        return;
+      }
+
+      const series = clean.length === 1 ? [clean[0], clean[0]] : clean;
+      const min = Math.min(...series);
+      const max = Math.max(...series);
+      const span = Math.max(1, max - min);
+      const padY = 5;
+      const h = 34 - padY * 2;
+
+      const coords = series.map((v, idx) => {
+        const x = 3 + (idx / (series.length - 1)) * 104;
+        const y = span === 1 && max === min
+          ? 17
+          : padY + h * (1 - (v - min) / span);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      });
+
+      const last = coords[coords.length - 1].split(',');
+      svg.innerHTML = `
+        <polyline points="${coords.join(' ')}" fill="none" stroke="${color}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="${last[0]}" cy="${last[1]}" r="2.7" fill="${color}" />
+      `;
+    }
+
+    function renderStreamDistributionSpark(summary) {
+      const svg = document.getElementById('sparkStreams');
+      if (!svg) return;
+      if (!summary || !summary.total) {
+        renderSparkPolyline('sparkStreams', [], '#8b5cf6');
+        return;
+      }
+      const total = Math.max(1, Number(summary.total));
+      const liveW = Math.max(2, (Number(summary.live || 0) / total) * 104);
+      const maintW = (Number(summary.maintenance || 0) / total) * 104;
+      const offW = Math.max(0, 104 - liveW - maintW);
+
+      svg.innerHTML = `
+        <rect x="3" y="13" width="104" height="8" rx="4" fill="rgba(255,255,255,0.08)" />
+        <rect x="3" y="13" width="${liveW.toFixed(1)}" height="8" rx="4" fill="#10b981" />
+        ${maintW > 0 ? `<rect x="${(3 + liveW).toFixed(1)}" y="13" width="${maintW.toFixed(1)}" height="8" fill="#f59e0b" />` : ''}
+        ${offW > 0 ? `<rect x="${(3 + liveW + maintW).toFixed(1)}" y="13" width="${offW.toFixed(1)}" height="8" rx="3" fill="rgba(236,72,153,0.42)" />` : ''}
+      `;
+    }
+
+    function renderUserShareSpark(guestUsers, signedInUsers) {
+      const svg = document.getElementById('sparkUsers');
+      if (!svg) return;
+      const total = Number(guestUsers || 0) + Number(signedInUsers || 0);
+      if (total <= 0) {
+        renderSparkPolyline('sparkUsers', [], '#22d3ee');
+        return;
+      }
+      const guestW = (Number(guestUsers || 0) / total) * 104;
+      const cloudW = Math.max(2, 104 - guestW);
+      svg.innerHTML = `
+        <rect x="3" y="13" width="104" height="8" rx="4" fill="rgba(255,255,255,0.08)" />
+        <rect x="3" y="13" width="${guestW.toFixed(1)}" height="8" rx="4" fill="#22d3ee" />
+        <rect x="${(3 + guestW).toFixed(1)}" y="13" width="${cloudW.toFixed(1)}" height="8" rx="4" fill="#10b981" />
+      `;
+    }
+
+    function getFilteredHistory() {
+      const history = statusFeed && Array.isArray(statusFeed.history) ? statusFeed.history : [];
+      const range = document.getElementById('telemetryRange').value;
+      if (range === '24') {
+        return history.slice(-24);
+      }
+      if (range === '7d') {
+        const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+        const within = history.filter((h) => {
+          const ts = Date.parse(getHistoryTimestamp(h));
+          return Number.isFinite(ts) && ts >= cutoff;
+        });
+        return within.length >= 2 ? within : history.slice(-30);
+      }
+      return history;
+    }
+
+    function drawTelemetryChart() {
+      const canvas = document.getElementById('telemetryChart');
+      const wrap = document.getElementById('telemetryChartWrap');
+      const metaEl = document.getElementById('telemetryPointsMeta');
+      if (!canvas || !wrap) return;
+
+      const ctx = canvas.getContext('2d');
+      const width = wrap.clientWidth || 560;
+      const height = wrap.clientHeight || 232;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+
+      const history = getFilteredHistory();
+      activeChartPoints = [];
+
+      if (history.length === 0) {
+        metaEl.textContent = 'Waiting for CI check history';
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 13px "Plus Jakarta Sans", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Loading recorded telemetry history...', width / 2, height / 2);
+        return;
+      }
+
+      const series = history.length === 1 ? [history[0], history[0]] : history;
+      metaEl.textContent = `${history.length} check${history.length === 1 ? '' : 's'} plotted`;
+
+      const left = 44;
+      const right = 42;
+      const top = 16;
+      const bottom = 28;
+      const cw = Math.max(80, width - left - right);
+      const ch = Math.max(80, height - top - bottom);
+
+      const latencies = series.map((h) => Number(h.avgLatencyMs) || 0);
+      const rawMaxLat = Math.max(200, ...latencies);
+      const maxLat = Math.ceil(rawMaxLat / 100) * 100;
+
+      ctx.font = '600 10.5px "Plus Jakarta Sans", sans-serif';
+      ctx.strokeStyle = 'rgba(139, 92, 246, 0.14)';
+      ctx.lineWidth = 1;
+
+      for (let i = 0; i <= 4; i++) {
+        const y = top + (ch * i) / 4;
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(width - right, y);
+        ctx.stroke();
+
+        const latLabel = Math.round(maxLat * (1 - i / 4));
+        ctx.fillStyle = '#94a3b8';
+        ctx.textAlign = 'right';
+        ctx.fillText(`${latLabel}ms`, left - 7, y + 3.5);
+
+        const pctLabel = Math.round(100 * (1 - i / 4));
+        ctx.fillStyle = '#10b981';
+        ctx.textAlign = 'left';
+        ctx.fillText(`${pctLabel}%`, width - right + 6, y + 3.5);
+      }
+
+      const labelCount = Math.min(5, series.length);
+      ctx.fillStyle = '#94a3b8';
+      ctx.textAlign = 'center';
+      for (let i = 0; i < labelCount; i++) {
+        const idx = labelCount === 1 ? 0 : Math.round((i * (series.length - 1)) / (labelCount - 1));
+        const x = left + (cw * idx) / Math.max(1, series.length - 1);
+        const ts = Date.parse(getHistoryTimestamp(series[idx]));
+        const label = Number.isFinite(ts)
+          ? new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+          : `#${idx + 1}`;
+        ctx.fillText(label, clamp(x, left + 16, width - right - 16), height - 8);
+      }
+
+      const points = series.map((h, i) => {
+        const x = left + (cw * i) / Math.max(1, series.length - 1);
+        const lat = Number(h.avgLatencyMs) || 0;
+        const upPct = getHistoryUpRatio(h);
+        const yLat = top + ch * (1 - clamp(lat / maxLat, 0, 1));
+        const yUp = top + ch * (1 - clamp(upPct / 100, 0, 1));
+        return { x, yLat, yUp, lat, upPct, raw: h };
+      });
+      activeChartPoints = points;
+
+      // Area under latency curve
+      const areaGrad = ctx.createLinearGradient(0, top, 0, top + ch);
+      areaGrad.addColorStop(0, 'rgba(34, 211, 238, 0.24)');
+      areaGrad.addColorStop(1, 'rgba(34, 211, 238, 0.0)');
+      ctx.beginPath();
+      points.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.yLat) : ctx.lineTo(p.x, p.yLat)));
+      ctx.lineTo(points[points.length - 1].x, top + ch);
+      ctx.lineTo(points[0].x, top + ch);
+      ctx.closePath();
+      ctx.fillStyle = areaGrad;
+      ctx.fill();
+
+      // Endpoints Up (%) line
+      ctx.beginPath();
+      points.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.yUp) : ctx.lineTo(p.x, p.yUp)));
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Avg Latency (ms) line
+      ctx.beginPath();
+      points.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.yLat) : ctx.lineTo(p.x, p.yLat)));
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 2.4;
+      ctx.shadowColor = 'rgba(34, 211, 238, 0.65)';
+      ctx.shadowBlur = 10;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Marker dots on anomalies or sparse series
+      points.forEach((p, idx) => {
+        if (p.upPct < 100 || p.lat >= 450 || points.length <= 26 || idx === points.length - 1) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.yLat, p.upPct < 100 || p.lat >= 450 ? 4 : 2.6, 0, Math.PI * 2);
+          ctx.fillStyle = p.upPct < 100 ? '#f59e0b' : '#22d3ee';
+          ctx.fill();
+        }
+      });
+    }
+
+    function bindChartHover() {
+      const canvas = document.getElementById('telemetryChart');
+      const tooltip = document.getElementById('telemetryTooltip');
+      const wrap = document.getElementById('telemetryChartWrap');
+      if (!canvas || !tooltip || !wrap) return;
+
+      function handleMove(clientX) {
+        if (!activeChartPoints.length) return;
+        const rect = canvas.getBoundingClientRect();
+        const relX = clientX - rect.left;
+        let closest = activeChartPoints[0];
+        let bestDist = Math.abs(relX - closest.x);
+        for (let i = 1; i < activeChartPoints.length; i++) {
+          const dist = Math.abs(relX - activeChartPoints[i].x);
+          if (dist < bestDist) {
+            bestDist = dist;
+            closest = activeChartPoints[i];
+          }
+        }
+        const tsRaw = getHistoryTimestamp(closest.raw);
+        const tsStr = tsRaw ? new Date(tsRaw).toLocaleString() : 'Recorded check';
+        const upTxt = typeof closest.raw.upCount === 'number' && typeof closest.raw.totalCount === 'number'
+          ? `${closest.raw.upCount}/${closest.raw.totalCount} endpoints up`
+          : `${closest.upPct}% availability`;
+
+        tooltip.innerHTML = `
+          <div style="font-weight:700;color:#fff;">${esc(tsStr)}</div>
+          <div style="color:var(--cyan);">Latency: <strong>${closest.lat} ms</strong></div>
+          <div style="color:var(--live);">${esc(upTxt)}</div>
+        `;
+        const clampedX = clamp(closest.x, 84, rect.width - 84);
+        const clampedY = clamp(closest.yLat, 56, rect.height - 16);
+        tooltip.style.left = `${clampedX}px`;
+        tooltip.style.top = `${clampedY}px`;
+        tooltip.classList.add('visible');
+      }
+
+      canvas.addEventListener('mousemove', (e) => handleMove(e.clientX));
+      canvas.addEventListener('touchstart', (e) => {
+        if (e.touches && e.touches[0]) handleMove(e.touches[0].clientX);
+      }, { passive: true });
+      canvas.addEventListener('mouseleave', () => tooltip.classList.remove('visible'));
+    }
+
+    function computeAverageProbeLatency() {
+      const probeLatencies = [];
+      browserProbeResults.forEach((r) => {
+        if (r && r.status !== 'down' && Number.isFinite(r.latencyMs)) {
+          probeLatencies.push(r.latencyMs);
+        }
+      });
+      if (probeLatencies.length > 0) {
+        return Math.round(probeLatencies.reduce((a, b) => a + b, 0) / probeLatencies.length);
+      }
+      const history = statusFeed && Array.isArray(statusFeed.history) ? statusFeed.history : [];
+      if (history.length > 0) {
+        return Number(history[history.length - 1].avgLatencyMs) || 0;
+      }
+      return 0;
+    }
+
+    function renderServiceCards() {
+      const grid = document.getElementById('serviceAvailabilityGrid');
+      if (!grid) return;
+
+      const ciById = new Map();
+      const ciEndpoints = statusFeed && Array.isArray(statusFeed.endpoints) ? statusFeed.endpoints : [];
+      ciEndpoints.forEach((ep) => {
+        if (ep && ep.id) ciById.set(ep.id, ep);
+      });
+
+      let upCount = 0;
+      const html = MONITORED_ENDPOINTS.map((ep) => {
+        const live = browserProbeResults.get(ep.id);
+        const ci = ciById.get(ep.id);
+        const effectiveStatus = live ? live.status : ci ? ci.status : 'probing';
+        if (effectiveStatus === 'up') upCount += 1;
+
+        let pillCls = 'degraded';
+        let pillText = 'PROBING...';
+        if (effectiveStatus === 'up') {
+          pillCls = 'up';
+          pillText = 'Operational';
+        } else if (effectiveStatus === 'degraded') {
+          pillCls = 'degraded';
+          pillText = 'Slow';
+        } else if (effectiveStatus === 'down') {
+          pillCls = 'down';
+          pillText = 'Error';
+        }
+
+        const browserMs = live ? `${live.latencyMs} ms` : 'Measuring...';
+        const ciMs = ci ? `${ci.latencyMs} ms (HTTP ${ci.httpCode})` : 'Waiting CI';
+        const latencyNum = live ? live.latencyMs : ci ? ci.latencyMs : 150;
+        const barPct = effectiveStatus === 'down' ? 18 : clamp(Math.round(100 - (latencyNum / 15)), 24, 98);
+        const barColor = effectiveStatus === 'down'
+          ? 'linear-gradient(90deg,var(--pink),var(--amber))'
+          : effectiveStatus === 'degraded'
+          ? 'linear-gradient(90deg,var(--amber),var(--pink))'
+          : 'linear-gradient(90deg,var(--cyan),var(--accent))';
+
+        return `
+          <div class="status-service-card" id="svc-${ep.id}">
+            <div class="status-service-top">
+              <span class="status-service-name">${esc(ep.name)}</span>
+              <span class="status-tag ${pillCls}">${pillText}</span>
+            </div>
+            <div class="status-service-meta">
+              <span>Live: <strong style="color:#fff;">${esc(browserMs)}</strong></span>
+              <span>CI: ${esc(ciMs)}</span>
+            </div>
+            <div class="status-latency-bar"><i style="width:${barPct}%;background:${barColor};"></i></div>
+          </div>
+        `;
+      }).join('');
+
+      grid.innerHTML = html;
+
+      const knownCount = browserProbeResults.size > 0 ? browserProbeResults.size : ciEndpoints.length;
+      const hudUpEl = document.getElementById('hudEndpointsUp');
+      const hudLatEl = document.getElementById('hudAvgLatency');
+      if (hudUpEl) {
+        hudUpEl.textContent = knownCount > 0 ? `${upCount} / ${MONITORED_ENDPOINTS.length}` : '--';
+      }
+      const avgLat = computeAverageProbeLatency();
+      if (hudLatEl) {
+        hudLatEl.textContent = avgLat > 0 ? `${avgLat} ms` : '--';
+      }
+      renderHealthRings();
+    }
+
+    function setRing(ringId, pctId, subId, pctVal, labelText, subText) {
+      const ring = document.getElementById(ringId);
+      const pctEl = document.getElementById(pctId);
+      const subEl = document.getElementById(subId);
+      if (ring) ring.style.setProperty('--pct', `${clamp(Number(pctVal) || 0, 0, 100)}%`);
+      if (pctEl) pctEl.textContent = labelText;
+      if (subEl) subEl.textContent = subText;
+    }
+
+    function renderHealthRings() {
+      const ciEndpoints = statusFeed && Array.isArray(statusFeed.endpoints) ? statusFeed.endpoints : [];
+      const totalEp = MONITORED_ENDPOINTS.length;
+      let epUp = 0;
+      let hasEpData = false;
+
+      if (browserProbeResults.size > 0) {
+        hasEpData = true;
+        browserProbeResults.forEach((r) => {
+          if (r && r.status === 'up') epUp += 1;
+        });
+      } else if (ciEndpoints.length > 0) {
+        hasEpData = true;
+        epUp = ciEndpoints.filter((e) => e.status === 'up').length;
+      }
+
+      if (hasEpData) {
+        const epPct = Math.round((epUp / totalEp) * 100);
+        setRing('ringEndpoints', 'ringEndpointsPct', 'ringEndpointsSub', epPct, `${epPct}%`, `${epUp} / ${totalEp} online`);
+      }
+
+      if (streamFeed && streamFeed.summary && streamFeed.summary.total > 0) {
+        const s = streamFeed.summary;
+        const sPct = Math.round((s.live / s.total) * 100);
+        setRing('ringStreams', 'ringStreamsPct', 'ringStreamsSub', sPct, `${sPct}%`, `${s.live} / ${s.total} feeds`);
+      }
+
+      if (statusFeed && typeof statusFeed.uptimePercent === 'number') {
+        const uPct = clamp(statusFeed.uptimePercent, 0, 100);
+        setRing('ringUptime', 'ringUptimePct', 'ringUptimeSub', uPct, `${uPct.toFixed(uPct === 100 ? 0 : 1)}%`, 'CI history');
+      }
+
+      const avgLat = computeAverageProbeLatency();
+      if (avgLat > 0) {
+        const speedScore = clamp(Math.round(100 - Math.max(0, avgLat - 80) / 14), 10, 100);
+        setRing('ringSpeed', 'ringSpeedPct', 'ringSpeedSub', speedScore, `${speedScore}%`, `${avgLat} ms avg`);
+      }
+
+      const healthPill = document.getElementById('systemHealthPill');
+      if (healthPill && statusFeed) {
+        const isHealthy = statusFeed.overallStatus !== 'down' && statusFeed.overallStatus !== 'degraded';
+        healthPill.className = `status-tag ${isHealthy ? 'up' : 'degraded'}`;
+        healthPill.textContent = isHealthy ? 'HEALTHY' : 'DEGRADED';
+      }
+    }
+
+    function renderUptimeAndIncidents() {
       const barsEl = document.getElementById('uptimeBarsContainer');
       const incidentsEl = document.getElementById('downtimeIncidentsList');
       const banner = document.getElementById('overallStatusBanner');
       const heading = document.getElementById('overallStatusHeading');
       const uptimeEl = document.getElementById('statusUptimePct');
+      const uptimeKpiEl = document.getElementById('statUptimePctKpi');
+      const latSubEl = document.getElementById('statLatestLatencySub');
       const checkedEl = document.getElementById('statusLastChecked');
       const downtimeBadge = document.getElementById('downtimeCountBadge');
+      const startLbl = document.getElementById('timelineStartLabel');
+      const endLbl = document.getElementById('timelineEndLabel');
+      const checksCountEl = document.getElementById('timelineChecksCount');
+      const outageCountEl = document.getElementById('timelineOutageCount');
 
-      if (!feed) {
+      if (!statusFeed) {
         barsEl.innerHTML = Array.from({ length: 30 }, () => '<div class="uptime-bar empty"></div>').join('');
-        incidentsEl.innerHTML = '<div style="font-size:13px;color:var(--text-muted);">Waiting for first scheduled GitHub Actions check.</div>';
+        incidentsEl.innerHTML = '<div class="status-incident-row"><div class="status-incident-icon warn"><i class="fas fa-clock"></i></div><div><div style="font-size:13px;font-weight:700;">Waiting for status feed</div><div style="font-size:11.5px;color:var(--text-muted);">Scheduled CI probe data is loading or unavailable.</div></div></div>';
         return;
       }
 
-      const pct = typeof feed.uptimePercent === 'number' ? feed.uptimePercent : 100;
+      const pct = typeof statusFeed.uptimePercent === 'number' ? statusFeed.uptimePercent : 100;
       uptimeEl.textContent = `${pct.toFixed(2)}%`;
+      uptimeKpiEl.textContent = `${pct.toFixed(2)}%`;
 
-      if (feed.overallStatus === 'down' || feed.overallStatus === 'degraded') {
-        banner.classList.add('degraded');
-        heading.textContent = 'Partial Service Degradation';
-      } else {
-        banner.classList.remove('degraded');
-        heading.textContent = 'All Systems Operational';
-      }
+      const degradedBrowserCount = Array.from(browserProbeResults.values()).filter((r) => r.status === 'down').length;
+      const isDegraded = statusFeed.overallStatus === 'down' || statusFeed.overallStatus === 'degraded' || degradedBrowserCount >= 3;
+      banner.classList.toggle('degraded', isDegraded);
+      heading.textContent = isDegraded ? 'Partial Service Degradation' : 'All Systems Operational';
 
-      if (feed.generatedAt) {
-        checkedEl.textContent = `Last CI check: ${new Date(feed.generatedAt).toLocaleString()} • Live browser probes enabled`;
-      }
+      const parts = [];
+      if (statusFeed.generatedAt) parts.push(`CI check: ${new Date(statusFeed.generatedAt).toLocaleString()}`);
+      if (streamFeed && streamFeed.generatedAt) parts.push(`Streams: ${new Date(streamFeed.generatedAt).toLocaleString()}`);
+      parts.push('Live browser probes active');
+      checkedEl.textContent = parts.join(' • ');
 
-      const history = Array.isArray(feed.history) ? feed.history : [];
-      const paddedCount = Math.max(0, 45 - history.length);
-      const barsHtml = [
+      const history = Array.isArray(statusFeed.history) ? statusFeed.history : [];
+      const windowSlice = history.slice(-45);
+      const paddedCount = Math.max(0, 45 - windowSlice.length);
+
+      barsEl.innerHTML = [
         ...Array.from({ length: paddedCount }, () => '<div class="uptime-bar empty" title="Pending check"></div>'),
-        ...history.slice(-45).map((h) => {
-          const st = h.status === 'down' ? 'down' : h.status === 'degraded' ? 'degraded' : '';
-          const ts = h.timestamp ? new Date(h.timestamp).toLocaleString() : 'Check';
-          return `<div class="uptime-bar ${st}" title="${ts} • ${h.status || 'up'} (${h.avgLatencyMs || 0} ms)"></div>`;
+        ...windowSlice.map((h) => {
+          const isWarn = h.status === 'degraded' || (typeof h.upCount === 'number' && typeof h.totalCount === 'number' && h.upCount < h.totalCount);
+          const cls = h.status === 'down' ? 'down' : isWarn ? 'degraded' : '';
+          const tsRaw = getHistoryTimestamp(h);
+          const ts = tsRaw ? new Date(tsRaw).toLocaleString() : 'Check';
+          const upInfo = typeof h.upCount === 'number' ? ` • ${h.upCount}/${h.totalCount} up` : '';
+          return `<div class="uptime-bar ${cls}" title="${esc(ts)} • ${h.avgLatencyMs || 0} ms${esc(upInfo)}"></div>`;
         }),
       ].join('');
-      barsEl.innerHTML = barsHtml;
 
-      const downtimes = history.filter((h) => h.status === 'down' || h.status === 'degraded');
-      downtimeBadge.textContent = `${downtimes.length} Downtime${downtimes.length === 1 ? '' : 's'}`;
-      downtimeBadge.className = `status-tag ${downtimes.length > 0 ? 'degraded' : 'up'}`;
-
-      if (downtimes.length === 0) {
-        incidentsEl.innerHTML = `
-          <div class="endpoint-row">
-            <span style="font-size:13px;color:var(--live);font-weight:700;"><i class="fas fa-check-circle"></i> Zero downtime incidents recorded</span>
-            <span class="status-tag up">100% Healthy</span>
-          </div>
-        `;
-      } else {
-        incidentsEl.innerHTML = downtimes.slice(-6).reverse().map((d) => `
-          <div class="endpoint-row">
-            <div>
-              <div style="font-size:13px;font-weight:700;">${d.status === 'down' ? 'Outage Detected' : 'Elevated Latency'}</div>
-              <div style="font-size:11.5px;color:var(--text-muted);">${new Date(d.timestamp).toLocaleString()}</div>
-            </div>
-            <span class="status-tag ${d.status === 'down' ? 'down' : 'degraded'}">${d.status}</span>
-          </div>
-        `).join('');
+      if (windowSlice.length > 0) {
+        const firstTs = Date.parse(getHistoryTimestamp(windowSlice[0]));
+        const lastTs = Date.parse(getHistoryTimestamp(windowSlice[windowSlice.length - 1]));
+        startLbl.textContent = Number.isFinite(firstTs) ? new Date(firstTs).toLocaleDateString() : 'Oldest check';
+        endLbl.textContent = Number.isFinite(lastTs) ? new Date(lastTs).toLocaleDateString() : 'Latest check';
+        const latestLat = Number(windowSlice[windowSlice.length - 1].avgLatencyMs) || 0;
+        latSubEl.textContent = `Latest avg latency: ${latestLat} ms`;
       }
+
+      renderSparkPolyline('sparkLatency', history.slice(-14).map((h) => Number(h.avgLatencyMs) || 0), '#10b981');
+
+      const anomalies = history.filter((h) => (
+        h.status === 'down' ||
+        h.status === 'degraded' ||
+        (typeof h.upCount === 'number' && typeof h.totalCount === 'number' && h.upCount < h.totalCount) ||
+        (Number(h.avgLatencyMs) || 0) >= 450
+      ));
+
+      checksCountEl.textContent = String(history.length);
+      outageCountEl.textContent = String(anomalies.length);
+      outageCountEl.style.color = anomalies.length > 0 ? 'var(--amber)' : 'var(--live)';
+
+      downtimeBadge.textContent = `${anomalies.length} Event${anomalies.length === 1 ? '' : 's'}`;
+      downtimeBadge.className = `status-tag ${anomalies.length > 0 ? 'degraded' : 'up'}`;
+
+      const eventsHtml = [];
+
+      // 1. Live browser probe warnings (real-time)
+      const failedProbes = Array.from(browserProbeResults.values()).filter((r) => r.status !== 'up');
+      if (failedProbes.length > 0) {
+        eventsHtml.push(`
+          <div class="status-incident-row">
+            <div class="status-incident-icon warn"><i class="fas fa-exclamation-triangle"></i></div>
+            <div>
+              <div style="font-size:13px;font-weight:700;">${esc(failedProbes[0].name)} (${failedProbes[0].status.toUpperCase()})</div>
+              <div style="font-size:11.5px;color:var(--text-muted);">Live browser probe • ${failedProbes[0].latencyMs} ms</div>
+            </div>
+          </div>
+        `);
+      }
+
+      // 2. Latest healthy CI verification
+      if (statusFeed.generatedAt) {
+        const upEp = (statusFeed.endpoints || []).filter((e) => e.status === 'up').length;
+        const totEp = (statusFeed.endpoints || []).length;
+        eventsHtml.push(`
+          <div class="status-incident-row">
+            <div class="status-incident-icon"><i class="fas fa-check"></i></div>
+            <div>
+              <div style="font-size:13px;font-weight:700;">CI Health Check Passed (${upEp}/${totEp} endpoints up)</div>
+              <div style="font-size:11.5px;color:var(--text-muted);">${esc(new Date(statusFeed.generatedAt).toLocaleString())}</div>
+            </div>
+          </div>
+        `);
+      }
+
+      // 3. Real anomalies / elevated latency spikes recorded in history
+      anomalies.slice(-3).reverse().forEach((ev) => {
+        const isDown = ev.status === 'down';
+        const tsStr = getHistoryTimestamp(ev) ? new Date(getHistoryTimestamp(ev)).toLocaleString() : 'Recorded check';
+        const epMsg = typeof ev.upCount === 'number' && typeof ev.totalCount === 'number'
+          ? `${ev.upCount}/${ev.totalCount} endpoints up • `
+          : '';
+        eventsHtml.push(`
+          <div class="status-incident-row">
+            <div class="status-incident-icon ${isDown ? 'down' : 'warn'}"><i class="fas ${isDown ? 'fa-times' : 'fa-bolt'}"></i></div>
+            <div>
+              <div style="font-size:13px;font-weight:700;">${isDown ? 'Endpoint Outage Detected' : 'Latency Spike / Partial Degradation'}</div>
+              <div style="font-size:11.5px;color:var(--text-muted);">${esc(tsStr)} • ${esc(epMsg)}${Number(ev.avgLatencyMs) || 0} ms</div>
+            </div>
+          </div>
+        `);
+      });
+
+      // 4. Latest GitHub Release publication
+      if (ghSummary && ghSummary.ok && ghSummary.latestTag) {
+        const pub = ghSummary.latestPublishedAt ? new Date(ghSummary.latestPublishedAt).toLocaleDateString() : 'Published';
+        eventsHtml.push(`
+          <div class="status-incident-row">
+            <div class="status-incident-icon"><i class="fas fa-tag"></i></div>
+            <div>
+              <div style="font-size:13px;font-weight:700;">Release ${esc(ghSummary.latestTag)} Active</div>
+              <div style="font-size:11.5px;color:var(--text-muted);">${esc(pub)} • ${P.formatNumber(ghSummary.totalDownloads)} release downloads</div>
+            </div>
+          </div>
+        `);
+      }
+
+      incidentsEl.innerHTML = eventsHtml.slice(0, 5).join('');
     }
 
-    async function runLiveProbes() {
-      const listEl = document.getElementById('endpointChecksList');
-      listEl.innerHTML = BROWSER_ENDPOINTS.map((ep) => `
-        <div class="endpoint-row" id="probe-${ep.id}">
-          <div>
-            <div style="font-size:13.5px;font-weight:700;">${ep.name}</div>
-            <div style="font-size:11.5px;color:var(--text-muted);">${ep.url}</div>
-          </div>
-          <span class="status-tag degraded">PROBING...</span>
-        </div>
-      `).join('');
+    function renderStreamTelemetry() {
+      const valEl = document.getElementById('statLiveStreams');
+      const subEl = document.getElementById('statStreamsBreakdown');
+      const hudFeedsEl = document.getElementById('hudLiveFeeds');
+      const chipEl = document.getElementById('catalogUpdatedChip');
 
-      const results = await Promise.all(BROWSER_ENDPOINTS.map((ep) => P.probeBrowserEndpoint(ep)));
-      results.forEach((r) => {
-        const row = document.getElementById(`probe-${r.id}`);
-        if (!row) return;
-        const badgeLabel = r.status === 'up' ? `UP • ${r.latencyMs}ms` : r.status === 'degraded' ? `SLOW • ${r.latencyMs}ms` : `ERR • ${r.latencyMs}ms`;
-        row.querySelector('.status-tag').className = `status-tag ${r.status}`;
-        row.querySelector('.status-tag').textContent = badgeLabel;
-      });
+      if (!streamFeed || !streamFeed.summary) {
+        valEl.textContent = '--';
+        subEl.textContent = 'Stream catalog summary unavailable';
+        renderStreamDistributionSpark(null);
+        return;
+      }
+
+      const s = streamFeed.summary;
+      const total = Math.max(1, Number(s.total) || 0);
+      const livePct = Math.round((Number(s.live || 0) / total) * 100);
+      valEl.innerHTML = `${P.formatNumber(s.live)} <span style="font-size:16px;color:var(--text-muted);">/ ${P.formatNumber(s.total)}</span>`;
+      subEl.textContent = `${livePct}% Live • ${P.formatNumber(s.offline)} Offline${s.maintenance ? ` • ${s.maintenance} Maint` : ''}`;
+      renderStreamDistributionSpark(s);
+
+      if (hudFeedsEl) hudFeedsEl.textContent = `${s.live} / ${s.total}`;
+      if (chipEl && streamFeed.generatedAt) {
+        chipEl.textContent = new Date(streamFeed.generatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      }
+      renderHealthRings();
     }
 
     function renderAnalytics() {
@@ -249,46 +939,156 @@
       document.getElementById('statTotalUsers').textContent = P.formatNumber(combined.totalUsers);
       document.getElementById('statGuestUsers').textContent = P.formatNumber(combined.guestUsers);
       document.getElementById('statSignedInUsers').textContent = P.formatNumber(combined.signedInUsers);
+      renderUserShareSpark(combined.guestUsers, combined.signedInUsers);
+
       document.getElementById('statTotalDownloads').textContent = P.formatNumber(combined.totalDownloads);
       document.getElementById('statGhDownloads').textContent = P.formatNumber(combined.githubDownloads);
       document.getElementById('statPortalDownloads').textContent = P.formatNumber(combined.livePortalClicks);
+      document.getElementById('donutTotalDownloads').textContent = P.formatNumber(combined.totalDownloads);
 
-      const maxVal = Math.max(1, ...Object.values(combined.perDevice));
-      const breakdownEl = document.getElementById('deviceBreakdownList');
-      breakdownEl.innerHTML = DEVICE_LABELS.map((d) => {
+      // Real GitHub per-release download sparkline
+      if (ghSummary && ghSummary.ok && Array.isArray(ghSummary.releases) && ghSummary.releases.length > 0) {
+        const releaseTotals = ghSummary.releases
+          .slice(0, 12)
+          .reverse()
+          .map((rel) => (Array.isArray(rel.assets) ? rel.assets.reduce((sum, a) => sum + (Number(a.download_count) || 0), 0) : 0));
+        renderSparkPolyline('sparkDownloads', releaseTotals, '#ec4899');
+      } else {
+        renderSparkPolyline('sparkDownloads', [], '#ec4899');
+      }
+
+      const tag = (ghSummary && ghSummary.ok && ghSummary.latestTag) || (statusFeed && statusFeed.github && statusFeed.github.latestTag) || '--';
+      const hudTagEl = document.getElementById('hudLatestTag');
+      if (hudTagEl) hudTagEl.textContent = tag;
+
+      // Per-Device Donut + Legend
+      const donutEl = document.getElementById('deviceDonut');
+      const legendEl = document.getElementById('deviceBreakdownLegend');
+      const sumAll = Math.max(0, DEVICE_META.reduce((acc, d) => acc + (combined.perDevice[d.key] || 0), 0));
+
+      if (sumAll > 0) {
+        let cursor = 0;
+        const stops = DEVICE_META.map((d) => {
+          const val = combined.perDevice[d.key] || 0;
+          const deg = (val / sumAll) * 100;
+          const start = cursor;
+          cursor += deg;
+          return `${d.color} ${start.toFixed(2)}% ${cursor.toFixed(2)}%`;
+        });
+        donutEl.style.background = `conic-gradient(${stops.join(', ')})`;
+      } else {
+        donutEl.style.background = 'conic-gradient(rgba(139,92,246,0.35) 0 100%)';
+      }
+
+      legendEl.innerHTML = DEVICE_META.map((d) => {
         const val = combined.perDevice[d.key] || 0;
-        const pct = Math.round((val / maxVal) * 100);
+        const share = sumAll > 0 ? Math.round((val / sumAll) * 100) : 0;
         return `
-          <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:5px;">
-              <span><i class="${d.icon}" style="color:var(--cyan);margin-right:8px;"></i><strong>${d.label}</strong></span>
-              <span style="font-family:'Orbitron',sans-serif;font-weight:700;">${P.formatNumber(val)}</span>
-            </div>
-            <div class="meter-track"><div class="meter-fill" style="width:${combined.totalDownloads > 0 ? pct : 0}%"></div></div>
+          <div class="status-device-item">
+            <span><i class="status-legend-dot" style="background:${d.color};"></i><i class="${d.icon}" style="margin-right:6px;opacity:0.85;"></i>${d.label}</span>
+            <b>${P.formatNumber(val)} <span style="color:var(--text-muted);font-weight:600;">(${share}%)</span></b>
           </div>
         `;
       }).join('');
+
+      // Catalog & Platform Health meters (100% live derived percentages)
+      const catalogList = document.getElementById('catalogBreakdownList');
+      const s = streamFeed && streamFeed.summary ? streamFeed.summary : null;
+      const streamTotal = s && s.total > 0 ? s.total : 0;
+      const liveRatio = streamTotal ? Math.round((s.live / streamTotal) * 100) : 0;
+      const offlineRatio = streamTotal ? Math.round((s.offline / streamTotal) * 100) : 0;
+      const cloudSyncRatio = combined.totalUsers > 0 ? Math.round((combined.signedInUsers / combined.totalUsers) * 100) : 0;
+      const ghShareRatio = combined.totalDownloads > 0 ? Math.round((combined.githubDownloads / combined.totalDownloads) * 100) : 0;
+
+      const meterRows = [
+        {
+          label: 'Live TV Streams',
+          valueText: streamTotal ? `${P.formatNumber(s.live)} / ${P.formatNumber(s.total)} (${liveRatio}%)` : '--',
+          pct: liveRatio,
+          grad: 'linear-gradient(90deg, var(--live), var(--cyan))',
+        },
+        {
+          label: 'Offline / Unreachable Streams',
+          valueText: streamTotal ? `${P.formatNumber(s.offline)} / ${P.formatNumber(s.total)} (${offlineRatio}%)` : '--',
+          pct: offlineRatio,
+          grad: 'linear-gradient(90deg, var(--amber), var(--pink))',
+        },
+        {
+          label: 'Cloud Sync Accounts Ratio',
+          valueText: combined.totalUsers > 0 ? `${P.formatNumber(combined.signedInUsers)} / ${P.formatNumber(combined.totalUsers)} (${cloudSyncRatio}%)` : '--',
+          pct: cloudSyncRatio,
+          grad: 'linear-gradient(90deg, var(--cyan), var(--accent))',
+        },
+        {
+          label: 'GitHub Releases Download Share',
+          valueText: combined.totalDownloads > 0 ? `${P.formatNumber(combined.githubDownloads)} / ${P.formatNumber(combined.totalDownloads)} (${ghShareRatio}%)` : '--',
+          pct: ghShareRatio,
+          grad: 'linear-gradient(90deg, var(--accent), var(--pink))',
+        },
+      ];
+
+      catalogList.innerHTML = meterRows.map((row) => `
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;margin-bottom:6px;gap:8px;">
+            <span style="color:var(--text-muted);font-weight:700;">${row.label}</span>
+            <strong style="font-family:'Orbitron',sans-serif;font-size:12px;color:#fff;">${row.valueText}</strong>
+          </div>
+          <div class="meter-track"><div class="meter-fill" style="width:${row.pct}%;background:${row.grad};"></div></div>
+        </div>
+      `).join('');
     }
 
-    document.getElementById('runLiveProbeBtn').addEventListener('click', async () => {
-      P.showPortalToast('Probing all endpoints...');
-      await runLiveProbes();
-      P.showPortalToast('Live endpoint probe complete');
-    });
+    async function runLiveProbes() {
+      browserProbeResults.clear();
+      renderServiceCards();
+      await Promise.all(
+        MONITORED_ENDPOINTS.map(async (ep) => {
+          const result = await P.probeBrowserEndpoint(ep);
+          browserProbeResults.set(ep.id, result);
+          renderServiceCards();
+          renderUptimeAndIncidents();
+        })
+      );
+    }
 
-    Promise.all([P.fetchGitHubReleasesSummary(), P.fetchStatusFeed()]).then(([gh, feed]) => {
+    async function refreshAllFeeds(forceGh) {
+      const [gh, feed, streams] = await Promise.all([
+        P.fetchGitHubReleasesSummary({ force: Boolean(forceGh) }),
+        P.fetchStatusFeed(),
+        P.fetchStreamStatusFeed(),
+      ]);
       ghSummary = gh;
       statusFeed = feed;
-      renderUptimeFeed(feed);
+      streamFeed = streams;
+      renderUptimeAndIncidents();
+      drawTelemetryChart();
+      renderStreamTelemetry();
+      renderServiceCards();
       renderAnalytics();
+    }
+
+    document.getElementById('telemetryRange').addEventListener('change', drawTelemetryChart);
+    document.getElementById('runLiveProbeBtn').addEventListener('click', async () => {
+      P.showPortalToast('Refreshing live telemetry & endpoint probes...');
+      await Promise.all([runLiveProbes(), refreshAllFeeds(true)]);
+      P.showPortalToast('All telemetry updated');
     });
+
+    bindChartHover();
+    window.addEventListener('resize', drawTelemetryChart);
+
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(() => drawTelemetryChart());
+      ro.observe(document.getElementById('telemetryChartWrap'));
+    }
+
+    refreshAllFeeds(false);
+    runLiveProbes();
 
     P.subscribeLiveMetrics((fsMetrics) => {
       latestFsMetrics = fsMetrics;
       renderAnalytics();
     });
-
-    runLiveProbes();
   })();
 </script>
 </body>

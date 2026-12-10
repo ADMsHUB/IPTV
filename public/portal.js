@@ -514,6 +514,16 @@
     }
   }
 
+  async function fetchStreamStatusFeed() {
+    try {
+      const res = await fetch(`${routeUrl('data/stream-status.json')}?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error('stream status unavailable');
+      return await res.json();
+    } catch (_) {
+      return null;
+    }
+  }
+
   async function fetchAbSupProfile(options = {}) {
     let staleProfile = null;
     try {
@@ -680,6 +690,7 @@
     subscribeLiveMetrics,
     fetchGitHubReleasesSummary,
     fetchStatusFeed,
+    fetchStreamStatusFeed,
     fetchAbSupProfile,
     probeBrowserEndpoint,
     mergeCombinedMetrics,
