@@ -206,26 +206,33 @@
     </article>
   </section>
 
-  <!-- Global Operations Map + Recent Incidents / Events -->
+  <!-- GLOBAL NETWORK Map + Recent Incidents / Events -->
   <section class="status-analytics-grid">
     <article class="panel-card">
       <div class="card-top-row" style="flex-wrap:wrap;">
         <div>
-          <h3 style="font-size:18px;font-weight:800;">Global Operations &amp; Edge Telemetry</h3>
-          <p style="font-size:12.5px;color:var(--text-muted);">Live edge delivery hubs powered by GitHub CDN, Cloudflare Workers &amp; Firebase Hosting.</p>
+          <h3 style="font-family:'Orbitron',sans-serif;font-size:17px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;">GLOBAL NETWORK</h3>
+          <p style="font-size:12.5px;color:var(--text-muted);" id="globalNetworkSub">Real-time network visualization &amp; edge delivery monitoring.</p>
         </div>
-        <span class="chip" id="globalEdgePill"><i class="fas fa-globe" style="color:var(--cyan);margin-right:5px;"></i>Live Telemetry</span>
+        <select class="status-select" id="globalNetworkView" aria-label="Global network view scope">
+          <option value="all" selected>WORLD VIEW</option>
+          <option value="cdn">CDN &amp; PAGES EDGE</option>
+          <option value="stream">STREAMING &amp; API</option>
+        </select>
       </div>
       <div class="status-mapbox">
-        <img class="status-mapbox-bg" src="../assets/aistudio/ABxIPTVxStatus_4c7f9448.jpg" alt="ADMxTV Global Network Telemetry Map" loading="lazy">
-        <div class="status-mapbox-vignette"></div>
-        <span class="status-map-node" style="left:21%;top:31%;" title="North America GitHub Edge"></span>
-        <span class="status-map-node violet" style="left:33%;top:36%;" title="US East Edge Node"></span>
-        <span class="status-map-node live" style="left:49%;top:27%;" title="Europe CDN Core"></span>
-        <span class="status-map-node" style="left:55%;top:42%;" title="Middle East / EMEA Node"></span>
-        <span class="status-map-node violet" style="left:66%;top:39%;" title="South Asia / BD Edge"></span>
-        <span class="status-map-node live" style="left:75%;top:47%;" title="APAC Streaming Relay"></span>
-        <span class="status-map-node" style="left:82%;top:62%;" title="Oceania CDN Edge"></span>
+        <div class="status-map-stage">
+          <img class="status-mapbox-bg" src="../assets/aistudio/Screenshot_2026-12-11_020429_9019ecf5.png" alt="ADMxTV Global Network World Map" loading="lazy">
+          <div class="status-mapbox-vignette"></div>
+          <span class="status-map-node" data-group="cdn" style="left:18%;top:35%;" title="US West GitHub &amp; Cloudflare Edge"></span>
+          <span class="status-map-node violet" data-group="cdn" style="left:30%;top:38%;" title="US East Edge Node"></span>
+          <span class="status-map-node live" data-group="cdn" style="left:50%;top:29%;" title="Europe CDN Core"></span>
+          <span class="status-map-node" data-group="stream" style="left:37%;top:68%;" title="South America Relay"></span>
+          <span class="status-map-node live" data-group="stream" style="left:57%;top:63%;" title="EMEA / Africa Relay"></span>
+          <span class="status-map-node violet" data-group="stream" style="left:76%;top:54%;" title="South Asia / BD Streaming Edge"></span>
+          <span class="status-map-node violet" data-group="cdn" style="left:83%;top:36%;" title="East Asia CDN Node"></span>
+          <span class="status-map-node" data-group="stream" style="left:87%;top:75%;" title="Oceania CDN Edge"></span>
+        </div>
         <div class="status-map-hud">
           <div class="status-hud-pill">
             <small>Endpoints Up</small>
@@ -1068,6 +1075,21 @@
     }
 
     document.getElementById('telemetryRange').addEventListener('change', drawTelemetryChart);
+    document.getElementById('globalNetworkView').addEventListener('change', (e) => {
+      const scope = e.target.value;
+      const subEl = document.getElementById('globalNetworkSub');
+      document.querySelectorAll('.status-map-node').forEach((node) => {
+        const grp = node.getAttribute('data-group');
+        node.classList.toggle('dimmed', scope !== 'all' && grp !== scope);
+      });
+      if (scope === 'cdn') {
+        subEl.textContent = 'Filtering GitHub Pages & Firebase global CDN edge hubs.';
+      } else if (scope === 'stream') {
+        subEl.textContent = 'Filtering Cloudflare HLS proxy workers & streaming relays.';
+      } else {
+        subEl.textContent = 'Real-time network visualization & edge delivery monitoring.';
+      }
+    });
     document.getElementById('runLiveProbeBtn').addEventListener('click', async () => {
       P.showPortalToast('Refreshing live telemetry & endpoint probes...');
       await Promise.all([runLiveProbes(), refreshAllFeeds(true)]);
