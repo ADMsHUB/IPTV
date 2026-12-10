@@ -1,8 +1,13 @@
 package com.example.ui.components
 
 import android.view.TextureView
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -94,6 +99,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -110,6 +116,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.example.R
 import com.example.data.M3uRepository
 import com.example.data.XmltvRepository
@@ -196,6 +205,7 @@ fun ChannelBrowserPanel(
     epgProgramsByChannel: Map<String, List<EpgProgram>> = emptyMap(),
     epgClockMs: Long = System.currentTimeMillis(),
     activeReminderCount: Int = 0,
+    isPreShowAlertActive: Boolean = false,
     isLoadingEpg: Boolean = false,
     onOpenEpgTimeline: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -773,12 +783,49 @@ fun ChannelBrowserPanel(
                 }
             }
 
+            val badgePulseTransition = rememberInfiniteTransition(label = "tvGuideReminderBadgePulse")
+            val badgeScale by badgePulseTransition.animateFloat(
+                initialValue = 1f,
+                targetValue = 1.18f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 800, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "tvGuideBadgeScale"
+            )
+            val badgeHaloScale by badgePulseTransition.animateFloat(
+                initialValue = 1f,
+                targetValue = 1.85f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 1300, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Restart
+                ),
+                label = "tvGuideHaloScale"
+            )
+            val badgeHaloAlpha by badgePulseTransition.animateFloat(
+                initialValue = 0.65f,
+                targetValue = 0f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 1300, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Restart
+                ),
+                label = "tvGuideHaloAlpha"
+            )
+
             Surface(
-                color = if (epgProgramsByChannel.isNotEmpty()) ElectricCyan.copy(alpha = 0.16f) else CardSlate,
+                color = when {
+                    isPreShowAlertActive -> AmberGold.copy(alpha = 0.18f)
+                    epgProgramsByChannel.isNotEmpty() -> ElectricCyan.copy(alpha = 0.16f)
+                    else -> CardSlate
+                },
                 shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(
                     1.dp,
-                    if (epgProgramsByChannel.isNotEmpty()) ElectricCyan.copy(alpha = 0.65f) else CardBorder
+                    when {
+                        isPreShowAlertActive -> AmberGold.copy(alpha = 0.85f)
+                        epgProgramsByChannel.isNotEmpty() -> ElectricCyan.copy(alpha = 0.65f)
+                        else -> CardBorder
+                    }
                 ),
                 modifier = Modifier
                     .height(40.dp)
@@ -801,7 +848,7 @@ fun ChannelBrowserPanel(
                         Icon(
                             imageVector = Icons.Default.CalendarMonth,
                             contentDescription = stringResource(R.string.tv_guide_label),
-                            tint = ElectricCyan,
+                            tint = if (isPreShowAlertActive) AmberGold else ElectricCyan,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -811,18 +858,39 @@ fun ChannelBrowserPanel(
                         color = Color.White,
                         fontWeight = FontWeight.Bold
                     )
-                    if (activeReminderCount > 0) {
-                        Surface(
-                            color = AmberGold,
-                            shape = CircleShape
-                        ) {
-                            Text(
-                                text = activeReminderCount.toString(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF050816),
-                                fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                            )
+                    if (activeReminderCount > 0 || isPreShowAlertActive) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (isPreShowAlertActive) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .graphicsLayer {
+                                            scaleX = badgeHaloScale
+                                            scaleY = badgeHaloScale
+                                        }
+                                        .alpha(badgeHaloAlpha)
+                                        .clip(CircleShape)
+                                        .border(1.5.dp, AmberGold, CircleShape)
+                                )
+                            }
+                            Surface(
+                                color = AmberGold,
+                                shape = CircleShape,
+                                modifier = Modifier.graphicsLayer {
+                                    if (isPreShowAlertActive) {
+                                        scaleX = badgeScale
+                                        scaleY = badgeScale
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    text = if (activeReminderCount > 0) activeReminderCount.toString() else "!",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF050816),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -884,6 +952,23 @@ fun ChannelBrowserPanel(
                 favoritesSyncStatus = favoritesSyncStatus,
                 isSigningIn = isSigningIn,
                 onSignInClick = onSignInClick
+            )
+        }
+
+        if (currentChannel != null) {
+            val currentMatchKey = XmltvRepository.channelMatchKey(currentChannel)
+            val channelPrograms = epgProgramsByChannel[currentMatchKey].orEmpty()
+            val airingProg = channelPrograms.firstOrNull { it.isAiringAt(epgClockMs) }
+            val nextProg = channelPrograms.firstOrNull { it.startTimeMs > epgClockMs }
+            NowWatchingEpgShowcaseBar(
+                channel = currentChannel,
+                currentProgram = airingProg,
+                nextProgram = nextProg,
+                epgClockMs = epgClockMs,
+                playbackPosition = playbackPositions[currentChannel.streamUrl],
+                hasAnyEpgLoaded = epgProgramsByChannel.isNotEmpty(),
+                isLoadingEpg = isLoadingEpg,
+                onOpenTvGuide = onOpenEpgTimeline
             )
         }
 
@@ -2658,6 +2743,320 @@ private fun MoviePosterCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun NowWatchingEpgShowcaseBar(
+    channel: Channel,
+    currentProgram: EpgProgram?,
+    nextProgram: EpgProgram?,
+    epgClockMs: Long,
+    playbackPosition: PlaybackPosition?,
+    hasAnyEpgLoaded: Boolean,
+    isLoadingEpg: Boolean,
+    onOpenTvGuide: () -> Unit
+) {
+    val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+
+    Surface(
+        color = CardSlate.copy(alpha = 0.92f),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.36f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = !channel.isMovie, onClick = onOpenTvGuide)
+            .testTag("now_watching_epg_bar")
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 9.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(68.dp)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(ObsidianBg)
+                        .border(1.dp, CardBorder, RoundedCornerShape(8.dp))
+                ) {
+                    AsyncImage(
+                        model = channel.logoUrl.ifBlank {
+                            if (channel.isMovie) M3uRepository.DEFAULT_MOVIE_POSTER
+                            else M3uRepository.DEFAULT_CHANNEL_LOGO
+                        },
+                        contentDescription = channel.name,
+                        contentScale = if (channel.isMovie) ContentScale.Crop else ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(if (channel.isMovie) 0.dp else 4.dp)
+                    )
+                    Surface(
+                        color = if (channel.isMovie) NeonViolet else BroadcastCrimson,
+                        shape = RoundedCornerShape(4.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(3.dp)
+                    ) {
+                        Text(
+                            text = if (channel.isMovie) "VOD" else "LIVE",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(LiveEmerald)
+                        )
+                        Text(
+                            text = stringResource(R.string.now_watching_label),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LiveEmerald,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        if (channel.group.isNotBlank()) {
+                            Text(
+                                text = "• ${channel.group}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Text(
+                        text = channel.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (!channel.isMovie) {
+                    Surface(
+                        color = ElectricCyan.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onOpenTvGuide)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CalendarMonth,
+                                contentDescription = stringResource(R.string.tv_guide_label),
+                                tint = ElectricCyan,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.tv_guide_label),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ElectricCyan,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (channel.isMovie) {
+                if (playbackPosition != null && playbackPosition.durationMs > 0L) {
+                    val progress = (playbackPosition.positionMs.toFloat() / playbackPosition.durationMs.toFloat())
+                        .coerceIn(0f, 1f)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "On-Demand Playback",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ElectricCyan
+                            )
+                            Text(
+                                text = "${(progress * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            color = NeonViolet,
+                            trackColor = Color.White.copy(alpha = 0.14f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                        )
+                    }
+                }
+            } else {
+                Surface(
+                    color = ObsidianBg.copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(9.dp),
+                    border = BorderStroke(1.dp, CardBorder.copy(alpha = 0.65f))
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    ) {
+                        if (currentProgram != null) {
+                            val remainMins = ((currentProgram.endTimeMs - epgClockMs) / 60_000L)
+                                .toInt()
+                                .coerceAtLeast(1)
+                            val timeWindow = "${timeFmt.format(Date(currentProgram.startTimeMs))} – ${timeFmt.format(Date(currentProgram.endTimeMs))} • ${remainMins}m left"
+                            val progress = currentProgram.progressAt(epgClockMs).coerceIn(0.03f, 1f)
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Surface(
+                                    color = ElectricCyan.copy(alpha = 0.2f),
+                                    shape = RoundedCornerShape(4.dp)
+                                ) {
+                                    Text(
+                                        text = "NOW",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = ElectricCyan,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                                Text(
+                                    text = currentProgram.title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = timeWindow,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ElectricCyan,
+                                    maxLines = 1
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color.White.copy(alpha = 0.14f))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(progress)
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(Brush.horizontalGradient(listOf(ElectricCyan, NeonViolet)))
+                                )
+                            }
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Surface(
+                                    color = LiveEmerald.copy(alpha = 0.18f),
+                                    shape = RoundedCornerShape(4.dp)
+                                ) {
+                                    Text(
+                                        text = "NOW",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = LiveEmerald,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                                Text(
+                                    text = when {
+                                        isLoadingEpg -> "Syncing XMLTV schedule..."
+                                        hasAnyEpgLoaded -> "Live broadcast • ${timeFmt.format(Date(epgClockMs))}"
+                                        else -> "Tap TV Guide to load XMLTV schedule"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        if (nextProgram != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Surface(
+                                    color = NeonViolet.copy(alpha = 0.24f),
+                                    shape = RoundedCornerShape(4.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.epg_next_up_label),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = Color(0xFFC4B5FD),
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                                Text(
+                                    text = nextProgram.title,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "${timeFmt.format(Date(nextProgram.startTimeMs))} – ${timeFmt.format(Date(nextProgram.endTimeMs))}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextDim,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

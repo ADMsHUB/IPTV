@@ -39,6 +39,7 @@ class PreferencesRepository(private val context: Context) {
         val AI_LEARNED_QUERIES = stringPreferencesKey("ai_learned_queries_json")
         val CUSTOM_XMLTV_URLS = stringPreferencesKey("custom_xmltv_urls_json")
         val SHOW_REMINDERS = stringPreferencesKey("show_reminders_json")
+        val SUBSCRIBED_NOTIFY_CHANNELS = stringPreferencesKey("subscribed_notify_channels_json")
     }
 
     val favoritesFlow: Flow<List<String>> = context.admxtvDataStore.data.map { prefs ->
@@ -102,6 +103,10 @@ class PreferencesRepository(private val context: Context) {
 
     val remindersFlow: Flow<List<ShowReminder>> = context.admxtvDataStore.data.map { prefs ->
         decodeReminders(prefs[Keys.SHOW_REMINDERS])
+    }
+
+    val subscribedNotifyChannelsFlow: Flow<Set<String>> = context.admxtvDataStore.data.map { prefs ->
+        decodeStringList(prefs[Keys.SUBSCRIBED_NOTIFY_CHANNELS]).toSet()
     }
 
     val settingsFlow: Flow<AppSettings> = context.admxtvDataStore.data.map { prefs ->
@@ -304,6 +309,98 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun markReminderAlertDismissed(reminderId: String) {
+        context.admxtvDataStore.edit { prefs ->
+            val list = decodeReminders(prefs[Keys.SHOW_REMINDERS]).map { r ->
+                if (r.id == reminderId) r.copy(triggered = true, isAlertDismissed = true) else r
+            }
+            prefs[Keys.SHOW_REMINDERS] = encodeReminders(list)
+        }
+    }
+
+    suspend fun toggleSubscribedNotifyChannel(channelKey: String): Boolean {
+        val clean = channelKey.trim()
+        if (clean.isBlank()) return false
+        var enabled = false
+        context.admxtvDataStore.edit { prefs ->
+            val set = decodeStringList(prefs[Keys.SUBSCRIBED_NOTIFY_CHANNELS]).toMutableSet()
+            enabled = if (set.contains(clean)) {
+                set.remove(clean)
+                false
+            } else {
+                set.add(clean)
+                true
+            }
+            prefs[Keys.SUBSCRIBED_NOTIFY_CHANNELS] = JSONArray(set.toList()).toString()
+        }
+        return enabled
+    }
+
+    suspend fun mergeAutoRemindersForChannel(
+        channelKey: String,
+        newReminders: List<ShowReminder>
+    ) {
+        context.admxtvDataStore.edit { prefs ->
+            val now = System.currentTimeMillis()
+            val existing = decodeReminders(prefs[Keys.SHOW_REMINDERS]).filter { it.endTimeMs > now }
+            val byId = existing.associateBy { it.id }.toMutableMap()
+            newReminders.forEach { nr ->
+                val prev = byId[nr.id]
+                if (prev == null) {
+                    byId[nr.id] = nr
+                } else {
+                    byId[nr.id] = prev.copy(
+                        channelKey = channelKey,
+                        channelLogo = nr.channelLogo.ifBlank { prev.channelLogo }
+                    )
+                }
+            }
+            prefs[Keys.SHOW_REMINDERS] = encodeReminders(byId.values.sortedBy { it.startTimeMs })
+        }
+    }
+
+    suspend fun removeAutoRemindersForChannel(
+        channelKey: String,
+        streamUrl: String,
+        channelId: String
+    ): List<String> {
+        val removedIds = mutableListOf<String>()
+        context.admxtvDataStore.edit { prefs ->
+            val current = decodeReminders(prefs[Keys.SHOW_REMINDERS])
+            val kept = current.filter { r ->
+                val belongsToChannel = (channelKey.isNotBlank() && r.channelKey == channelKey) ||
+                    (streamUrl.isNotBlank() && r.streamUrl == streamUrl) ||
+                    (channelId.isNotBlank() && r.channelId == channelId)
+                if (r.isAutoChannelSub && belongsToChannel) {
+                    removedIds.add(r.id)
+                    false
+                } else {
+                    true
+                }
+            }
+            prefs[Keys.SHOW_REMINDERS] = encodeReminders(kept)
+        }
+        return removedIds
+    }
+
+    suspend fun purgeUnsubscribedAutoReminders(subscribedKeys: Set<String>): List<String> {
+        val removedIds = mutableListOf<String>()
+        context.admxtvDataStore.edit { prefs ->
+            val current = decodeReminders(prefs[Keys.SHOW_REMINDERS])
+            val kept = current.filter { r ->
+                val key = r.channelKey.ifBlank { r.streamUrl.ifBlank { r.channelId } }
+                if (r.isAutoChannelSub && !subscribedKeys.contains(key)) {
+                    removedIds.add(r.id)
+                    false
+                } else {
+                    true
+                }
+            }
+            prefs[Keys.SHOW_REMINDERS] = encodeReminders(kept)
+        }
+        return removedIds
+    }
+
     suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
         context.admxtvDataStore.edit { prefs ->
             val current = AppSettings(
@@ -452,7 +549,10 @@ class PreferencesRepository(private val context: Context) {
                     startTimeMs = obj.optLong("startTimeMs", 0L),
                     endTimeMs = endMs,
                     notifyAtMs = obj.optLong("notifyAtMs", 0L),
-                    triggered = obj.optBoolean("triggered", false)
+                    triggered = obj.optBoolean("triggered", false),
+                    channelKey = obj.optString("channelKey", ""),
+                    isAutoChannelSub = obj.optBoolean("isAutoChannelSub", false),
+                    isAlertDismissed = obj.optBoolean("isAlertDismissed", false)
                 )
             }
         } catch (_: Exception) {
@@ -475,6 +575,9 @@ class PreferencesRepository(private val context: Context) {
                     .put("endTimeMs", r.endTimeMs)
                     .put("notifyAtMs", r.notifyAtMs)
                     .put("triggered", r.triggered)
+                    .put("channelKey", r.channelKey)
+                    .put("isAutoChannelSub", r.isAutoChannelSub)
+                    .put("isAlertDismissed", r.isAlertDismissed)
             )
         }
         return arr.toString()

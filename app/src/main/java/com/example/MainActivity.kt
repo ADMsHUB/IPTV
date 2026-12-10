@@ -322,6 +322,7 @@ private fun ADMxTVMainScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
     var pendingReminderPair by remember { mutableStateOf<Pair<Channel, EpgProgram>?>(null) }
+    var pendingNotifyToggleChannel by remember { mutableStateOf<Channel?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -330,6 +331,11 @@ private fun ADMxTVMainScreen(
         pendingReminderPair = null
         if (pair != null) {
             viewModel.toggleProgramReminder(pair.first, pair.second, notificationPermissionGranted = granted)
+        }
+        val notifyCh = pendingNotifyToggleChannel
+        pendingNotifyToggleChannel = null
+        if (notifyCh != null) {
+            viewModel.toggleChannelNotification(notifyCh, notificationPermissionGranted = granted)
         }
     }
 
@@ -348,6 +354,36 @@ private fun ADMxTVMainScreen(
         } else {
             viewModel.toggleProgramReminder(ch, prog, notificationPermissionGranted = true)
         }
+    }
+
+    val requestToggleChannelNotification: (Channel?) -> Unit = { ch ->
+        if (ch != null) {
+            val alreadySubscribed = viewModel.isChannelNotifyEnabled(ch, uiState)
+            if (alreadySubscribed || EpgReminderScheduler.hasNotificationPermission(context)) {
+                viewModel.toggleChannelNotification(
+                    channel = ch,
+                    notificationPermissionGranted = EpgReminderScheduler.hasNotificationPermission(context)
+                )
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pendingNotifyToggleChannel = ch
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                viewModel.toggleChannelNotification(ch, notificationPermissionGranted = true)
+            }
+        }
+    }
+
+    val isCurrentChannelNotifyEnabled = remember(uiState.currentChannel, uiState.subscribedNotifyChannels) {
+        viewModel.isChannelNotifyEnabled(uiState.currentChannel, uiState)
+    }
+
+    val isPreShowAlertActive = remember(
+        uiState.activeInAppReminder,
+        uiState.reminders,
+        uiState.subscribedNotifyChannels,
+        uiState.epgClockMs
+    ) {
+        viewModel.hasActivePreShowAlert(uiState, uiState.epgClockMs)
     }
 
     DisposableEffect(lifecycleOwner, viewModel) {
@@ -530,7 +566,8 @@ private fun ADMxTVMainScreen(
                             onRetry = viewModel::retryCurrentStream,
                             onCycleAspectFit = viewModel::cycleAspectFitMode,
                             onOpenSleepTimer = { viewModel.setSleepTimerOpen(true) },
-                            onAnalyzeVideo = { viewModel.analyzeCurrentVideo() },
+                            isChannelNotifyEnabled = isCurrentChannelNotifyEnabled,
+                            onToggleChannelNotify = { requestToggleChannelNotification(uiState.currentChannel) },
                             onOpenLiveTranslation = { viewModel.openLiveTranslation() },
                             onToggleFullscreen = { viewModel.setFullscreen(true) }
                         )
@@ -612,6 +649,7 @@ private fun ADMxTVMainScreen(
                         epgProgramsByChannel = uiState.epgProgramsByChannel,
                         epgClockMs = uiState.epgClockMs,
                         activeReminderCount = uiState.reminders.size,
+                        isPreShowAlertActive = isPreShowAlertActive,
                         isLoadingEpg = uiState.isLoadingEpg,
                         onOpenEpgTimeline = { viewModel.setEpgTimelineOpen(true) },
                         modifier = Modifier
@@ -638,7 +676,8 @@ private fun ADMxTVMainScreen(
                         onRetry = viewModel::retryCurrentStream,
                         onCycleAspectFit = viewModel::cycleAspectFitMode,
                         onOpenSleepTimer = { viewModel.setSleepTimerOpen(true) },
-                        onAnalyzeVideo = { viewModel.analyzeCurrentVideo() },
+                        isChannelNotifyEnabled = isCurrentChannelNotifyEnabled,
+                        onToggleChannelNotify = { requestToggleChannelNotification(uiState.currentChannel) },
                         onOpenLiveTranslation = { viewModel.openLiveTranslation() },
                         onToggleFullscreen = { viewModel.setFullscreen(true) }
                     )
@@ -711,6 +750,7 @@ private fun ADMxTVMainScreen(
                         epgProgramsByChannel = uiState.epgProgramsByChannel,
                         epgClockMs = uiState.epgClockMs,
                         activeReminderCount = uiState.reminders.size,
+                        isPreShowAlertActive = isPreShowAlertActive,
                         isLoadingEpg = uiState.isLoadingEpg,
                         onOpenEpgTimeline = { viewModel.setEpgTimelineOpen(true) },
                         modifier = Modifier.weight(1f)
@@ -750,7 +790,8 @@ private fun ADMxTVMainScreen(
                     onRetry = viewModel::retryCurrentStream,
                     onCycleAspectFit = viewModel::cycleAspectFitMode,
                     onOpenSleepTimer = { viewModel.setSleepTimerOpen(true) },
-                    onAnalyzeVideo = { viewModel.analyzeCurrentVideo() },
+                    isChannelNotifyEnabled = isCurrentChannelNotifyEnabled,
+                    onToggleChannelNotify = { requestToggleChannelNotification(uiState.currentChannel) },
                     onOpenLiveTranslation = { viewModel.openLiveTranslation() },
                     onToggleFullscreen = { viewModel.setFullscreen(false) }
                 )

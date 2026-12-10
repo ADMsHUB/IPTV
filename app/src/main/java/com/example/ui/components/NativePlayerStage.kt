@@ -32,12 +32,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -74,6 +75,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -82,11 +84,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.R
 import com.example.model.AppSettings
 import com.example.model.AspectFitMode
 import com.example.model.Channel
 import com.example.player.ADMxTVPlayerManager
 import com.example.player.PlayerRuntimeState
+import com.example.ui.theme.AmberGold
 import com.example.ui.theme.BroadcastCrimson
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardSlate
@@ -117,7 +121,8 @@ fun NativePlayerStage(
     onRetry: () -> Unit,
     onCycleAspectFit: () -> Unit,
     onOpenSleepTimer: () -> Unit,
-    onAnalyzeVideo: () -> Unit,
+    isChannelNotifyEnabled: Boolean = false,
+    onToggleChannelNotify: () -> Unit = {},
     onOpenLiveTranslation: () -> Unit = {},
     onToggleFullscreen: () -> Unit,
     modifier: Modifier = Modifier
@@ -702,32 +707,54 @@ fun NativePlayerStage(
 
                         Spacer(modifier = Modifier.width(6.dp))
 
-                        // Gemini 4 Neon Video Analyzer CTA
+                        // Per-Channel Notification Subscription Toggle (replaces Analyze CTA)
                         Surface(
-                            color = ElectricCyan.copy(alpha = 0.16f),
+                            color = if (isChannelNotifyEnabled) {
+                                AmberGold.copy(alpha = 0.22f)
+                            } else {
+                                ElectricCyan.copy(alpha = 0.14f)
+                            },
                             shape = RoundedCornerShape(999.dp),
-                            border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.45f)),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isChannelNotifyEnabled) {
+                                    AmberGold.copy(alpha = 0.8f)
+                                } else {
+                                    ElectricCyan.copy(alpha = 0.45f)
+                                }
+                            ),
                             modifier = Modifier
                                 .height(34.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .clickable(onClick = onAnalyzeVideo)
-                                .testTag("analyze_video_button")
+                                .clickable(enabled = currentChannel != null, onClick = onToggleChannelNotify)
+                                .testTag("channel_notify_button")
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(horizontal = 10.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.AutoAwesome,
-                                    contentDescription = "Analyze video with AI",
-                                    tint = ElectricCyan,
+                                    imageVector = if (isChannelNotifyEnabled) {
+                                        Icons.Default.NotificationsActive
+                                    } else {
+                                        Icons.Default.Notifications
+                                    },
+                                    contentDescription = if (isChannelNotifyEnabled) {
+                                        "Disable notifications for this channel"
+                                    } else {
+                                        "Enable notifications for this channel"
+                                    },
+                                    tint = if (isChannelNotifyEnabled) AmberGold else ElectricCyan,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "Analyze",
+                                    text = stringResource(
+                                        if (isChannelNotifyEnabled) R.string.notify_active_label else R.string.notify_label
+                                    ),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = ElectricCyan
+                                    fontWeight = if (isChannelNotifyEnabled) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isChannelNotifyEnabled) AmberGold else ElectricCyan
                                 )
                             }
                         }

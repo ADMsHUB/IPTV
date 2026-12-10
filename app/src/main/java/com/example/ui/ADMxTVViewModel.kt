@@ -133,6 +133,7 @@ data class ADMxTVUiState(
     val epgSources: List<EpgSource> = emptyList(),
     val customXmltvUrls: List<String> = emptyList(),
     val reminders: List<ShowReminder> = emptyList(),
+    val subscribedNotifyChannels: Set<String> = emptySet(),
     val isLoadingEpg: Boolean = false,
     val isEpgTimelineOpen: Boolean = false,
     val epgClockMs: Long = System.currentTimeMillis(),
@@ -194,7 +195,8 @@ class ADMxTVViewModel(
         prefsRepo.settingsFlow,
         prefsRepo.searchHistoryFlow,
         prefsRepo.customXmltvUrlsFlow,
-        prefsRepo.remindersFlow
+        prefsRepo.remindersFlow,
+        prefsRepo.subscribedNotifyChannelsFlow
     ) { values ->
         val base = values[0] as ADMxTVUiState
         @Suppress("UNCHECKED_CAST")
@@ -213,6 +215,8 @@ class ADMxTVViewModel(
         val customXmltv = values[8] as List<String>
         @Suppress("UNCHECKED_CAST")
         val savedReminders = values[9] as List<ShowReminder>
+        @Suppress("UNCHECKED_CAST")
+        val subscribedNotify = values[10] as Set<String>
 
         val syncedItems = (cloudSyncState as? FavoritesSyncUiState.Synced)?.items.orEmpty()
         val effectiveFavorites = if (cloudSyncState is FavoritesSyncUiState.Synced) {
@@ -231,7 +235,8 @@ class ADMxTVViewModel(
             settings = settings,
             searchHistory = searchHistory,
             customXmltvUrls = customXmltv,
-            reminders = savedReminders
+            reminders = savedReminders,
+            subscribedNotifyChannels = subscribedNotify
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ADMxTVUiState())
 
@@ -1813,6 +1818,7 @@ class ADMxTVViewModel(
                         _uiState.value.toastMessage
                     }
                 )
+                syncAutoRemindersForSubscribedChannels(result.programsByChannelKey)
             } else {
                 _uiState.value = _uiState.value.copy(
                     isLoadingEpg = false,
@@ -1841,6 +1847,159 @@ class ADMxTVViewModel(
             _uiState.value = _uiState.value.copy(toastMessage = "Removed custom XMLTV source.")
             refreshEpgNow(silent = true)
         }
+    }
+
+    fun channelNotifyKey(channel: Channel): String {
+        return XmltvRepository.channelMatchKey(channel).ifBlank { channel.name.trim() }
+    }
+
+    fun isChannelNotifyEnabled(channel: Channel?, state: ADMxTVUiState = uiState.value): Boolean {
+        if (channel == null) return false
+        return state.subscribedNotifyChannels.contains(channelNotifyKey(channel))
+    }
+
+    fun hasActivePreShowAlert(state: ADMxTVUiState = uiState.value, nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (state.activeInAppReminder != null) return true
+        return state.reminders.any { r ->
+            val allowedByChannel = !r.isAutoChannelSub ||
+                state.subscribedNotifyChannels.contains(
+                    r.channelKey.ifBlank { r.streamUrl.ifBlank { r.channelId } }
+                )
+            allowedByChannel &&
+                !r.isAlertDismissed &&
+                nowMs >= r.notifyAtMs &&
+                nowMs < r.endTimeMs
+        }
+    }
+
+    fun toggleChannelNotification(channel: Channel?, notificationPermissionGranted: Boolean = true) {
+        if (channel == null) return
+        val chKey = channelNotifyKey(channel)
+        viewModelScope.launch {
+            val enabled = prefsRepo.toggleSubscribedNotifyChannel(chKey)
+            if (!enabled) {
+                val removedIds = prefsRepo.removeAutoRemindersForChannel(
+                    channelKey = chKey,
+                    streamUrl = channel.streamUrl,
+                    channelId = channel.id
+                )
+                appContext?.let { ctx ->
+                    removedIds.forEach { EpgReminderScheduler.cancelReminder(ctx, it) }
+                }
+                val active = _uiState.value.activeInAppReminder
+                if (active != null && active.isAutoChannelSub && (
+                        active.channelKey == chKey ||
+                            active.streamUrl == channel.streamUrl ||
+                            active.channelId == channel.id
+                        )
+                ) {
+                    _uiState.value = _uiState.value.copy(activeInAppReminder = null)
+                }
+                _uiState.value = _uiState.value.copy(
+                    toastMessage = "Notifications OFF for ${channel.name}"
+                )
+            } else {
+                val armedCount = syncAutoRemindersForChannel(
+                    channel = channel,
+                    channelKey = chKey,
+                    epgMap = _uiState.value.epgProgramsByChannel,
+                    notificationPermissionGranted = notificationPermissionGranted
+                )
+                val msg = when {
+                    armedCount > 0 && notificationPermissionGranted ->
+                        "Notifications ON for ${channel.name} ($armedCount shows armed)"
+                    armedCount > 0 ->
+                        "In-app notifications ON for ${channel.name} ($armedCount shows armed)"
+                    else ->
+                        "Notifications ON for ${channel.name} • waiting for XMLTV schedule"
+                }
+                _uiState.value = _uiState.value.copy(toastMessage = msg)
+            }
+        }
+    }
+
+    private suspend fun syncAutoRemindersForSubscribedChannels(
+        epgMap: Map<String, List<EpgProgram>> = _uiState.value.epgProgramsByChannel
+    ) {
+        val subscribed = prefsRepo.subscribedNotifyChannelsFlow.first()
+        val purgedIds = prefsRepo.purgeUnsubscribedAutoReminders(subscribed)
+        appContext?.let { ctx ->
+            purgedIds.forEach { EpgReminderScheduler.cancelReminder(ctx, it) }
+        }
+        if (subscribed.isEmpty() || epgMap.isEmpty()) return
+
+        val catalogByKey = fullCatalog().associateBy { channelNotifyKey(it) }
+        subscribed.forEach { chKey ->
+            val channel = catalogByKey[chKey] ?: return@forEach
+            syncAutoRemindersForChannel(
+                channel = channel,
+                channelKey = chKey,
+                epgMap = epgMap,
+                notificationPermissionGranted = appContext?.let {
+                    EpgReminderScheduler.hasNotificationPermission(it)
+                } ?: true
+            )
+        }
+    }
+
+    private suspend fun syncAutoRemindersForChannel(
+        channel: Channel,
+        channelKey: String,
+        epgMap: Map<String, List<EpgProgram>>,
+        notificationPermissionGranted: Boolean
+    ): Int {
+        val now = System.currentTimeMillis()
+        val matchKey = XmltvRepository.channelMatchKey(channel)
+        val programs = epgMap[matchKey].orEmpty()
+            .filter { it.startTimeMs > now && it.startTimeMs <= now + 24 * 3_600_000L }
+            .take(12)
+        if (programs.isEmpty()) return 0
+
+        val existingById = uiState.value.reminders.associateBy { it.id }
+        val built = programs.map { prog ->
+            val id = reminderIdFor(channel, prog)
+            val notifyAt = prog.startTimeMs - 5 * 60_000L
+            val prev = existingById[id]
+            ShowReminder(
+                id = id,
+                channelId = channel.id,
+                channelName = channel.name,
+                channelLogo = channel.logoUrl,
+                streamUrl = channel.streamUrl,
+                programTitle = prog.title,
+                startTimeMs = prog.startTimeMs,
+                endTimeMs = prog.endTimeMs,
+                notifyAtMs = notifyAt,
+                triggered = prev?.triggered ?: false,
+                channelKey = channelKey,
+                isAutoChannelSub = true,
+                isAlertDismissed = prev?.isAlertDismissed ?: false
+            )
+        }
+
+        prefsRepo.mergeAutoRemindersForChannel(channelKey, built)
+        appContext?.let { ctx ->
+            built.forEach { r ->
+                if (!r.triggered && r.notifyAtMs > now) {
+                    EpgReminderScheduler.scheduleReminder(ctx, r)
+                } else if (!r.triggered && !r.isAlertDismissed && r.notifyAtMs <= now && r.startTimeMs > now) {
+                    prefsRepo.markReminderTriggered(r.id)
+                    _uiState.value = _uiState.value.copy(activeInAppReminder = r.copy(triggered = true))
+                    if (notificationPermissionGranted) {
+                        EpgReminderScheduler.postReminderNotification(
+                            context = ctx,
+                            reminderId = r.id,
+                            channelId = r.channelId,
+                            channelName = r.channelName,
+                            streamUrl = r.streamUrl,
+                            programTitle = r.programTitle,
+                            startTimeMs = r.startTimeMs
+                        )
+                    }
+                }
+            }
+        }
+        return built.size
     }
 
     fun reminderIdFor(channel: Channel, program: EpgProgram): String {
@@ -1879,7 +2038,10 @@ class ADMxTVViewModel(
             startTimeMs = program.startTimeMs,
             endTimeMs = program.endTimeMs,
             notifyAtMs = notifyAt,
-            triggered = alreadyDue
+            triggered = alreadyDue,
+            channelKey = channelNotifyKey(channel),
+            isAutoChannelSub = false,
+            isAlertDismissed = false
         )
 
         viewModelScope.launch {
@@ -1925,7 +2087,17 @@ class ADMxTVViewModel(
     }
 
     fun dismissInAppReminder() {
+        val currentActive = _uiState.value.activeInAppReminder
         _uiState.value = _uiState.value.copy(activeInAppReminder = null)
+        viewModelScope.launch {
+            if (currentActive != null) {
+                prefsRepo.markReminderAlertDismissed(currentActive.id)
+            }
+            val now = System.currentTimeMillis()
+            uiState.value.reminders.filter {
+                !it.isAlertDismissed && now >= it.notifyAtMs && now < it.endTimeMs
+            }.forEach { prefsRepo.markReminderAlertDismissed(it.id) }
+        }
     }
 
     fun tuneToReminderChannel(reminder: ShowReminder) {
@@ -1934,6 +2106,9 @@ class ADMxTVViewModel(
             isEpgTimelineOpen = false,
             experienceMode = AppExperienceMode.NATIVE_PLAYER
         )
+        viewModelScope.launch {
+            prefsRepo.markReminderAlertDismissed(reminder.id)
+        }
         handleExternalTuneIntent(reminder.streamUrl, reminder.channelId, reminder.channelName)
     }
 
@@ -1974,8 +2149,16 @@ class ADMxTVViewModel(
                 if (kotlin.math.abs(now - _uiState.value.epgClockMs) >= 30_000L) {
                     _uiState.value = _uiState.value.copy(epgClockMs = now)
                 }
-                val due = uiState.value.reminders.firstOrNull { r ->
-                    !r.triggered && now >= r.notifyAtMs && now < r.endTimeMs
+                val currentState = uiState.value
+                val due = currentState.reminders.firstOrNull { r ->
+                    val allowedByChannel = !r.isAutoChannelSub ||
+                        currentState.subscribedNotifyChannels.contains(
+                            r.channelKey.ifBlank { r.streamUrl.ifBlank { r.channelId } }
+                        )
+                    allowedByChannel &&
+                        !r.triggered &&
+                        now >= r.notifyAtMs &&
+                        now < r.endTimeMs
                 }
                 if (due != null) {
                     prefsRepo.markReminderTriggered(due.id)

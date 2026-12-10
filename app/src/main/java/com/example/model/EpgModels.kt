@@ -51,13 +51,16 @@ data class ShowReminder(
     val startTimeMs: Long,
     val endTimeMs: Long,
     val notifyAtMs: Long,
-    val triggered: Boolean = false
+    val triggered: Boolean = false,
+    val channelKey: String = "",
+    val isAutoChannelSub: Boolean = false,
+    val isAlertDismissed: Boolean = false
 )
 
 enum class EpgTimelineFilter(val label: String) {
     ALL("All"),
     MATCHED("With Guide"),
-    SPORTS("Sports"),
+    SPORTS("Live Sports"),
     FAVORITES("Favorites"),
     REMINDERS("Reminders")
 }

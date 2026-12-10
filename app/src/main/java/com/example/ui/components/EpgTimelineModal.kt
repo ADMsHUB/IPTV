@@ -2,6 +2,12 @@ package com.example.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -36,6 +42,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
@@ -66,9 +73,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -121,6 +130,35 @@ fun InAppShowReminderBanner(
     modifier: Modifier = Modifier
 ) {
     val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val pulseTransition = rememberInfiniteTransition(label = "inAppReminderPulse")
+    val iconScale by pulseTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.14f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "bannerBellScale"
+    )
+    val haloScale by pulseTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.55f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1250, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "bannerBellHaloScale"
+    )
+    val haloAlpha by pulseTransition.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1250, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "bannerBellHaloAlpha"
+    )
+
     Surface(
         color = ElevatedSlate,
         shape = RoundedCornerShape(14.dp),
@@ -136,18 +174,39 @@ fun InAppShowReminderBanner(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
-            Surface(
-                color = AmberGold.copy(alpha = 0.18f),
-                shape = CircleShape,
-                modifier = Modifier.size(38.dp)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(42.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.NotificationsActive,
-                        contentDescription = null,
-                        tint = AmberGold,
-                        modifier = Modifier.size(20.dp)
-                    )
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .graphicsLayer {
+                            scaleX = haloScale
+                            scaleY = haloScale
+                        }
+                        .alpha(haloAlpha)
+                        .clip(CircleShape)
+                        .border(2.dp, AmberGold, CircleShape)
+                )
+                Surface(
+                    color = AmberGold.copy(alpha = 0.22f),
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .graphicsLayer {
+                            scaleX = iconScale
+                            scaleY = iconScale
+                        }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.NotificationsActive,
+                            contentDescription = null,
+                            tint = AmberGold,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -257,7 +316,7 @@ fun EpgTimelineModal(
         epgClockMs
     ) {
         val q = searchText.trim().lowercase(Locale.getDefault())
-        channels.filter { ch ->
+        val baseList = channels.filter { ch ->
             if (ch.isMovie) return@filter false
             val key = XmltvRepository.channelMatchKey(ch)
             val progs = epgProgramsByChannel[key].orEmpty()
@@ -266,8 +325,7 @@ fun EpgTimelineModal(
             val passesFilter = when (selectedFilter) {
                 EpgTimelineFilter.ALL -> true
                 EpgTimelineFilter.MATCHED -> progs.isNotEmpty()
-                EpgTimelineFilter.SPORTS -> ch.group.contains("sport", ignoreCase = true) ||
-                    progs.any { it.category.contains("sport", ignoreCase = true) }
+                EpgTimelineFilter.SPORTS -> computeLiveSportsEpgScore(ch, progs, epgClockMs) > 0
                 EpgTimelineFilter.FAVORITES -> favorites.any { it.equals(ch.name, ignoreCase = true) }
                 EpgTimelineFilter.REMINDERS -> reminders.any {
                     it.streamUrl == ch.streamUrl || it.channelId == ch.id
@@ -279,7 +337,18 @@ fun EpgTimelineModal(
             ch.name.lowercase(Locale.getDefault()).contains(q) ||
                 ch.group.lowercase(Locale.getDefault()).contains(q) ||
                 progs.any { it.title.lowercase(Locale.getDefault()).contains(q) }
-        }.take(120)
+        }
+        val orderedList = if (selectedFilter == EpgTimelineFilter.SPORTS) {
+            baseList.sortedByDescending { ch ->
+                val key = XmltvRepository.channelMatchKey(ch)
+                val progs = epgProgramsByChannel[key].orEmpty()
+                    .filter { it.endTimeMs >= timelineStartMs && it.startTimeMs <= timelineEndMs }
+                computeLiveSportsEpgScore(ch, progs, epgClockMs)
+            }
+        } else {
+            baseList
+        }
+        orderedList.take(120)
     }
 
     Dialog(
@@ -474,6 +543,7 @@ fun EpgTimelineModal(
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(EpgTimelineFilter.entries) { filter ->
                             val selected = selectedFilter == filter
+                            val isSportsPill = filter == EpgTimelineFilter.SPORTS
                             val label = if (filter == EpgTimelineFilter.REMINDERS && reminders.isNotEmpty()) {
                                 "${filter.label} (${reminders.size})"
                             } else {
@@ -482,17 +552,29 @@ fun EpgTimelineModal(
                             FilterChip(
                                 selected = selected,
                                 onClick = { selectedFilter = filter },
+                                leadingIcon = if (isSportsPill) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Default.EmojiEvents,
+                                            contentDescription = null,
+                                            tint = if (selected) Color.White else LiveEmerald,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
                                 label = { Text(label) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = CardSlate,
-                                    labelColor = TextMuted,
-                                    selectedContainerColor = NeonViolet,
+                                    containerColor = if (isSportsPill) LiveEmerald.copy(alpha = 0.12f) else CardSlate,
+                                    labelColor = if (isSportsPill) LiveEmerald else TextMuted,
+                                    selectedContainerColor = if (isSportsPill) LiveEmerald.copy(alpha = 0.85f) else NeonViolet,
                                     selectedLabelColor = Color.White
                                 ),
                                 border = FilterChipDefaults.filterChipBorder(
                                     enabled = true,
                                     selected = selected,
-                                    borderColor = CardBorder,
+                                    borderColor = if (isSportsPill) LiveEmerald.copy(alpha = 0.5f) else CardBorder,
                                     selectedBorderColor = ElectricCyan
                                 ),
                                 modifier = Modifier.testTag("epg_filter_${filter.name.lowercase()}")
@@ -1274,4 +1356,35 @@ private fun EpgProgramDetailDialog(
             }
         }
     }
+}
+
+private val XMLTV_SPORTS_REGEX = Regex(
+    """\b(sports?|cricket|football|soccer|tennis|nba|nfl|nhl|mlb|ufc|mma|boxing|f1|formula\s*1|motogp|premier\s*league|champions\s*league|ipl|bbl|psl|t20|odi|test\s*match|world\s*cup|la\s*liga|bundesliga|serie\s*a|ligue\s*1|wwe|golf|pga|olympics?|athletics|badminton|esports?|willow|espn|bein|sky\s*sports|tnt\s*sports|star\s*sports|sony\s*ten|dazn|ptv\s*sports|t\s*sports|gazi\s*tv|gtv|eurosport|fox\s*sports|cbs\s*sports|nbc\s*sports|tsn|sportsnet|match|fixture|cup|league|grand\s*prix|derby|playoff|tournament|highlights|vs\.?)\b""",
+    RegexOption.IGNORE_CASE
+)
+
+private fun computeLiveSportsEpgScore(
+    channel: Channel,
+    programs: List<EpgProgram>,
+    nowMs: Long
+): Int {
+    if (channel.isMovie) return 0
+    val channelMeta = "${channel.name} ${channel.group} ${channel.tvgName}"
+    val channelMatchesSports = XMLTV_SPORTS_REGEX.containsMatchIn(channelMeta)
+
+    val airingSports = programs.any { prog ->
+        prog.isAiringAt(nowMs) &&
+            XMLTV_SPORTS_REGEX.containsMatchIn("${prog.category} ${prog.title} ${prog.subtitle} ${prog.description}")
+    }
+    if (airingSports) return 4
+
+    val upcomingSports = programs.any { prog ->
+        prog.endTimeMs > nowMs &&
+            XMLTV_SPORTS_REGEX.containsMatchIn("${prog.category} ${prog.title} ${prog.subtitle} ${prog.description}")
+    }
+    if (upcomingSports) return 3
+
+    if (channelMatchesSports && programs.isNotEmpty()) return 2
+    if (channelMatchesSports) return 1
+    return 0
 }
