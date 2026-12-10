@@ -138,3 +138,12 @@ IPTV/
 - **Maintainer & Primary Author:** [@ABsUP](https://github.com/ABsUP) (`ADMsHUB@ABsUP.dev`)
 - **Telegram Channel:** [💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️](https://t.me/s/ABWEBS)
 - **Releases & Issue Tracker:** [github.com/ADMsHUB/IPTV](https://github.com/ADMsHUB/IPTV)
+
+---
+
+### Profile views
+<p align="center">
+  <a href="https://Bio.ABsUP.Dev" target="_blank">
+    <img alt="Moe Counter!" src="https://count.getloli.com/@ABsUP?theme=rule34&padding=7&offset=0&align=top&scale=1&pixelated=1&darkmode=auto">
+  </a>
+</p>
