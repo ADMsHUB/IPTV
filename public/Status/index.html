@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="../portal.css?v=1.1.39">
+  <link rel="stylesheet" href="../portal.css?v=1.1.40">
 </head>
 <body>
 
@@ -341,13 +341,13 @@
       <div class="card-top-row" style="flex-wrap:wrap;">
         <div>
           <h3 style="font-family:'Orbitron',sans-serif;font-size:17px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;">GLOBAL NETWORK</h3>
-          <p style="font-size:12.5px;color:var(--text-muted);" id="globalNetworkSub">Click any highlighted node for live probe &amp; stream telemetry.</p>
+          <p style="font-size:12.5px;color:var(--text-muted);" id="globalNetworkSub">ADMxTV /Status/ live logic structure: clients, proxies, Firestore sync &amp; CI pipeline. Click any node to inspect.</p>
         </div>
         <div class="status-map-actions">
-          <select class="status-select" id="globalNetworkView" aria-label="Global network view scope">
-            <option value="all" selected>WORLD VIEW</option>
-            <option value="cdn">CDN &amp; PAGES EDGE</option>
-            <option value="stream">STREAMING &amp; API</option>
+          <select class="status-select" id="globalNetworkView" aria-label="Logic architecture view filter">
+            <option value="all" selected>LOGIC STRUCTURE</option>
+            <option value="edge">CLIENTS &amp; EDGE</option>
+            <option value="telemetry">FIRESTORE &amp; CI</option>
           </select>
           <button type="button" class="status-map-fs-btn" id="globalMapFullscreenBtn" aria-label="Toggle fullscreen map" aria-pressed="false">
             <i class="fas fa-expand" id="globalMapFsIcon"></i>
@@ -357,32 +357,32 @@
       </div>
       <div class="status-mapbox">
         <div class="status-map-stage" id="globalMapStage">
-          <span class="status-map-hint"><i class="fas fa-hand-pointer" style="color:var(--cyan);margin-right:5px;"></i>Click any node to inspect</span>
-          <div class="status-map-tooltip" id="mapHoverTooltip">Hub Telemetry</div>
+          <span class="status-map-hint"><i class="fas fa-project-diagram" style="color:var(--cyan);margin-right:5px;"></i>Click any logic node to inspect live flow</span>
+          <div class="status-map-tooltip" id="mapHoverTooltip">Logic Node</div>
           <div class="status-location-popup" id="locationPopup" role="dialog" aria-modal="false" aria-labelledby="popupTitle">
             <div class="status-popup-header">
               <div>
-                <h4 id="popupTitle">Global Edge Node</h4>
-                <span class="status-popup-region" id="popupRegion">Region</span>
+                <h4 id="popupTitle">System Logic Node</h4>
+                <span class="status-popup-region" id="popupRegion">Logic Tier</span>
               </div>
-              <button type="button" class="status-popup-close" id="closePopupBtn" aria-label="Close telemetry popup" title="Close">&times;</button>
+              <button type="button" class="status-popup-close" id="closePopupBtn" aria-label="Close logic telemetry popup" title="Close">&times;</button>
             </div>
-            <p class="status-popup-desc" id="popupDesc">Live edge monitoring node.</p>
+            <p class="status-popup-desc" id="popupDesc">Live architecture logic node.</p>
             <div class="status-popup-stats">
               <div class="status-popup-stat">
-                <span>Live Probe</span>
+                <span id="popupLiveLabel">Live Probe</span>
                 <strong id="popupLiveLatency">--</strong>
               </div>
               <div class="status-popup-stat">
-                <span id="popupCiLabel">CI Probe</span>
+                <span id="popupCiLabel">CI / Source</span>
                 <strong id="popupCiLatency">--</strong>
               </div>
               <div class="status-popup-stat">
-                <span>Recorded Uptime</span>
+                <span id="popupUptimeLabel">Uptime / Health</span>
                 <strong id="popupUptime">--</strong>
               </div>
               <div class="status-popup-stat">
-                <span id="popupExtraLabel">Live Feeds</span>
+                <span id="popupExtraLabel">Live Metric</span>
                 <strong id="popupExtraValue">--</strong>
               </div>
             </div>
@@ -467,7 +467,7 @@
 
 <footer id="portalFooter"></footer>
 
-<script src="../portal.js?v=1.1.39"></script>
+<script src="../portal.js?v=1.1.40"></script>
 <script>
   (function initStatusPage() {
     const P = window.ADMxTVPortal;
@@ -1210,121 +1210,119 @@
       `).join('');
     }
 
-    // Interactive GLOBAL NETWORK Canvas Controller (100% live telemetry-backed)
-    const GLOBAL_HUBS = [
-      {
-        id: 'us_west', x: 185, y: 175, baseColor: '#22d3ee', glow: '#0891b2', size: 6.5, ring: true, ringSize: 24,
-        group: 'cdn', endpointId: 'gh_api', extraMode: 'releases',
-        name: 'Silicon Valley Core', region: 'North America • US-West',
-        desc: 'Primary GitHub Releases API mirror and cloud telemetry backbone handling package verification.',
-      },
-      {
-        id: 'us_east', x: 305, y: 175, baseColor: '#a855f7', glow: '#7c3aed', size: 6.5, ring: true, ringSize: 26,
-        group: 'cdn', endpointId: 'gh_home', extraMode: 'checks',
-        name: 'New York Metro Hub', region: 'North America • US-East',
-        desc: 'Primary GitHub Pages portal delivery edge serving the main ADMxTV web gateway.',
-      },
-      {
-        id: 'us_south', x: 255, y: 205, baseColor: '#8b5cf6', glow: '#6d28d9', size: 4.8, ring: false,
-        group: 'cdn', endpointId: 'fb_home', extraMode: 'users',
-        name: 'Dallas Cloud Sync Node', region: 'North America • US-Central',
-        desc: 'Firebase Hosting & Cloud Firestore real-time user analytics synchronization edge.',
-      },
-      {
-        id: 'sa_north', x: 325, y: 295, baseColor: '#22d3ee', glow: '#0284c7', size: 5.0, ring: false,
-        group: 'stream', endpointId: 'hls_proxy', extraMode: 'streams',
-        name: 'Bogotá Stream Relay', region: 'South America • North',
-        desc: 'Low-latency Cloudflare HLS Worker relay routing regional playlists and CORS streams.',
-      },
-      {
-        id: 'sa_east', x: 342, y: 365, baseColor: '#ec4899', glow: '#a855f7', size: 6.5, ring: true, ringSize: 24,
-        group: 'stream', endpointId: 'gh_web', extraMode: 'streams',
-        name: 'São Paulo Web Player Hub', region: 'South America • Brazil',
-        desc: 'Regional delivery edge for the ADMxTV Browser Web Player and XMLTV EPG feeds.',
-      },
-      {
-        id: 'eu_central', x: 512, y: 152, baseColor: '#38bdf8', glow: '#0284c7', size: 7.5, ring: true, ringSize: 30,
-        group: 'cdn', endpointId: 'gh_status', extraMode: 'checks',
-        name: 'Frankfurt Status Core', region: 'Europe • EU-Central',
-        desc: 'Central telemetry & CI probe aggregation node serving real-time uptime diagnostics.',
-      },
-      {
-        id: 'eu_south', x: 485, y: 205, baseColor: '#22d3ee', glow: '#0284c7', size: 5.0, ring: false,
-        group: 'cdn', endpointId: 'gh_roadmap', extraMode: 'checks',
-        name: 'Madrid Release Edge', region: 'Europe • EU-South',
-        desc: 'Mediterranean CDN edge caching RoadMap milestones and platform release updates.',
-      },
-      {
-        id: 'af_central', x: 575, y: 315, baseColor: '#22d3ee', glow: '#0891b2', size: 6.2, ring: true, ringSize: 24,
-        group: 'stream', endpointId: 'hls_proxy', extraMode: 'streams',
-        name: 'Nairobi EMEA Relay', region: 'Africa • Central-East',
-        desc: 'Regional Cloudflare Worker edge accelerating HLS media manifests across East Africa.',
-      },
-      {
-        id: 'af_south', x: 555, y: 388, baseColor: '#c084fc', glow: '#9333ea', size: 5.5, ring: false,
-        group: 'cdn', endpointId: 'gh_apps', extraMode: 'releases',
-        name: 'Johannesburg App Mirror', region: 'Africa • South',
-        desc: 'Multi-platform installer distribution hub serving Android APK, Windows, and Linux builds.',
-      },
-      {
-        id: 'me_hub', x: 635, y: 192, baseColor: '#a855f7', glow: '#7e22ce', size: 5.2, ring: false,
-        group: 'stream', endpointId: 'gh_web', extraMode: 'streams',
-        name: 'Dubai Gulf Gateway', region: 'Middle East • UAE',
-        desc: 'Cross-continental transit relay connecting Europe, Africa, and South Asia web players.',
-      },
-      {
-        id: 'india', x: 695, y: 222, baseColor: '#10b981', glow: '#059669', size: 6.2, ring: true, ringSize: 23,
-        group: 'stream', endpointId: 'hls_proxy', extraMode: 'streams',
-        name: 'Mumbai & Bengal Corridor', region: 'South Asia • IN / BD',
-        desc: 'High-traffic South Asia IPTV cluster serving live cricket, news, and BD/IN TV channels.',
-      },
-      {
-        id: 'se_asia', x: 765, y: 282, baseColor: '#ec4899', glow: '#9333ea', size: 6.0, ring: true, ringSize: 22,
-        group: 'stream', endpointId: 'gh_web', extraMode: 'streams',
-        name: 'Singapore ASEAN Hub', region: 'Asia-Pacific • SE Asia',
-        desc: 'Southeast Asia low-latency streaming gateway and browser EPG guide cache.',
-      },
-      {
-        id: 'east_asia', x: 822, y: 182, baseColor: '#a855f7', glow: '#7e22ce', size: 7.5, ring: true, ringSize: 28,
-        group: 'cdn', endpointId: 'gh_api', extraMode: 'releases',
-        name: 'Tokyo Pacific Core', region: 'East Asia • Japan',
-        desc: 'Trans-Pacific GitHub CDN & release artifact distribution core for APAC users.',
-      },
-      {
-        id: 'aus_se', x: 888, y: 388, baseColor: '#22d3ee', glow: '#0891b2', size: 6.5, ring: true, ringSize: 24,
-        group: 'cdn', endpointId: 'gh_apps', extraMode: 'releases',
-        name: 'Sydney Oceanic Hub', region: 'Oceania • Australia',
-        desc: 'Oceania package mirror and portal edge delivering desktop & Android TV releases.',
-      },
+    // Interactive GLOBAL NETWORK Logic-Structure Map Controller (100% live telemetry-backed)
+    const LOGIC_TIERS = [
+      { id: 'tier_clients', label: '01 CLIENTS & PORTAL', x: 24, w: 202, accent: 'rgba(34, 211, 238, 0.22)', border: 'rgba(34, 211, 238, 0.34)' },
+      { id: 'tier_gateway', label: '02 GATEWAY & PROXY', x: 274, w: 202, accent: 'rgba(139, 92, 246, 0.22)', border: 'rgba(139, 92, 246, 0.34)' },
+      { id: 'tier_cloud', label: '03 CLOUD & CI CORE', x: 524, w: 202, accent: 'rgba(16, 185, 129, 0.20)', border: 'rgba(16, 185, 129, 0.34)' },
+      { id: 'tier_status', label: '04 /STATUS/ OUTPUT', x: 774, w: 202, accent: 'rgba(236, 72, 153, 0.22)', border: 'rgba(236, 72, 153, 0.34)' },
     ];
 
-    const CONTINENT_PATHS = [
-      'M 55,85 L 95,65 L 145,62 L 185,55 L 235,65 L 275,90 L 295,120 L 275,145 L 295,165 L 270,195 L 245,215 L 230,245 L 245,270 L 265,285 L 255,295 L 225,275 L 200,255 L 185,225 L 165,195 L 150,155 L 125,135 L 95,135 L 65,115 Z',
-      'M 315,35 L 385,25 L 415,45 L 395,85 L 355,105 L 330,85 Z',
-      'M 275,295 L 315,295 L 355,325 L 385,355 L 375,395 L 345,435 L 325,475 L 305,485 L 295,455 L 295,410 L 280,365 L 265,330 Z',
-      'M 455,135 L 470,130 L 475,150 L 455,155 Z',
-      'M 465,165 L 495,150 L 515,115 L 545,95 L 575,100 L 585,135 L 595,165 L 575,185 L 545,195 L 525,185 L 505,195 L 475,190 L 460,180 Z',
-      'M 465,205 L 515,200 L 555,215 L 585,245 L 605,275 L 585,325 L 565,375 L 540,405 L 520,395 L 510,350 L 500,305 L 465,285 L 445,255 L 450,225 Z',
-      'M 595,345 L 608,340 L 605,375 L 592,375 Z',
-      'M 585,105 L 645,85 L 725,75 L 815,80 L 895,95 L 935,115 L 905,145 L 865,155 L 845,185 L 825,215 L 795,235 L 765,255 L 745,235 L 715,255 L 695,235 L 665,215 L 635,235 L 605,215 L 585,185 Z',
-      'M 865,165 L 878,160 L 872,190 L 858,195 Z',
-      'M 745,275 L 775,280 L 785,295 L 755,295 Z',
-      'M 795,265 L 825,270 L 835,290 L 805,290 Z',
-      'M 815,235 L 828,235 L 825,255 L 812,255 Z',
-      'M 815,335 L 865,325 L 905,345 L 915,385 L 885,415 L 845,410 L 810,385 Z',
-      'M 935,415 L 950,410 L 942,440 L 928,442 Z',
+    const GLOBAL_HUBS = [
+      {
+        id: 'portal_cdn', col: 0, x: 125, y: 138, badge: 'WWW', baseColor: '#22d3ee', glow: '#0891b2', size: 15, ring: true,
+        groups: ['edge'], endpointId: 'gh_home', extraMode: 'pages',
+        name: 'Portal Routes', subLabel: '/ • /APPs • /Status',
+        region: 'Tier 01 • GitHub Pages CDN',
+        desc: 'Static PWA shell serving Home, APPs, All Versions, RoadMap, Legal pages, and /Status/ via service worker sw.js.',
+      },
+      {
+        id: 'web_pwa', col: 0, x: 125, y: 268, badge: 'WEB', baseColor: '#38bdf8', glow: '#0284c7', size: 14, ring: false,
+        groups: ['edge'], endpointId: 'gh_web', extraMode: 'streams',
+        name: 'WEB Player PWA', subLabel: 'HLS.js & FLV.js',
+        region: 'Tier 01 • Browser Playback',
+        desc: 'In-browser IPTV player (/WEB/) with HLS.js, FLV.js, EPG schedule, channel view counters & StreamPlay events.',
+      },
+      {
+        id: 'native_clients', col: 0, x: 125, y: 398, badge: 'APP', baseColor: '#10b981', glow: '#059669', size: 14, ring: false,
+        groups: ['edge'], endpointId: 'gh_apps', extraMode: 'releases',
+        name: 'Native Clients', subLabel: 'Android • Desktop • iOS',
+        region: 'Tier 01 • Cross-Platform',
+        desc: 'Jetpack Compose Android/TV WebView app plus Windows, macOS, Linux, and iOS builds bundled with synced web assets.',
+      },
+      {
+        id: 'portal_sdk', col: 1, x: 375, y: 138, badge: 'SDK', baseColor: '#a855f7', glow: '#7c3aed', size: 15, ring: true,
+        groups: ['edge', 'telemetry'], endpointId: 'gh_status', extraMode: 'sessions',
+        name: 'Telemetry SDK', subLabel: 'portal.js & app.js',
+        region: 'Tier 02 • Event Dispatcher',
+        desc: 'Collects real PageView, StreamPlay, Download, Sign-In & 90s session heartbeats; routes reads to live Firestore or REST.',
+      },
+      {
+        id: 'hls_relay', col: 1, x: 375, y: 268, badge: 'HLS', baseColor: '#f59e0b', glow: '#d97706', size: 15, ring: true,
+        groups: ['edge'], endpointId: 'hls_proxy', extraMode: 'streams',
+        name: 'HLS Proxy Worker', subLabel: 'Cloudflare CORS Edge',
+        region: 'Tier 02 • Stream Relay',
+        desc: 'Edge proxy worker forwarding tokenized HLS manifests and TS segments without CORS failures in browser playback.',
+      },
+      {
+        id: 'firebase_host', col: 1, x: 375, y: 398, badge: 'AUTH', baseColor: '#c084fc', glow: '#9333ea', size: 14, ring: false,
+        groups: ['edge', 'telemetry'], endpointId: 'fb_home', extraMode: 'users',
+        name: 'Auth & App Check', subLabel: 'Google Sign-In Gate',
+        region: 'Tier 02 • Identity & Security',
+        desc: 'Google Sign-In via Credential Manager & Firebase Auth guarding per-user cloud favorites and App Check attestation.',
+      },
+      {
+        id: 'firestore_db', col: 2, x: 625, y: 138, badge: 'DB', baseColor: '#10b981', glow: '#059669', size: 16, ring: true,
+        groups: ['telemetry'], endpointId: 'fb_home', extraMode: 'firestore',
+        name: 'Cloud Firestore', subLabel: 'Live Metrics & Buckets',
+        region: 'Tier 03 • Enterprise Database',
+        desc: 'Stores traffic_metrics/live, 5-min UTC activity_buckets, public_metrics/live & channel_stats protected by firestore.rules.',
+      },
+      {
+        id: 'github_ci', col: 2, x: 625, y: 268, badge: 'CI', baseColor: '#22d3ee', glow: '#0891b2', size: 16, ring: true,
+        groups: ['telemetry'], endpointId: 'gh_api', extraMode: 'checks',
+        name: 'GitHub Actions CI', subLabel: 'Hourly @ABsUP Sync',
+        region: 'Tier 03 • Automated Pipelines',
+        desc: 'Runs status-monitor.yml & stream-status-monitor.yml hourly to probe all 8 endpoints, 420+ streams & archive 24h buckets.',
+      },
+      {
+        id: 'github_releases', col: 2, x: 625, y: 398, badge: 'REL', baseColor: '#a855f7', glow: '#7e22ce', size: 14, ring: false,
+        groups: ['telemetry'], endpointId: 'gh_api', extraMode: 'releases',
+        name: 'Releases Registry', subLabel: 'ADMsHUB/IPTV Tags',
+        region: 'Tier 03 • Binary Distribution',
+        desc: 'GitHub Releases API providing live version tags, asset sizes, changelogs, and per-platform download counts.',
+      },
+      {
+        id: 'status_feed_node', col: 3, x: 875, y: 138, badge: 'JSON', baseColor: '#22d3ee', glow: '#0284c7', size: 14, ring: false,
+        groups: ['telemetry'], endpointId: 'gh_status', extraMode: 'checks',
+        name: 'status.json Snapshot', subLabel: '90-Check Uptime Log',
+        region: 'Tier 04 • Fallback & History',
+        desc: 'Committed snapshot holding 90 historical endpoint checks, incidents, 24h traffic buckets & release counts.',
+      },
+      {
+        id: 'stream_catalog', col: 3, x: 875, y: 268, badge: 'LIVE', baseColor: '#10b981', glow: '#059669', size: 14, ring: false,
+        groups: ['edge', 'telemetry'], endpointId: 'hls_proxy', extraMode: 'streams',
+        name: 'stream-status.json', subLabel: 'Catalog Probe Ratio',
+        region: 'Tier 04 • Channel Liveness',
+        desc: 'Real-time classification of live vs offline IPTV feeds computed directly from automated catalog probes.',
+      },
+      {
+        id: 'status_hub', col: 3, x: 875, y: 398, badge: 'CORE', baseColor: '#ec4899', glow: '#be185d', size: 17, ring: true,
+        groups: ['edge', 'telemetry'], endpointId: 'gh_status', extraMode: 'core',
+        name: '/Status/ Engine', subLabel: 'Live Dashboard Merger',
+        region: 'Tier 04 • Command Center UI',
+        desc: 'Merges real-time Firestore listeners, browser endpoint probes, GitHub API & CI snapshots into charts, KPIs & this map.',
+      },
     ];
 
     const MAP_CONNECTIONS = [
-      ['us_west', 'us_east'], ['us_west', 'us_south'], ['us_west', 'sa_north'],
-      ['us_west', 'eu_central'], ['us_east', 'eu_central'], ['us_east', 'eu_south'],
-      ['us_east', 'sa_east'], ['us_south', 'sa_north'], ['sa_north', 'sa_east'],
-      ['sa_east', 'af_central'], ['sa_east', 'af_south'],
-      ['eu_central', 'eu_south'], ['eu_central', 'me_hub'], ['eu_central', 'east_asia'],
-      ['eu_south', 'af_central'], ['af_central', 'af_south'], ['af_central', 'me_hub'],
-      ['me_hub', 'india'], ['me_hub', 'east_asia'], ['india', 'se_asia'],
-      ['india', 'east_asia'], ['se_asia', 'east_asia'], ['se_asia', 'aus_se'],
-      ['east_asia', 'aus_se'],
+      ['portal_cdn', 'portal_sdk'],
+      ['web_pwa', 'portal_sdk'],
+      ['web_pwa', 'hls_relay'],
+      ['native_clients', 'firebase_host'],
+      ['native_clients', 'github_releases'],
+      ['portal_sdk', 'firestore_db'],
+      ['portal_sdk', 'github_releases'],
+      ['firebase_host', 'firestore_db'],
+      ['hls_relay', 'stream_catalog'],
+      ['firestore_db', 'github_ci'],
+      ['firestore_db', 'status_hub'],
+      ['github_ci', 'status_feed_node'],
+      ['github_ci', 'stream_catalog'],
+      ['github_releases', 'status_feed_node'],
+      ['status_feed_node', 'status_hub'],
+      ['stream_catalog', 'status_hub'],
+      ['portal_cdn', 'status_hub'],
     ];
 
     const mapCardEl = document.getElementById('globalNetworkCard');
@@ -1348,9 +1346,7 @@
     let mapTime = 0;
     let hoveredHub = null;
     let selectedHub = null;
-    let cityLights = [];
     let mapPackets = [];
-    let continentPathObjects = null;
     const reducedMotionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
     function createSeededRng(seed) {
@@ -1366,40 +1362,14 @@
 
     function initMapStaticLayers() {
       const rand = createSeededRng(20261211);
-      continentPathObjects = CONTINENT_PATHS.map((d) => new Path2D(d));
-
-      const off = document.createElement('canvas');
-      off.width = 1000;
-      off.height = 500;
-      const oCtx = off.getContext('2d');
-      oCtx.fillStyle = '#ffffff';
-      continentPathObjects.forEach((p) => oCtx.fill(p));
-      const pixels = oCtx.getImageData(0, 0, 1000, 500).data;
-
-      cityLights = [];
-      for (let i = 0; i < 1500; i++) {
-        const rx = Math.floor(rand() * 1000);
-        const ry = Math.floor(rand() * 500);
-        const idx = (ry * 1000 + rx) * 4;
-        if (pixels[idx + 3] > 128) {
-          cityLights.push({
-            x: rx,
-            y: ry,
-            size: rand() * 1.35 + 0.45,
-            alpha: rand() * 0.72 + 0.22,
-            isPurple: rx > 530,
-          });
-        }
-      }
-
       mapPackets = [];
       MAP_CONNECTIONS.forEach((conn) => {
         for (let i = 0; i < 2; i++) {
           mapPackets.push({
             from: conn[0],
             to: conn[1],
-            progress: rand(),
-            speed: 0.002 + rand() * 0.0024,
+            progress: (rand() + i * 0.5) % 1,
+            speed: 0.0032 + rand() * 0.0024,
           });
         }
       });
@@ -1416,10 +1386,10 @@
 
       const aspect = 2;
       if (mapWidth / mapHeight > aspect) {
-        mapH = mapHeight * 0.92;
+        mapH = mapHeight * 0.94;
         mapW = mapH * aspect;
       } else {
-        mapW = mapWidth * 0.96;
+        mapW = mapWidth * 0.97;
         mapH = mapW / aspect;
       }
       mapX = (mapWidth - mapW) / 2;
@@ -1433,11 +1403,61 @@
       };
     }
 
-    function getArcControl(p1, p2) {
-      const midX = (p1.x + p2.x) / 2;
-      const midY = (p1.y + p2.y) / 2;
-      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-      return { x: midX, y: midY - dist * 0.24 };
+    function getLogicCurve(p1, p2) {
+      const colDiff = Math.abs((p2.col || 0) - (p1.col || 0));
+      const sameRow = Math.abs(p1.y - p2.y) < 12;
+      if (colDiff > 1) {
+        const lift = (p1.y < mapHeight * 0.45 && p2.y < mapHeight * 0.45) ? -38 : 38;
+        return {
+          cp1x: p1.px + (p2.px - p1.px) * 0.34,
+          cp1y: p1.py + lift,
+          cp2x: p1.px + (p2.px - p1.px) * 0.66,
+          cp2y: p2.py + lift,
+        };
+      }
+      if (colDiff === 0) {
+        return {
+          cp1x: p1.px + 42,
+          cp1y: p1.py,
+          cp2x: p2.px + 42,
+          cp2y: p2.py,
+        };
+      }
+      const midX = (p1.px + p2.px) / 2;
+      const bow = sameRow ? (p1.y > mapHeight * 0.5 ? 10 : -10) : 0;
+      return {
+        cp1x: midX,
+        cp1y: p1.py + bow,
+        cp2x: midX,
+        cp2y: p2.py + bow,
+      };
+    }
+
+    function evalCubicBezier(p0, c1, c2, p3, t) {
+      const u = 1 - t;
+      const tt = t * t;
+      const uu = u * u;
+      const uuu = uu * u;
+      const ttt = tt * t;
+      return {
+        x: uuu * p0.x + 3 * uu * t * c1.x + 3 * u * tt * c2.x + ttt * p3.x,
+        y: uuu * p0.y + 3 * uu * t * c1.y + 3 * u * tt * c2.y + ttt * p3.y,
+      };
+    }
+
+    function drawRoundedRectPath(ctx, x, y, w, h, r) {
+      const radius = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.lineTo(x + w - radius, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+      ctx.lineTo(x + w, y + h - radius);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+      ctx.lineTo(x + radius, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+      ctx.lineTo(x, y + radius);
+      ctx.quadraticCurveTo(x, y, x + radius, y);
+      ctx.closePath();
     }
 
     function getHubLiveSnapshot(hub) {
@@ -1445,8 +1465,14 @@
       const ci = ciEndpoints.find((ep) => ep.id === hub.endpointId) || null;
       const live = browserProbeResults.get(hub.endpointId) || null;
       const combined = P.mergeCombinedMetrics(latestFsMetrics, ghSummary, statusFeed);
+      const traffic = getEffectiveTrafficMetrics();
+      const buckets5m = getMergedRecent5MinBuckets();
+      const activeVisitors = buckets5m.length > 0 ? Number(buckets5m[buckets5m.length - 1].activeSessions || 0) : 0;
 
-      const status = live ? live.status : ci ? ci.status : 'probing';
+      let status = live ? live.status : ci ? ci.status : 'probing';
+      if (hub.extraMode === 'firestore' && latestSyncStatus && latestSyncStatus.state === 'permission_denied') {
+        status = 'down';
+      }
       const color = status === 'down'
         ? '#ec4899'
         : status === 'degraded'
@@ -1479,19 +1505,37 @@
         extraValue = combined.totalUsers > 0
           ? `${P.formatNumber(combined.signedInUsers)} / ${P.formatNumber(combined.totalUsers)}`
           : '--';
+      } else if (hub.extraMode === 'pages') {
+        extraLabel = 'Portal Page Views';
+        extraValue = P.formatNumber(traffic.pageViews || 0);
+      } else if (hub.extraMode === 'sessions') {
+        const uniq = Number(traffic.uniqueSessions || 0);
+        const eng = Number(traffic.engagedSessions || 0);
+        const bounce = uniq > 0 ? Math.max(0, Math.round(((uniq - Math.min(uniq, eng)) / uniq) * 100)) : 0;
+        extraLabel = 'Unique / Bounce';
+        extraValue = `${P.formatNumber(uniq)} • ${bounce}%`;
+      } else if (hub.extraMode === 'firestore') {
+        extraLabel = 'Tracked Events';
+        extraValue = P.formatNumber(traffic.totalEvents || 0);
+      } else if (hub.extraMode === 'core') {
+        extraLabel = 'Active 5m / Events';
+        extraValue = `${P.formatNumber(activeVisitors)} / ${P.formatNumber(traffic.totalEvents || 0)}`;
       } else {
         const histCount = statusFeed && Array.isArray(statusFeed.history) ? statusFeed.history.length : 0;
         extraLabel = 'CI Probes Logged';
         extraValue = histCount > 0 ? `${histCount} checks` : '--';
       }
 
-      let statusLabel = 'Probing Endpoint...';
-      if (status === 'up') {
-        statusLabel = `Operational • ${ci ? ci.name : hub.endpointId.toUpperCase()}`;
+      const linkedEdges = MAP_CONNECTIONS.filter((c) => c[0] === hub.id || c[1] === hub.id).length;
+      let statusLabel = `Probing Logic Path (${linkedEdges} links)...`;
+      if (hub.extraMode === 'firestore' && latestSyncStatus && latestSyncStatus.state === 'permission_denied') {
+        statusLabel = 'Firestore Rules Denied • Check firestore.rules';
+      } else if (status === 'up') {
+        statusLabel = `Operational • ${linkedEdges} Active Logic Links`;
       } else if (status === 'degraded') {
-        statusLabel = `Elevated Latency • ${ci ? ci.name : hub.endpointId.toUpperCase()}`;
+        statusLabel = `Elevated Latency • ${ci ? ci.name : hub.name}`;
       } else if (status === 'down') {
-        statusLabel = `Probe Unreachable • ${ci ? ci.name : hub.endpointId.toUpperCase()}`;
+        statusLabel = `Probe Unreachable • ${ci ? ci.name : hub.name}`;
       }
 
       return { status, color, liveLatency, ciLatency, uptimePct, extraLabel, extraValue, statusLabel };
@@ -1541,7 +1585,7 @@
         const h = GLOBAL_HUBS[i];
         const pos = getMapPoint(h.x, h.y);
         const dist = Math.hypot(px - pos.x, py - pos.y);
-        const radius = Math.max(15, (h.ring ? h.ringSize : 15) * scale + 7);
+        const radius = Math.max(20, (h.size + 12) * scale);
         if (dist <= radius) {
           return { hub: h, pos };
         }
@@ -1553,16 +1597,16 @@
       const ctx = mapCanvas.getContext('2d');
       const isReducedMotion = reducedMotionQuery && reducedMotionQuery.matches;
       if (!isReducedMotion) {
-        mapTime += 0.028;
+        mapTime += 0.03;
       }
 
       ctx.setTransform(mapDpr, 0, 0, mapDpr, 0, 0);
       ctx.clearRect(0, 0, mapWidth, mapHeight);
 
-      // Subtle telemetry grid
-      ctx.strokeStyle = 'rgba(34, 211, 238, 0.055)';
+      // Subtle schematic circuit grid
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.05)';
       ctx.lineWidth = 1;
-      const step = 38;
+      const step = 34;
       for (let gx = 0; gx < mapWidth; gx += step) {
         ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, mapHeight); ctx.stroke();
       }
@@ -1570,61 +1614,52 @@
         ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(mapWidth, gy); ctx.stroke();
       }
 
-      // World continents + city lights
-      ctx.save();
-      ctx.translate(mapX, mapY);
-      ctx.scale(mapW / 1000, mapH / 500);
+      const scale = mapW / 1000;
 
-      const mapGrad = ctx.createLinearGradient(0, 0, 1000, 0);
-      mapGrad.addColorStop(0, 'rgba(14, 72, 148, 0.34)');
-      mapGrad.addColorStop(0.5, 'rgba(30, 58, 138, 0.30)');
-      mapGrad.addColorStop(1, 'rgba(88, 28, 135, 0.36)');
+      // 4 Architectural Logic Tier Lanes (No geographic world map)
+      LOGIC_TIERS.forEach((tier) => {
+        const tx = mapX + (tier.x / 1000) * mapW;
+        const ty = mapY + (44 / 500) * mapH;
+        const tw = (tier.w / 1000) * mapW;
+        const th = (434 / 500) * mapH;
 
-      const strokeGrad = ctx.createLinearGradient(0, 0, 1000, 0);
-      strokeGrad.addColorStop(0, '#22d3ee');
-      strokeGrad.addColorStop(0.5, '#3b82f6');
-      strokeGrad.addColorStop(1, '#a855f7');
-
-      if (continentPathObjects) {
-        continentPathObjects.forEach((p) => {
-          ctx.fillStyle = mapGrad;
-          ctx.fill(p);
-          ctx.shadowColor = '#22d3ee';
-          ctx.shadowBlur = 10;
-          ctx.strokeStyle = strokeGrad;
-          ctx.lineWidth = 1.5;
-          ctx.stroke(p);
-          ctx.shadowBlur = 0;
-        });
-      }
-
-      cityLights.forEach((light) => {
-        const twinkle = isReducedMotion ? 0.75 : (Math.sin(mapTime * 1.8 + light.x) * 0.28 + 0.72);
-        ctx.fillStyle = light.isPurple
-          ? `rgba(216, 180, 254, ${light.alpha * twinkle})`
-          : `rgba(125, 211, 252, ${light.alpha * twinkle})`;
-        ctx.beginPath();
-        ctx.arc(light.x, light.y, light.size, 0, Math.PI * 2);
+        drawRoundedRectPath(ctx, tx, ty, tw, th, 14 * scale);
+        ctx.fillStyle = 'rgba(7, 13, 34, 0.72)';
         ctx.fill();
+        ctx.strokeStyle = tier.border;
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+
+        // Top header bar accent inside each tier lane
+        drawRoundedRectPath(ctx, tx + 10 * scale, ty + 10 * scale, tw - 20 * scale, 22 * scale, 7 * scale);
+        ctx.fillStyle = tier.accent;
+        ctx.fill();
+
+        const hdrFont = clamp(Math.round(10.5 * scale), 8, 13);
+        ctx.font = `700 ${hdrFont}px "Orbitron", "Plus Jakarta Sans", sans-serif`;
+        ctx.fillStyle = '#e2e8f0';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tier.label, tx + tw / 2, ty + 21 * scale);
       });
-      ctx.restore();
 
       // Cache projected coordinates + live hub status colors
       const hubMap = {};
       GLOBAL_HUBS.forEach((h) => {
         const pos = getMapPoint(h.x, h.y);
         const snap = getHubLiveSnapshot(h);
-        const dimmed = mapScope !== 'all' && h.group !== mapScope;
+        const dimmed = mapScope !== 'all' && !(Array.isArray(h.groups) && h.groups.includes(mapScope));
         hubMap[h.id] = { ...h, px: pos.x, py: pos.y, color: snap.color, dimmed };
       });
 
-      // Curved connection arcs
+      // Logic Flow Conduits (Cubic Bezier Pipeline Links + Directional Arrowheads)
       MAP_CONNECTIONS.forEach((conn) => {
         const p1 = hubMap[conn[0]];
         const p2 = hubMap[conn[1]];
-        const cp = getArcControl({ x: p1.px, y: p1.py }, { x: p2.px, y: p2.py });
-        const isHighlighted = selectedHub && (selectedHub.id === conn[0] || selectedHub.id === conn[1]);
-        const isDimmed = p1.dimmed && p2.dimmed;
+        const curve = getLogicCurve(p1, p2);
+        const isHighlighted = (selectedHub && (selectedHub.id === conn[0] || selectedHub.id === conn[1]))
+          || (hoveredHub && (hoveredHub.id === conn[0] || hoveredHub.id === conn[1]));
+        const isDimmed = p1.dimmed || p2.dimmed;
 
         const lineGrad = ctx.createLinearGradient(p1.px, p1.py, p2.px, p2.py);
         lineGrad.addColorStop(0, p1.color);
@@ -1632,15 +1667,29 @@
 
         ctx.beginPath();
         ctx.moveTo(p1.px, p1.py);
-        ctx.quadraticCurveTo(cp.x, cp.y, p2.px, p2.py);
+        ctx.bezierCurveTo(curve.cp1x, curve.cp1y, curve.cp2x, curve.cp2y, p2.px, p2.py);
         ctx.strokeStyle = lineGrad;
-        ctx.lineWidth = isHighlighted ? 2.4 : 1.3;
-        ctx.globalAlpha = isHighlighted ? 0.95 : isDimmed ? 0.16 : 0.52;
+        ctx.lineWidth = isHighlighted ? 2.5 : 1.4;
+        ctx.globalAlpha = isHighlighted ? 0.96 : isDimmed ? 0.14 : 0.48;
+        ctx.stroke();
+
+        // Directional flow chevrons near 82% of conduit
+        const tip = evalCubicBezier({ x: p1.px, y: p1.py }, { x: curve.cp1x, y: curve.cp1y }, { x: curve.cp2x, y: curve.cp2y }, { x: p2.px, y: p2.py }, 0.80);
+        const prev = evalCubicBezier({ x: p1.px, y: p1.py }, { x: curve.cp1x, y: curve.cp1y }, { x: curve.cp2x, y: curve.cp2y }, { x: p2.px, y: p2.py }, 0.77);
+        const ang = Math.atan2(tip.y - prev.y, tip.x - prev.x);
+        const headLen = Math.max(4.5, 6.2 * scale);
+        ctx.beginPath();
+        ctx.moveTo(tip.x, tip.y);
+        ctx.lineTo(tip.x - headLen * Math.cos(ang - Math.PI / 6), tip.y - headLen * Math.sin(ang - Math.PI / 6));
+        ctx.moveTo(tip.x, tip.y);
+        ctx.lineTo(tip.x - headLen * Math.cos(ang + Math.PI / 6), tip.y - headLen * Math.sin(ang + Math.PI / 6));
+        ctx.strokeStyle = p2.color;
+        ctx.lineWidth = isHighlighted ? 2 : 1.3;
         ctx.stroke();
         ctx.globalAlpha = 1;
       });
 
-      // Animated data packets
+      // Animated Telemetry Packets Along Logic Paths
       if (!isReducedMotion) {
         mapPackets.forEach((pkt) => {
           pkt.progress += pkt.speed;
@@ -1648,83 +1697,98 @@
 
           const p1 = hubMap[pkt.from];
           const p2 = hubMap[pkt.to];
-          if (p1.dimmed && p2.dimmed) return;
+          if (p1.dimmed || p2.dimmed) return;
 
-          const cp = getArcControl({ x: p1.px, y: p1.py }, { x: p2.px, y: p2.py });
-          const t = pkt.progress;
-          const x = (1 - t) * (1 - t) * p1.px + 2 * (1 - t) * t * cp.x + t * t * p2.px;
-          const y = (1 - t) * (1 - t) * p1.py + 2 * (1 - t) * t * cp.y + t * t * p2.py;
+          const curve = getLogicCurve(p1, p2);
+          const pt = evalCubicBezier(
+            { x: p1.px, y: p1.py },
+            { x: curve.cp1x, y: curve.cp1y },
+            { x: curve.cp2x, y: curve.cp2y },
+            { x: p2.px, y: p2.py },
+            pkt.progress
+          );
 
           ctx.beginPath();
-          ctx.arc(x, y, 2.1, 0, Math.PI * 2);
+          ctx.arc(pt.x, pt.y, Math.max(2, 2.5 * scale), 0, Math.PI * 2);
           ctx.fillStyle = '#ffffff';
-          ctx.shadowColor = '#22d3ee';
-          ctx.shadowBlur = 9;
+          ctx.shadowColor = p2.color;
+          ctx.shadowBlur = 10;
           ctx.fill();
           ctx.shadowBlur = 0;
         });
       }
 
-      // Hubs + radar rings
-      const pulse = isReducedMotion ? 0 : Math.sin(mapTime * 1.5) * 2.8;
-      const scale = mapW / 1000;
+      // Render Logic Structure Nodes
+      const pulse = isReducedMotion ? 0 : Math.sin(mapTime * 1.6) * 2.2;
+      const titleFontSize = clamp(Math.round(11.5 * scale), 9, 13.5);
+      const subFontSize = clamp(Math.round(9.5 * scale), 7.5, 11.5);
+      const badgeFontSize = clamp(Math.round(8.5 * scale), 7, 10.5);
 
       GLOBAL_HUBS.forEach((baseHub) => {
         const h = hubMap[baseHub.id];
         const isHovered = hoveredHub && hoveredHub.id === h.id;
         const isSelected = selectedHub && selectedHub.id === h.id;
-        const boost = (isHovered || isSelected) ? 1.32 : 1;
+        const boost = (isHovered || isSelected) ? 1.18 : 1;
+        const nodeR = Math.max(12, h.size * scale * boost);
 
-        ctx.globalAlpha = h.dimmed ? 0.28 : 1;
+        ctx.globalAlpha = h.dimmed ? 0.24 : 1;
 
-        const outerR = (h.ring ? h.ringSize * 1.75 : h.size * 4.8) * scale * boost;
-        const radGrad = ctx.createRadialGradient(h.px, h.py, 0, h.px, h.py, outerR);
-        radGrad.addColorStop(0, h.color);
-        radGrad.addColorStop(0.35, `${h.glow}66`);
+        // Ambient node glow
+        const outerR = nodeR * 2.15;
+        const radGrad = ctx.createRadialGradient(h.px, h.py, nodeR * 0.25, h.px, h.py, outerR);
+        radGrad.addColorStop(0, `${h.color}aa`);
+        radGrad.addColorStop(0.5, `${h.glow}33`);
         radGrad.addColorStop(1, 'transparent');
-
         ctx.fillStyle = radGrad;
         ctx.beginPath();
         ctx.arc(h.px, h.py, outerR, 0, Math.PI * 2);
         ctx.fill();
 
+        // Outer pulse ring for core orchestration nodes
         if (h.ring || isHovered || isSelected) {
-          const baseR = h.ring ? h.ringSize : 14;
-          const r1 = Math.max(4, (baseR + pulse) * scale * boost);
-          const r2 = Math.max(3, (baseR * 0.64) * scale * boost);
-
+          const ringR = nodeR + Math.max(3, (5 + pulse) * scale);
           ctx.beginPath();
-          ctx.arc(h.px, h.py, r1, 0, Math.PI * 2);
+          ctx.arc(h.px, h.py, ringR, 0, Math.PI * 2);
           ctx.strokeStyle = isSelected ? '#ffffff' : h.color;
-          ctx.lineWidth = isSelected ? 2.1 : 1.5;
-          ctx.shadowColor = h.color;
-          ctx.shadowBlur = 9;
-          ctx.globalAlpha = h.dimmed ? 0.25 : 0.85;
+          ctx.lineWidth = isSelected ? 2 : 1.3;
+          ctx.globalAlpha = h.dimmed ? 0.2 : 0.78;
           ctx.stroke();
-
-          ctx.beginPath();
-          ctx.arc(h.px, h.py, r2, 0, Math.PI * 2);
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 1;
-          ctx.globalAlpha = h.dimmed ? 0.2 : 0.6;
-          ctx.stroke();
-
-          ctx.shadowBlur = 0;
-          ctx.globalAlpha = h.dimmed ? 0.28 : 1;
+          ctx.globalAlpha = h.dimmed ? 0.24 : 1;
         }
 
+        // Solid dark core disc with colored neon border
         ctx.beginPath();
-        ctx.arc(h.px, h.py, Math.max(3.2, h.size * scale * boost), 0, Math.PI * 2);
-        ctx.fillStyle = h.color;
+        ctx.arc(h.px, h.py, nodeR, 0, Math.PI * 2);
+        ctx.fillStyle = '#070d23';
+        ctx.fill();
+        ctx.lineWidth = isSelected ? 2.6 : 2.1;
+        ctx.strokeStyle = isSelected ? '#ffffff' : h.color;
         ctx.shadowColor = h.color;
-        ctx.shadowBlur = 13;
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.arc(h.px, h.py, Math.max(1.6, h.size * 0.48 * scale * boost), 0, Math.PI * 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.fill();
+        ctx.shadowBlur = 12;
+        ctx.stroke();
         ctx.shadowBlur = 0;
+
+        // Short architectural badge inside node disc
+        ctx.font = `800 ${badgeFontSize}px "Orbitron", sans-serif`;
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(h.badge, h.px, h.py + 0.5);
+
+        // Node Title & Logic Sub-label pill below node
+        const lblY = h.py + nodeR + 13 * scale;
+        const subY = lblY + 13 * scale;
+
+        ctx.font = `800 ${titleFontSize}px "Plus Jakarta Sans", sans-serif`;
+        ctx.fillStyle = isSelected || isHovered ? '#ffffff' : '#e2e8f0';
+        ctx.fillText(h.name, h.px, lblY);
+
+        if (mapW >= 460) {
+          ctx.font = `600 ${subFontSize}px "Plus Jakarta Sans", sans-serif`;
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillText(h.subLabel, h.px, subY);
+        }
+
         ctx.globalAlpha = 1;
       });
 
@@ -2529,14 +2593,14 @@
     document.getElementById('globalNetworkView').addEventListener('change', (e) => {
       mapScope = e.target.value;
       const subEl = document.getElementById('globalNetworkSub');
-      if (mapScope === 'cdn') {
-        subEl.textContent = 'Filtering GitHub Pages & Firebase global CDN edge hubs.';
-      } else if (mapScope === 'stream') {
-        subEl.textContent = 'Filtering Cloudflare HLS proxy workers & streaming relays.';
+      if (mapScope === 'edge') {
+        subEl.textContent = 'Highlighting Portal Routes, Web PWA, Native Apps, HLS Proxy & /Status/ core.';
+      } else if (mapScope === 'telemetry') {
+        subEl.textContent = 'Highlighting Telemetry SDK, Cloud Firestore, GitHub CI & Status Snapshot flow.';
       } else {
-        subEl.textContent = 'Click any highlighted node for live probe & stream telemetry.';
+        subEl.textContent = 'ADMxTV /Status/ live logic structure: clients, proxies, Firestore sync & CI pipeline. Click any node to inspect.';
       }
-      if (selectedHub && mapScope !== 'all' && selectedHub.group !== mapScope) {
+      if (selectedHub && mapScope !== 'all' && !(Array.isArray(selectedHub.groups) && selectedHub.groups.includes(mapScope))) {
         closeLocationPopup();
       }
     });
@@ -2586,7 +2650,7 @@
       latestFsMetrics = fsMetrics;
       renderAnalytics();
       renderTopTrafficKpis();
-      if (selectedHub && selectedHub.extraMode === 'users') {
+      if (selectedHub && ['users', 'firestore', 'releases', 'core'].includes(selectedHub.extraMode)) {
         populateLocationPopup(selectedHub);
       }
     });
