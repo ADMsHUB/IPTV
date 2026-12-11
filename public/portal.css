@@ -2763,64 +2763,250 @@ body[data-legal-lang="bn"] [data-lang-block="en"] {
   flex-direction: column;
 }
 
+.status-map-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.status-map-fs-btn {
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(11, 16, 38, 0.92);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.status-map-fs-btn:hover {
+  border-color: var(--cyan);
+  background: rgba(34, 211, 238, 0.12);
+  color: #fff;
+}
+
 .status-map-stage {
   position: relative;
-  height: 252px;
+  height: 300px;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 48%, #0c1d3d 0%, #060b1c 78%);
-}
-
-.status-mapbox-bg {
-  position: absolute;
-  left: -1%;
-  top: -22%;
-  width: 102%;
-  height: 152%;
-  object-fit: fill;
-  opacity: 0.92;
-  filter: saturate(1.1) contrast(1.06);
-  pointer-events: none;
-}
-
-.status-mapbox-vignette {
-  position: absolute;
-  inset: 0;
   background:
-    radial-gradient(ellipse at center, transparent 48%, rgba(5, 8, 22, 0.72) 100%),
-    linear-gradient(180deg, rgba(5, 8, 22, 0.3) 0%, transparent 25%, transparent 78%, rgba(6, 11, 28, 0.92) 100%);
+    radial-gradient(circle at 28% 44%, rgba(34, 211, 238, 0.12) 0%, transparent 48%),
+    radial-gradient(circle at 75% 46%, rgba(139, 92, 246, 0.15) 0%, transparent 50%),
+    #040817;
+}
+
+.status-map-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.status-map-hint {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  z-index: 4;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: rgba(5, 8, 22, 0.78);
+  border: 1px solid rgba(34, 211, 238, 0.22);
   pointer-events: none;
 }
 
-.status-map-node {
+.status-map-tooltip {
   position: absolute;
-  width: 10px;
-  height: 10px;
+  z-index: 8;
+  background: rgba(5, 8, 22, 0.94);
+  border: 1px solid rgba(34, 211, 238, 0.52);
+  color: #fff;
+  padding: 6px 11px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  pointer-events: none;
+  transform: translate(-50%, -140%);
+  white-space: nowrap;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.65);
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.status-map-tooltip.visible {
+  opacity: 1;
+}
+
+.status-location-popup {
+  position: absolute;
+  width: 316px;
+  max-width: calc(100% - 24px);
+  background: rgba(9, 14, 34, 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(34, 211, 238, 0.5);
+  border-radius: 14px;
+  padding: 16px;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.78), 0 0 26px rgba(34, 211, 238, 0.16);
+  z-index: 12;
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.94) translateY(8px);
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease;
+}
+
+.status-location-popup.active {
+  opacity: 1;
+  visibility: visible;
+  transform: scale(1) translateY(0);
+}
+
+.status-popup-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+}
+
+.status-popup-header h4 {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #fff;
+  line-height: 1.25;
+}
+
+.status-popup-region {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--cyan);
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  margin-top: 3px;
+}
+
+.status-popup-close {
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  background: var(--cyan);
-  box-shadow: 0 0 0 5px rgba(34, 211, 238, 0.24), 0 0 18px var(--cyan);
-  animation: statusNodePulse 2.4s infinite ease-in-out;
-  z-index: 2;
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
-.status-map-node.dimmed {
-  opacity: 0.28;
-  animation: none;
+.status-popup-close:hover {
+  background: rgba(236, 72, 153, 0.22);
+  color: #fff;
 }
 
-.status-map-node.violet {
-  background: var(--accent);
-  box-shadow: 0 0 0 5px rgba(139, 92, 246, 0.24), 0 0 18px var(--accent);
+.status-popup-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.45;
+  margin-bottom: 11px;
 }
 
-.status-map-node.live {
-  background: var(--live);
-  box-shadow: 0 0 0 5px rgba(16, 185, 129, 0.24), 0 0 18px var(--live);
+.status-popup-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  background: rgba(5, 8, 22, 0.74);
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(139, 92, 246, 0.2);
 }
 
-@keyframes statusNodePulse {
-  0%, 100% { transform: scale(1); opacity: 0.95; }
-  50% { transform: scale(1.22); opacity: 1; }
+.status-popup-stat span {
+  display: block;
+  font-size: 10px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.35px;
+}
+
+.status-popup-stat strong {
+  display: block;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 12.5px;
+  color: #fff;
+  margin-top: 2px;
+}
+
+.status-popup-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--live);
+  margin-top: 11px;
+}
+
+.status-popup-badge.degraded {
+  color: var(--amber);
+}
+
+.status-popup-badge.down {
+  color: var(--pink);
+}
+
+.status-popup-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+}
+
+/* Fullscreen Map Card Mode (native :fullscreen + WebView/iframe fallback) */
+.panel-card.status-map-fullscreen,
+.panel-card:fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 2600;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  border-radius: 0;
+  border: none;
+  margin: 0;
+  padding: 18px 22px;
+  background: #040817;
+  transform: none !important;
+  display: flex;
+  flex-direction: column;
+}
+
+.panel-card.status-map-fullscreen .status-mapbox,
+.panel-card:fullscreen .status-mapbox {
+  flex: 1;
+  min-height: 0;
+}
+
+.panel-card.status-map-fullscreen .status-map-stage,
+.panel-card:fullscreen .status-map-stage {
+  flex: 1;
+  height: auto;
+  min-height: 260px;
 }
 
 .status-map-hud {
@@ -2977,11 +3163,24 @@ body[data-legal-lang="bn"] [data-lang-block="en"] {
   .status-device-wrap {
     justify-content: center;
   }
+  .status-map-stage {
+    height: 245px;
+  }
+  .status-location-popup {
+    left: 50% !important;
+    top: auto !important;
+    bottom: 10px !important;
+    transform: translateX(-50%) scale(0.95);
+    width: calc(100% - 20px);
+  }
+  .status-location-popup.active {
+    transform: translateX(-50%) scale(1);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .status-map-node {
-    animation: none !important;
+  .status-location-popup {
+    transition: none !important;
   }
 }
 

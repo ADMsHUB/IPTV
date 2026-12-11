@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Global Network Map</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        }
+        body {
+            background-color: #01030a;
+            overflow: hidden;
+            color: #f8fafc;
+        }
+        /* মেইন ইন্টারঅ্যাক্টিভ ম্যাপ সেকশন */
+        .interactive-map-section {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            background: radial-gradient(circle at 30% 45%, rgba(14, 42, 105, 0.45) 0%, transparent 50%),
+                        radial-gradient(circle at 75% 45%, rgba(88, 28, 135, 0.4) 0%, transparent 50%),
+                        #020512;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* উপরের হেডার ও নির্দেশনা বার */
+        .map-header {
+            position: absolute;
+            top: 24px;
+            left: 32px;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .map-header h1 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            background: linear-gradient(90deg, #38bdf8, #c084fc);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 0.5px;
+        }
+        .map-header p {
+            font-size: 0.875rem;
+            color: #94a3b8;
+            margin-top: 4px;
+        }
+
+        /* মাউস হোভার টুলটিপ */
+        .hover-tooltip {
+            position: absolute;
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid rgba(56, 189, 248, 0.5);
+            color: #e2e8f0;
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            pointer-events: none;
+            transform: translate(-50%, -140%);
+            white-space: nowrap;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            z-index: 15;
+        }
+
+        /* পপআপ মডাল বক্স (Glassmorphism Design) */
+        .location-popup {
+            position: absolute;
+            width: 320px;
+            background: rgba(10, 17, 38, 0.88);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(56, 189, 248, 0.45);
+            border-radius: 14px;
+            padding: 20px;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.75), 0 0 25px rgba(56, 189, 248, 0.2);
+            z-index: 30;
+            opacity: 0;
+            visibility: hidden;
+            transform: scale(0.92) translateY(10px);
+            transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .location-popup.active {
+            opacity: 1;
+            visibility: visible;
+            transform: scale(1) translateY(0);
+        }
+        .popup-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+            padding-bottom: 12px;
+            margin-bottom: 14px;
+        }
+        .popup-title-group h3 {
+            font-size: 1.1rem;
+            color: #ffffff;
+            font-weight: 600;
+        }
+        .popup-region {
+            font-size: 0.75rem;
+            color: #38bdf8;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            margin-top: 2px;
+            display: block;
+        }
+        .close-btn {
+            background: rgba(255, 255, 255, 0.08);
+            border: none;
+            color: #94a3b8;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 1.1rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+        .close-btn:hover {
+            background: rgba(239, 68, 68, 0.25);
+            color: #f87171;
+        }
+        .popup-desc {
+            font-size: 0.85rem;
+            color: #cbd5e1;
+            line-height: 1.5;
+            margin-bottom: 16px;
+        }
+        .popup-stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            background: rgba(2, 6, 23, 0.55);
+            padding: 12px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .stat-item span {
+            display: block;
+            font-size: 0.72rem;
+            color: #64748b;
+        }
+        .stat-item strong {
+            font-size: 0.9rem;
+            color: #f1f5f9;
+            margin-top: 2px;
+            display: block;
+        }
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.75rem;
+            color: #34d399;
+            margin-top: 14px;
+            font-weight: 500;
+        }
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            background-color: #10b981;
+            border-radius: 50%;
+            box-shadow: 0 0 8px #10b981;
+            animation: blink 1.5s infinite;
+        }
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        /* মোবাইল রেসপনসিভ পপআপ */
+        @media (max-width: 600px) {
+            .location-popup {
+                left: 50% !important;
+                top: auto !important;
+                bottom: 20px !important;
+                transform: translateX(-50%) scale(0.95);
+                width: 90%;
+            }
+            .location-popup.active {
+                transform: translateX(-50%) scale(1);
+            }
+        }
+    </style>
+</head>
+<body>
+
+<section class="interactive-map-section" id="mapSection">
+    <div class="map-header">
+        <h1>Global Network</h1>
+        <p>Click on any highlighted location node to view detailed information.</p>
+    </div>
+
+    <div class="hover-tooltip" id="hoverTooltip">Location Name</div>
+
+    <!-- পপআপ বক্স -->
+    <div class="location-popup" id="locationPopup">
+        <div class="popup-header">
+            <div class="popup-title-group">
+                <h3 id="popupTitle">San Francisco Hub</h3>
+                <span class="popup-region" id="popupRegion">North America • US-West</span>
+            </div>
+            <button class="close-btn" id="closePopup" title="বন্ধ করুন">&times;</button>
+        </div>
+        <p class="popup-desc" id="popupDesc">পশ্চিম আমেরিকার প্রধান ক্লাউড ডেটা সেন্টার এবং এআই কম্পিউটিং নোড।</p>
+        <div class="popup-stats">
+            <div class="stat-item">
+                <span>ল্যাটেন্সি (Latency)</span>
+                <strong id="popupLatency">12 ms</strong>
+            </div>
+            <div class="stat-item">
+                <span>অ্যাক্টিভ নোড</span>
+                <strong id="popupNodes">1,420</strong>
+            </div>
+            <div class="stat-item">
+                <span>ব্যান্ডউইথ ক্যাপাসিটি</span>
+                <strong id="popupBandwidth">400 Gbps</strong>
+            </div>
+            <div class="stat-item">
+                <span>আপটাইম (Uptime)</span>
+                <strong id="popupUptime">99.99%</strong>
+            </div>
+        </div>
+        <div class="status-badge">
+            <span class="status-dot"></span>
+            <span id="popupStatus">Operational • Optimal Load</span>
+        </div>
+    </div>
+
+    <canvas id="cyberMap"></canvas>
+</section>
+
+<script>
+    const canvas = document.getElementById('cyberMap');
+    const ctx = canvas.getContext('2d');
+    const tooltip = document.getElementById('hoverTooltip');
+    const popup = document.getElementById('locationPopup');
+    const closeBtn = document.getElementById('closePopup');
+
+    let width, height, mapX, mapY, mapW, mapH;
+    let time = 0;
+    let hoveredHub = null;
+    let selectedHub = null;
+
+    // মহাদেশগুলোর SVG Path
+    const continentPaths = [
+        "M 55,85 L 95,65 L 145,62 L 185,55 L 235,65 L 275,90 L 295,120 L 275,145 L 295,165 L 270,195 L 245,215 L 230,245 L 245,270 L 265,285 L 255,295 L 225,275 L 200,255 L 185,225 L 165,195 L 150,155 L 125,135 L 95,135 L 65,115 Z",
+        "M 315,35 L 385,25 L 415,45 L 395,85 L 355,105 L 330,85 Z",
+        "M 275,295 L 315,295 L 355,325 L 385,355 L 375,395 L 345,435 L 325,475 L 305,485 L 295,455 L 295,410 L 280,365 L 265,330 Z",
+        "M 455,135 L 470,130 L 475,150 L 455,155 Z",
+        "M 465,165 L 495,150 L 515,115 L 545,95 L 575,100 L 585,135 L 595,165 L 575,185 L 545,195 L 525,185 L 505,195 L 475,190 L 460,180 Z",
+        "M 465,205 L 515,200 L 555,215 L 585,245 L 605,275 L 585,325 L 565,375 L 540,405 L 520,395 L 510,350 L 500,305 L 465,285 L 445,255 L 450,225 Z",
+        "M 595,345 L 608,340 L 605,375 L 592,375 Z",
+        "M 585,105 L 645,85 L 725,75 L 815,80 L 895,95 L 935,115 L 905,145 L 865,155 L 845,185 L 825,215 L 795,235 L 765,255 L 745,235 L 715,255 L 695,235 L 665,215 L 635,235 L 605,215 L 585,185 Z",
+        "M 865,165 L 878,160 L 872,190 L 858,195 Z",
+        "M 745,275 L 775,280 L 785,295 L 755,295 Z",
+        "M 795,265 L 825,270 L 835,290 L 805,290 Z",
+        "M 815,235 L 828,235 L 825,255 L 812,255 Z",
+        "M 815,335 L 865,325 L 905,345 L 915,385 L 885,415 L 845,410 L 810,385 Z",
+        "M 935,415 L 950,410 L 942,440 L 928,442 Z"
+    ];
+
+    let cityLights = [];
+
+    // প্রতিটি হাবের বিস্তারিত তথ্যসহ ডাটাবেস
+    const hubs = [
+        { 
+            id: 'us_west', x: 185, y: 175, color: '#00e5ff', glow: '#0077ff', size: 6.5, ring: true, ringSize: 24,
+            name: 'Silicon Valley Core', region: 'North America • US-West',
+            desc: 'পশ্চিম আমেরিকার প্রধান ক্লাউড ডেটা সেন্টার এবং হাই-স্পিড সাবমেরিন কেবল গেটওয়ে।',
+            latency: '11 ms', nodes: '1,850', bandwidth: '800 Gbps', uptime: '99.99%'
+        },
+        { 
+            id: 'us_east', x: 305, y: 175, color: '#d580ff', glow: '#9333ea', size: 6.5, ring: true, ringSize: 26,
+            name: 'New York Metro Hub', region: 'North America • US-East',
+            desc: 'ট্রান্স-আটলান্টিক ফাইবার নেটওয়ার্ক এবং ফিন্যান্সিয়াল ডেটা এক্সচেঞ্জ হাব।',
+            latency: '14 ms', nodes: '2,140', bandwidth: '1.2 Tbps', uptime: '99.99%'
+        },
+        { 
+            id: 'us_south', x: 255, y: 205, color: '#a855f7', glow: '#6b21a8', size: 4.5, ring: false,
+            name: 'Dallas Edge Node', region: 'North America • US-Central',
+            desc: 'মধ্য আমেরিকার রিজিওনাল ব্যাকআপ ও কনটেন্ট ডেলিভারি (CDN) সার্ভার।',
+            latency: '18 ms', nodes: '640', bandwidth: '320 Gbps', uptime: '99.95%'
+        },
+        { 
+            id: 'sa_north', x: 325, y: 295, color: '#00e5ff', glow: '#0284c7', size: 5.0, ring: false,
+            name: 'Bogotá Relay Station', region: 'South America • North',
+            desc: 'উত্তর ও দক্ষিণ আমেরিকার মধ্যে সংযোগকারী প্রধান অপটিক্যাল রিলে স্টেশন।',
+            latency: '26 ms', nodes: '420', bandwidth: '200 Gbps', uptime: '99.92%'
+        },
+        { 
+            id: 'sa_east', x: 342, y: 365, color: '#e879f9', glow: '#9333ea', size: 6.5, ring: true, ringSize: 24,
+            name: 'São Paulo Data Hub', region: 'South America • Brazil',
+            desc: 'দক্ষিণ আমেরিকার সর্ববৃহৎ ইন্টারনেট এক্সচেঞ্জ পয়েন্ট এবং ক্লাউড জোন।',
+            latency: '22 ms', nodes: '1,120', bandwidth: '500 Gbps', uptime: '99.98%'
+        },
+        { 
+            id: 'eu_central', x: 512, y: 152, color: '#38bdf8', glow: '#0088ff', size: 7.5, ring: true, ringSize: 30,
+            name: 'Frankfurt Central Hub', region: 'Europe • EU-Central',
+            desc: 'ইউরোপের প্রধান ডিজিটাল ব্যাকবোন এবং গ্লোবাল রাউটিং কন্ট্রোল সেন্টার।',
+            latency: '09 ms', nodes: '2,680', bandwidth: '1.6 Tbps', uptime: '100%'
+        },
+        { 
+            id: 'eu_south', x: 485, y: 205, color: '#00e5ff', glow: '#0284c7', size: 5.0, ring: false,
+            name: 'Madrid Mediterranean Node', region: 'Europe • EU-South',
+            desc: 'ইউরোপ, আফ্রিকা এবং আমেরিকার সাবমেরিন কেবলের সংযোগস্থল।',
+            latency: '16 ms', nodes: '590', bandwidth: '400 Gbps', uptime: '99.96%'
+        },
+        { 
+            id: 'af_central', x: 575, y: 315, color: '#00e5ff', glow: '#0077ff', size: 6.5, ring: true, ringSize: 25,
+            name: 'Nairobi East Africa Hub', region: 'Africa • Central-East',
+            desc: 'পূর্ব ও মধ্য আফ্রিকার দ্রুতগতির ফাইবার নেটওয়ার্ক এবং এজ কম্পিউটিং কেন্দ্র।',
+            latency: '29 ms', nodes: '510', bandwidth: '250 Gbps', uptime: '99.91%'
+        },
+        { 
+            id: 'af_south', x: 555, y: 388, color: '#f0abfc', glow: '#a855f7', size: 5.5, ring: false,
+            name: 'Johannesburg Core', region: 'Africa • South',
+            desc: 'দক্ষিণ আফ্রিকার প্রধান এন্টারপ্রাইজ ডেটা সেন্টার এবং স্যাটেলাইট আপলিঙ্ক।',
+            latency: '31 ms', nodes: '480', bandwidth: '220 Gbps', uptime: '99.94%'
+        },
+        { 
+            id: 'me_hub', x: 635, y: 192, color: '#c084fc', glow: '#7e22ce', size: 5.0, ring: false,
+            name: 'Dubai Gulf Gateway', region: 'Middle East • UAE',
+            desc: 'এশিয়া, ইউরোপ এবং আফ্রিকার মধ্যকার কৌশলগত ডেটা ট্রানজিট হাব।',
+            latency: '19 ms', nodes: '890', bandwidth: '600 Gbps', uptime: '99.98%'
+        },
+        { 
+            id: 'india', x: 695, y: 222, color: '#38bdf8', glow: '#0284c7', size: 5.5, ring: false,
+            name: 'Mumbai & Bengal Corridor', region: 'South Asia • India/BD',
+            desc: 'দক্ষিণ এশিয়ার হাই-ট্রাফিক ক্লাউড ক্লাস্টার এবং সাবমেরিন কেবল ল্যান্ডিং স্টেশন।',
+            latency: '15 ms', nodes: '1,340', bandwidth: '750 Gbps', uptime: '99.97%'
+        },
+        { 
+            id: 'se_asia', x: 765, y: 282, color: '#e879f9', glow: '#9333ea', size: 6.0, ring: true, ringSize: 21,
+            name: 'Singapore ASEAN Hub', region: 'Asia-Pacific • SE Asia',
+            desc: 'দক্ষিণ-পূর্ব এশিয়ার প্রধান ইন্টারনেট এক্সচেঞ্জ এবং লো-ল্যাটেন্সি গেমিং/ফিনটেক হাব।',
+            latency: '10 ms', nodes: '1,920', bandwidth: '1.1 Tbps', uptime: '99.99%'
+        },
+        { 
+            id: 'east_asia', x: 822, y: 182, color: '#d946ef', glow: '#7e22ce', size: 7.5, ring: true, ringSize: 28,
+            name: 'Tokyo Pacific Core', region: 'East Asia • Japan',
+            desc: 'ট্রান্স-প্যাসিফিক আল্ট্রা-ফাস্ট অপটিক্যাল নেটওয়ার্ক এবং এআই সুপারকম্পিউটিং হাব।',
+            latency: '08 ms', nodes: '2,450', bandwidth: '1.5 Tbps', uptime: '99.99%'
+        },
+        { 
+            id: 'aus_se', x: 888, y: 388, color: '#e879f9', glow: '#9333ea', size: 6.5, ring: true, ringSize: 24,
+            name: 'Sydney Oceanic Hub', region: 'Oceania • Australia',
+            desc: 'অস্ট্রেলিয়া ও নিউজিল্যান্ডের প্রধান ক্লাউড রিজিওন এবং প্যাসিফিক কেবল টার্মিনাল।',
+            latency: '17 ms', nodes: '960', bandwidth: '450 Gbps', uptime: '99.98%'
+        }
+    ];
+
+    const connections = [
+        ['us_west', 'us_east'], ['us_west', 'us_south'], ['us_west', 'sa_north'],
+        ['us_west', 'eu_central'], ['us_east', 'eu_central'], ['us_east', 'eu_south'],
+        ['us_east', 'sa_east'], ['us_south', 'sa_north'], ['sa_north', 'sa_east'],
+        ['sa_east', 'af_central'], ['sa_east', 'af_south'],
+        ['eu_central', 'eu_south'], ['eu_central', 'me_hub'], ['eu_central', 'east_asia'],
+        ['eu_south', 'af_central'], ['af_central', 'af_south'], ['af_central', 'me_hub'],
+        ['me_hub', 'india'], ['me_hub', 'east_asia'], ['india', 'se_asia'],
+        ['india', 'east_asia'], ['se_asia', 'east_asia'], ['se_asia', 'aus_se'],
+        ['east_asia', 'aus_se']
+    ];
+
+    let particles = [];
+
+    function init() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+
+        const aspect = 2;
+        if (width / height > aspect) {
+            mapH = height * 0.92;
+            mapW = mapH * aspect;
+        } else {
+            mapW = width * 0.96;
+            mapH = mapW / aspect;
+        }
+        mapX = (width - mapW) / 2;
+        mapY = (height - mapH) / 2;
+
+        generateCityLights();
+        initParticles();
+    }
+
+    function generateCityLights() {
+        cityLights = [];
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = 1000;
+        tempCanvas.height = 500;
+        const tCtx = tempCanvas.getContext('2d');
+
+        tCtx.fillStyle = '#ffffff';
+        continentPaths.forEach(pathStr => {
+            tCtx.fill(new Path2D(pathStr));
+        });
+
+        const imgData = tCtx.getImageData(0, 0, 1000, 500).data;
+
+        for (let i = 0; i < 1600; i++) {
+            const rx = Math.floor(Math.random() * 1000);
+            const ry = Math.floor(Math.random() * 500);
+            const idx = (ry * 1000 + rx) * 4;
+
+            if (imgData[idx + 3] > 128) {
+                cityLights.push({
+                    x: rx, y: ry,
+                    size: Math.random() * 1.4 + 0.4,
+                    alpha: Math.random() * 0.8 + 0.2,
+                    isPurple: rx > 530
+                });
+            }
+        }
+    }
+
+    function initParticles() {
+        particles = [];
+        connections.forEach(conn => {
+            for (let i = 0; i < 2; i++) {
+                particles.push({
+                    from: conn[0],
+                    to: conn[1],
+                    progress: Math.random(),
+                    speed: 0.002 + Math.random() * 0.0025
+                });
+            }
+        });
+    }
+
+    function getPos(nx, ny) {
+        return {
+            x: mapX + (nx / 1000) * mapW,
+            y: mapY + (ny / 500) * mapH
+        };
+    }
+
+    function getCurveControlPoint(p1, p2) {
+        const midX = (p1.x + p2.x) / 2;
+        const midY = (p1.y + p2.y) / 2;
+        const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        return { x: midX, y: midY - dist * 0.24 };
+    }
+
+    // পপআপ বক্স ওপেন এবং পজিশন সেট করার ফাংশন
+    function openPopup(hub, screenX, screenY) {
+        selectedHub = hub;
+        document.getElementById('popupTitle').textContent = hub.name;
+        document.getElementById('popupRegion').textContent = hub.region;
+        document.getElementById('popupDesc').textContent = hub.desc;
+        document.getElementById('popupLatency').textContent = hub.latency;
+        document.getElementById('popupNodes').textContent = hub.nodes;
+        document.getElementById('popupBandwidth').textContent = hub.bandwidth;
+        document.getElementById('popupUptime').textContent = hub.uptime;
+
+        // পপআপ বক্স যেন স্ক্রিনের বাইরে চলে না যায় তা নিশ্চিত করা
+        const popupW = 320;
+        const popupH = 260;
+        let posX = screenX + 20;
+        let posY = screenY - 40;
+
+        if (posX + popupW > width - 20) posX = screenX - popupW - 20;
+        if (posY + popupH > height - 20) posY = height - popupH - 20;
+        if (posY < 20) posY = 20;
+
+        popup.style.left = `${posX}px`;
+        popup.style.top = `${posY}px`;
+        popup.classList.add('active');
+    }
+
+    closeBtn.addEventListener('click', () => {
+        popup.classList.remove('active');
+        selectedHub = null;
+    });
+
+    // মাউস মুভমেন্ট ডিটেকশন (হোভার ইফেক্ট ও টুলটিপ)
+    canvas.addEventListener('mousemove', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const mouseY = e.clientY - rect.top;
+
+        let found = null;
+        for (let h of hubs) {
+            const pos = getPos(h.x, h.y);
+            const dist = Math.hypot(mouseX - pos.x, mouseY - pos.y);
+            const hitRadius = (h.ring ? h.ringSize : 14) * (mapW / 1000) + 6;
+            if (dist <= hitRadius) {
+                found = { hub: h, pos: pos };
+                break;
+            }
+        }
+
+        if (found) {
+            hoveredHub = found.hub;
+            canvas.style.cursor = 'pointer';
+            tooltip.textContent = `${found.hub.name} (ক্লিক করুন)`;
+            tooltip.style.left = `${found.pos.x}px`;
+            tooltip.style.top = `${found.pos.y}px`;
+            tooltip.style.opacity = '1';
+        } else {
+            hoveredHub = null;
+            canvas.style.cursor = 'default';
+            tooltip.style.opacity = '0';
+        }
+    });
+
+    // ক্লিক ইভেন্ট (পপআপ বক্স দেখানোর জন্য)
+    canvas.addEventListener('click', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const clickX = e.clientX - rect.left;
+        const clickY = e.clientY - rect.top;
+
+        let clickedHub = null;
+        for (let h of hubs) {
+            const pos = getPos(h.x, h.y);
+            const dist = Math.hypot(clickX - pos.x, clickY - pos.y);
+            const hitRadius = (h.ring ? h.ringSize : 14) * (mapW / 1000) + 6;
+            if (dist <= hitRadius) {
+                clickedHub = { hub: h, pos: pos };
+                break;
+            }
+        }
+
+        if (clickedHub) {
+            openPopup(clickedHub.hub, clickedHub.pos.x, clickedHub.pos.y);
+        } else {
+            // ম্যাপের ফাঁকা জায়গায় ক্লিক করলে পপআপ বন্ধ হবে
+            popup.classList.remove('active');
+            selectedHub = null;
+        }
+    });
+
+    function draw() {
+        time += 0.03;
+        ctx.clearRect(0, 0, width, height);
+
+        // ব্যাকগ্রাউন্ড গ্রিড
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.06)';
+        ctx.lineWidth = 1;
+        const gridStep = 40;
+        for (let x = 0; x < width; x += gridStep) {
+            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
+        }
+        for (let y = 0; y < height; y += gridStep) {
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+        }
+
+        // মহাদেশগুলো আঁকা
+        ctx.save();
+        ctx.translate(mapX, mapY);
+        ctx.scale(mapW / 1000, mapH / 500);
+
+        const mapGrad = ctx.createLinearGradient(0, 0, 1000, 0);
+        mapGrad.addColorStop(0, 'rgba(12, 74, 158, 0.35)');
+        mapGrad.addColorStop(0.5, 'rgba(30, 58, 138, 0.32)');
+        mapGrad.addColorStop(1, 'rgba(88, 28, 135, 0.38)');
+
+        const strokeGrad = ctx.createLinearGradient(0, 0, 1000, 0);
+        strokeGrad.addColorStop(0, '#00d2ff');
+        strokeGrad.addColorStop(0.5, '#3b82f6');
+        strokeGrad.addColorStop(1, '#c084fc');
+
+        continentPaths.forEach(pathStr => {
+            const p = new Path2D(pathStr);
+            ctx.fillStyle = mapGrad;
+            ctx.fill(p);
+            ctx.shadowColor = '#38bdf8';
+            ctx.shadowBlur = 12;
+            ctx.strokeStyle = strokeGrad;
+            ctx.lineWidth = 1.6;
+            ctx.stroke(p);
+            ctx.shadowBlur = 0;
+        });
+
+        cityLights.forEach(light => {
+            const twinkle = Math.sin(time * 2 + light.x) * 0.3 + 0.7;
+            ctx.fillStyle = light.isPurple 
+                ? `rgba(216, 180, 254, ${light.alpha * twinkle})` 
+                : `rgba(125, 211, 252, ${light.alpha * twinkle})`;
+            ctx.beginPath();
+            ctx.arc(light.x, light.y, light.size, 0, Math.PI * 2);
+            ctx.fill();
+        });
+        ctx.restore();
+
+        const hubCoords = {};
+        hubs.forEach(h => {
+            const pos = getPos(h.x, h.y);
+            hubCoords[h.id] = { ...h, px: pos.x, py: pos.y };
+        });
+
+        // কানেকশন লাইন
+        connections.forEach(conn => {
+            const p1 = hubCoords[conn[0]];
+            const p2 = hubCoords[conn[1]];
+            const cp = getCurveControlPoint({x: p1.px, y: p1.py}, {x: p2.px, y: p2.py});
+
+            const isHighlighted = selectedHub && (selectedHub.id === conn[0] || selectedHub.id === conn[1]);
+
+            const lineGrad = ctx.createLinearGradient(p1.px, p1.py, p2.px, p2.py);
+            lineGrad.addColorStop(0, p1.color);
+            lineGrad.addColorStop(1, p2.color);
+
+            ctx.beginPath();
+            ctx.moveTo(p1.px, p1.py);
+            ctx.quadraticCurveTo(cp.x, cp.y, p2.px, p2.py);
+            ctx.strokeStyle = lineGrad;
+            ctx.lineWidth = isHighlighted ? 2.5 : 1.4;
+            ctx.globalAlpha = isHighlighted ? 0.95 : 0.6;
+            ctx.stroke();
+            ctx.globalAlpha = 1.0;
+        });
+
+        // ডেটা প্যাকেট
+        particles.forEach(p => {
+            p.progress += p.speed;
+            if (p.progress > 1) p.progress = 0;
+
+            const p1 = hubCoords[p.from];
+            const p2 = hubCoords[p.to];
+            const cp = getCurveControlPoint({x: p1.px, y: p1.py}, {x: p2.px, y: p2.py});
+
+            const t = p.progress;
+            const x = (1 - t) * (1 - t) * p1.px + 2 * (1 - t) * t * cp.x + t * t * p2.px;
+            const y = (1 - t) * (1 - t) * p1.py + 2 * (1 - t) * t * cp.y + t * t * p2.py;
+
+            ctx.beginPath();
+            ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.shadowColor = '#00f2fe';
+            ctx.shadowBlur = 10;
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        });
+
+        // হাব নোডগুলো আঁকা
+        const pulse = Math.sin(time * 1.5) * 3;
+
+        hubs.forEach(h => {
+            const pos = getPos(h.x, h.y);
+            const x = pos.x;
+            const y = pos.y;
+            const scale = mapW / 1000;
+            const isHovered = hoveredHub && hoveredHub.id === h.id;
+            const isSelected = selectedHub && selectedHub.id === h.id;
+            const boost = (isHovered || isSelected) ? 1.35 : 1;
+
+            const outerRadius = (h.ring ? h.ringSize * 1.8 : h.size * 5) * scale * boost;
+            const radGrad = ctx.createRadialGradient(x, y, 0, x, y, outerRadius);
+            radGrad.addColorStop(0, h.color);
+            radGrad.addColorStop(0.35, h.glow + '66');
+            radGrad.addColorStop(1, 'transparent');
+
+            ctx.fillStyle = radGrad;
+            ctx.beginPath();
+            ctx.arc(x, y, outerRadius, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (h.ring || isHovered || isSelected) {
+                const baseR = h.ring ? h.ringSize : 14;
+                const r1 = (baseR + pulse) * scale * boost;
+                const r2 = (baseR * 0.65) * scale * boost;
+
+                ctx.beginPath();
+                ctx.arc(x, y, r1, 0, Math.PI * 2);
+                ctx.strokeStyle = isSelected ? '#ffffff' : h.color;
+                ctx.lineWidth = isSelected ? 2.2 : 1.6;
+                ctx.shadowColor = h.color;
+                ctx.shadowBlur = 10;
+                ctx.globalAlpha = 0.85;
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(x, y, r2, 0, Math.PI * 2);
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 1.1;
+                ctx.globalAlpha = 0.65;
+                ctx.stroke();
+
+                ctx.shadowBlur = 0;
+                ctx.globalAlpha = 1.0;
+            }
+
+            ctx.beginPath();
+            ctx.arc(x, y, h.size * scale * boost, 0, Math.PI * 2);
+            ctx.fillStyle = h.color;
+            ctx.shadowColor = h.color;
+            ctx.shadowBlur = 15;
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(x, y, (h.size * 0.5) * scale * boost, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        });
+
+        requestAnimationFrame(draw);
+    }
+
+    window.addEventListener('resize', () => {
+        init();
+        popup.classList.remove('active');
+    });
+
+    init();
+    draw();
+</script>
+
+</body>
+</html>

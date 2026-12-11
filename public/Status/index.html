@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="../portal.css?v=1.1.36">
+  <link rel="stylesheet" href="../portal.css?v=1.1.37">
 </head>
 <body>
 
@@ -208,30 +208,61 @@
 
   <!-- GLOBAL NETWORK Map + Recent Incidents / Events -->
   <section class="status-analytics-grid">
-    <article class="panel-card">
+    <article class="panel-card" id="globalNetworkCard">
       <div class="card-top-row" style="flex-wrap:wrap;">
         <div>
           <h3 style="font-family:'Orbitron',sans-serif;font-size:17px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;">GLOBAL NETWORK</h3>
-          <p style="font-size:12.5px;color:var(--text-muted);" id="globalNetworkSub">Real-time network visualization &amp; edge delivery monitoring.</p>
+          <p style="font-size:12.5px;color:var(--text-muted);" id="globalNetworkSub">Click any highlighted node for live probe &amp; stream telemetry.</p>
         </div>
-        <select class="status-select" id="globalNetworkView" aria-label="Global network view scope">
-          <option value="all" selected>WORLD VIEW</option>
-          <option value="cdn">CDN &amp; PAGES EDGE</option>
-          <option value="stream">STREAMING &amp; API</option>
-        </select>
+        <div class="status-map-actions">
+          <select class="status-select" id="globalNetworkView" aria-label="Global network view scope">
+            <option value="all" selected>WORLD VIEW</option>
+            <option value="cdn">CDN &amp; PAGES EDGE</option>
+            <option value="stream">STREAMING &amp; API</option>
+          </select>
+          <button type="button" class="status-map-fs-btn" id="globalMapFullscreenBtn" aria-label="Toggle fullscreen map" aria-pressed="false">
+            <i class="fas fa-expand" id="globalMapFsIcon"></i>
+            <span id="globalMapFsLabel">Fullscreen</span>
+          </button>
+        </div>
       </div>
       <div class="status-mapbox">
-        <div class="status-map-stage">
-          <img class="status-mapbox-bg" src="../assets/aistudio/Screenshot_2026-12-11_020429_9019ecf5.png" alt="ADMxTV Global Network World Map" loading="lazy">
-          <div class="status-mapbox-vignette"></div>
-          <span class="status-map-node" data-group="cdn" style="left:18%;top:35%;" title="US West GitHub &amp; Cloudflare Edge"></span>
-          <span class="status-map-node violet" data-group="cdn" style="left:30%;top:38%;" title="US East Edge Node"></span>
-          <span class="status-map-node live" data-group="cdn" style="left:50%;top:29%;" title="Europe CDN Core"></span>
-          <span class="status-map-node" data-group="stream" style="left:37%;top:68%;" title="South America Relay"></span>
-          <span class="status-map-node live" data-group="stream" style="left:57%;top:63%;" title="EMEA / Africa Relay"></span>
-          <span class="status-map-node violet" data-group="stream" style="left:76%;top:54%;" title="South Asia / BD Streaming Edge"></span>
-          <span class="status-map-node violet" data-group="cdn" style="left:83%;top:36%;" title="East Asia CDN Node"></span>
-          <span class="status-map-node" data-group="stream" style="left:87%;top:75%;" title="Oceania CDN Edge"></span>
+        <div class="status-map-stage" id="globalMapStage">
+          <span class="status-map-hint"><i class="fas fa-hand-pointer" style="color:var(--cyan);margin-right:5px;"></i>Click any node to inspect</span>
+          <div class="status-map-tooltip" id="mapHoverTooltip">Hub Telemetry</div>
+          <div class="status-location-popup" id="locationPopup" role="dialog" aria-modal="false" aria-labelledby="popupTitle">
+            <div class="status-popup-header">
+              <div>
+                <h4 id="popupTitle">Global Edge Node</h4>
+                <span class="status-popup-region" id="popupRegion">Region</span>
+              </div>
+              <button type="button" class="status-popup-close" id="closePopupBtn" aria-label="Close telemetry popup" title="Close">&times;</button>
+            </div>
+            <p class="status-popup-desc" id="popupDesc">Live edge monitoring node.</p>
+            <div class="status-popup-stats">
+              <div class="status-popup-stat">
+                <span>Live Probe</span>
+                <strong id="popupLiveLatency">--</strong>
+              </div>
+              <div class="status-popup-stat">
+                <span id="popupCiLabel">CI Probe</span>
+                <strong id="popupCiLatency">--</strong>
+              </div>
+              <div class="status-popup-stat">
+                <span>Recorded Uptime</span>
+                <strong id="popupUptime">--</strong>
+              </div>
+              <div class="status-popup-stat">
+                <span id="popupExtraLabel">Live Feeds</span>
+                <strong id="popupExtraValue">--</strong>
+              </div>
+            </div>
+            <div class="status-popup-badge" id="popupStatusBadge">
+              <span class="status-popup-dot"></span>
+              <span id="popupStatusText">Operational • Live Telemetry</span>
+            </div>
+          </div>
+          <canvas id="globalNetworkCanvas"></canvas>
         </div>
         <div class="status-map-hud">
           <div class="status-hud-pill">
@@ -307,7 +338,7 @@
 
 <footer id="portalFooter"></footer>
 
-<script src="../portal.js?v=1.1.36"></script>
+<script src="../portal.js?v=1.1.37"></script>
 <script>
   (function initStatusPage() {
     const P = window.ADMxTVPortal;
@@ -1045,6 +1076,627 @@
       `).join('');
     }
 
+    // Interactive GLOBAL NETWORK Canvas Controller (100% live telemetry-backed)
+    const GLOBAL_HUBS = [
+      {
+        id: 'us_west', x: 185, y: 175, baseColor: '#22d3ee', glow: '#0891b2', size: 6.5, ring: true, ringSize: 24,
+        group: 'cdn', endpointId: 'gh_api', extraMode: 'releases',
+        name: 'Silicon Valley Core', region: 'North America • US-West',
+        desc: 'Primary GitHub Releases API mirror and cloud telemetry backbone handling package verification.',
+      },
+      {
+        id: 'us_east', x: 305, y: 175, baseColor: '#a855f7', glow: '#7c3aed', size: 6.5, ring: true, ringSize: 26,
+        group: 'cdn', endpointId: 'gh_home', extraMode: 'checks',
+        name: 'New York Metro Hub', region: 'North America • US-East',
+        desc: 'Primary GitHub Pages portal delivery edge serving the main ADMxTV web gateway.',
+      },
+      {
+        id: 'us_south', x: 255, y: 205, baseColor: '#8b5cf6', glow: '#6d28d9', size: 4.8, ring: false,
+        group: 'cdn', endpointId: 'fb_home', extraMode: 'users',
+        name: 'Dallas Cloud Sync Node', region: 'North America • US-Central',
+        desc: 'Firebase Hosting & Cloud Firestore real-time user analytics synchronization edge.',
+      },
+      {
+        id: 'sa_north', x: 325, y: 295, baseColor: '#22d3ee', glow: '#0284c7', size: 5.0, ring: false,
+        group: 'stream', endpointId: 'hls_proxy', extraMode: 'streams',
+        name: 'Bogotá Stream Relay', region: 'South America • North',
+        desc: 'Low-latency Cloudflare HLS Worker relay routing regional playlists and CORS streams.',
+      },
+      {
+        id: 'sa_east', x: 342, y: 365, baseColor: '#ec4899', glow: '#a855f7', size: 6.5, ring: true, ringSize: 24,
+        group: 'stream', endpointId: 'gh_web', extraMode: 'streams',
+        name: 'São Paulo Web Player Hub', region: 'South America • Brazil',
+        desc: 'Regional delivery edge for the ADMxTV Browser Web Player and XMLTV EPG feeds.',
+      },
+      {
+        id: 'eu_central', x: 512, y: 152, baseColor: '#38bdf8', glow: '#0284c7', size: 7.5, ring: true, ringSize: 30,
+        group: 'cdn', endpointId: 'gh_status', extraMode: 'checks',
+        name: 'Frankfurt Status Core', region: 'Europe • EU-Central',
+        desc: 'Central telemetry & CI probe aggregation node serving real-time uptime diagnostics.',
+      },
+      {
+        id: 'eu_south', x: 485, y: 205, baseColor: '#22d3ee', glow: '#0284c7', size: 5.0, ring: false,
+        group: 'cdn', endpointId: 'gh_roadmap', extraMode: 'checks',
+        name: 'Madrid Release Edge', region: 'Europe • EU-South',
+        desc: 'Mediterranean CDN edge caching RoadMap milestones and platform release updates.',
+      },
+      {
+        id: 'af_central', x: 575, y: 315, baseColor: '#22d3ee', glow: '#0891b2', size: 6.2, ring: true, ringSize: 24,
+        group: 'stream', endpointId: 'hls_proxy', extraMode: 'streams',
+        name: 'Nairobi EMEA Relay', region: 'Africa • Central-East',
+        desc: 'Regional Cloudflare Worker edge accelerating HLS media manifests across East Africa.',
+      },
+      {
+        id: 'af_south', x: 555, y: 388, baseColor: '#c084fc', glow: '#9333ea', size: 5.5, ring: false,
+        group: 'cdn', endpointId: 'gh_apps', extraMode: 'releases',
+        name: 'Johannesburg App Mirror', region: 'Africa • South',
+        desc: 'Multi-platform installer distribution hub serving Android APK, Windows, and Linux builds.',
+      },
+      {
+        id: 'me_hub', x: 635, y: 192, baseColor: '#a855f7', glow: '#7e22ce', size: 5.2, ring: false,
+        group: 'stream', endpointId: 'gh_web', extraMode: 'streams',
+        name: 'Dubai Gulf Gateway', region: 'Middle East • UAE',
+        desc: 'Cross-continental transit relay connecting Europe, Africa, and South Asia web players.',
+      },
+      {
+        id: 'india', x: 695, y: 222, baseColor: '#10b981', glow: '#059669', size: 6.2, ring: true, ringSize: 23,
+        group: 'stream', endpointId: 'hls_proxy', extraMode: 'streams',
+        name: 'Mumbai & Bengal Corridor', region: 'South Asia • IN / BD',
+        desc: 'High-traffic South Asia IPTV cluster serving live cricket, news, and BD/IN TV channels.',
+      },
+      {
+        id: 'se_asia', x: 765, y: 282, baseColor: '#ec4899', glow: '#9333ea', size: 6.0, ring: true, ringSize: 22,
+        group: 'stream', endpointId: 'gh_web', extraMode: 'streams',
+        name: 'Singapore ASEAN Hub', region: 'Asia-Pacific • SE Asia',
+        desc: 'Southeast Asia low-latency streaming gateway and browser EPG guide cache.',
+      },
+      {
+        id: 'east_asia', x: 822, y: 182, baseColor: '#a855f7', glow: '#7e22ce', size: 7.5, ring: true, ringSize: 28,
+        group: 'cdn', endpointId: 'gh_api', extraMode: 'releases',
+        name: 'Tokyo Pacific Core', region: 'East Asia • Japan',
+        desc: 'Trans-Pacific GitHub CDN & release artifact distribution core for APAC users.',
+      },
+      {
+        id: 'aus_se', x: 888, y: 388, baseColor: '#22d3ee', glow: '#0891b2', size: 6.5, ring: true, ringSize: 24,
+        group: 'cdn', endpointId: 'gh_apps', extraMode: 'releases',
+        name: 'Sydney Oceanic Hub', region: 'Oceania • Australia',
+        desc: 'Oceania package mirror and portal edge delivering desktop & Android TV releases.',
+      },
+    ];
+
+    const CONTINENT_PATHS = [
+      'M 55,85 L 95,65 L 145,62 L 185,55 L 235,65 L 275,90 L 295,120 L 275,145 L 295,165 L 270,195 L 245,215 L 230,245 L 245,270 L 265,285 L 255,295 L 225,275 L 200,255 L 185,225 L 165,195 L 150,155 L 125,135 L 95,135 L 65,115 Z',
+      'M 315,35 L 385,25 L 415,45 L 395,85 L 355,105 L 330,85 Z',
+      'M 275,295 L 315,295 L 355,325 L 385,355 L 375,395 L 345,435 L 325,475 L 305,485 L 295,455 L 295,410 L 280,365 L 265,330 Z',
+      'M 455,135 L 470,130 L 475,150 L 455,155 Z',
+      'M 465,165 L 495,150 L 515,115 L 545,95 L 575,100 L 585,135 L 595,165 L 575,185 L 545,195 L 525,185 L 505,195 L 475,190 L 460,180 Z',
+      'M 465,205 L 515,200 L 555,215 L 585,245 L 605,275 L 585,325 L 565,375 L 540,405 L 520,395 L 510,350 L 500,305 L 465,285 L 445,255 L 450,225 Z',
+      'M 595,345 L 608,340 L 605,375 L 592,375 Z',
+      'M 585,105 L 645,85 L 725,75 L 815,80 L 895,95 L 935,115 L 905,145 L 865,155 L 845,185 L 825,215 L 795,235 L 765,255 L 745,235 L 715,255 L 695,235 L 665,215 L 635,235 L 605,215 L 585,185 Z',
+      'M 865,165 L 878,160 L 872,190 L 858,195 Z',
+      'M 745,275 L 775,280 L 785,295 L 755,295 Z',
+      'M 795,265 L 825,270 L 835,290 L 805,290 Z',
+      'M 815,235 L 828,235 L 825,255 L 812,255 Z',
+      'M 815,335 L 865,325 L 905,345 L 915,385 L 885,415 L 845,410 L 810,385 Z',
+      'M 935,415 L 950,410 L 942,440 L 928,442 Z',
+    ];
+
+    const MAP_CONNECTIONS = [
+      ['us_west', 'us_east'], ['us_west', 'us_south'], ['us_west', 'sa_north'],
+      ['us_west', 'eu_central'], ['us_east', 'eu_central'], ['us_east', 'eu_south'],
+      ['us_east', 'sa_east'], ['us_south', 'sa_north'], ['sa_north', 'sa_east'],
+      ['sa_east', 'af_central'], ['sa_east', 'af_south'],
+      ['eu_central', 'eu_south'], ['eu_central', 'me_hub'], ['eu_central', 'east_asia'],
+      ['eu_south', 'af_central'], ['af_central', 'af_south'], ['af_central', 'me_hub'],
+      ['me_hub', 'india'], ['me_hub', 'east_asia'], ['india', 'se_asia'],
+      ['india', 'east_asia'], ['se_asia', 'east_asia'], ['se_asia', 'aus_se'],
+      ['east_asia', 'aus_se'],
+    ];
+
+    const mapCardEl = document.getElementById('globalNetworkCard');
+    const mapStageEl = document.getElementById('globalMapStage');
+    const mapCanvas = document.getElementById('globalNetworkCanvas');
+    const mapTooltipEl = document.getElementById('mapHoverTooltip');
+    const popupEl = document.getElementById('locationPopup');
+    const closePopupBtn = document.getElementById('closePopupBtn');
+    const fsBtnEl = document.getElementById('globalMapFullscreenBtn');
+    const fsIconEl = document.getElementById('globalMapFsIcon');
+    const fsLabelEl = document.getElementById('globalMapFsLabel');
+
+    let mapScope = 'all';
+    let mapWidth = 600;
+    let mapHeight = 300;
+    let mapDpr = 1;
+    let mapX = 0;
+    let mapY = 0;
+    let mapW = 600;
+    let mapH = 300;
+    let mapTime = 0;
+    let hoveredHub = null;
+    let selectedHub = null;
+    let cityLights = [];
+    let mapPackets = [];
+    let continentPathObjects = null;
+    const reducedMotionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+    function createSeededRng(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0;
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function initMapStaticLayers() {
+      const rand = createSeededRng(20261211);
+      continentPathObjects = CONTINENT_PATHS.map((d) => new Path2D(d));
+
+      const off = document.createElement('canvas');
+      off.width = 1000;
+      off.height = 500;
+      const oCtx = off.getContext('2d');
+      oCtx.fillStyle = '#ffffff';
+      continentPathObjects.forEach((p) => oCtx.fill(p));
+      const pixels = oCtx.getImageData(0, 0, 1000, 500).data;
+
+      cityLights = [];
+      for (let i = 0; i < 1500; i++) {
+        const rx = Math.floor(rand() * 1000);
+        const ry = Math.floor(rand() * 500);
+        const idx = (ry * 1000 + rx) * 4;
+        if (pixels[idx + 3] > 128) {
+          cityLights.push({
+            x: rx,
+            y: ry,
+            size: rand() * 1.35 + 0.45,
+            alpha: rand() * 0.72 + 0.22,
+            isPurple: rx > 530,
+          });
+        }
+      }
+
+      mapPackets = [];
+      MAP_CONNECTIONS.forEach((conn) => {
+        for (let i = 0; i < 2; i++) {
+          mapPackets.push({
+            from: conn[0],
+            to: conn[1],
+            progress: rand(),
+            speed: 0.002 + rand() * 0.0024,
+          });
+        }
+      });
+    }
+
+    function resizeGlobalMapCanvas() {
+      if (!mapStageEl || !mapCanvas) return;
+      mapWidth = Math.max(280, mapStageEl.clientWidth || 600);
+      mapHeight = Math.max(220, mapStageEl.clientHeight || 300);
+      mapDpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      mapCanvas.width = mapWidth * mapDpr;
+      mapCanvas.height = mapHeight * mapDpr;
+
+      const aspect = 2;
+      if (mapWidth / mapHeight > aspect) {
+        mapH = mapHeight * 0.92;
+        mapW = mapH * aspect;
+      } else {
+        mapW = mapWidth * 0.96;
+        mapH = mapW / aspect;
+      }
+      mapX = (mapWidth - mapW) / 2;
+      mapY = (mapHeight - mapH) / 2;
+    }
+
+    function getMapPoint(nx, ny) {
+      return {
+        x: mapX + (nx / 1000) * mapW,
+        y: mapY + (ny / 500) * mapH,
+      };
+    }
+
+    function getArcControl(p1, p2) {
+      const midX = (p1.x + p2.x) / 2;
+      const midY = (p1.y + p2.y) / 2;
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      return { x: midX, y: midY - dist * 0.24 };
+    }
+
+    function getHubLiveSnapshot(hub) {
+      const ciEndpoints = statusFeed && Array.isArray(statusFeed.endpoints) ? statusFeed.endpoints : [];
+      const ci = ciEndpoints.find((ep) => ep.id === hub.endpointId) || null;
+      const live = browserProbeResults.get(hub.endpointId) || null;
+      const combined = P.mergeCombinedMetrics(latestFsMetrics, ghSummary, statusFeed);
+
+      const status = live ? live.status : ci ? ci.status : 'probing';
+      const color = status === 'down'
+        ? '#ec4899'
+        : status === 'degraded'
+        ? '#f59e0b'
+        : hub.baseColor;
+
+      const liveLatency = live
+        ? `${live.latencyMs} ms`
+        : browserProbeResults.size > 0
+        ? 'Checked'
+        : 'Measuring...';
+      const ciLatency = ci ? `${ci.latencyMs} ms (${ci.httpCode})` : 'Waiting CI';
+      const uptimePct = statusFeed && typeof statusFeed.uptimePercent === 'number'
+        ? `${statusFeed.uptimePercent.toFixed(2)}%`
+        : '--';
+
+      let extraLabel = 'Recorded Checks';
+      let extraValue = '--';
+      if (hub.extraMode === 'streams') {
+        extraLabel = 'Live TV Feeds';
+        extraValue = streamFeed && streamFeed.summary
+          ? `${P.formatNumber(streamFeed.summary.live)} / ${P.formatNumber(streamFeed.summary.total)}`
+          : '--';
+      } else if (hub.extraMode === 'releases') {
+        const tag = (ghSummary && ghSummary.ok && ghSummary.latestTag) || (statusFeed && statusFeed.github && statusFeed.github.latestTag) || 'Latest';
+        extraLabel = `Downloads (${tag})`;
+        extraValue = combined.totalDownloads > 0 ? P.formatNumber(combined.totalDownloads) : '--';
+      } else if (hub.extraMode === 'users') {
+        extraLabel = 'Cloud Sync Users';
+        extraValue = combined.totalUsers > 0
+          ? `${P.formatNumber(combined.signedInUsers)} / ${P.formatNumber(combined.totalUsers)}`
+          : '--';
+      } else {
+        const histCount = statusFeed && Array.isArray(statusFeed.history) ? statusFeed.history.length : 0;
+        extraLabel = 'CI Probes Logged';
+        extraValue = histCount > 0 ? `${histCount} checks` : '--';
+      }
+
+      let statusLabel = 'Probing Endpoint...';
+      if (status === 'up') {
+        statusLabel = `Operational • ${ci ? ci.name : hub.endpointId.toUpperCase()}`;
+      } else if (status === 'degraded') {
+        statusLabel = `Elevated Latency • ${ci ? ci.name : hub.endpointId.toUpperCase()}`;
+      } else if (status === 'down') {
+        statusLabel = `Probe Unreachable • ${ci ? ci.name : hub.endpointId.toUpperCase()}`;
+      }
+
+      return { status, color, liveLatency, ciLatency, uptimePct, extraLabel, extraValue, statusLabel };
+    }
+
+    function populateLocationPopup(hub, screenX, screenY) {
+      if (!hub || !popupEl) return;
+      selectedHub = hub;
+      const snap = getHubLiveSnapshot(hub);
+
+      document.getElementById('popupTitle').textContent = hub.name;
+      document.getElementById('popupRegion').textContent = hub.region;
+      document.getElementById('popupDesc').textContent = hub.desc;
+      document.getElementById('popupLiveLatency').textContent = snap.liveLatency;
+      document.getElementById('popupCiLatency').textContent = snap.ciLatency;
+      document.getElementById('popupUptime').textContent = snap.uptimePct;
+      document.getElementById('popupExtraLabel').textContent = snap.extraLabel;
+      document.getElementById('popupExtraValue').textContent = snap.extraValue;
+
+      const badge = document.getElementById('popupStatusBadge');
+      badge.className = `status-popup-badge${snap.status === 'degraded' ? ' degraded' : snap.status === 'down' ? ' down' : ''}`;
+      document.getElementById('popupStatusText').textContent = snap.statusLabel;
+
+      if (typeof screenX === 'number' && typeof screenY === 'number') {
+        const popupW = 316;
+        const popupH = 245;
+        let posX = screenX + 18;
+        let posY = screenY - 48;
+        if (posX + popupW > mapWidth - 12) posX = screenX - popupW - 18;
+        if (posX < 12) posX = 12;
+        if (posY + popupH > mapHeight - 12) posY = mapHeight - popupH - 12;
+        if (posY < 12) posY = 12;
+        popupEl.style.left = `${posX}px`;
+        popupEl.style.top = `${posY}px`;
+      }
+      popupEl.classList.add('active');
+    }
+
+    function closeLocationPopup() {
+      selectedHub = null;
+      if (popupEl) popupEl.classList.remove('active');
+    }
+
+    function findHubAtPoint(px, py) {
+      const scale = mapW / 1000;
+      for (let i = 0; i < GLOBAL_HUBS.length; i++) {
+        const h = GLOBAL_HUBS[i];
+        const pos = getMapPoint(h.x, h.y);
+        const dist = Math.hypot(px - pos.x, py - pos.y);
+        const radius = Math.max(15, (h.ring ? h.ringSize : 15) * scale + 7);
+        if (dist <= radius) {
+          return { hub: h, pos };
+        }
+      }
+      return null;
+    }
+
+    function drawGlobalMapFrame() {
+      const ctx = mapCanvas.getContext('2d');
+      const isReducedMotion = reducedMotionQuery && reducedMotionQuery.matches;
+      if (!isReducedMotion) {
+        mapTime += 0.028;
+      }
+
+      ctx.setTransform(mapDpr, 0, 0, mapDpr, 0, 0);
+      ctx.clearRect(0, 0, mapWidth, mapHeight);
+
+      // Subtle telemetry grid
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.055)';
+      ctx.lineWidth = 1;
+      const step = 38;
+      for (let gx = 0; gx < mapWidth; gx += step) {
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, mapHeight); ctx.stroke();
+      }
+      for (let gy = 0; gy < mapHeight; gy += step) {
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(mapWidth, gy); ctx.stroke();
+      }
+
+      // World continents + city lights
+      ctx.save();
+      ctx.translate(mapX, mapY);
+      ctx.scale(mapW / 1000, mapH / 500);
+
+      const mapGrad = ctx.createLinearGradient(0, 0, 1000, 0);
+      mapGrad.addColorStop(0, 'rgba(14, 72, 148, 0.34)');
+      mapGrad.addColorStop(0.5, 'rgba(30, 58, 138, 0.30)');
+      mapGrad.addColorStop(1, 'rgba(88, 28, 135, 0.36)');
+
+      const strokeGrad = ctx.createLinearGradient(0, 0, 1000, 0);
+      strokeGrad.addColorStop(0, '#22d3ee');
+      strokeGrad.addColorStop(0.5, '#3b82f6');
+      strokeGrad.addColorStop(1, '#a855f7');
+
+      if (continentPathObjects) {
+        continentPathObjects.forEach((p) => {
+          ctx.fillStyle = mapGrad;
+          ctx.fill(p);
+          ctx.shadowColor = '#22d3ee';
+          ctx.shadowBlur = 10;
+          ctx.strokeStyle = strokeGrad;
+          ctx.lineWidth = 1.5;
+          ctx.stroke(p);
+          ctx.shadowBlur = 0;
+        });
+      }
+
+      cityLights.forEach((light) => {
+        const twinkle = isReducedMotion ? 0.75 : (Math.sin(mapTime * 1.8 + light.x) * 0.28 + 0.72);
+        ctx.fillStyle = light.isPurple
+          ? `rgba(216, 180, 254, ${light.alpha * twinkle})`
+          : `rgba(125, 211, 252, ${light.alpha * twinkle})`;
+        ctx.beginPath();
+        ctx.arc(light.x, light.y, light.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+
+      // Cache projected coordinates + live hub status colors
+      const hubMap = {};
+      GLOBAL_HUBS.forEach((h) => {
+        const pos = getMapPoint(h.x, h.y);
+        const snap = getHubLiveSnapshot(h);
+        const dimmed = mapScope !== 'all' && h.group !== mapScope;
+        hubMap[h.id] = { ...h, px: pos.x, py: pos.y, color: snap.color, dimmed };
+      });
+
+      // Curved connection arcs
+      MAP_CONNECTIONS.forEach((conn) => {
+        const p1 = hubMap[conn[0]];
+        const p2 = hubMap[conn[1]];
+        const cp = getArcControl({ x: p1.px, y: p1.py }, { x: p2.px, y: p2.py });
+        const isHighlighted = selectedHub && (selectedHub.id === conn[0] || selectedHub.id === conn[1]);
+        const isDimmed = p1.dimmed && p2.dimmed;
+
+        const lineGrad = ctx.createLinearGradient(p1.px, p1.py, p2.px, p2.py);
+        lineGrad.addColorStop(0, p1.color);
+        lineGrad.addColorStop(1, p2.color);
+
+        ctx.beginPath();
+        ctx.moveTo(p1.px, p1.py);
+        ctx.quadraticCurveTo(cp.x, cp.y, p2.px, p2.py);
+        ctx.strokeStyle = lineGrad;
+        ctx.lineWidth = isHighlighted ? 2.4 : 1.3;
+        ctx.globalAlpha = isHighlighted ? 0.95 : isDimmed ? 0.16 : 0.52;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      });
+
+      // Animated data packets
+      if (!isReducedMotion) {
+        mapPackets.forEach((pkt) => {
+          pkt.progress += pkt.speed;
+          if (pkt.progress > 1) pkt.progress = 0;
+
+          const p1 = hubMap[pkt.from];
+          const p2 = hubMap[pkt.to];
+          if (p1.dimmed && p2.dimmed) return;
+
+          const cp = getArcControl({ x: p1.px, y: p1.py }, { x: p2.px, y: p2.py });
+          const t = pkt.progress;
+          const x = (1 - t) * (1 - t) * p1.px + 2 * (1 - t) * t * cp.x + t * t * p2.px;
+          const y = (1 - t) * (1 - t) * p1.py + 2 * (1 - t) * t * cp.y + t * t * p2.py;
+
+          ctx.beginPath();
+          ctx.arc(x, y, 2.1, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.shadowColor = '#22d3ee';
+          ctx.shadowBlur = 9;
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        });
+      }
+
+      // Hubs + radar rings
+      const pulse = isReducedMotion ? 0 : Math.sin(mapTime * 1.5) * 2.8;
+      const scale = mapW / 1000;
+
+      GLOBAL_HUBS.forEach((baseHub) => {
+        const h = hubMap[baseHub.id];
+        const isHovered = hoveredHub && hoveredHub.id === h.id;
+        const isSelected = selectedHub && selectedHub.id === h.id;
+        const boost = (isHovered || isSelected) ? 1.32 : 1;
+
+        ctx.globalAlpha = h.dimmed ? 0.28 : 1;
+
+        const outerR = (h.ring ? h.ringSize * 1.75 : h.size * 4.8) * scale * boost;
+        const radGrad = ctx.createRadialGradient(h.px, h.py, 0, h.px, h.py, outerR);
+        radGrad.addColorStop(0, h.color);
+        radGrad.addColorStop(0.35, `${h.glow}66`);
+        radGrad.addColorStop(1, 'transparent');
+
+        ctx.fillStyle = radGrad;
+        ctx.beginPath();
+        ctx.arc(h.px, h.py, outerR, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (h.ring || isHovered || isSelected) {
+          const baseR = h.ring ? h.ringSize : 14;
+          const r1 = Math.max(4, (baseR + pulse) * scale * boost);
+          const r2 = Math.max(3, (baseR * 0.64) * scale * boost);
+
+          ctx.beginPath();
+          ctx.arc(h.px, h.py, r1, 0, Math.PI * 2);
+          ctx.strokeStyle = isSelected ? '#ffffff' : h.color;
+          ctx.lineWidth = isSelected ? 2.1 : 1.5;
+          ctx.shadowColor = h.color;
+          ctx.shadowBlur = 9;
+          ctx.globalAlpha = h.dimmed ? 0.25 : 0.85;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(h.px, h.py, r2, 0, Math.PI * 2);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1;
+          ctx.globalAlpha = h.dimmed ? 0.2 : 0.6;
+          ctx.stroke();
+
+          ctx.shadowBlur = 0;
+          ctx.globalAlpha = h.dimmed ? 0.28 : 1;
+        }
+
+        ctx.beginPath();
+        ctx.arc(h.px, h.py, Math.max(3.2, h.size * scale * boost), 0, Math.PI * 2);
+        ctx.fillStyle = h.color;
+        ctx.shadowColor = h.color;
+        ctx.shadowBlur = 13;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(h.px, h.py, Math.max(1.6, h.size * 0.48 * scale * boost), 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.globalAlpha = 1;
+      });
+
+      requestAnimationFrame(drawGlobalMapFrame);
+    }
+
+    function updateFullscreenUi(active) {
+      if (!fsBtnEl || !fsIconEl || !fsLabelEl) return;
+      fsBtnEl.setAttribute('aria-pressed', active ? 'true' : 'false');
+      fsIconEl.className = active ? 'fas fa-compress' : 'fas fa-expand';
+      fsLabelEl.textContent = active ? 'Exit Fullscreen' : 'Fullscreen';
+      document.body.style.overflow = active ? 'hidden' : '';
+      setTimeout(() => {
+        resizeGlobalMapCanvas();
+        if (selectedHub) populateLocationPopup(selectedHub);
+      }, 60);
+    }
+
+    function isAnyFullscreenActive() {
+      return document.fullscreenElement === mapCardEl || mapCardEl.classList.contains('status-map-fullscreen');
+    }
+
+    async function toggleMapFullscreen() {
+      if (!mapCardEl) return;
+      if (isAnyFullscreenActive()) {
+        if (document.fullscreenElement === mapCardEl && document.exitFullscreen) {
+          try { await document.exitFullscreen(); } catch (_) {}
+        }
+        mapCardEl.classList.remove('status-map-fullscreen');
+        updateFullscreenUi(false);
+        return;
+      }
+
+      let nativeOk = false;
+      if (mapCardEl.requestFullscreen) {
+        try {
+          await mapCardEl.requestFullscreen();
+          nativeOk = true;
+        } catch (_) {
+          nativeOk = false;
+        }
+      }
+      if (!nativeOk) {
+        mapCardEl.classList.add('status-map-fullscreen');
+      }
+      updateFullscreenUi(true);
+    }
+
+    if (mapCanvas) {
+      mapCanvas.addEventListener('mousemove', (e) => {
+        const rect = mapCanvas.getBoundingClientRect();
+        const found = findHubAtPoint(e.clientX - rect.left, e.clientY - rect.top);
+        if (found) {
+          hoveredHub = found.hub;
+          mapCanvas.style.cursor = 'pointer';
+          mapTooltipEl.textContent = `${found.hub.name} • Click for details`;
+          mapTooltipEl.style.left = `${clamp(found.pos.x, 90, mapWidth - 90)}px`;
+          mapTooltipEl.style.top = `${clamp(found.pos.y, 44, mapHeight - 16)}px`;
+          mapTooltipEl.classList.add('visible');
+        } else {
+          hoveredHub = null;
+          mapCanvas.style.cursor = 'default';
+          mapTooltipEl.classList.remove('visible');
+        }
+      });
+
+      mapCanvas.addEventListener('mouseleave', () => {
+        hoveredHub = null;
+        mapTooltipEl.classList.remove('visible');
+      });
+
+      mapCanvas.addEventListener('click', (e) => {
+        const rect = mapCanvas.getBoundingClientRect();
+        const found = findHubAtPoint(e.clientX - rect.left, e.clientY - rect.top);
+        if (found) {
+          populateLocationPopup(found.hub, found.pos.x, found.pos.y);
+        } else {
+          closeLocationPopup();
+        }
+      });
+    }
+
+    if (closePopupBtn) {
+      closePopupBtn.addEventListener('click', closeLocationPopup);
+    }
+
+    if (fsBtnEl) {
+      fsBtnEl.addEventListener('click', toggleMapFullscreen);
+    }
+
+    document.addEventListener('fullscreenchange', () => {
+      updateFullscreenUi(document.fullscreenElement === mapCardEl || mapCardEl.classList.contains('status-map-fullscreen'));
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (selectedHub) {
+        closeLocationPopup();
+        return;
+      }
+      if (mapCardEl && mapCardEl.classList.contains('status-map-fullscreen')) {
+        mapCardEl.classList.remove('status-map-fullscreen');
+        updateFullscreenUi(false);
+      }
+    });
+
     async function runLiveProbes() {
       browserProbeResults.clear();
       renderServiceCards();
@@ -1054,6 +1706,9 @@
           browserProbeResults.set(ep.id, result);
           renderServiceCards();
           renderUptimeAndIncidents();
+          if (selectedHub && selectedHub.endpointId === ep.id) {
+            populateLocationPopup(selectedHub);
+          }
         })
       );
     }
@@ -1072,22 +1727,22 @@
       renderStreamTelemetry();
       renderServiceCards();
       renderAnalytics();
+      if (selectedHub) populateLocationPopup(selectedHub);
     }
 
     document.getElementById('telemetryRange').addEventListener('change', drawTelemetryChart);
     document.getElementById('globalNetworkView').addEventListener('change', (e) => {
-      const scope = e.target.value;
+      mapScope = e.target.value;
       const subEl = document.getElementById('globalNetworkSub');
-      document.querySelectorAll('.status-map-node').forEach((node) => {
-        const grp = node.getAttribute('data-group');
-        node.classList.toggle('dimmed', scope !== 'all' && grp !== scope);
-      });
-      if (scope === 'cdn') {
+      if (mapScope === 'cdn') {
         subEl.textContent = 'Filtering GitHub Pages & Firebase global CDN edge hubs.';
-      } else if (scope === 'stream') {
+      } else if (mapScope === 'stream') {
         subEl.textContent = 'Filtering Cloudflare HLS proxy workers & streaming relays.';
       } else {
-        subEl.textContent = 'Real-time network visualization & edge delivery monitoring.';
+        subEl.textContent = 'Click any highlighted node for live probe & stream telemetry.';
+      }
+      if (selectedHub && mapScope !== 'all' && selectedHub.group !== mapScope) {
+        closeLocationPopup();
       }
     });
     document.getElementById('runLiveProbeBtn').addEventListener('click', async () => {
@@ -1097,11 +1752,23 @@
     });
 
     bindChartHover();
-    window.addEventListener('resize', drawTelemetryChart);
+    initMapStaticLayers();
+    resizeGlobalMapCanvas();
+    requestAnimationFrame(drawGlobalMapFrame);
+
+    window.addEventListener('resize', () => {
+      drawTelemetryChart();
+      resizeGlobalMapCanvas();
+      if (selectedHub) populateLocationPopup(selectedHub);
+    });
 
     if (typeof ResizeObserver === 'function') {
-      const ro = new ResizeObserver(() => drawTelemetryChart());
+      const ro = new ResizeObserver(() => {
+        drawTelemetryChart();
+        resizeGlobalMapCanvas();
+      });
       ro.observe(document.getElementById('telemetryChartWrap'));
+      if (mapStageEl) ro.observe(mapStageEl);
     }
 
     refreshAllFeeds(false);
@@ -1110,6 +1777,9 @@
     P.subscribeLiveMetrics((fsMetrics) => {
       latestFsMetrics = fsMetrics;
       renderAnalytics();
+      if (selectedHub && selectedHub.extraMode === 'users') {
+        populateLocationPopup(selectedHub);
+      }
     });
   })();
 </script>
