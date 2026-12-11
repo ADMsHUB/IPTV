@@ -174,6 +174,7 @@ function resolveFirebaseWebConfig() {
     if (host.endsWith('.web.app') || host.endsWith('.firebaseapp.com')) {
       candidates.unshift('/__/firebase/init.json');
     } else {
+      candidates.push('https://admshub.github.io/IPTV/firebase-config.json');
       candidates.push('https://gen-lang-client-0569752142.web.app/__/firebase/init.json');
       candidates.push('https://livefyiptv.web.app/__/firebase/init.json');
     }
@@ -1852,6 +1853,35 @@ async function trackWebTrafficEvent(eventType, meta = {}) {
     if (!ready || !fbDb || !fbSdk) return false;
     const { fsMod } = fbSdk;
     const bucketInfo = getUtcBucketInfo(new Date());
+
+    if (eventType === 'heartbeat') {
+      if (sessionStorage.getItem('admxtv_active_bucket_v1') === bucketInfo.bucketKey) {
+        return false;
+      }
+      sessionStorage.setItem('admxtv_active_bucket_v1', bucketInfo.bucketKey);
+      const bucketRef = fsMod.doc(fbDb, 'activity_buckets', bucketInfo.bucketKey);
+      try {
+        await fsMod.runTransaction(fbDb, async (tx) => {
+          const snap = await tx.get(bucketRef);
+          if (!snap.exists()) {
+            tx.set(bucketRef, {
+              bucketKey: bucketInfo.bucketKey,
+              bucketIso: bucketInfo.bucketIso,
+              ...EMPTY_ACTIVITY_BUCKET,
+              activeSessions: 1,
+              updatedAt: fsMod.serverTimestamp(),
+            });
+          } else {
+            const curr = snap.data() || {};
+            tx.update(bucketRef, {
+              activeSessions: (Number(curr.activeSessions) || 0) + 1,
+              updatedAt: fsMod.serverTimestamp(),
+            });
+          }
+        });
+      } catch (_) {}
+      return true;
+    }
 
     if (eventType === 'page_view') {
       const pvKey = `admxtv_pv_v1_web_${bucketInfo.bucketKey}`;
@@ -7249,7 +7279,15 @@ async function init() {
   startEpgTicker();
   if (!window.AndroidADMxTV) {
     ensureFirebaseInitialized().then((ready) => {
-      if (ready) trackWebTrafficEvent('page_view');
+      if (ready) {
+        trackWebTrafficEvent('page_view');
+        setInterval(() => {
+          if (document.visibilityState !== 'hidden') trackWebTrafficEvent('heartbeat');
+        }, 90000);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') trackWebTrafficEvent('heartbeat');
+        });
+      }
     });
   }
   await loadPlaylists();

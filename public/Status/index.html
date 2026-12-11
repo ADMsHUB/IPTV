@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="../portal.css?v=1.1.38">
+  <link rel="stylesheet" href="../portal.css?v=1.1.39">
 </head>
 <body>
 
@@ -133,10 +133,10 @@
 
         <div class="rt-legend-row" id="rtLegendRow">
           <span class="rt-legend-item"><i class="rt-legend-dot" style="background:#ec4899;color:#ec4899;"></i>Incoming Events</span>
-          <span class="rt-legend-item"><i class="rt-legend-dot" style="background:#f43f5e;color:#f43f5e;"></i>PageView</span>
-          <span class="rt-legend-item"><i class="rt-legend-dot" style="background:#fb7185;color:#fb7185;"></i>StreamPlay</span>
+          <span class="rt-legend-item"><i class="rt-legend-dot" style="background:#22d3ee;color:#22d3ee;"></i>PageView</span>
+          <span class="rt-legend-item"><i class="rt-legend-dot" style="background:#10b981;color:#10b981;"></i>StreamPlay</span>
           <span class="rt-legend-item"><i class="rt-legend-dot" style="background:#a855f7;color:#a855f7;"></i>Download</span>
-          <span class="rt-legend-item"><i class="rt-legend-dot" style="background:#c084fc;color:#c084fc;"></i>Sign-In</span>
+          <span class="rt-legend-item"><i class="rt-legend-dot" style="background:#f59e0b;color:#f59e0b;"></i>Sign-In</span>
         </div>
 
         <div class="rt-chart-wrap" id="rtEventChartWrap">
@@ -467,7 +467,7 @@
 
 <footer id="portalFooter"></footer>
 
-<script src="../portal.js?v=1.1.38"></script>
+<script src="../portal.js?v=1.1.39"></script>
 <script>
   (function initStatusPage() {
     const P = window.ADMxTVPortal;
@@ -500,6 +500,7 @@
     let latestFsMetrics = {};
     let latestTrafficMetrics = null;
     let latestActivityBuckets = [];
+    let latestSyncStatus = P.getTrafficSyncStatus ? P.getTrafficSyncStatus() : { state: 'connecting' };
     let browserProbeResults = new Map();
     let activeChartPoints = [];
     let rtHoverPoints = [];
@@ -1831,11 +1832,11 @@
     });
 
     const RT_SERIES_DEFS = [
-      { key: 'totalEvents', label: 'Incoming Events', color: '#ec4899', fillTop: 'rgba(236, 72, 153, 0.30)' },
-      { key: 'pageViews', label: 'PageViews', color: '#f43f5e', fillTop: 'rgba(244, 63, 94, 0.24)' },
-      { key: 'streamPlays', label: 'StreamPlays', color: '#fb7185', fillTop: 'rgba(251, 113, 133, 0.16)' },
-      { key: 'downloads', label: 'Downloads', color: '#a855f7', fillTop: 'rgba(168, 85, 247, 0.18)' },
-      { key: 'signIns', label: 'Sign-Ins', color: '#c084fc', fillTop: 'rgba(192, 132, 252, 0.14)' },
+      { key: 'totalEvents', label: 'Incoming Events', color: '#ec4899', fillTop: 'rgba(236, 72, 153, 0.28)' },
+      { key: 'pageViews', label: 'PageView', color: '#22d3ee', fillTop: 'rgba(34, 211, 238, 0.16)' },
+      { key: 'streamPlays', label: 'StreamPlay', color: '#10b981', fillTop: 'rgba(16, 185, 129, 0.16)' },
+      { key: 'downloads', label: 'Download', color: '#a855f7', fillTop: 'rgba(168, 85, 247, 0.16)' },
+      { key: 'signIns', label: 'Sign-In', color: '#f59e0b', fillTop: 'rgba(245, 158, 11, 0.14)' },
     ];
 
     function formatCompactTrafficNum(n) {
@@ -1861,26 +1862,46 @@
       return merged;
     }
 
+    function buildCanonicalHourInfos(count = 24) {
+      const nowHourMs = Math.floor(Date.now() / 3600000) * 3600000;
+      const list = [];
+      for (let i = count - 1; i >= 0; i -= 1) {
+        const d = new Date(nowHourMs - i * 3600000);
+        const y = d.getUTCFullYear();
+        const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+        const day = String(d.getUTCDate()).padStart(2, '0');
+        const hr = String(d.getUTCHours()).padStart(2, '0');
+        list.push(`${y}-${m}-${day}T${hr}:00:00.000Z`);
+      }
+      return list;
+    }
+
     function getMergedRecent5MinBuckets() {
+      const canonical = typeof P.getRecentBucketInfos === 'function'
+        ? P.getRecentBucketInfos(12)
+        : [];
       const ciBuckets = (statusFeed && statusFeed.analytics && Array.isArray(statusFeed.analytics.recentBuckets))
         ? statusFeed.analytics.recentBuckets
         : [];
       const ciByKey = new Map(ciBuckets.map((b) => [b.bucketKey, b]));
-      const liveList = Array.isArray(latestActivityBuckets) && latestActivityBuckets.length > 0
-        ? latestActivityBuckets
-        : ciBuckets;
+      const liveByKey = new Map((Array.isArray(latestActivityBuckets) ? latestActivityBuckets : []).map((b) => [b.bucketKey, b]));
 
-      return liveList.map((b) => {
-        const ci = ciByKey.get(b.bucketKey) || {};
+      const baseList = canonical.length > 0
+        ? canonical
+        : (Array.isArray(latestActivityBuckets) && latestActivityBuckets.length > 0 ? latestActivityBuckets : ciBuckets);
+
+      return baseList.map((slot) => {
+        const live = liveByKey.get(slot.bucketKey) || {};
+        const ci = ciByKey.get(slot.bucketKey) || {};
         return {
-          bucketKey: b.bucketKey,
-          iso: b.bucketIso || ci.bucketIso || new Date().toISOString(),
-          totalEvents: Math.max(Number(b.totalEvents) || 0, Number(ci.totalEvents) || 0),
-          pageViews: Math.max(Number(b.pageViews) || 0, Number(ci.pageViews) || 0),
-          streamPlays: Math.max(Number(b.streamPlays) || 0, Number(ci.streamPlays) || 0),
-          downloads: Math.max(Number(b.downloads) || 0, Number(ci.downloads) || 0),
-          signIns: Math.max(Number(b.signIns) || 0, Number(ci.signIns) || 0),
-          activeSessions: Math.max(Number(b.activeSessions) || 0, Number(ci.activeSessions) || 0),
+          bucketKey: slot.bucketKey,
+          iso: slot.bucketIso || live.bucketIso || ci.bucketIso || new Date().toISOString(),
+          totalEvents: Math.max(Number(live.totalEvents) || 0, Number(ci.totalEvents) || 0),
+          pageViews: Math.max(Number(live.pageViews) || 0, Number(ci.pageViews) || 0),
+          streamPlays: Math.max(Number(live.streamPlays) || 0, Number(ci.streamPlays) || 0),
+          downloads: Math.max(Number(live.downloads) || 0, Number(ci.downloads) || 0),
+          signIns: Math.max(Number(live.signIns) || 0, Number(ci.signIns) || 0),
+          activeSessions: Math.max(Number(live.activeSessions) || 0, Number(ci.activeSessions) || 0),
         };
       });
     }
@@ -1891,15 +1912,22 @@
       const recent5m = getMergedRecent5MinBuckets();
 
       if (timeframe !== '24h') {
-        return recent5m;
+        return { mode: '1h', buckets: recent5m };
       }
 
       const hourlyArchived = (statusFeed && statusFeed.analytics && Array.isArray(statusFeed.analytics.hourlyBuckets))
         ? statusFeed.analytics.hourlyBuckets
         : [];
-      const hourMap = new Map();
+      const canonicalHours = buildCanonicalHourInfos(24);
+      const hourMap = new Map(
+        canonicalHours.map((hourIso) => [
+          hourIso,
+          { iso: hourIso, totalEvents: 0, pageViews: 0, streamPlays: 0, downloads: 0, signIns: 0, activeSessions: 0 },
+        ])
+      );
+
       hourlyArchived.forEach((h) => {
-        if (!h || !h.hourIso) return;
+        if (!h || !h.hourIso || !hourMap.has(h.hourIso)) return;
         hourMap.set(h.hourIso, {
           iso: h.hourIso,
           totalEvents: Number(h.totalEvents) || 0,
@@ -1934,15 +1962,8 @@
       });
 
       liveByHour.forEach((fresh, hourIso) => {
-        const old = hourMap.get(hourIso) || {
-          iso: hourIso,
-          totalEvents: 0,
-          pageViews: 0,
-          streamPlays: 0,
-          downloads: 0,
-          signIns: 0,
-          activeSessions: 0,
-        };
+        if (!hourMap.has(hourIso)) return;
+        const old = hourMap.get(hourIso);
         hourMap.set(hourIso, {
           iso: hourIso,
           totalEvents: Math.max(old.totalEvents, fresh.totalEvents),
@@ -1954,8 +1975,23 @@
         });
       });
 
-      const list = Array.from(hourMap.values()).sort((a, b) => a.iso.localeCompare(b.iso)).slice(-24);
-      return list.length >= 2 ? list : recent5m;
+      return { mode: '24h', buckets: canonicalHours.map((iso) => hourMap.get(iso)) };
+    }
+
+    function renderEventLegendCounts(buckets) {
+      const row = document.getElementById('rtLegendRow');
+      if (!row) return;
+      const totals = {};
+      RT_SERIES_DEFS.forEach((def) => {
+        totals[def.key] = (Array.isArray(buckets) ? buckets : []).reduce((sum, b) => sum + (Number(b[def.key]) || 0), 0);
+      });
+      row.innerHTML = RT_SERIES_DEFS.map((def) => `
+        <span class="rt-legend-item">
+          <i class="rt-legend-dot" style="background:${def.color};color:${def.color};"></i>
+          <span>${esc(def.label)}</span>
+          <span class="rt-legend-count">${formatCompactTrafficNum(totals[def.key])}</span>
+        </span>
+      `).join('');
     }
 
     function renderRealtimeVisitorsSpark(buckets) {
@@ -2029,7 +2065,7 @@
       if (uniqueDeltaEl) {
         const engaged = Number(traffic.engagedSessions) || 0;
         if (engaged > 0 && uniqueUsers > 0) {
-          const engPct = Math.round((engaged / Math.max(1, Number(traffic.uniqueSessions) || uniqueUsers)) * 100);
+          const engPct = Math.min(100, Math.round((engaged / Math.max(1, Number(traffic.uniqueSessions) || uniqueUsers)) * 100));
           uniqueDeltaEl.className = 'rt-kpi-delta up';
           uniqueDeltaEl.innerHTML = `<i class="fas fa-caret-up"></i> ${engPct}% engaged (${P.formatNumber(engaged)})`;
         } else {
@@ -2060,7 +2096,9 @@
       if (bounceDeltaEl) {
         if (bouncePct == null) {
           bounceDeltaEl.className = 'rt-kpi-delta';
-          bounceDeltaEl.textContent = 'Awaiting session telemetry';
+          bounceDeltaEl.textContent = latestSyncStatus.state === 'permission_denied'
+            ? 'Deploy firestore.rules for sessions'
+            : 'Awaiting session telemetry';
         } else {
           const healthyLow = bouncePct <= 50;
           bounceDeltaEl.className = `rt-kpi-delta ${healthyLow ? 'up' : 'down'}`;
@@ -2073,14 +2111,25 @@
         metaEl.textContent = `${P.formatNumber(traffic.totalEvents)} tracked live events`;
       }
 
+      const syncBadge = document.getElementById('rtSyncStateBadge');
       const syncBadgeText = document.getElementById('rtSyncStateText');
-      if (syncBadgeText) {
-        if (latestTrafficMetrics && Number(latestTrafficMetrics.totalEvents) > 0) {
-          syncBadgeText.textContent = 'Live Firestore Connected';
+      if (syncBadge && syncBadgeText) {
+        syncBadge.classList.remove('warn', 'live');
+        if (latestSyncStatus.state === 'permission_denied') {
+          syncBadge.classList.add('warn');
+          syncBadgeText.textContent = 'Firestore Rules Pending Deploy';
+        } else if (latestSyncStatus.state === 'config_missing') {
+          syncBadge.classList.add('warn');
+          syncBadgeText.textContent = 'Firebase Web Config Missing';
+        } else if (latestSyncStatus.state === 'connected') {
+          syncBadge.classList.add('live');
+          syncBadgeText.textContent = Number(traffic.totalEvents) > 0
+            ? 'Live Firestore Connected'
+            : 'Live Firestore Listening';
         } else if (statusFeed && statusFeed.analytics && statusFeed.analytics.syncedAt) {
           syncBadgeText.textContent = `Synced ${new Date(statusFeed.analytics.syncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
         } else {
-          syncBadgeText.textContent = 'Live Firestore Sync';
+          syncBadgeText.textContent = 'Connecting Live Sync...';
         }
       }
     }
@@ -2158,17 +2207,30 @@
       ctx.lineTo(last.x, last.y);
     }
 
+    function formatBucketAxisLabel(iso, mode) {
+      const tsMs = Date.parse(iso);
+      if (!Number.isFinite(tsMs)) return '--:--';
+      const d = new Date(tsMs);
+      if (mode === '24h') {
+        const hh = String(d.getHours()).padStart(2, '0');
+        return `${hh}:00`;
+      }
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+    }
+
     function drawEventActivityChart() {
       const canvas = document.getElementById('rtEventActivityCanvas');
       const wrap = document.getElementById('rtEventChartWrap');
       const emptyPill = document.getElementById('rtEventEmptyPill');
       const windowLbl = document.getElementById('rtActivityWindowLabel');
-      const timeframeEl = document.getElementById('rtActivityTimeframe');
       if (!canvas || !wrap) return;
 
-      if (windowLbl && timeframeEl) {
-        windowLbl.textContent = timeframeEl.value === '24h' ? '(Last 24h)' : '(Past Hour)';
+      const { mode: tfMode, buckets: rawBuckets } = getEffectiveActivitySeries();
+      if (windowLbl) {
+        windowLbl.textContent = tfMode === '24h' ? '(Last 24h)' : '(Past Hour)';
       }
+
+      renderEventLegendCounts(rawBuckets);
 
       const ctx = canvas.getContext('2d');
       const width = wrap.clientWidth || 620;
@@ -2180,13 +2242,16 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
 
-      const rawBuckets = getEffectiveActivitySeries();
       const series = rawBuckets.length === 1 ? [rawBuckets[0], rawBuckets[0]] : rawBuckets;
       const visibleDefs = getVisibleEventSeries();
       rtHoverPoints = [];
+      if (rtHoverIndex >= series.length) rtHoverIndex = -1;
 
       if (series.length === 0) {
-        if (emptyPill) emptyPill.hidden = false;
+        if (emptyPill) {
+          emptyPill.textContent = 'Listening for live interactions across portal & player...';
+          emptyPill.hidden = false;
+        }
         return;
       }
 
@@ -2194,22 +2259,36 @@
         0,
         ...series.flatMap((b) => visibleDefs.map((def) => Number(b[def.key]) || 0))
       );
-      if (emptyPill) emptyPill.hidden = maxDataVal > 0;
+
+      if (emptyPill) {
+        if (maxDataVal === 0 && latestSyncStatus.state === 'permission_denied') {
+          emptyPill.textContent = 'Firestore rules not deployed yet for live event stream.';
+          emptyPill.hidden = false;
+        } else if (maxDataVal === 0 && latestSyncStatus.state === 'config_missing') {
+          emptyPill.textContent = 'Firebase Web config missing on this host.';
+          emptyPill.hidden = false;
+        } else if (maxDataVal === 0) {
+          emptyPill.textContent = 'Listening for live PageView, StreamPlay, Download & Sign-In events...';
+          emptyPill.hidden = false;
+        } else {
+          emptyPill.hidden = true;
+        }
+      }
 
       const yAxisMax = maxDataVal <= 5
-        ? Math.max(5, maxDataVal)
-        : Math.ceil((maxDataVal * 1.18) / 5) * 5;
+        ? 5
+        : Math.ceil((maxDataVal * 1.2) / 5) * 5;
 
       const pad = { top: 18, right: 16, bottom: 28, left: 38 };
       const plotW = Math.max(80, width - pad.left - pad.right);
       const plotH = Math.max(80, height - pad.top - pad.bottom);
 
-      // Horizontal Grid + Left Y-axis ticks
+      // Horizontal Grid + Exact Integer Left Y-axis Ticks
       ctx.font = '600 10.5px "Plus Jakarta Sans", sans-serif';
       const ticks = 5;
       for (let i = 0; i <= ticks; i += 1) {
         const y = pad.top + (plotH * i) / ticks;
-        ctx.strokeStyle = i === ticks ? 'rgba(148,163,184,0.22)' : 'rgba(148,163,184,0.10)';
+        ctx.strokeStyle = i === ticks ? 'rgba(148,163,184,0.24)' : 'rgba(148,163,184,0.10)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(pad.left, y);
@@ -2226,10 +2305,7 @@
       const xStep = plotW / Math.max(1, series.length - 1);
       series.forEach((b, idx) => {
         const x = pad.left + xStep * idx;
-        const tsMs = Date.parse(b.iso);
-        const timeStr = Number.isFinite(tsMs)
-          ? new Date(tsMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
-          : '--:--';
+        const timeStr = formatBucketAxisLabel(b.iso, tfMode);
         const coords = {};
         visibleDefs.forEach((def) => {
           const val = Number(b[def.key]) || 0;
@@ -2238,43 +2314,71 @@
         rtHoverPoints.push({ x, bucket: b, timeStr, coords });
       });
 
-      // X-axis labels (up to 6 evenly spaced timestamps)
+      // X-axis labels (evenly spaced timestamps)
       ctx.fillStyle = '#94a3b8';
       ctx.textAlign = 'center';
-      const labelStep = Math.max(1, Math.ceil(series.length / 6));
+      const labelStep = tfMode === '24h' ? 4 : Math.max(1, Math.ceil(series.length / 6));
       rtHoverPoints.forEach((pt, idx) => {
         if (idx === 0 || idx === series.length - 1 || idx % labelStep === 0) {
-          ctx.fillText(pt.timeStr, clamp(pt.x, pad.left + 16, width - pad.right - 16), height - 8);
+          ctx.fillText(pt.timeStr, clamp(pt.x, pad.left + 18, width - pad.right - 18), height - 8);
         }
       });
 
-      // Draw area + neon curves from smallest/backmost series forward
+      const hasTotalSeries = visibleDefs.some((d) => d.key === 'totalEvents');
+      const pageMatchesTotal = hasTotalSeries && series.every((b) => (Number(b.pageViews) || 0) === (Number(b.totalEvents) || 0));
+
+      // Draw area + neon curves cleanly so overlapping lines stay distinct
       const drawOrder = [...visibleDefs].reverse();
       drawOrder.forEach((def) => {
         const pts = rtHoverPoints.map((hp) => ({ x: hp.x, y: hp.coords[def.key] }));
-        const areaGrad = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
-        areaGrad.addColorStop(0, def.fillTop);
-        areaGrad.addColorStop(1, 'rgba(5, 8, 22, 0.01)');
+        if (def.key === 'totalEvents' || visibleDefs.length <= 2) {
+          const areaGrad = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
+          areaGrad.addColorStop(0, def.fillTop);
+          areaGrad.addColorStop(1, 'rgba(5, 8, 22, 0.01)');
+
+          ctx.save();
+          ctx.beginPath();
+          drawSmoothSpline(ctx, pts);
+          ctx.lineTo(pts[pts.length - 1].x, pad.top + plotH);
+          ctx.lineTo(pts[0].x, pad.top + plotH);
+          ctx.closePath();
+          ctx.fillStyle = areaGrad;
+          ctx.fill();
+          ctx.restore();
+        }
 
         ctx.save();
         ctx.beginPath();
         drawSmoothSpline(ctx, pts);
-        ctx.lineTo(pts[pts.length - 1].x, pad.top + plotH);
-        ctx.lineTo(pts[0].x, pad.top + plotH);
-        ctx.closePath();
-        ctx.fillStyle = areaGrad;
-        ctx.fill();
-        ctx.restore();
-
-        ctx.save();
-        ctx.beginPath();
-        drawSmoothSpline(ctx, pts);
+        if (def.key === 'pageViews' && pageMatchesTotal && maxDataVal > 0) {
+          ctx.setLineDash([6, 4]);
+        }
         ctx.strokeStyle = def.color;
         ctx.lineWidth = def.key === 'totalEvents' ? 2.6 : 2.1;
         ctx.shadowColor = def.color;
-        ctx.shadowBlur = def.key === 'totalEvents' ? 12 : 7;
+        ctx.shadowBlur = def.key === 'totalEvents' ? 11 : 6;
         ctx.stroke();
         ctx.restore();
+
+        // Highlight active non-zero data points with crisp markers
+        rtHoverPoints.forEach((hp) => {
+          const val = Number(hp.bucket[def.key]) || 0;
+          if (val <= 0) return;
+          const cy = hp.coords[def.key];
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(hp.x, cy, 3.2, 0, Math.PI * 2);
+          ctx.fillStyle = def.color;
+          ctx.shadowColor = def.color;
+          ctx.shadowBlur = 8;
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(hp.x, cy, 1.3, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.shadowBlur = 0;
+          ctx.fill();
+          ctx.restore();
+        });
       });
 
       // Active Hover Crosshair + Glowing Node Dots
@@ -2341,7 +2445,7 @@
 
         tooltip.innerHTML = `
           <div class="rt-tip-head">
-            <span>Event Pulse</span>
+            <span>Event Pulse (${P.formatNumber(b.activeSessions || 0)} active)</span>
             <span>@ ${esc(target.timeStr)}</span>
           </div>
           ${rowsHtml}
@@ -2349,8 +2453,11 @@
 
         const visibleDefs = getVisibleEventSeries();
         const anchorY = visibleDefs.length > 0 ? target.coords[visibleDefs[0].key] : 70;
-        tooltip.style.left = `${clamp(target.x, 96, Math.max(96, rect.width - 96))}px`;
-        tooltip.style.top = `${clamp(anchorY, 96, Math.max(96, rect.height - 20))}px`;
+        const halfW = Math.max(95, (tooltip.offsetWidth || 190) / 2 + 8);
+        const flipBelow = anchorY < 138;
+        tooltip.classList.toggle('flip-below', flipBelow);
+        tooltip.style.left = `${clamp(target.x, halfW, Math.max(halfW, rect.width - halfW))}px`;
+        tooltip.style.top = `${clamp(anchorY, 16, Math.max(40, rect.height - 24))}px`;
         tooltip.classList.add('visible');
       }
 
@@ -2410,8 +2517,14 @@
     }
 
     document.getElementById('telemetryRange').addEventListener('change', drawTelemetryChart);
-    document.getElementById('rtActivitySeriesMode').addEventListener('change', drawEventActivityChart);
-    document.getElementById('rtActivityTimeframe').addEventListener('change', drawEventActivityChart);
+    document.getElementById('rtActivitySeriesMode').addEventListener('change', () => {
+      rtHoverIndex = -1;
+      drawEventActivityChart();
+    });
+    document.getElementById('rtActivityTimeframe').addEventListener('change', () => {
+      rtHoverIndex = -1;
+      drawEventActivityChart();
+    });
     document.getElementById('rtTopPagesMode').addEventListener('change', renderTopPagesCard);
     document.getElementById('globalNetworkView').addEventListener('change', (e) => {
       mapScope = e.target.value;
@@ -2460,6 +2573,14 @@
 
     refreshAllFeeds(false);
     runLiveProbes();
+
+    if (typeof P.subscribeTrafficSyncStatus === 'function') {
+      P.subscribeTrafficSyncStatus((status) => {
+        latestSyncStatus = status || { state: 'connecting' };
+        renderTopTrafficKpis();
+        drawEventActivityChart();
+      });
+    }
 
     P.subscribeLiveMetrics((fsMetrics) => {
       latestFsMetrics = fsMetrics;

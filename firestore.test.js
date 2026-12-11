@@ -608,6 +608,14 @@ test("Activity buckets enforce deterministic bucketId regex, immutable keys, +1 
     })
   );
 
+  // Valid +1 heartbeat update (activeSessions only, without inflating event counts)
+  await assertSucceeds(
+    guestDb.collection("activity_buckets").doc(validBucketId).update({
+      activeSessions: 2,
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+
   // Reject immutable bucketKey/bucketIso mutation
   await assertFails(
     bucketRef.update({

@@ -141,6 +141,7 @@
     registerPortalServiceWorker();
     if (activeRoute) {
       trackTrafficEvent('page_view', { route: activeRoute });
+      startSessionHeartbeat();
     }
   }
 
@@ -213,6 +214,53 @@
     return /^AIza[0-9A-Za-z_-]{20,}$/.test(String(key || '').trim());
   }
 
+  let trafficSyncStatus = {
+    state: 'connecting',
+    errorCode: '',
+    errorMessage: '',
+    updatedAt: 0,
+  };
+  const trafficSyncListeners = new Set();
+
+  function setTrafficSyncStatus(state, errorCode = '', errorMessage = '') {
+    trafficSyncStatus = {
+      state: state || 'connecting',
+      errorCode: String(errorCode || ''),
+      errorMessage: String(errorMessage || ''),
+      updatedAt: Date.now(),
+    };
+    trafficSyncListeners.forEach((fn) => {
+      try {
+        fn({ ...trafficSyncStatus });
+      } catch (_) {}
+    });
+  }
+
+  function getTrafficSyncStatus() {
+    return { ...trafficSyncStatus };
+  }
+
+  function subscribeTrafficSyncStatus(callback) {
+    if (typeof callback !== 'function') return () => {};
+    trafficSyncListeners.add(callback);
+    try {
+      callback({ ...trafficSyncStatus });
+    } catch (_) {}
+    return () => {
+      trafficSyncListeners.delete(callback);
+    };
+  }
+
+  function handleTrafficFirestoreError(err) {
+    const code = String((err && err.code) || '').toLowerCase();
+    const msg = String((err && err.message) || '');
+    if (code.includes('permission-denied') || /permission/i.test(msg)) {
+      setTrafficSyncStatus('permission_denied', 'permission-denied', msg || 'Missing or insufficient Firestore permissions.');
+    } else {
+      setTrafficSyncStatus('error', code || 'firestore-error', msg || 'Firestore connection issue.');
+    }
+  }
+
   function resolveFirebaseConfig() {
     if (resolvedConfigPromise) return resolvedConfigPromise;
     resolvedConfigPromise = (async () => {
@@ -231,6 +279,7 @@
       if (host.endsWith('.web.app') || host.endsWith('.firebaseapp.com')) {
         candidates.unshift('/__/firebase/init.json');
       } else {
+        candidates.push('https://admshub.github.io/IPTV/firebase-config.json');
         candidates.push('https://livefyiptv.web.app/__/firebase/init.json');
       }
 
@@ -245,6 +294,7 @@
           }
         } catch (_) {}
       }
+      setTrafficSyncStatus('config_missing', 'config-missing', 'Firebase Web API configuration not found.');
       return null;
     })();
     return resolvedConfigPromise;
@@ -264,7 +314,8 @@
         const app = appMod.getApps().length > 0 ? appMod.getApp() : appMod.initializeApp(fbConfig);
         const db = fsMod.getFirestore(app, FIRESTORE_DATABASE_ID);
         return { appMod, fsMod, db };
-      } catch (_) {
+      } catch (err) {
+        handleTrafficFirestoreError(err);
         return null;
       }
     })();
@@ -437,70 +488,86 @@
     const trafficRef = fsMod.doc(db, 'traffic_metrics', 'live');
     const bucketRef = fsMod.doc(db, 'activity_buckets', bucketInfo.bucketKey);
 
-    try {
-      await fsMod.runTransaction(db, async (tx) => {
-        const snap = await tx.get(trafficRef);
-        if (!snap.exists()) {
-          const initial = { ...EMPTY_TRAFFIC_METRICS, updatedAt: fsMod.serverTimestamp() };
-          Object.keys(trafficDeltas).forEach((k) => {
-            if (k in EMPTY_TRAFFIC_METRICS) {
-              initial[k] = Math.min(1, Math.max(0, Number(trafficDeltas[k]) || 0));
-            }
-          });
-          tx.set(trafficRef, initial);
-        } else {
-          const curr = snap.data() || {};
-          const patch = { updatedAt: fsMod.serverTimestamp() };
-          Object.keys(trafficDeltas).forEach((k) => {
-            if (k in EMPTY_TRAFFIC_METRICS) {
-              const inc = Math.min(1, Math.max(0, Number(trafficDeltas[k]) || 0));
-              if (inc > 0) patch[k] = (Number(curr[k]) || 0) + inc;
-            }
-          });
-          tx.update(trafficRef, patch);
-        }
-      });
-    } catch (_) {}
+    if (trafficDeltas && Object.keys(trafficDeltas).length > 0) {
+      try {
+        await fsMod.runTransaction(db, async (tx) => {
+          const snap = await tx.get(trafficRef);
+          if (!snap.exists()) {
+            const initial = { ...EMPTY_TRAFFIC_METRICS, updatedAt: fsMod.serverTimestamp() };
+            Object.keys(trafficDeltas).forEach((k) => {
+              if (k in EMPTY_TRAFFIC_METRICS) {
+                initial[k] = Math.min(1, Math.max(0, Number(trafficDeltas[k]) || 0));
+              }
+            });
+            tx.set(trafficRef, initial);
+          } else {
+            const curr = snap.data() || {};
+            const patch = { updatedAt: fsMod.serverTimestamp() };
+            Object.keys(trafficDeltas).forEach((k) => {
+              if (k in EMPTY_TRAFFIC_METRICS) {
+                const inc = Math.min(1, Math.max(0, Number(trafficDeltas[k]) || 0));
+                if (inc > 0) patch[k] = (Number(curr[k]) || 0) + inc;
+              }
+            });
+            tx.update(trafficRef, patch);
+          }
+        });
+        setTrafficSyncStatus('connected');
+      } catch (err) {
+        handleTrafficFirestoreError(err);
+      }
+    }
 
-    try {
-      await fsMod.runTransaction(db, async (tx) => {
-        const snap = await tx.get(bucketRef);
-        if (!snap.exists()) {
-          const initial = {
-            bucketKey: bucketInfo.bucketKey,
-            bucketIso: bucketInfo.bucketIso,
-            ...EMPTY_ACTIVITY_BUCKET,
-            updatedAt: fsMod.serverTimestamp(),
-          };
-          Object.keys(bucketDeltas).forEach((k) => {
-            if (k in EMPTY_ACTIVITY_BUCKET) {
-              initial[k] = Math.min(1, Math.max(0, Number(bucketDeltas[k]) || 0));
-            }
-          });
-          tx.set(bucketRef, initial);
-        } else {
-          const curr = snap.data() || {};
-          const patch = { updatedAt: fsMod.serverTimestamp() };
-          Object.keys(bucketDeltas).forEach((k) => {
-            if (k in EMPTY_ACTIVITY_BUCKET) {
-              const inc = Math.min(1, Math.max(0, Number(bucketDeltas[k]) || 0));
-              if (inc > 0) patch[k] = (Number(curr[k]) || 0) + inc;
-            }
-          });
-          tx.update(bucketRef, patch);
-        }
-      });
-    } catch (_) {}
+    if (bucketDeltas && Object.keys(bucketDeltas).length > 0) {
+      try {
+        await fsMod.runTransaction(db, async (tx) => {
+          const snap = await tx.get(bucketRef);
+          if (!snap.exists()) {
+            const initial = {
+              bucketKey: bucketInfo.bucketKey,
+              bucketIso: bucketInfo.bucketIso,
+              ...EMPTY_ACTIVITY_BUCKET,
+              updatedAt: fsMod.serverTimestamp(),
+            };
+            Object.keys(bucketDeltas).forEach((k) => {
+              if (k in EMPTY_ACTIVITY_BUCKET) {
+                initial[k] = Math.min(1, Math.max(0, Number(bucketDeltas[k]) || 0));
+              }
+            });
+            tx.set(bucketRef, initial);
+          } else {
+            const curr = snap.data() || {};
+            const patch = { updatedAt: fsMod.serverTimestamp() };
+            Object.keys(bucketDeltas).forEach((k) => {
+              if (k in EMPTY_ACTIVITY_BUCKET) {
+                const inc = Math.min(1, Math.max(0, Number(bucketDeltas[k]) || 0));
+                if (inc > 0) patch[k] = (Number(curr[k]) || 0) + inc;
+              }
+            });
+            tx.update(bucketRef, patch);
+          }
+        });
+        setTrafficSyncStatus('connected');
+      } catch (err) {
+        handleTrafficFirestoreError(err);
+      }
+    }
     return true;
   }
 
   async function trackTrafficEvent(eventType, opts = {}) {
     try {
-      if (typeof window !== 'undefined' && /appassets\.androidplatform\.net/i.test(location.hostname || '')) {
-        // Still allow real Android WebView events if online, but guard file:// preview
-      }
       const bucketInfo = getUtcBucketInfo(new Date());
       const route = opts.route || '';
+
+      if (eventType === 'heartbeat') {
+        if (sessionStorage.getItem(SESSION_ACTIVE_BUCKET_KEY) === bucketInfo.bucketKey) {
+          return false;
+        }
+        sessionStorage.setItem(SESSION_ACTIVE_BUCKET_KEY, bucketInfo.bucketKey);
+        await incrementTrafficDocs(null, { activeSessions: 1 }, bucketInfo);
+        return true;
+      }
 
       if (eventType === 'page_view') {
         const pvKey = `admxtv_pv_v1_${route || 'home'}_${bucketInfo.bucketKey}`;
@@ -551,15 +618,33 @@
     }
   }
 
+  let heartbeatStarted = false;
+  function startSessionHeartbeat() {
+    if (heartbeatStarted || typeof window === 'undefined') return;
+    heartbeatStarted = true;
+    const pulse = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      trackTrafficEvent('heartbeat');
+    };
+    setInterval(pulse, 90000);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') pulse();
+      });
+    }
+  }
+
   async function fetchTrafficMetrics() {
     const bundle = await getFirestoreBundle();
     if (!bundle) return { ...EMPTY_TRAFFIC_METRICS };
     const { fsMod, db } = bundle;
     try {
       const snap = await fsMod.getDoc(fsMod.doc(db, 'traffic_metrics', 'live'));
+      setTrafficSyncStatus('connected');
       if (!snap.exists()) return { ...EMPTY_TRAFFIC_METRICS };
       return { ...EMPTY_TRAFFIC_METRICS, ...(snap.data() || {}) };
-    } catch (_) {
+    } catch (err) {
+      handleTrafficFirestoreError(err);
       return { ...EMPTY_TRAFFIC_METRICS };
     }
   }
@@ -574,13 +659,17 @@
     return fsMod.onSnapshot(
       fsMod.doc(db, 'traffic_metrics', 'live'),
       (snap) => {
+        setTrafficSyncStatus('connected');
         if (snap.exists()) {
           callback({ ...EMPTY_TRAFFIC_METRICS, ...(snap.data() || {}) });
         } else {
           callback({ ...EMPTY_TRAFFIC_METRICS });
         }
       },
-      () => callback({ ...EMPTY_TRAFFIC_METRICS })
+      (err) => {
+        handleTrafficFirestoreError(err);
+        callback({ ...EMPTY_TRAFFIC_METRICS });
+      }
     );
   }
 
@@ -591,25 +680,38 @@
       return infos.map((info) => ({ ...info, ...EMPTY_ACTIVITY_BUCKET }));
     }
     const { fsMod, db } = bundle;
+    let hadSuccess = false;
+    let lastError = null;
     const docs = await Promise.all(
       infos.map(async (info) => {
         try {
           const snap = await fsMod.getDoc(fsMod.doc(db, 'activity_buckets', info.bucketKey));
+          hadSuccess = true;
           if (snap.exists()) {
             return { ...info, ...EMPTY_ACTIVITY_BUCKET, ...(snap.data() || {}) };
           }
-        } catch (_) {}
+        } catch (err) {
+          lastError = err;
+        }
         return { ...info, ...EMPTY_ACTIVITY_BUCKET };
       })
     );
+    if (hadSuccess) setTrafficSyncStatus('connected');
+    else if (lastError) handleTrafficFirestoreError(lastError);
     return docs;
   }
 
   async function subscribeRecentActivityBuckets(count = 12, callback) {
-    const infos = getRecentBucketInfos(count);
-    const bucketMap = new Map(infos.map((info) => [info.bucketKey, { ...info, ...EMPTY_ACTIVITY_BUCKET }]));
+    const bucketMap = new Map();
+    let currentInfos = getRecentBucketInfos(count);
+    currentInfos.forEach((info) => {
+      if (!bucketMap.has(info.bucketKey)) {
+        bucketMap.set(info.bucketKey, { ...info, ...EMPTY_ACTIVITY_BUCKET });
+      }
+    });
+
     const emit = () => {
-      callback(infos.map((info) => bucketMap.get(info.bucketKey) || { ...info, ...EMPTY_ACTIVITY_BUCKET }));
+      callback(currentInfos.map((info) => bucketMap.get(info.bucketKey) || { ...info, ...EMPTY_ACTIVITY_BUCKET }));
     };
 
     const bundle = await getFirestoreBundle();
@@ -619,41 +721,100 @@
     }
     const { fsMod, db } = bundle;
 
-    // Live listeners on the 3 freshest buckets; single reads for older buckets
-    const splitIdx = Math.max(0, infos.length - 3);
-    const older = infos.slice(0, splitIdx);
-    const live = infos.slice(splitIdx);
+    let activeUnsubs = [];
+    let currentAnchorKey = currentInfos.length > 0 ? currentInfos[currentInfos.length - 1].bucketKey : '';
+    let disposed = false;
 
-    Promise.all(
-      older.map(async (info) => {
-        try {
-          const snap = await fsMod.getDoc(fsMod.doc(db, 'activity_buckets', info.bucketKey));
-          if (snap.exists()) {
-            bucketMap.set(info.bucketKey, { ...info, ...EMPTY_ACTIVITY_BUCKET, ...(snap.data() || {}) });
-          }
-        } catch (_) {}
-      })
-    ).then(emit);
-
-    const unsubs = live.map((info) =>
-      fsMod.onSnapshot(
-        fsMod.doc(db, 'activity_buckets', info.bucketKey),
-        (snap) => {
-          if (snap.exists()) {
-            bucketMap.set(info.bucketKey, { ...info, ...EMPTY_ACTIVITY_BUCKET, ...(snap.data() || {}) });
-          } else {
-            bucketMap.set(info.bucketKey, { ...info, ...EMPTY_ACTIVITY_BUCKET });
-          }
-          emit();
-        },
-        () => emit()
-      )
-    );
-
-    return () => {
-      unsubs.forEach((fn) => {
+    const clearLiveUnsubs = () => {
+      activeUnsubs.forEach((fn) => {
         try { fn(); } catch (_) {}
       });
+      activeUnsubs = [];
+    };
+
+    const attachWindow = (infos) => {
+      if (disposed) return;
+      clearLiveUnsubs();
+      currentInfos = infos;
+      currentAnchorKey = infos.length > 0 ? infos[infos.length - 1].bucketKey : '';
+      infos.forEach((info) => {
+        if (!bucketMap.has(info.bucketKey)) {
+          bucketMap.set(info.bucketKey, { ...info, ...EMPTY_ACTIVITY_BUCKET });
+        }
+      });
+
+      // Live listeners on the 3 freshest buckets; single reads for older buckets
+      const splitIdx = Math.max(0, infos.length - 3);
+      const older = infos.slice(0, splitIdx);
+      const live = infos.slice(splitIdx);
+
+      Promise.all(
+        older.map(async (info) => {
+          try {
+            const snap = await fsMod.getDoc(fsMod.doc(db, 'activity_buckets', info.bucketKey));
+            setTrafficSyncStatus('connected');
+            if (snap.exists()) {
+              bucketMap.set(info.bucketKey, { ...info, ...EMPTY_ACTIVITY_BUCKET, ...(snap.data() || {}) });
+            } else {
+              bucketMap.set(info.bucketKey, { ...info, ...EMPTY_ACTIVITY_BUCKET });
+            }
+          } catch (err) {
+            handleTrafficFirestoreError(err);
+          }
+        })
+      ).then(() => {
+        if (!disposed) emit();
+      });
+
+      activeUnsubs = live.map((info) =>
+        fsMod.onSnapshot(
+          fsMod.doc(db, 'activity_buckets', info.bucketKey),
+          (snap) => {
+            setTrafficSyncStatus('connected');
+            if (snap.exists()) {
+              bucketMap.set(info.bucketKey, { ...info, ...EMPTY_ACTIVITY_BUCKET, ...(snap.data() || {}) });
+            } else {
+              bucketMap.set(info.bucketKey, { ...info, ...EMPTY_ACTIVITY_BUCKET });
+            }
+            if (!disposed) emit();
+          },
+          (err) => {
+            handleTrafficFirestoreError(err);
+            if (!disposed) emit();
+          }
+        )
+      );
+    };
+
+    attachWindow(currentInfos);
+
+    // Automatically roll forward across 5-minute UTC boundaries without requiring manual reload
+    const rolloverTimer = setInterval(() => {
+      if (disposed) return;
+      const latestKey = getUtcBucketInfo(new Date()).bucketKey;
+      if (latestKey !== currentAnchorKey) {
+        attachWindow(getRecentBucketInfos(count));
+      }
+    }, 15000);
+
+    const onVisibility = () => {
+      if (disposed || document.visibilityState !== 'visible') return;
+      const latestKey = getUtcBucketInfo(new Date()).bucketKey;
+      if (latestKey !== currentAnchorKey) {
+        attachWindow(getRecentBucketInfos(count));
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility);
+    }
+
+    return () => {
+      disposed = true;
+      clearInterval(rolloverTimer);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
+      clearLiveUnsubs();
     };
   }
 
@@ -998,8 +1159,11 @@
     subscribeTrafficMetrics,
     fetchRecentActivityBuckets,
     subscribeRecentActivityBuckets,
+    getTrafficSyncStatus,
+    subscribeTrafficSyncStatus,
     computeBounceRatePct,
     getUtcBucketInfo,
+    getRecentBucketInfos,
     fetchGitHubReleasesSummary,
     fetchStatusFeed,
     fetchStreamStatusFeed,
