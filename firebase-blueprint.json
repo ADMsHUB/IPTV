@@ -225,6 +225,86 @@
         "entriesJson",
         "updatedAt"
       ]
+    },
+    "TrafficMetrics": {
+      "title": "TrafficMetrics",
+      "description": "Cumulative portal & player traffic counters, unique/engaged session telemetry for real bounce rate, and per-route page view totals.",
+      "type": "object",
+      "properties": {
+        "pageViews": { "type": "integer" },
+        "uniqueSessions": { "type": "integer" },
+        "engagedSessions": { "type": "integer" },
+        "streamPlays": { "type": "integer" },
+        "downloads": { "type": "integer" },
+        "signIns": { "type": "integer" },
+        "totalEvents": { "type": "integer" },
+        "pageHome": { "type": "integer" },
+        "pageWeb": { "type": "integer" },
+        "pageApps": { "type": "integer" },
+        "pageVersions": { "type": "integer" },
+        "pageRoadmap": { "type": "integer" },
+        "pageStatus": { "type": "integer" },
+        "pageLegal": { "type": "integer" },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest traffic increment."
+        }
+      },
+      "required": [
+        "pageViews",
+        "uniqueSessions",
+        "engagedSessions",
+        "streamPlays",
+        "downloads",
+        "signIns",
+        "totalEvents",
+        "pageHome",
+        "pageWeb",
+        "pageApps",
+        "pageVersions",
+        "pageRoadmap",
+        "pageStatus",
+        "pageLegal",
+        "updatedAt"
+      ]
+    },
+    "ActivityBucket": {
+      "title": "ActivityBucket",
+      "description": "Fixed 5-minute UTC telemetry bucket capturing real-time PageView, StreamPlay, Download, Sign-In, and active session velocity.",
+      "type": "object",
+      "properties": {
+        "bucketKey": {
+          "type": "string",
+          "description": "Deterministic 5-minute UTC key matching document ID (b_YYYYMMDDHHmm)."
+        },
+        "bucketIso": {
+          "type": "string",
+          "description": "UTC ISO-8601 start timestamp of the 5-minute bucket."
+        },
+        "totalEvents": { "type": "integer" },
+        "pageViews": { "type": "integer" },
+        "streamPlays": { "type": "integer" },
+        "downloads": { "type": "integer" },
+        "signIns": { "type": "integer" },
+        "activeSessions": { "type": "integer" },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest bucket update."
+        }
+      },
+      "required": [
+        "bucketKey",
+        "bucketIso",
+        "totalEvents",
+        "pageViews",
+        "streamPlays",
+        "downloads",
+        "signIns",
+        "activeSessions",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -263,6 +343,18 @@
         "$ref": "#/entities/AiKnowledgeIndex"
       },
       "description": "Singleton 'latest' discovery relay polled by GitHub Actions to publish global ai-knowledge.json."
+    },
+    "/traffic_metrics/{metricId}": {
+      "schema": {
+        "$ref": "#/entities/TrafficMetrics"
+      },
+      "description": "Singleton 'live' real-time traffic analytics document for /Status/ KPI cards and Top Pages."
+    },
+    "/activity_buckets/{bucketId}": {
+      "schema": {
+        "$ref": "#/entities/ActivityBucket"
+      },
+      "description": "Deterministic 5-minute UTC activity buckets backing the Real-Time Event Activity chart and GitHub Actions hourly archival."
     }
   }
 }

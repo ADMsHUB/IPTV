@@ -139,6 +139,9 @@
     }
 
     registerPortalServiceWorker();
+    if (activeRoute) {
+      trackTrafficEvent('page_view', { route: activeRoute });
+    }
   }
 
   let swRegistered = false;
@@ -353,6 +356,307 @@
     );
   }
 
+  const EMPTY_TRAFFIC_METRICS = {
+    pageViews: 0,
+    uniqueSessions: 0,
+    engagedSessions: 0,
+    streamPlays: 0,
+    downloads: 0,
+    signIns: 0,
+    totalEvents: 0,
+    pageHome: 0,
+    pageWeb: 0,
+    pageApps: 0,
+    pageVersions: 0,
+    pageRoadmap: 0,
+    pageStatus: 0,
+    pageLegal: 0,
+  };
+
+  const EMPTY_ACTIVITY_BUCKET = {
+    totalEvents: 0,
+    pageViews: 0,
+    streamPlays: 0,
+    downloads: 0,
+    signIns: 0,
+    activeSessions: 0,
+  };
+
+  const SESSION_STARTED_KEY = 'admxtv_session_started_v1';
+  const SESSION_ENGAGED_KEY = 'admxtv_session_engaged_v1';
+  const SESSION_EVENTS_KEY = 'admxtv_session_events_v1';
+  const SESSION_ACTIVE_BUCKET_KEY = 'admxtv_active_bucket_v1';
+
+  function getUtcBucketInfo(dateInput = new Date()) {
+    const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    const year = d.getUTCFullYear();
+    const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(d.getUTCDate()).padStart(2, '0');
+    const hour = String(d.getUTCHours()).padStart(2, '0');
+    const min5 = String(Math.floor(d.getUTCMinutes() / 5) * 5).padStart(2, '0');
+    const bucketKey = `b_${year}${month}${day}${hour}${min5}`;
+    const bucketIso = `${year}-${month}-${day}T${hour}:${min5}:00.000Z`;
+    return { bucketKey, bucketIso };
+  }
+
+  function getRecentBucketInfos(count = 12) {
+    const safeCount = Math.max(1, Math.min(24, Number(count) || 12));
+    const nowMs = Date.now();
+    const alignedMs = Math.floor(nowMs / 300000) * 300000;
+    const list = [];
+    for (let i = safeCount - 1; i >= 0; i -= 1) {
+      list.push(getUtcBucketInfo(new Date(alignedMs - i * 300000)));
+    }
+    return list;
+  }
+
+  function resolveRouteTrafficField(route) {
+    const r = String(route || '').toLowerCase();
+    if (r === 'home') return 'pageHome';
+    if (r === 'web') return 'pageWeb';
+    if (r === 'apps') return 'pageApps';
+    if (r === 'versions') return 'pageVersions';
+    if (r === 'roadmap') return 'pageRoadmap';
+    if (r === 'status') return 'pageStatus';
+    if (r === 'privacy' || r === 'terms' || r === 'dmca' || r === 'legal') return 'pageLegal';
+    return 'pageHome';
+  }
+
+  function computeBounceRatePct(traffic) {
+    const t = traffic || {};
+    const sessions = Math.max(0, Number(t.uniqueSessions) || 0);
+    if (sessions <= 0) return null;
+    const engaged = Math.max(0, Math.min(sessions, Number(t.engagedSessions) || 0));
+    return Number((((sessions - engaged) / sessions) * 100).toFixed(1));
+  }
+
+  async function incrementTrafficDocs(trafficDeltas, bucketDeltas, bucketInfo) {
+    const bundle = await getFirestoreBundle();
+    if (!bundle) return null;
+    const { fsMod, db } = bundle;
+    const trafficRef = fsMod.doc(db, 'traffic_metrics', 'live');
+    const bucketRef = fsMod.doc(db, 'activity_buckets', bucketInfo.bucketKey);
+
+    try {
+      await fsMod.runTransaction(db, async (tx) => {
+        const snap = await tx.get(trafficRef);
+        if (!snap.exists()) {
+          const initial = { ...EMPTY_TRAFFIC_METRICS, updatedAt: fsMod.serverTimestamp() };
+          Object.keys(trafficDeltas).forEach((k) => {
+            if (k in EMPTY_TRAFFIC_METRICS) {
+              initial[k] = Math.min(1, Math.max(0, Number(trafficDeltas[k]) || 0));
+            }
+          });
+          tx.set(trafficRef, initial);
+        } else {
+          const curr = snap.data() || {};
+          const patch = { updatedAt: fsMod.serverTimestamp() };
+          Object.keys(trafficDeltas).forEach((k) => {
+            if (k in EMPTY_TRAFFIC_METRICS) {
+              const inc = Math.min(1, Math.max(0, Number(trafficDeltas[k]) || 0));
+              if (inc > 0) patch[k] = (Number(curr[k]) || 0) + inc;
+            }
+          });
+          tx.update(trafficRef, patch);
+        }
+      });
+    } catch (_) {}
+
+    try {
+      await fsMod.runTransaction(db, async (tx) => {
+        const snap = await tx.get(bucketRef);
+        if (!snap.exists()) {
+          const initial = {
+            bucketKey: bucketInfo.bucketKey,
+            bucketIso: bucketInfo.bucketIso,
+            ...EMPTY_ACTIVITY_BUCKET,
+            updatedAt: fsMod.serverTimestamp(),
+          };
+          Object.keys(bucketDeltas).forEach((k) => {
+            if (k in EMPTY_ACTIVITY_BUCKET) {
+              initial[k] = Math.min(1, Math.max(0, Number(bucketDeltas[k]) || 0));
+            }
+          });
+          tx.set(bucketRef, initial);
+        } else {
+          const curr = snap.data() || {};
+          const patch = { updatedAt: fsMod.serverTimestamp() };
+          Object.keys(bucketDeltas).forEach((k) => {
+            if (k in EMPTY_ACTIVITY_BUCKET) {
+              const inc = Math.min(1, Math.max(0, Number(bucketDeltas[k]) || 0));
+              if (inc > 0) patch[k] = (Number(curr[k]) || 0) + inc;
+            }
+          });
+          tx.update(bucketRef, patch);
+        }
+      });
+    } catch (_) {}
+    return true;
+  }
+
+  async function trackTrafficEvent(eventType, opts = {}) {
+    try {
+      if (typeof window !== 'undefined' && /appassets\.androidplatform\.net/i.test(location.hostname || '')) {
+        // Still allow real Android WebView events if online, but guard file:// preview
+      }
+      const bucketInfo = getUtcBucketInfo(new Date());
+      const route = opts.route || '';
+
+      if (eventType === 'page_view') {
+        const pvKey = `admxtv_pv_v1_${route || 'home'}_${bucketInfo.bucketKey}`;
+        if (sessionStorage.getItem(pvKey)) return false;
+        sessionStorage.setItem(pvKey, '1');
+      }
+
+      const tDelta = { totalEvents: 1 };
+      const bDelta = { totalEvents: 1 };
+
+      if (!sessionStorage.getItem(SESSION_STARTED_KEY)) {
+        sessionStorage.setItem(SESSION_STARTED_KEY, '1');
+        tDelta.uniqueSessions = 1;
+      }
+
+      const prevEvents = Number(sessionStorage.getItem(SESSION_EVENTS_KEY) || 0);
+      sessionStorage.setItem(SESSION_EVENTS_KEY, String(prevEvents + 1));
+      if (prevEvents >= 1 && !sessionStorage.getItem(SESSION_ENGAGED_KEY)) {
+        sessionStorage.setItem(SESSION_ENGAGED_KEY, '1');
+        tDelta.engagedSessions = 1;
+      }
+
+      if (sessionStorage.getItem(SESSION_ACTIVE_BUCKET_KEY) !== bucketInfo.bucketKey) {
+        sessionStorage.setItem(SESSION_ACTIVE_BUCKET_KEY, bucketInfo.bucketKey);
+        bDelta.activeSessions = 1;
+      }
+
+      if (eventType === 'page_view') {
+        const routeField = resolveRouteTrafficField(route);
+        tDelta.pageViews = 1;
+        tDelta[routeField] = 1;
+        bDelta.pageViews = 1;
+      } else if (eventType === 'stream_play') {
+        tDelta.streamPlays = 1;
+        bDelta.streamPlays = 1;
+      } else if (eventType === 'download') {
+        tDelta.downloads = 1;
+        bDelta.downloads = 1;
+      } else if (eventType === 'sign_in') {
+        tDelta.signIns = 1;
+        bDelta.signIns = 1;
+      }
+
+      await incrementTrafficDocs(tDelta, bDelta, bucketInfo);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function fetchTrafficMetrics() {
+    const bundle = await getFirestoreBundle();
+    if (!bundle) return { ...EMPTY_TRAFFIC_METRICS };
+    const { fsMod, db } = bundle;
+    try {
+      const snap = await fsMod.getDoc(fsMod.doc(db, 'traffic_metrics', 'live'));
+      if (!snap.exists()) return { ...EMPTY_TRAFFIC_METRICS };
+      return { ...EMPTY_TRAFFIC_METRICS, ...(snap.data() || {}) };
+    } catch (_) {
+      return { ...EMPTY_TRAFFIC_METRICS };
+    }
+  }
+
+  async function subscribeTrafficMetrics(callback) {
+    const bundle = await getFirestoreBundle();
+    if (!bundle) {
+      callback({ ...EMPTY_TRAFFIC_METRICS });
+      return () => {};
+    }
+    const { fsMod, db } = bundle;
+    return fsMod.onSnapshot(
+      fsMod.doc(db, 'traffic_metrics', 'live'),
+      (snap) => {
+        if (snap.exists()) {
+          callback({ ...EMPTY_TRAFFIC_METRICS, ...(snap.data() || {}) });
+        } else {
+          callback({ ...EMPTY_TRAFFIC_METRICS });
+        }
+      },
+      () => callback({ ...EMPTY_TRAFFIC_METRICS })
+    );
+  }
+
+  async function fetchRecentActivityBuckets(count = 12) {
+    const infos = getRecentBucketInfos(count);
+    const bundle = await getFirestoreBundle();
+    if (!bundle) {
+      return infos.map((info) => ({ ...info, ...EMPTY_ACTIVITY_BUCKET }));
+    }
+    const { fsMod, db } = bundle;
+    const docs = await Promise.all(
+      infos.map(async (info) => {
+        try {
+          const snap = await fsMod.getDoc(fsMod.doc(db, 'activity_buckets', info.bucketKey));
+          if (snap.exists()) {
+            return { ...info, ...EMPTY_ACTIVITY_BUCKET, ...(snap.data() || {}) };
+          }
+        } catch (_) {}
+        return { ...info, ...EMPTY_ACTIVITY_BUCKET };
+      })
+    );
+    return docs;
+  }
+
+  async function subscribeRecentActivityBuckets(count = 12, callback) {
+    const infos = getRecentBucketInfos(count);
+    const bucketMap = new Map(infos.map((info) => [info.bucketKey, { ...info, ...EMPTY_ACTIVITY_BUCKET }]));
+    const emit = () => {
+      callback(infos.map((info) => bucketMap.get(info.bucketKey) || { ...info, ...EMPTY_ACTIVITY_BUCKET }));
+    };
+
+    const bundle = await getFirestoreBundle();
+    if (!bundle) {
+      emit();
+      return () => {};
+    }
+    const { fsMod, db } = bundle;
+
+    // Live listeners on the 3 freshest buckets; single reads for older buckets
+    const splitIdx = Math.max(0, infos.length - 3);
+    const older = infos.slice(0, splitIdx);
+    const live = infos.slice(splitIdx);
+
+    Promise.all(
+      older.map(async (info) => {
+        try {
+          const snap = await fsMod.getDoc(fsMod.doc(db, 'activity_buckets', info.bucketKey));
+          if (snap.exists()) {
+            bucketMap.set(info.bucketKey, { ...info, ...EMPTY_ACTIVITY_BUCKET, ...(snap.data() || {}) });
+          }
+        } catch (_) {}
+      })
+    ).then(emit);
+
+    const unsubs = live.map((info) =>
+      fsMod.onSnapshot(
+        fsMod.doc(db, 'activity_buckets', info.bucketKey),
+        (snap) => {
+          if (snap.exists()) {
+            bucketMap.set(info.bucketKey, { ...info, ...EMPTY_ACTIVITY_BUCKET, ...(snap.data() || {}) });
+          } else {
+            bucketMap.set(info.bucketKey, { ...info, ...EMPTY_ACTIVITY_BUCKET });
+          }
+          emit();
+        },
+        () => emit()
+      )
+    );
+
+    return () => {
+      unsubs.forEach((fn) => {
+        try { fn(); } catch (_) {}
+      });
+    };
+  }
+
   async function registerGuestVisitOnce() {
     try {
       if (localStorage.getItem(TELEMETRY_VISITOR_KEY)) return;
@@ -372,6 +676,7 @@
     };
     const field = keyMap[deviceKey];
     if (!field) return null;
+    trackTrafficEvent('download');
     return incrementPublicMetric({ totalDownloads: 1, [field]: 1 });
   }
 
@@ -688,6 +993,13 @@
     recordAppDownload,
     fetchLiveMetrics,
     subscribeLiveMetrics,
+    trackTrafficEvent,
+    fetchTrafficMetrics,
+    subscribeTrafficMetrics,
+    fetchRecentActivityBuckets,
+    subscribeRecentActivityBuckets,
+    computeBounceRatePct,
+    getUtcBucketInfo,
     fetchGitHubReleasesSummary,
     fetchStatusFeed,
     fetchStreamStatusFeed,

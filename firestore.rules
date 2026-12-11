@@ -339,5 +339,143 @@ service cloud.firestore {
       allow update: if indexId == 'latest' && isValidAiKnowledgeIndex(incoming());
       allow delete: if false;
     }
+
+    function isValidTrafficMetricsCreate(data) {
+      return data.keys().hasAll([
+               'pageViews', 'uniqueSessions', 'engagedSessions',
+               'streamPlays', 'downloads', 'signIns', 'totalEvents',
+               'pageHome', 'pageWeb', 'pageApps', 'pageVersions',
+               'pageRoadmap', 'pageStatus', 'pageLegal', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'pageViews', 'uniqueSessions', 'engagedSessions',
+               'streamPlays', 'downloads', 'signIns', 'totalEvents',
+               'pageHome', 'pageWeb', 'pageApps', 'pageVersions',
+               'pageRoadmap', 'pageStatus', 'pageLegal', 'updatedAt'
+             ]) &&
+             isUnitInitCounter(data.pageViews) &&
+             isUnitInitCounter(data.uniqueSessions) &&
+             isUnitInitCounter(data.engagedSessions) &&
+             isUnitInitCounter(data.streamPlays) &&
+             isUnitInitCounter(data.downloads) &&
+             isUnitInitCounter(data.signIns) &&
+             isUnitInitCounter(data.totalEvents) &&
+             isUnitInitCounter(data.pageHome) &&
+             isUnitInitCounter(data.pageWeb) &&
+             isUnitInitCounter(data.pageApps) &&
+             isUnitInitCounter(data.pageVersions) &&
+             isUnitInitCounter(data.pageRoadmap) &&
+             isUnitInitCounter(data.pageStatus) &&
+             isUnitInitCounter(data.pageLegal) &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidTrafficMetricsUpdate(inData, exData) {
+      return inData.keys().hasAll([
+               'pageViews', 'uniqueSessions', 'engagedSessions',
+               'streamPlays', 'downloads', 'signIns', 'totalEvents',
+               'pageHome', 'pageWeb', 'pageApps', 'pageVersions',
+               'pageRoadmap', 'pageStatus', 'pageLegal', 'updatedAt'
+             ]) &&
+             inData.keys().hasOnly([
+               'pageViews', 'uniqueSessions', 'engagedSessions',
+               'streamPlays', 'downloads', 'signIns', 'totalEvents',
+               'pageHome', 'pageWeb', 'pageApps', 'pageVersions',
+               'pageRoadmap', 'pageStatus', 'pageLegal', 'updatedAt'
+             ]) &&
+             inData.diff(exData).affectedKeys().hasOnly([
+               'pageViews', 'uniqueSessions', 'engagedSessions',
+               'streamPlays', 'downloads', 'signIns', 'totalEvents',
+               'pageHome', 'pageWeb', 'pageApps', 'pageVersions',
+               'pageRoadmap', 'pageStatus', 'pageLegal', 'updatedAt'
+             ]) &&
+             isUnitIncrementCounter(inData.pageViews, exData.pageViews) &&
+             isUnitIncrementCounter(inData.uniqueSessions, exData.uniqueSessions) &&
+             isUnitIncrementCounter(inData.engagedSessions, exData.engagedSessions) &&
+             isUnitIncrementCounter(inData.streamPlays, exData.streamPlays) &&
+             isUnitIncrementCounter(inData.downloads, exData.downloads) &&
+             isUnitIncrementCounter(inData.signIns, exData.signIns) &&
+             isUnitIncrementCounter(inData.totalEvents, exData.totalEvents) &&
+             isUnitIncrementCounter(inData.pageHome, exData.pageHome) &&
+             isUnitIncrementCounter(inData.pageWeb, exData.pageWeb) &&
+             isUnitIncrementCounter(inData.pageApps, exData.pageApps) &&
+             isUnitIncrementCounter(inData.pageVersions, exData.pageVersions) &&
+             isUnitIncrementCounter(inData.pageRoadmap, exData.pageRoadmap) &&
+             isUnitIncrementCounter(inData.pageStatus, exData.pageStatus) &&
+             isUnitIncrementCounter(inData.pageLegal, exData.pageLegal) &&
+             inData.updatedAt is timestamp &&
+             inData.updatedAt <= request.time;
+    }
+
+    function isValidBucketId(id) {
+      return id is string && id.size() == 14 && id.matches('^b_[0-9]{12}$');
+    }
+
+    function isValidActivityBucketCreate(data, bucketId) {
+      return data.keys().hasAll([
+               'bucketKey', 'bucketIso', 'totalEvents', 'pageViews',
+               'streamPlays', 'downloads', 'signIns', 'activeSessions', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'bucketKey', 'bucketIso', 'totalEvents', 'pageViews',
+               'streamPlays', 'downloads', 'signIns', 'activeSessions', 'updatedAt'
+             ]) &&
+             data.bucketKey is string &&
+             data.bucketKey == bucketId &&
+             data.bucketIso is string &&
+             data.bucketIso.size() >= 20 &&
+             data.bucketIso.size() <= 32 &&
+             data.bucketIso.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:00(\\.000)?Z$') &&
+             isUnitInitCounter(data.totalEvents) &&
+             isUnitInitCounter(data.pageViews) &&
+             isUnitInitCounter(data.streamPlays) &&
+             isUnitInitCounter(data.downloads) &&
+             isUnitInitCounter(data.signIns) &&
+             isUnitInitCounter(data.activeSessions) &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidActivityBucketUpdate(inData, exData) {
+      return inData.keys().hasAll([
+               'bucketKey', 'bucketIso', 'totalEvents', 'pageViews',
+               'streamPlays', 'downloads', 'signIns', 'activeSessions', 'updatedAt'
+             ]) &&
+             inData.keys().hasOnly([
+               'bucketKey', 'bucketIso', 'totalEvents', 'pageViews',
+               'streamPlays', 'downloads', 'signIns', 'activeSessions', 'updatedAt'
+             ]) &&
+             inData.bucketKey == exData.bucketKey &&
+             inData.bucketIso == exData.bucketIso &&
+             inData.diff(exData).affectedKeys().hasOnly([
+               'totalEvents', 'pageViews', 'streamPlays', 'downloads',
+               'signIns', 'activeSessions', 'updatedAt'
+             ]) &&
+             isUnitIncrementCounter(inData.totalEvents, exData.totalEvents) &&
+             isUnitIncrementCounter(inData.pageViews, exData.pageViews) &&
+             isUnitIncrementCounter(inData.streamPlays, exData.streamPlays) &&
+             isUnitIncrementCounter(inData.downloads, exData.downloads) &&
+             isUnitIncrementCounter(inData.signIns, exData.signIns) &&
+             isUnitIncrementCounter(inData.activeSessions, exData.activeSessions) &&
+             inData.updatedAt is timestamp &&
+             inData.updatedAt <= request.time;
+    }
+
+    match /traffic_metrics/{metricId} {
+      allow get: if metricId == 'live';
+      allow list: if false;
+      allow create: if metricId == 'live' && isValidTrafficMetricsCreate(incoming());
+      allow update: if metricId == 'live' && isValidTrafficMetricsUpdate(incoming(), existing());
+      allow delete: if false;
+    }
+
+    match /activity_buckets/{bucketId} {
+      allow get: if isValidBucketId(bucketId);
+      allow list: if false;
+      allow create: if isValidBucketId(bucketId) && isValidActivityBucketCreate(incoming(), bucketId);
+      allow update: if isValidBucketId(bucketId) && isValidActivityBucketUpdate(incoming(), existing());
+      allow delete: if false;
+    }
   }
 }

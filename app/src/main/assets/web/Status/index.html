@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="../portal.css?v=1.1.37">
+  <link rel="stylesheet" href="../portal.css?v=1.1.38">
 </head>
 <body>
 
@@ -38,6 +38,135 @@
         <div style="font-family:'Orbitron',sans-serif;font-size:26px;font-weight:700;color:var(--live);" id="statusUptimePct">--</div>
       </div>
       <button type="button" class="btn btn-cyan" id="runLiveProbeBtn"><i class="fas fa-sync-alt"></i> Re-check Now</button>
+    </div>
+  </section>
+
+  <!-- Real-Time Traffic & Event Analytics (Top Section) -->
+  <section class="rt-section" id="realTimeTrafficSection" aria-label="Real-Time Traffic and Event Analytics">
+    <div class="section-head" style="margin-bottom:0;">
+      <div>
+        <h2 class="section-title">Real-Time Traffic &amp; Event Analytics</h2>
+        <p class="section-sub">100% live user interactions (PageView, StreamPlay, Download, Sign-In) synced via Firestore &amp; hourly GitHub Actions.</p>
+      </div>
+      <span class="rt-head-meta" id="rtSyncStateBadge">
+        <span class="pulse-dot" style="background:var(--pink);box-shadow:0 0 8px var(--pink);"></span>
+        <span id="rtSyncStateText">Live Firestore Sync</span>
+      </span>
+    </div>
+
+    <div class="rt-kpi-grid">
+      <article class="rt-kpi-card rt-kpi-highlight">
+        <div class="rt-kpi-top">
+          <span class="rt-kpi-title">Real-Time Visitors</span>
+          <span class="rt-kpi-icon" title="Active sessions in current 5-min window"><i class="fas fa-bolt"></i></span>
+        </div>
+        <div class="rt-kpi-body">
+          <div>
+            <div class="rt-kpi-value" id="rtVisitorsVal">--</div>
+            <div class="rt-kpi-delta" id="rtVisitorsDelta">Active 5m window</div>
+          </div>
+          <svg class="rt-spark-svg" id="rtVisitorsSpark" viewBox="0 0 112 44" aria-hidden="true"></svg>
+        </div>
+      </article>
+
+      <article class="rt-kpi-card">
+        <div class="rt-kpi-top">
+          <span class="rt-kpi-title">Unique Users</span>
+          <span class="rt-kpi-icon"><i class="fas fa-user-friends"></i></span>
+        </div>
+        <div class="rt-kpi-body">
+          <div>
+            <div class="rt-kpi-value" id="rtUniqueUsersVal">--</div>
+            <div class="rt-kpi-delta" id="rtUniqueUsersDelta">Loading sessions...</div>
+          </div>
+        </div>
+      </article>
+
+      <article class="rt-kpi-card">
+        <div class="rt-kpi-top">
+          <span class="rt-kpi-title">Page Views</span>
+          <span class="rt-kpi-icon"><i class="fas fa-window-maximize"></i></span>
+        </div>
+        <div class="rt-kpi-body">
+          <div>
+            <div class="rt-kpi-value" id="rtPageViewsVal">--</div>
+            <div class="rt-kpi-delta" id="rtPageViewsDelta">Loading route views...</div>
+          </div>
+        </div>
+      </article>
+
+      <article class="rt-kpi-card">
+        <div class="rt-kpi-top">
+          <span class="rt-kpi-title">Bounce Rate</span>
+          <span class="rt-kpi-icon"><i class="fas fa-chart-line"></i></span>
+        </div>
+        <div class="rt-kpi-body">
+          <div>
+            <div class="rt-kpi-value" id="rtBounceRateVal">--</div>
+            <div class="rt-kpi-delta" id="rtBounceRateDelta">Single-page sessions</div>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <div class="rt-activity-grid">
+      <article class="panel-card">
+        <div class="card-top-row" style="flex-wrap:wrap;gap:10px;">
+          <div>
+            <h3 style="font-size:18px;font-weight:800;">
+              Real-Time Event Activity
+              <span style="font-weight:600;color:var(--text-muted);font-size:14px;" id="rtActivityWindowLabel">(Past Hour)</span>
+            </h3>
+          </div>
+          <div class="rt-chart-controls">
+            <select class="status-select" id="rtActivitySeriesMode" aria-label="Event activity series filter">
+              <option value="all" selected>Active chart</option>
+              <option value="events">Events Breakdown</option>
+              <option value="streams">PageView &amp; StreamPlay</option>
+            </select>
+            <select class="status-select" id="rtActivityTimeframe" aria-label="Event activity timeframe">
+              <option value="1h" selected>Past Hour</option>
+              <option value="24h">Last 24h</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="rt-legend-row" id="rtLegendRow">
+          <span class="rt-legend-item"><i class="rt-legend-dot" style="background:#ec4899;color:#ec4899;"></i>Incoming Events</span>
+          <span class="rt-legend-item"><i class="rt-legend-dot" style="background:#f43f5e;color:#f43f5e;"></i>PageView</span>
+          <span class="rt-legend-item"><i class="rt-legend-dot" style="background:#fb7185;color:#fb7185;"></i>StreamPlay</span>
+          <span class="rt-legend-item"><i class="rt-legend-dot" style="background:#a855f7;color:#a855f7;"></i>Download</span>
+          <span class="rt-legend-item"><i class="rt-legend-dot" style="background:#c084fc;color:#c084fc;"></i>Sign-In</span>
+        </div>
+
+        <div class="rt-chart-wrap" id="rtEventChartWrap">
+          <canvas id="rtEventActivityCanvas"></canvas>
+          <div class="rt-chart-empty-pill" id="rtEventEmptyPill" hidden>Listening for live interactions across portal &amp; player...</div>
+          <div class="rt-chart-tooltip" id="rtEventTooltip" role="status"></div>
+        </div>
+      </article>
+
+      <article class="panel-card">
+        <div class="card-top-row" style="flex-wrap:wrap;gap:10px;">
+          <div>
+            <h3 style="font-size:18px;font-weight:800;">Top Pages</h3>
+            <p style="font-size:12px;color:var(--text-muted);">By breakdown</p>
+          </div>
+          <select class="status-select" id="rtTopPagesMode" aria-label="Top pages display mode">
+            <option value="views" selected>By Views</option>
+            <option value="share">By Share</option>
+          </select>
+        </div>
+
+        <div class="rt-pages-list" id="rtTopPagesList">
+          <div style="font-size:13px;color:var(--text-muted);">Loading live route breakdown...</div>
+        </div>
+
+        <div class="rt-sync-foot">
+          <span id="rtTotalTrackedEventsMeta">-- total tracked events</span>
+          <span>Hourly Sync: <a href="https://github.com/ABsUP" target="_blank" rel="noopener noreferrer" style="color:var(--cyan);font-weight:700;">@ABsUP</a></span>
+        </div>
+      </article>
     </div>
   </section>
 
@@ -338,7 +467,7 @@
 
 <footer id="portalFooter"></footer>
 
-<script src="../portal.js?v=1.1.37"></script>
+<script src="../portal.js?v=1.1.38"></script>
 <script>
   (function initStatusPage() {
     const P = window.ADMxTVPortal;
@@ -369,8 +498,12 @@
     let statusFeed = null;
     let streamFeed = null;
     let latestFsMetrics = {};
+    let latestTrafficMetrics = null;
+    let latestActivityBuckets = [];
     let browserProbeResults = new Map();
     let activeChartPoints = [];
+    let rtHoverPoints = [];
+    let rtHoverIndex = -1;
 
     function esc(str) {
       return String(str == null ? '' : str)
@@ -1697,6 +1830,547 @@
       }
     });
 
+    const RT_SERIES_DEFS = [
+      { key: 'totalEvents', label: 'Incoming Events', color: '#ec4899', fillTop: 'rgba(236, 72, 153, 0.30)' },
+      { key: 'pageViews', label: 'PageViews', color: '#f43f5e', fillTop: 'rgba(244, 63, 94, 0.24)' },
+      { key: 'streamPlays', label: 'StreamPlays', color: '#fb7185', fillTop: 'rgba(251, 113, 133, 0.16)' },
+      { key: 'downloads', label: 'Downloads', color: '#a855f7', fillTop: 'rgba(168, 85, 247, 0.18)' },
+      { key: 'signIns', label: 'Sign-Ins', color: '#c084fc', fillTop: 'rgba(192, 132, 252, 0.14)' },
+    ];
+
+    function formatCompactTrafficNum(n) {
+      const val = Math.max(0, Number(n) || 0);
+      if (val >= 1000000) return `${(val / 1000000).toFixed(val >= 10000000 ? 0 : 1).replace(/\.0$/, '')}M`;
+      if (val >= 1000) return `${(val / 1000).toFixed(val >= 100000 ? 0 : 1).replace(/\.0$/, '')}K`;
+      return String(Math.round(val));
+    }
+
+    function getEffectiveTrafficMetrics() {
+      const ciTraffic = (statusFeed && statusFeed.analytics && statusFeed.analytics.traffic) || {};
+      const liveTraffic = latestTrafficMetrics || {};
+      const keys = [
+        'pageViews', 'uniqueSessions', 'engagedSessions',
+        'streamPlays', 'downloads', 'signIns', 'totalEvents',
+        'pageHome', 'pageWeb', 'pageApps', 'pageVersions',
+        'pageRoadmap', 'pageStatus', 'pageLegal',
+      ];
+      const merged = {};
+      keys.forEach((k) => {
+        merged[k] = Math.max(Number(ciTraffic[k]) || 0, Number(liveTraffic[k]) || 0);
+      });
+      return merged;
+    }
+
+    function getMergedRecent5MinBuckets() {
+      const ciBuckets = (statusFeed && statusFeed.analytics && Array.isArray(statusFeed.analytics.recentBuckets))
+        ? statusFeed.analytics.recentBuckets
+        : [];
+      const ciByKey = new Map(ciBuckets.map((b) => [b.bucketKey, b]));
+      const liveList = Array.isArray(latestActivityBuckets) && latestActivityBuckets.length > 0
+        ? latestActivityBuckets
+        : ciBuckets;
+
+      return liveList.map((b) => {
+        const ci = ciByKey.get(b.bucketKey) || {};
+        return {
+          bucketKey: b.bucketKey,
+          iso: b.bucketIso || ci.bucketIso || new Date().toISOString(),
+          totalEvents: Math.max(Number(b.totalEvents) || 0, Number(ci.totalEvents) || 0),
+          pageViews: Math.max(Number(b.pageViews) || 0, Number(ci.pageViews) || 0),
+          streamPlays: Math.max(Number(b.streamPlays) || 0, Number(ci.streamPlays) || 0),
+          downloads: Math.max(Number(b.downloads) || 0, Number(ci.downloads) || 0),
+          signIns: Math.max(Number(b.signIns) || 0, Number(ci.signIns) || 0),
+          activeSessions: Math.max(Number(b.activeSessions) || 0, Number(ci.activeSessions) || 0),
+        };
+      });
+    }
+
+    function getEffectiveActivitySeries() {
+      const timeframeEl = document.getElementById('rtActivityTimeframe');
+      const timeframe = timeframeEl ? timeframeEl.value : '1h';
+      const recent5m = getMergedRecent5MinBuckets();
+
+      if (timeframe !== '24h') {
+        return recent5m;
+      }
+
+      const hourlyArchived = (statusFeed && statusFeed.analytics && Array.isArray(statusFeed.analytics.hourlyBuckets))
+        ? statusFeed.analytics.hourlyBuckets
+        : [];
+      const hourMap = new Map();
+      hourlyArchived.forEach((h) => {
+        if (!h || !h.hourIso) return;
+        hourMap.set(h.hourIso, {
+          iso: h.hourIso,
+          totalEvents: Number(h.totalEvents) || 0,
+          pageViews: Number(h.pageViews) || 0,
+          streamPlays: Number(h.streamPlays) || 0,
+          downloads: Number(h.downloads) || 0,
+          signIns: Number(h.signIns) || 0,
+          activeSessions: Number(h.activeSessions) || 0,
+        });
+      });
+
+      const liveByHour = new Map();
+      recent5m.forEach((b) => {
+        const hourIso = String(b.iso || '').slice(0, 13) + ':00:00.000Z';
+        if (hourIso.length < 20) return;
+        const curr = liveByHour.get(hourIso) || {
+          iso: hourIso,
+          totalEvents: 0,
+          pageViews: 0,
+          streamPlays: 0,
+          downloads: 0,
+          signIns: 0,
+          activeSessions: 0,
+        };
+        curr.totalEvents += b.totalEvents;
+        curr.pageViews += b.pageViews;
+        curr.streamPlays += b.streamPlays;
+        curr.downloads += b.downloads;
+        curr.signIns += b.signIns;
+        curr.activeSessions = Math.max(curr.activeSessions, b.activeSessions);
+        liveByHour.set(hourIso, curr);
+      });
+
+      liveByHour.forEach((fresh, hourIso) => {
+        const old = hourMap.get(hourIso) || {
+          iso: hourIso,
+          totalEvents: 0,
+          pageViews: 0,
+          streamPlays: 0,
+          downloads: 0,
+          signIns: 0,
+          activeSessions: 0,
+        };
+        hourMap.set(hourIso, {
+          iso: hourIso,
+          totalEvents: Math.max(old.totalEvents, fresh.totalEvents),
+          pageViews: Math.max(old.pageViews, fresh.pageViews),
+          streamPlays: Math.max(old.streamPlays, fresh.streamPlays),
+          downloads: Math.max(old.downloads, fresh.downloads),
+          signIns: Math.max(old.signIns, fresh.signIns),
+          activeSessions: Math.max(old.activeSessions, fresh.activeSessions),
+        });
+      });
+
+      const list = Array.from(hourMap.values()).sort((a, b) => a.iso.localeCompare(b.iso)).slice(-24);
+      return list.length >= 2 ? list : recent5m;
+    }
+
+    function renderRealtimeVisitorsSpark(buckets) {
+      const svg = document.getElementById('rtVisitorsSpark');
+      if (!svg) return;
+      const raw = (Array.isArray(buckets) ? buckets : []).map((b) => Number(b.totalEvents || b.activeSessions || 0));
+      const vals = raw.length === 0 ? [0, 0] : raw.length === 1 ? [raw[0], raw[0]] : raw;
+      const min = Math.min(...vals);
+      const max = Math.max(...vals);
+      const span = max - min;
+
+      const pts = vals.map((v, idx) => {
+        const x = 3 + (idx / Math.max(1, vals.length - 1)) * 106;
+        const y = span === 0 ? 31 : 7 + 27 * (1 - (v - min) / span);
+        return { x, y };
+      });
+
+      let lineD = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+      for (let i = 0; i < pts.length - 1; i += 1) {
+        const midX = ((pts[i].x + pts[i + 1].x) / 2).toFixed(1);
+        const midY = ((pts[i].y + pts[i + 1].y) / 2).toFixed(1);
+        lineD += ` Q ${pts[i].x.toFixed(1)} ${pts[i].y.toFixed(1)}, ${midX} ${midY}`;
+      }
+      const last = pts[pts.length - 1];
+      lineD += ` L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
+      const areaD = `${lineD} L ${last.x.toFixed(1)} 42 L ${pts[0].x.toFixed(1)} 42 Z`;
+
+      svg.innerHTML = `
+        <defs>
+          <linearGradient id="rtSparkFillGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#ec4899" stop-opacity="0.45" />
+            <stop offset="100%" stop-color="#ec4899" stop-opacity="0.02" />
+          </linearGradient>
+        </defs>
+        <path d="${areaD}" fill="url(#rtSparkFillGrad)" />
+        <path d="${lineD}" fill="none" stroke="#ec4899" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />
+      `;
+    }
+
+    function renderTopTrafficKpis() {
+      const traffic = getEffectiveTrafficMetrics();
+      const buckets5m = getMergedRecent5MinBuckets();
+      const combined = P.mergeCombinedMetrics(latestFsMetrics, ghSummary, statusFeed);
+
+      const latestBucket = buckets5m.length > 0 ? buckets5m[buckets5m.length - 1] : null;
+      const activeVisitors = latestBucket ? Number(latestBucket.activeSessions || 0) : 0;
+      const prevHalf = buckets5m.slice(0, Math.floor(buckets5m.length / 2));
+      const currHalf = buckets5m.slice(Math.floor(buckets5m.length / 2));
+      const prevSessions = prevHalf.reduce((s, b) => s + (Number(b.activeSessions) || 0), 0);
+      const currSessions = currHalf.reduce((s, b) => s + (Number(b.activeSessions) || 0), 0);
+
+      const visitorsEl = document.getElementById('rtVisitorsVal');
+      const visitorsDeltaEl = document.getElementById('rtVisitorsDelta');
+      if (visitorsEl) visitorsEl.textContent = formatCompactTrafficNum(activeVisitors);
+      if (visitorsDeltaEl) {
+        if (prevSessions > 0) {
+          const pct = Math.round(((currSessions - prevSessions) / prevSessions) * 100);
+          visitorsDeltaEl.className = `rt-kpi-delta ${pct >= 0 ? 'up' : 'down'}`;
+          visitorsDeltaEl.innerHTML = `<i class="fas fa-caret-${pct >= 0 ? 'up' : 'down'}"></i> ${pct >= 0 ? '+' : ''}${pct}% vs. prior 30m`;
+        } else {
+          visitorsDeltaEl.className = 'rt-kpi-delta';
+          visitorsDeltaEl.textContent = currSessions > 0 ? `${currSessions} active in past hour` : 'Live 5-min active window';
+        }
+      }
+      renderRealtimeVisitorsSpark(buckets5m);
+
+      const uniqueUsers = Math.max(Number(combined.totalUsers) || 0, Number(traffic.uniqueSessions) || 0);
+      const uniqueEl = document.getElementById('rtUniqueUsersVal');
+      const uniqueDeltaEl = document.getElementById('rtUniqueUsersDelta');
+      if (uniqueEl) uniqueEl.textContent = uniqueUsers > 0 ? formatCompactTrafficNum(uniqueUsers) : '0';
+      if (uniqueDeltaEl) {
+        const engaged = Number(traffic.engagedSessions) || 0;
+        if (engaged > 0 && uniqueUsers > 0) {
+          const engPct = Math.round((engaged / Math.max(1, Number(traffic.uniqueSessions) || uniqueUsers)) * 100);
+          uniqueDeltaEl.className = 'rt-kpi-delta up';
+          uniqueDeltaEl.innerHTML = `<i class="fas fa-caret-up"></i> ${engPct}% engaged (${P.formatNumber(engaged)})`;
+        } else {
+          uniqueDeltaEl.className = 'rt-kpi-delta';
+          uniqueDeltaEl.textContent = `${P.formatNumber(combined.signedInUsers)} cloud • ${P.formatNumber(combined.guestUsers)} guest`;
+        }
+      }
+
+      const pageViews = Number(traffic.pageViews) || 0;
+      const hourViews = buckets5m.reduce((s, b) => s + (Number(b.pageViews) || 0), 0);
+      const pvEl = document.getElementById('rtPageViewsVal');
+      const pvDeltaEl = document.getElementById('rtPageViewsDelta');
+      if (pvEl) pvEl.textContent = formatCompactTrafficNum(pageViews);
+      if (pvDeltaEl) {
+        if (hourViews > 0) {
+          pvDeltaEl.className = 'rt-kpi-delta up';
+          pvDeltaEl.innerHTML = `<i class="fas fa-caret-up"></i> +${P.formatNumber(hourViews)} past hour`;
+        } else {
+          pvDeltaEl.className = 'rt-kpi-delta';
+          pvDeltaEl.textContent = `${P.formatNumber(traffic.streamPlays)} stream plays`;
+        }
+      }
+
+      const bouncePct = P.computeBounceRatePct(traffic);
+      const bounceEl = document.getElementById('rtBounceRateVal');
+      const bounceDeltaEl = document.getElementById('rtBounceRateDelta');
+      if (bounceEl) bounceEl.textContent = bouncePct == null ? '--' : `${bouncePct.toFixed(1)}%`;
+      if (bounceDeltaEl) {
+        if (bouncePct == null) {
+          bounceDeltaEl.className = 'rt-kpi-delta';
+          bounceDeltaEl.textContent = 'Awaiting session telemetry';
+        } else {
+          const healthyLow = bouncePct <= 50;
+          bounceDeltaEl.className = `rt-kpi-delta ${healthyLow ? 'up' : 'down'}`;
+          bounceDeltaEl.innerHTML = `<i class="fas fa-caret-${healthyLow ? 'down' : 'up'}"></i> ${P.formatNumber(traffic.engagedSessions)} / ${P.formatNumber(traffic.uniqueSessions)} multi-step`;
+        }
+      }
+
+      const metaEl = document.getElementById('rtTotalTrackedEventsMeta');
+      if (metaEl) {
+        metaEl.textContent = `${P.formatNumber(traffic.totalEvents)} tracked live events`;
+      }
+
+      const syncBadgeText = document.getElementById('rtSyncStateText');
+      if (syncBadgeText) {
+        if (latestTrafficMetrics && Number(latestTrafficMetrics.totalEvents) > 0) {
+          syncBadgeText.textContent = 'Live Firestore Connected';
+        } else if (statusFeed && statusFeed.analytics && statusFeed.analytics.syncedAt) {
+          syncBadgeText.textContent = `Synced ${new Date(statusFeed.analytics.syncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+        } else {
+          syncBadgeText.textContent = 'Live Firestore Sync';
+        }
+      }
+    }
+
+    function renderTopPagesCard() {
+      const listEl = document.getElementById('rtTopPagesList');
+      const modeEl = document.getElementById('rtTopPagesMode');
+      if (!listEl) return;
+      const mode = modeEl ? modeEl.value : 'views';
+      const traffic = getEffectiveTrafficMetrics();
+
+      const routes = [
+        { path: '/', label: 'Home Portal', views: Number(traffic.pageHome) || 0 },
+        { path: '/WEB/', label: 'Live Player', views: Number(traffic.pageWeb) || 0 },
+        { path: '/APPs/', label: 'Downloads', views: Number(traffic.pageApps) || 0 },
+        { path: '/Status/', label: 'Status Hub', views: Number(traffic.pageStatus) || 0 },
+        { path: '/APPs/V/', label: 'All Versions', views: Number(traffic.pageVersions) || 0 },
+        { path: '/RoadMap/', label: 'RoadMap', views: Number(traffic.pageRoadmap) || 0 },
+        { path: '/Legal/', label: 'Privacy & Terms', views: Number(traffic.pageLegal) || 0 },
+      ].sort((a, b) => (b.views - a.views) || a.path.localeCompare(b.path));
+
+      const totalRouteViews = routes.reduce((acc, r) => acc + r.views, 0);
+      const maxViews = Math.max(1, routes[0] ? routes[0].views : 1);
+
+      listEl.innerHTML = routes.map((r) => {
+        const sharePct = totalRouteViews > 0 ? Math.round((r.views / totalRouteViews) * 100) : 0;
+        const barPct = totalRouteViews > 0
+          ? (r.views > 0 ? clamp(Math.round((r.views / maxViews) * 100), 5, 100) : 0)
+          : 0;
+        const statText = mode === 'share'
+          ? `${sharePct}%`
+          : formatCompactTrafficNum(r.views);
+
+        return `
+          <div class="rt-page-item">
+            <div class="rt-page-meta">
+              <span class="rt-page-route">${esc(r.path)}<small>${esc(r.label)}</small></span>
+              <span class="rt-page-stat">${esc(statText)}</span>
+            </div>
+            <div class="rt-page-bar-track">
+              <div class="rt-page-bar-fill" style="width:${barPct}%;"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function getVisibleEventSeries() {
+      const modeEl = document.getElementById('rtActivitySeriesMode');
+      const mode = modeEl ? modeEl.value : 'all';
+      if (mode === 'events') {
+        return RT_SERIES_DEFS.filter((s) => s.key !== 'totalEvents');
+      }
+      if (mode === 'streams') {
+        return RT_SERIES_DEFS.filter((s) => s.key === 'pageViews' || s.key === 'streamPlays');
+      }
+      return RT_SERIES_DEFS;
+    }
+
+    function drawSmoothSpline(ctx, points) {
+      if (!points || points.length === 0) return;
+      ctx.moveTo(points[0].x, points[0].y);
+      if (points.length === 1) {
+        ctx.lineTo(points[0].x, points[0].y);
+        return;
+      }
+      for (let i = 0; i < points.length - 1; i += 1) {
+        const p0 = points[i];
+        const p1 = points[i + 1];
+        const midX = (p0.x + p1.x) / 2;
+        const midY = (p0.y + p1.y) / 2;
+        ctx.quadraticCurveTo(p0.x, p0.y, midX, midY);
+      }
+      const last = points[points.length - 1];
+      ctx.lineTo(last.x, last.y);
+    }
+
+    function drawEventActivityChart() {
+      const canvas = document.getElementById('rtEventActivityCanvas');
+      const wrap = document.getElementById('rtEventChartWrap');
+      const emptyPill = document.getElementById('rtEventEmptyPill');
+      const windowLbl = document.getElementById('rtActivityWindowLabel');
+      const timeframeEl = document.getElementById('rtActivityTimeframe');
+      if (!canvas || !wrap) return;
+
+      if (windowLbl && timeframeEl) {
+        windowLbl.textContent = timeframeEl.value === '24h' ? '(Last 24h)' : '(Past Hour)';
+      }
+
+      const ctx = canvas.getContext('2d');
+      const width = wrap.clientWidth || 620;
+      const height = wrap.clientHeight || 248;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+
+      const rawBuckets = getEffectiveActivitySeries();
+      const series = rawBuckets.length === 1 ? [rawBuckets[0], rawBuckets[0]] : rawBuckets;
+      const visibleDefs = getVisibleEventSeries();
+      rtHoverPoints = [];
+
+      if (series.length === 0) {
+        if (emptyPill) emptyPill.hidden = false;
+        return;
+      }
+
+      const maxDataVal = Math.max(
+        0,
+        ...series.flatMap((b) => visibleDefs.map((def) => Number(b[def.key]) || 0))
+      );
+      if (emptyPill) emptyPill.hidden = maxDataVal > 0;
+
+      const yAxisMax = maxDataVal <= 5
+        ? Math.max(5, maxDataVal)
+        : Math.ceil((maxDataVal * 1.18) / 5) * 5;
+
+      const pad = { top: 18, right: 16, bottom: 28, left: 38 };
+      const plotW = Math.max(80, width - pad.left - pad.right);
+      const plotH = Math.max(80, height - pad.top - pad.bottom);
+
+      // Horizontal Grid + Left Y-axis ticks
+      ctx.font = '600 10.5px "Plus Jakarta Sans", sans-serif';
+      const ticks = 5;
+      for (let i = 0; i <= ticks; i += 1) {
+        const y = pad.top + (plotH * i) / ticks;
+        ctx.strokeStyle = i === ticks ? 'rgba(148,163,184,0.22)' : 'rgba(148,163,184,0.10)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(width - pad.right, y);
+        ctx.stroke();
+
+        const tickVal = Math.round(yAxisMax * (1 - i / ticks));
+        ctx.fillStyle = '#94a3b8';
+        ctx.textAlign = 'right';
+        ctx.fillText(formatCompactTrafficNum(tickVal), pad.left - 8, y + 3.5);
+      }
+
+      // Compute coordinates per bucket
+      const xStep = plotW / Math.max(1, series.length - 1);
+      series.forEach((b, idx) => {
+        const x = pad.left + xStep * idx;
+        const tsMs = Date.parse(b.iso);
+        const timeStr = Number.isFinite(tsMs)
+          ? new Date(tsMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+          : '--:--';
+        const coords = {};
+        visibleDefs.forEach((def) => {
+          const val = Number(b[def.key]) || 0;
+          coords[def.key] = pad.top + plotH - (val / Math.max(1, yAxisMax)) * plotH;
+        });
+        rtHoverPoints.push({ x, bucket: b, timeStr, coords });
+      });
+
+      // X-axis labels (up to 6 evenly spaced timestamps)
+      ctx.fillStyle = '#94a3b8';
+      ctx.textAlign = 'center';
+      const labelStep = Math.max(1, Math.ceil(series.length / 6));
+      rtHoverPoints.forEach((pt, idx) => {
+        if (idx === 0 || idx === series.length - 1 || idx % labelStep === 0) {
+          ctx.fillText(pt.timeStr, clamp(pt.x, pad.left + 16, width - pad.right - 16), height - 8);
+        }
+      });
+
+      // Draw area + neon curves from smallest/backmost series forward
+      const drawOrder = [...visibleDefs].reverse();
+      drawOrder.forEach((def) => {
+        const pts = rtHoverPoints.map((hp) => ({ x: hp.x, y: hp.coords[def.key] }));
+        const areaGrad = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
+        areaGrad.addColorStop(0, def.fillTop);
+        areaGrad.addColorStop(1, 'rgba(5, 8, 22, 0.01)');
+
+        ctx.save();
+        ctx.beginPath();
+        drawSmoothSpline(ctx, pts);
+        ctx.lineTo(pts[pts.length - 1].x, pad.top + plotH);
+        ctx.lineTo(pts[0].x, pad.top + plotH);
+        ctx.closePath();
+        ctx.fillStyle = areaGrad;
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        ctx.beginPath();
+        drawSmoothSpline(ctx, pts);
+        ctx.strokeStyle = def.color;
+        ctx.lineWidth = def.key === 'totalEvents' ? 2.6 : 2.1;
+        ctx.shadowColor = def.color;
+        ctx.shadowBlur = def.key === 'totalEvents' ? 12 : 7;
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      // Active Hover Crosshair + Glowing Node Dots
+      if (rtHoverIndex >= 0 && rtHoverIndex < rtHoverPoints.length) {
+        const active = rtHoverPoints[rtHoverIndex];
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.48)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(active.x, pad.top);
+        ctx.lineTo(active.x, pad.top + plotH);
+        ctx.stroke();
+
+        visibleDefs.forEach((def) => {
+          const cy = active.coords[def.key];
+          ctx.beginPath();
+          ctx.arc(active.x, cy, 4.8, 0, Math.PI * 2);
+          ctx.fillStyle = def.color;
+          ctx.shadowColor = def.color;
+          ctx.shadowBlur = 12;
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(active.x, cy, 2.2, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.shadowBlur = 0;
+          ctx.fill();
+        });
+        ctx.restore();
+      }
+    }
+
+    function bindEventActivityHover() {
+      const canvas = document.getElementById('rtEventActivityCanvas');
+      const tooltip = document.getElementById('rtEventTooltip');
+      const wrap = document.getElementById('rtEventChartWrap');
+      if (!canvas || !tooltip || !wrap) return;
+
+      function handlePointer(clientX) {
+        if (rtHoverPoints.length === 0) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = clientX - rect.left;
+        let closestIdx = 0;
+        let minDist = Infinity;
+        rtHoverPoints.forEach((pt, idx) => {
+          const dist = Math.abs(pt.x - x);
+          if (dist < minDist) {
+            minDist = dist;
+            closestIdx = idx;
+          }
+        });
+
+        rtHoverIndex = closestIdx;
+        drawEventActivityChart();
+
+        const target = rtHoverPoints[closestIdx];
+        const b = target.bucket;
+        const rowsHtml = RT_SERIES_DEFS.map((def) => `
+          <div class="rt-tip-row">
+            <span class="rt-tip-label"><i class="rt-legend-dot" style="background:${def.color};color:${def.color};"></i>${esc(def.label)}</span>
+            <strong>${P.formatNumber(b[def.key] || 0)}</strong>
+          </div>
+        `).join('');
+
+        tooltip.innerHTML = `
+          <div class="rt-tip-head">
+            <span>Event Pulse</span>
+            <span>@ ${esc(target.timeStr)}</span>
+          </div>
+          ${rowsHtml}
+        `;
+
+        const visibleDefs = getVisibleEventSeries();
+        const anchorY = visibleDefs.length > 0 ? target.coords[visibleDefs[0].key] : 70;
+        tooltip.style.left = `${clamp(target.x, 96, Math.max(96, rect.width - 96))}px`;
+        tooltip.style.top = `${clamp(anchorY, 96, Math.max(96, rect.height - 20))}px`;
+        tooltip.classList.add('visible');
+      }
+
+      canvas.addEventListener('mousemove', (e) => handlePointer(e.clientX));
+      canvas.addEventListener('touchstart', (e) => {
+        if (e.touches && e.touches[0]) handlePointer(e.touches[0].clientX);
+      }, { passive: true });
+      canvas.addEventListener('mouseleave', () => {
+        rtHoverIndex = -1;
+        tooltip.classList.remove('visible');
+        drawEventActivityChart();
+      });
+    }
+
+    function renderRealtimeTrafficDashboard() {
+      renderTopTrafficKpis();
+      renderTopPagesCard();
+      drawEventActivityChart();
+    }
+
     async function runLiveProbes() {
       browserProbeResults.clear();
       renderServiceCards();
@@ -1714,23 +2388,31 @@
     }
 
     async function refreshAllFeeds(forceGh) {
-      const [gh, feed, streams] = await Promise.all([
+      const [gh, feed, streams, fsTraffic, fsBuckets] = await Promise.all([
         P.fetchGitHubReleasesSummary({ force: Boolean(forceGh) }),
         P.fetchStatusFeed(),
         P.fetchStreamStatusFeed(),
+        P.fetchTrafficMetrics(),
+        P.fetchRecentActivityBuckets(12),
       ]);
       ghSummary = gh;
       statusFeed = feed;
       streamFeed = streams;
+      if (fsTraffic) latestTrafficMetrics = fsTraffic;
+      if (Array.isArray(fsBuckets) && fsBuckets.length > 0) latestActivityBuckets = fsBuckets;
       renderUptimeAndIncidents();
       drawTelemetryChart();
       renderStreamTelemetry();
       renderServiceCards();
       renderAnalytics();
+      renderRealtimeTrafficDashboard();
       if (selectedHub) populateLocationPopup(selectedHub);
     }
 
     document.getElementById('telemetryRange').addEventListener('change', drawTelemetryChart);
+    document.getElementById('rtActivitySeriesMode').addEventListener('change', drawEventActivityChart);
+    document.getElementById('rtActivityTimeframe').addEventListener('change', drawEventActivityChart);
+    document.getElementById('rtTopPagesMode').addEventListener('change', renderTopPagesCard);
     document.getElementById('globalNetworkView').addEventListener('change', (e) => {
       mapScope = e.target.value;
       const subEl = document.getElementById('globalNetworkSub');
@@ -1752,12 +2434,14 @@
     });
 
     bindChartHover();
+    bindEventActivityHover();
     initMapStaticLayers();
     resizeGlobalMapCanvas();
     requestAnimationFrame(drawGlobalMapFrame);
 
     window.addEventListener('resize', () => {
       drawTelemetryChart();
+      drawEventActivityChart();
       resizeGlobalMapCanvas();
       if (selectedHub) populateLocationPopup(selectedHub);
     });
@@ -1765,9 +2449,12 @@
     if (typeof ResizeObserver === 'function') {
       const ro = new ResizeObserver(() => {
         drawTelemetryChart();
+        drawEventActivityChart();
         resizeGlobalMapCanvas();
       });
       ro.observe(document.getElementById('telemetryChartWrap'));
+      const rtWrap = document.getElementById('rtEventChartWrap');
+      if (rtWrap) ro.observe(rtWrap);
       if (mapStageEl) ro.observe(mapStageEl);
     }
 
@@ -1777,9 +2464,21 @@
     P.subscribeLiveMetrics((fsMetrics) => {
       latestFsMetrics = fsMetrics;
       renderAnalytics();
+      renderTopTrafficKpis();
       if (selectedHub && selectedHub.extraMode === 'users') {
         populateLocationPopup(selectedHub);
       }
+    });
+
+    P.subscribeTrafficMetrics((traffic) => {
+      latestTrafficMetrics = traffic;
+      renderRealtimeTrafficDashboard();
+    });
+
+    P.subscribeRecentActivityBuckets(12, (buckets) => {
+      latestActivityBuckets = buckets;
+      renderTopTrafficKpis();
+      drawEventActivityChart();
     });
   })();
 </script>

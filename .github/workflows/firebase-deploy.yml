@@ -1,0 +1,94 @@
+# Firebase Hosting & Firestore Rules Deployment (authored & maintained with @ABsUP)
+name: "🔥 ADMxTV // ABxAG Firebase & Rules Deploy"
+run-name: "🔥 ABxAG FIREBASE • ${{ github.ref_name }} • HOSTING & RULES"
+
+on:
+  push:
+    branches:
+      - AB
+      - main
+      - master
+    paths:
+      - "public/**"
+      - "firestore.rules"
+      - "firebase.json"
+      - "firebase-blueprint.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "firebase-live-${{ github.ref }}"
+  cancel-in-progress: false
+
+jobs:
+  firebase-deploy:
+    name: 🔥 01 // VALIDATE & DEPLOY FIREBASE
+    runs-on: ubuntu-latest
+    steps:
+      - name: ⏱️ Mark deploy start timestamp
+        id: timer
+        run: echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: 📥 Checkout repository
+        uses: actions/checkout@v4
+
+      - name: 🟢 Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 🔍 Validate Firebase JSON & Blueprint Schemas
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('firebase.json', 'utf8'))"
+          node -e "JSON.parse(require('fs').readFileSync('firebase-blueprint.json', 'utf8'))"
+          node -e "JSON.parse(require('fs').readFileSync('public/firebase-config.example.json', 'utf8'))"
+
+      - name: 🔐 Inject Firebase Web API Key for Hosting stage (if configured)
+        env:
+          FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
+        run: |
+          if [ -n "$FIREBASE_WEB_API_KEY" ]; then
+            node -e "
+              const fs = require('fs');
+              const key = String(process.env.FIREBASE_WEB_API_KEY || '').trim();
+              if (!/^AIza[0-9A-Za-z_-]{20,}$/.test(key)) {
+                console.log('::warning::FIREBASE_WEB_API_KEY is invalid; skipping runtime injection.');
+                process.exit(0);
+              }
+              const cfg = JSON.parse(fs.readFileSync('public/firebase-config.example.json', 'utf8'));
+              cfg.apiKey = key;
+              fs.writeFileSync('public/firebase-config.json', JSON.stringify(cfg, null, 2) + '\n');
+            "
+          fi
+
+      - name: 🛡️ Deploy Firestore Security Rules & Firebase Hosting
+        if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          npm install -g firebase-tools@13
+          SA_FILE="$(mktemp)"
+          printf '%s' "$FIREBASE_SA" > "$SA_FILE"
+          export GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE"
+          firebase deploy --project gen-lang-client-0569752142 --only firestore:rules,hosting --non-interactive
+          rm -f "$SA_FILE"
+
+      - name: 🧹 Remove temporary staged firebase-config.json
+        if: ${{ always() }}
+        run: rm -f public/firebase-config.json
+
+      - name: 📊 Publish ABxAG Firebase deployment telemetry (@ABsUP)
+        if: ${{ always() }}
+        continue-on-error: true
+        env:
+          SA_CONFIGURED: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+          FB_CONFIGURED: ${{ secrets.FIREBASE_WEB_API_KEY != '' }}
+        run: |
+          node .github/scripts/abxag-workflow-ui.js \
+            --mode=firebase-deploy \
+            --status="${{ job.status }}" \
+            --started="${{ steps.timer.outputs.started }}" \
+            --channel="live" \
+            --rules="true"

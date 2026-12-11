@@ -482,4 +482,151 @@ test("AI knowledge pool and index enforce strict schema, non-listing, +1 hit inc
   await assertFails(indexRef.delete());
 });
 
+test("Traffic metrics doc allows get and +1 increments while blocking list, delete, decrements, bulk jumps, and ghost fields", async () => {
+  const guestDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const trafficRef = guestDb.collection("traffic_metrics").doc("live");
+  const t1 = new Date(Date.now() - 4000);
+
+  await assertSucceeds(
+    trafficRef.set({
+      pageViews: 1,
+      uniqueSessions: 1,
+      engagedSessions: 0,
+      streamPlays: 0,
+      downloads: 0,
+      signIns: 0,
+      totalEvents: 1,
+      pageHome: 0,
+      pageWeb: 0,
+      pageApps: 0,
+      pageVersions: 0,
+      pageRoadmap: 0,
+      pageStatus: 1,
+      pageLegal: 0,
+      updatedAt: t1,
+    })
+  );
+
+  await assertSucceeds(trafficRef.get());
+  await assertFails(guestDb.collection("traffic_metrics").get());
+  await assertFails(guestDb.collection("traffic_metrics").doc("other").get());
+
+  // Valid +1 update for StreamPlay + engagedSessions + pageWeb
+  await assertSucceeds(
+    aliceDb.collection("traffic_metrics").doc("live").update({
+      pageViews: 2,
+      engagedSessions: 1,
+      streamPlays: 1,
+      totalEvents: 2,
+      pageWeb: 1,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject bulk jump (+25)
+  await assertFails(
+    trafficRef.update({
+      pageViews: 27,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Reject decrement
+  await assertFails(
+    trafficRef.update({
+      pageViews: 1,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Reject ghost field & future timestamp
+  await assertFails(
+    trafficRef.update({
+      ghostMetric: 1,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    trafficRef.update({
+      signIns: 1,
+      updatedAt: new Date(Date.now() + 60000),
+    })
+  );
+
+  // Reject deletion
+  await assertFails(trafficRef.delete());
+});
+
+test("Activity buckets enforce deterministic bucketId regex, immutable keys, +1 increments, non-listing, and no deletion", async () => {
+  const guestDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const validBucketId = "b_202612110845";
+  const bucketRef = guestDb.collection("activity_buckets").doc(validBucketId);
+  const t1 = new Date(Date.now() - 4000);
+
+  await assertSucceeds(
+    bucketRef.set({
+      bucketKey: validBucketId,
+      bucketIso: "2026-12-11T08:45:00.000Z",
+      totalEvents: 1,
+      pageViews: 1,
+      streamPlays: 0,
+      downloads: 0,
+      signIns: 0,
+      activeSessions: 1,
+      updatedAt: t1,
+    })
+  );
+
+  await assertSucceeds(bucketRef.get());
+  await assertFails(guestDb.collection("activity_buckets").get());
+  await assertFails(guestDb.collection("activity_buckets").doc("bad_bucket").get());
+
+  // Reject mismatched bucketKey or invalid ISO format
+  await assertFails(
+    guestDb.collection("activity_buckets").doc("b_202612110850").set({
+      bucketKey: validBucketId,
+      bucketIso: "2026-12-11T08:50:00.000Z",
+      totalEvents: 1,
+      pageViews: 1,
+      streamPlays: 0,
+      downloads: 0,
+      signIns: 0,
+      activeSessions: 1,
+      updatedAt: t1,
+    })
+  );
+
+  // Valid +1 update for StreamPlay & Sign-In
+  await assertSucceeds(
+    aliceDb.collection("activity_buckets").doc(validBucketId).update({
+      totalEvents: 2,
+      streamPlays: 1,
+      signIns: 1,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject immutable bucketKey/bucketIso mutation
+  await assertFails(
+    bucketRef.update({
+      bucketIso: "2026-12-11T09:00:00.000Z",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Reject bulk jump
+  await assertFails(
+    bucketRef.update({
+      pageViews: 10,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Reject deletion
+  await assertFails(bucketRef.delete());
+});
+
+
 

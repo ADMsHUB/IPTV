@@ -1804,6 +1804,172 @@ async function incrementTelemetryCounters(deltas) {
   } catch (_) {}
 }
 
+const EMPTY_TRAFFIC_METRICS = {
+  pageViews: 0,
+  uniqueSessions: 0,
+  engagedSessions: 0,
+  streamPlays: 0,
+  downloads: 0,
+  signIns: 0,
+  totalEvents: 0,
+  pageHome: 0,
+  pageWeb: 0,
+  pageApps: 0,
+  pageVersions: 0,
+  pageRoadmap: 0,
+  pageStatus: 0,
+  pageLegal: 0,
+};
+
+const EMPTY_ACTIVITY_BUCKET = {
+  totalEvents: 0,
+  pageViews: 0,
+  streamPlays: 0,
+  downloads: 0,
+  signIns: 0,
+  activeSessions: 0,
+};
+
+function getUtcBucketInfo(dateInput = new Date()) {
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  const year = d.getUTCFullYear();
+  const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  const hour = String(d.getUTCHours()).padStart(2, '0');
+  const min5 = String(Math.floor(d.getUTCMinutes() / 5) * 5).padStart(2, '0');
+  return {
+    bucketKey: `b_${year}${month}${day}${hour}${min5}`,
+    bucketIso: `${year}-${month}-${day}T${hour}:${min5}:00.000Z`,
+  };
+}
+
+let lastStreamPlayEventKey = '';
+let lastStreamPlayEventTs = 0;
+
+async function trackWebTrafficEvent(eventType, meta = {}) {
+  try {
+    const ready = await ensureFirebaseInitialized();
+    if (!ready || !fbDb || !fbSdk) return false;
+    const { fsMod } = fbSdk;
+    const bucketInfo = getUtcBucketInfo(new Date());
+
+    if (eventType === 'page_view') {
+      const pvKey = `admxtv_pv_v1_web_${bucketInfo.bucketKey}`;
+      if (sessionStorage.getItem(pvKey)) return false;
+      sessionStorage.setItem(pvKey, '1');
+    } else if (eventType === 'stream_play') {
+      const streamKey = String(meta.channelUrl || meta.channelName || 'stream');
+      const now = Date.now();
+      if (streamKey === lastStreamPlayEventKey && now - lastStreamPlayEventTs < 15000) {
+        return false;
+      }
+      lastStreamPlayEventKey = streamKey;
+      lastStreamPlayEventTs = now;
+    } else if (eventType === 'sign_in') {
+      const signKey = `admxtv_signin_ev_v1_${meta.uid || 'user'}`;
+      if (sessionStorage.getItem(signKey)) return false;
+      sessionStorage.setItem(signKey, '1');
+    }
+
+    const tDelta = { totalEvents: 1 };
+    const bDelta = { totalEvents: 1 };
+
+    if (!sessionStorage.getItem('admxtv_session_started_v1')) {
+      sessionStorage.setItem('admxtv_session_started_v1', '1');
+      tDelta.uniqueSessions = 1;
+    }
+
+    const prevEvents = Number(sessionStorage.getItem('admxtv_session_events_v1') || 0);
+    sessionStorage.setItem('admxtv_session_events_v1', String(prevEvents + 1));
+    if (prevEvents >= 1 && !sessionStorage.getItem('admxtv_session_engaged_v1')) {
+      sessionStorage.setItem('admxtv_session_engaged_v1', '1');
+      tDelta.engagedSessions = 1;
+    }
+
+    if (sessionStorage.getItem('admxtv_active_bucket_v1') !== bucketInfo.bucketKey) {
+      sessionStorage.setItem('admxtv_active_bucket_v1', bucketInfo.bucketKey);
+      bDelta.activeSessions = 1;
+    }
+
+    if (eventType === 'page_view') {
+      tDelta.pageViews = 1;
+      tDelta.pageWeb = 1;
+      bDelta.pageViews = 1;
+    } else if (eventType === 'stream_play') {
+      tDelta.streamPlays = 1;
+      bDelta.streamPlays = 1;
+    } else if (eventType === 'sign_in') {
+      tDelta.signIns = 1;
+      bDelta.signIns = 1;
+    } else if (eventType === 'download') {
+      tDelta.downloads = 1;
+      bDelta.downloads = 1;
+    }
+
+    const trafficRef = fsMod.doc(fbDb, 'traffic_metrics', 'live');
+    const bucketRef = fsMod.doc(fbDb, 'activity_buckets', bucketInfo.bucketKey);
+
+    try {
+      await fsMod.runTransaction(fbDb, async (tx) => {
+        const snap = await tx.get(trafficRef);
+        if (!snap.exists()) {
+          const initial = { ...EMPTY_TRAFFIC_METRICS, updatedAt: fsMod.serverTimestamp() };
+          Object.keys(tDelta).forEach((k) => {
+            if (k in EMPTY_TRAFFIC_METRICS) {
+              initial[k] = Math.min(1, Math.max(0, Number(tDelta[k]) || 0));
+            }
+          });
+          tx.set(trafficRef, initial);
+        } else {
+          const curr = snap.data() || {};
+          const patch = { updatedAt: fsMod.serverTimestamp() };
+          Object.keys(tDelta).forEach((k) => {
+            if (k in EMPTY_TRAFFIC_METRICS) {
+              const inc = Math.min(1, Math.max(0, Number(tDelta[k]) || 0));
+              if (inc > 0) patch[k] = (Number(curr[k]) || 0) + inc;
+            }
+          });
+          tx.update(trafficRef, patch);
+        }
+      });
+    } catch (_) {}
+
+    try {
+      await fsMod.runTransaction(fbDb, async (tx) => {
+        const snap = await tx.get(bucketRef);
+        if (!snap.exists()) {
+          const initial = {
+            bucketKey: bucketInfo.bucketKey,
+            bucketIso: bucketInfo.bucketIso,
+            ...EMPTY_ACTIVITY_BUCKET,
+            updatedAt: fsMod.serverTimestamp(),
+          };
+          Object.keys(bDelta).forEach((k) => {
+            if (k in EMPTY_ACTIVITY_BUCKET) {
+              initial[k] = Math.min(1, Math.max(0, Number(bDelta[k]) || 0));
+            }
+          });
+          tx.set(bucketRef, initial);
+        } else {
+          const curr = snap.data() || {};
+          const patch = { updatedAt: fsMod.serverTimestamp() };
+          Object.keys(bDelta).forEach((k) => {
+            if (k in EMPTY_ACTIVITY_BUCKET) {
+              const inc = Math.min(1, Math.max(0, Number(bDelta[k]) || 0));
+              if (inc > 0) patch[k] = (Number(curr[k]) || 0) + inc;
+            }
+          });
+          tx.update(bucketRef, patch);
+        }
+      });
+    } catch (_) {}
+
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 async function syncUserTelemetry(user) {
   if (!fbDb || !fbSdk) return;
   const { fsMod } = fbSdk;
@@ -1835,11 +2001,13 @@ async function syncUserTelemetry(user) {
       } else {
         await incrementTelemetryCounters({ signedInUsers: 1 });
       }
+      trackWebTrafficEvent('sign_in', { uid: user.uid });
     } else {
       await fsMod.updateDoc(userRef, {
         platform,
         lastSeenAt: fsMod.serverTimestamp(),
       });
+      trackWebTrafficEvent('sign_in', { uid: user.uid });
     }
   } catch (_) {}
 }
@@ -2099,6 +2267,7 @@ function switchChannelStatsPresence(ch) {
       });
       activeChannelStatsKey = targetKey;
       activeChannelStatsPlatformField = platformField;
+      trackWebTrafficEvent('stream_play', { channelUrl: ch.url, channelName: cleanName });
     } catch (_) {
       renderViewerStatsUi({ status: 'offline', message: 'Live counters offline' });
     }
@@ -7079,7 +7248,9 @@ async function init() {
   loadGlobalAiKnowledge();
   startEpgTicker();
   if (!window.AndroidADMxTV) {
-    ensureFirebaseInitialized();
+    ensureFirebaseInitialized().then((ready) => {
+      if (ready) trackWebTrafficEvent('page_view');
+    });
   }
   await loadPlaylists();
   renderUpNextQueue();

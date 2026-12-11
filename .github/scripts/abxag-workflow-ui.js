@@ -398,6 +398,17 @@ function handleStatusSummary(args) {
         `📦 **Downloads by Platform:** Android \`${p.android || 0}\` · Windows \`${p.windows || 0}\` · macOS \`${p.macos || 0}\` · Linux \`${p.linux || 0}\` · iOS \`${p.ios || 0}\` · Web \`${p.web || 0}\``
       );
     }
+
+    if (data.analytics && data.analytics.traffic) {
+      const t = data.analytics.traffic;
+      metrics.push({
+        label: 'Traffic Telemetry (@ABsUP)',
+        value: `Views \`${t.pageViews || 0}\` · Sessions \`${t.uniqueSessions || 0}\` · Streams \`${t.streamPlays || 0}\` · Sign-Ins \`${t.signIns || 0}\``,
+      });
+      notes.push(
+        `📊 **Hourly Firestore Sync (@ABsUP):** \`${t.totalEvents || 0}\` tracked events · \`${t.downloads || 0}\` portal download clicks`
+      );
+    }
   } else {
     rows.push({ col1: '📡 Endpoint Probe', col2: 'public/data/status.json', col3: badge(status) });
   }
