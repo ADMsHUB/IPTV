@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="public/assets/admxtv-logo.webp" alt="ADMxTV Official Logo" width="340" />
+[<img src="public/assets/admxtv-logo.webp" alt="ADMxTV Official Logo" width="340" />](https://admshub.github.io/IPTV/)
 
 # ADMxTV
 
