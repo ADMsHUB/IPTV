@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'v1.1.46-admxtv';
+const CACHE_VERSION = 'v1.1.47-admxtv';
 const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;
 const META_CACHE = 'admxtv-meta-v1';
@@ -111,8 +111,11 @@ function shouldBypassCache(request, url) {
     host === 'bid.onclckstr.com' ||
     host.endsWith('.onclckstr.com') ||
     host.endsWith('.sensitiveclick.com') ||
+    host === 'youradexchange.com' ||
+    host.endsWith('.youradexchange.com') ||
     host.endsWith('.bxcdn.net') ||
     url.pathname.includes('vast.php') ||
+    url.pathname.includes('select.php') ||
     url.pathname === '/vast' ||
     url.searchParams.has('spot_id') ||
     url.searchParams.has('idz') ||

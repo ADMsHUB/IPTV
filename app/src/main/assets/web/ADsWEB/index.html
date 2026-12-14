@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="admxtv-depth" content="1">
   <meta name="theme-color" content="#050816">
-  <meta http-equiv="Delegate-CH" content="Sec-CH-UA https://bid.onclckstr.com https://s.magsrv.com; Sec-CH-UA-Mobile https://bid.onclckstr.com https://s.magsrv.com; Sec-CH-UA-Arch https://bid.onclckstr.com https://s.magsrv.com; Sec-CH-UA-Model https://bid.onclckstr.com https://s.magsrv.com; Sec-CH-UA-Platform https://bid.onclckstr.com https://s.magsrv.com; Sec-CH-UA-Platform-Version https://bid.onclckstr.com https://s.magsrv.com; Sec-CH-UA-Bitness https://bid.onclckstr.com https://s.magsrv.com; Sec-CH-UA-Full-Version-List https://bid.onclckstr.com https://s.magsrv.com; Sec-CH-UA-Full-Version https://bid.onclckstr.com https://s.magsrv.com;">
+  <meta http-equiv="Delegate-CH" content="Sec-CH-UA https://bid.onclckstr.com https://youradexchange.com https://s.magsrv.com; Sec-CH-UA-Mobile https://bid.onclckstr.com https://youradexchange.com https://s.magsrv.com; Sec-CH-UA-Arch https://bid.onclckstr.com https://youradexchange.com https://s.magsrv.com; Sec-CH-UA-Model https://bid.onclckstr.com https://youradexchange.com https://s.magsrv.com; Sec-CH-UA-Platform https://bid.onclckstr.com https://youradexchange.com https://s.magsrv.com; Sec-CH-UA-Platform-Version https://bid.onclckstr.com https://youradexchange.com https://s.magsrv.com; Sec-CH-UA-Bitness https://bid.onclckstr.com https://youradexchange.com https://s.magsrv.com; Sec-CH-UA-Full-Version-List https://bid.onclckstr.com https://youradexchange.com https://s.magsrv.com; Sec-CH-UA-Full-Version https://bid.onclckstr.com https://youradexchange.com https://s.magsrv.com;">
   <title>ADsWEB Sandbox &mdash; Monetag Rewarded Ad, VAST Pre-Roll &amp; 24h Gate Lab | ADMxTV</title>
   <link rel="canonical" href="https://admshub.github.io/IPTV/ADsWEB">
   <link rel="manifest" href="../manifest.json">
@@ -506,6 +506,20 @@
         <div>
           <label for="vastTagUrlInput" class="adsweb-field-label">VAST Tag XML URL (GET)</label>
           <input type="url" id="vastTagUrlInput" class="adsweb-input" value="https://bid.onclckstr.com/vast?spot_id=6156887">
+          <div class="adsweb-qa-strip" id="vastLabPresetStrip" style="margin-top:8px;">
+            <button type="button" class="adsweb-qa-btn" data-vast-lab-preset="https://bid.onclckstr.com/vast?spot_id=6156887" style="min-height:36px;padding:5px 10px;font-size:11px;">
+              Spot 6156887
+            </button>
+            <button type="button" class="adsweb-qa-btn" data-vast-lab-preset="https://bid.onclckstr.com/vast?spot_id=6048693" style="min-height:36px;padding:5px 10px;font-size:11px;">
+              Spot 6048693
+            </button>
+            <button type="button" class="adsweb-qa-btn" data-vast-lab-preset="https://youradexchange.com/video/select.php?r=12559138" style="min-height:36px;padding:5px 10px;font-size:11px;border-color:rgba(34,211,238,0.5);">
+              YourAdExchange 12559138
+            </button>
+            <button type="button" class="adsweb-qa-btn" data-vast-lab-preset="https://s.magsrv.com/v1/vast.php?idz=6134246" style="min-height:36px;padding:5px 10px;font-size:11px;">
+              MagSrv 6134246
+            </button>
+          </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;">
           <label class="adsweb-toggle-row" for="vastEnabledCheck" style="cursor:pointer;">
@@ -583,6 +597,9 @@
       <div class="adsweb-qa-strip">
         <button type="button" class="adsweb-qa-btn" data-vast-preset="https://bid.onclckstr.com/vast?spot_id=6048693" style="border-color:var(--cyan);">
           <i class="fas fa-bullseye"></i> OnClickA Spot 6048693
+        </button>
+        <button type="button" class="adsweb-qa-btn" data-vast-preset="https://youradexchange.com/video/select.php?r=12559138">
+          <i class="fas fa-exchange-alt"></i> YourAdExchange 12559138
         </button>
         <button type="button" class="adsweb-qa-btn" data-vast-preset="https://bid.onclckstr.com/vast?spot_id=6156887">
           <i class="fas fa-film"></i> OnClickA Spot 6156887
@@ -2475,6 +2492,19 @@
       saveState();
       updateVastLabUi();
       addConsoleLog('VAST CFG', `Bypass VAST during 24h pass: ${state.vastSkipOnPass}`, 'info');
+    });
+
+    document.getElementById('vastLabPresetStrip')?.addEventListener('click', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('[data-vast-lab-preset]') : null;
+      if (!btn) return;
+      const presetUrl = btn.getAttribute('data-vast-lab-preset');
+      if (!presetUrl) return;
+      state.vastTagUrl = presetUrl;
+      saveState();
+      const input = document.getElementById('vastTagUrlInput');
+      if (input) input.value = presetUrl;
+      updateVastLabUi();
+      addConsoleLog('VAST URL', `Selected Channel Pre-Roll VAST preset: ${presetUrl}`, 'info');
     });
 
     document.getElementById('vastTagUrlInput')?.addEventListener('change', (e) => {
