@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'v1.1.47-admxtv';
+const CACHE_VERSION = 'v1.1.48-admxtv';
 const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;
 const META_CACHE = 'admxtv-meta-v1';
@@ -104,6 +104,9 @@ function shouldBypassCache(request, url) {
     host.includes('firebaseai.googleapis.com') ||
     host === 'www.googleapis.com' ||
     host === 'api.github.com' ||
+    host === 'js.onclckvd.com' ||
+    host.endsWith('.onclckvd.com') ||
+    host.endsWith('.netdeliveryservice.com') ||
     host === 'libtl.com' ||
     host.endsWith('.libtl.com') ||
     host === 's.magsrv.com' ||
@@ -114,6 +117,7 @@ function shouldBypassCache(request, url) {
     host.endsWith('.youradexchange.com') ||
     host.endsWith('.sensitiveclick.com') ||
     host.endsWith('.bxcdn.net') ||
+    url.pathname.includes('tma.js') ||
     url.pathname.includes('vast.php') ||
     url.pathname.includes('select.php') ||
     url.pathname === '/vast' ||
