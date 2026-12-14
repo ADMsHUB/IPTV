@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'v1.1.48-admxtv';
+const CACHE_VERSION = 'v1.1.49-admxtv';
 const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;
 const META_CACHE = 'admxtv-meta-v1';
@@ -107,6 +107,12 @@ function shouldBypassCache(request, url) {
     host === 'js.onclckvd.com' ||
     host.endsWith('.onclckvd.com') ||
     host.endsWith('.netdeliveryservice.com') ||
+    host === 'vast.yomeno.xyz' ||
+    host.endsWith('.yomeno.xyz') ||
+    host.endsWith('.bartcons.com') ||
+    host.endsWith('.mcpuwpsh.com') ||
+    host === 'telegram.org' ||
+    host.endsWith('.telegram.org') ||
     host === 'libtl.com' ||
     host.endsWith('.libtl.com') ||
     host === 's.magsrv.com' ||

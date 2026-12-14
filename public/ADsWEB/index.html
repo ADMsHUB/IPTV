@@ -16,7 +16,31 @@
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
   <link rel="stylesheet" href="../portal.css?v=1.1.47">
-  <script src="https://js.onclckvd.com/in-stream-ad-admanager/tma.js" id="onclickaTmaScript"></script>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script>
+    (function () {
+      var realTwa = window.Telegram && window.Telegram.WebApp && String(window.Telegram.WebApp.initData || '').length > 0;
+      window.__ADMXTV_TMA_NATIVE__ = Boolean(realTwa);
+      if (!window.Telegram) {
+        window.Telegram = {};
+      }
+      if (!window.Telegram.WebApp) {
+        window.Telegram.WebApp = {
+          colorScheme: 'dark',
+          initData: '',
+          initDataUnsafe: { user: { id: 0, username: '', first_name: 'ADMxTV', last_name: 'Tester', is_premium: false } },
+          platform: 'web',
+          version: '7.10',
+          ready: function () {},
+          expand: function () {},
+          openTelegramLink: function (u) { try { window.open(u, '_blank', 'noopener'); } catch (_) {} },
+          openLink: function (u) { try { window.open(u, '_blank', 'noopener'); } catch (_) {} },
+        };
+        window.__ADMXTV_TMA_BRIDGE__ = true;
+      }
+    })();
+  </script>
+  <script src="https://js.onclckvd.com/in-stream-ad-admanager/tma.js" id="onclickaTmaScript" onload="this.dataset.loaded='1';delete this.dataset.errored;" onerror="this.dataset.errored='1';"></script>
 </head>
 <body>
 
@@ -316,6 +340,14 @@
           <input type="checkbox" id="onclickaUnlockOnPlayCheck" checked style="width:20px;height:20px;accent-color:#22d3ee;">
         </label>
 
+        <label class="adsweb-toggle-row" for="onclickaTmaBridgeCheck" style="cursor:pointer;">
+          <div>
+            <div style="font-size:12.5px;font-weight:800;color:#f8fafc;">Telegram WebApp Context Bridge (<code style="color:var(--cyan);">window.Telegram.WebApp</code>)</div>
+            <div style="font-size:11px;color:var(--text-muted);">Required outside Telegram App because <code style="color:var(--cyan);">tma.js</code> blocks non-TMA browsers with <code style="color:var(--pink);">broken source path</code></div>
+          </div>
+          <input type="checkbox" id="onclickaTmaBridgeCheck" checked style="width:20px;height:20px;accent-color:#22d3ee;">
+        </label>
+
         <!-- Primary Action Buttons -->
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
           <button type="button" class="btn btn-primary" id="playOnclickaAdBtn" style="min-height:48px;font-size:14px;flex:1 1 210px;">
@@ -324,6 +356,20 @@
           <button type="button" class="btn btn-cyan" id="reinitAndPlayOnclickaBtn" style="min-height:48px;font-size:13px;">
             <i class="fas fa-redo"></i> <span>Re-Init &amp; Play</span>
           </button>
+        </div>
+
+        <!-- Exact TMA Diagnostic Notice (Shown Only When Init/Play Fails) -->
+        <div class="adsweb-decode-box" id="onclickaDiagAlert" style="display:none;border-color:rgba(245,158,11,0.45);background:rgba(245,158,11,0.1);">
+          <div style="font-size:12.5px;font-weight:800;color:#fde68a;" id="onclickaDiagTitle">OnClickA TMA Diagnostic</div>
+          <div style="font-size:11.5px;color:#e2e8f0;margin-top:4px;line-height:1.5;" id="onclickaDiagBody"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+            <button type="button" class="adsweb-qa-btn" id="diagRetryInitBtn" style="min-height:36px;padding:4px 12px;font-size:11.5px;border-color:var(--cyan);">
+              <i class="fas fa-sync-alt"></i> Retry initCdTma
+            </button>
+            <button type="button" class="adsweb-qa-btn" id="diagFallbackVastBtn" style="min-height:36px;padding:4px 12px;font-size:11.5px;border-color:rgba(245,158,11,0.5);color:#fde68a;">
+              <i class="fas fa-film"></i> Play Web VAST Instead
+            </button>
+          </div>
         </div>
 
         <!-- OnClickA TMA Telemetry Grid -->
@@ -337,12 +383,12 @@
             <div class="adsweb-kv-val" id="kvOnclickaShow">PENDING</div>
           </div>
           <div class="adsweb-kv-box">
-            <div class="adsweb-kv-label">Last Promise Result</div>
-            <div class="adsweb-kv-val" id="kvOnclickaLastResult">NOT_TESTED</div>
+            <div class="adsweb-kv-label">Telegram TMA Context</div>
+            <div class="adsweb-kv-val" id="kvOnclickaTmaCtx">BRIDGE</div>
           </div>
           <div class="adsweb-kv-box">
-            <div class="adsweb-kv-label">TMA Ads Played</div>
-            <div class="adsweb-kv-val" id="kvOnclickaPlayedCount">0</div>
+            <div class="adsweb-kv-label">Last Result / Played</div>
+            <div class="adsweb-kv-val" id="kvOnclickaLastResult">NOT_TESTED (0)</div>
           </div>
         </div>
 
@@ -854,6 +900,7 @@
         tickPaused: false,
         onclickaSpotId: ONCLICKA_DEFAULT_SPOT_ID,
         onclickaUnlockOnPlay: true,
+        onclickaTmaBridge: true,
         onclickaPlayedCount: 0,
         vastEnabled: true,
         vastWaterfallEnabled: true,
@@ -902,6 +949,7 @@
           tickPaused: Boolean(parsed.tickPaused),
           onclickaSpotId: sanitizeSpotId(parsed.onclickaSpotId),
           onclickaUnlockOnPlay: parsed.onclickaUnlockOnPlay !== false,
+          onclickaTmaBridge: parsed.onclickaTmaBridge !== false,
           onclickaPlayedCount: Math.max(0, Math.round(Number(parsed.onclickaPlayedCount) || 0)),
           vastEnabled: parsed.vastEnabled !== false,
           vastWaterfallEnabled: parsed.vastWaterfallEnabled !== false,
@@ -992,12 +1040,67 @@
     const onclickaRuntime = {
       initializing: false,
       lastError: '',
+      errorKind: '',
       lastResult: 'NOT_TESTED',
     };
+
+    function syncTelegramTmaBridge() {
+      if (state && state.onclickaTmaBridge) {
+        if (!window.Telegram) window.Telegram = {};
+        if (!window.Telegram.WebApp) {
+          window.Telegram.WebApp = {
+            colorScheme: 'dark',
+            initData: '',
+            initDataUnsafe: { user: { id: 0, username: '', first_name: 'ADMxTV', last_name: 'Tester', is_premium: false } },
+            platform: 'web',
+            version: '7.10',
+            ready: function () {},
+            expand: function () {},
+          };
+          window.__ADMXTV_TMA_BRIDGE__ = true;
+        }
+      } else if (window.__ADMXTV_TMA_BRIDGE__ && !window.__ADMXTV_TMA_NATIVE__) {
+        try { delete window.Telegram; } catch (_) { window.Telegram = undefined; }
+      }
+    }
+
+    function classifyOnClickaError(msg, hasInitFn) {
+      const low = String(msg || '').toLowerCase();
+      if (!hasInitFn || low.includes('unavailable') || low.includes('blocked')) return 'blocked';
+      if (low.includes('broken source path')) return 'not_tma';
+      if (low.includes('no ads for current client')) return 'no_fill';
+      return 'init_error';
+    }
+
+    function formatOnClickaDiag(kind, spotId, rawMsg) {
+      if (kind === 'blocked') {
+        return {
+          title: 'tma.js Script Blocked or Offline',
+          body: 'Browser, Ad-Blocker, or network blocked https://js.onclckvd.com/in-stream-ad-admanager/tma.js. Disable Ad-Blocker / Private DNS and tap Retry.',
+        };
+      }
+      if (kind === 'not_tma') {
+        return {
+          title: 'Telegram Mini App Context Missing (broken source path)',
+          body: 'OnClickA tma.js requires window.Telegram.WebApp. Enable the Telegram WebApp Context Bridge toggle above and tap Retry initCdTma.',
+        };
+      }
+      if (kind === 'no_fill') {
+        return {
+          title: `Spot ${spotId}: No Ads Available ("No ads for current client")`,
+          body: `tma.js loaded cleanly and called vast.yomeno.xyz, which returned 0 TMA creatives for Spot ${spotId}. Enter a valid OnClickA TMA Video Spot ID above (note: ${spotId} may be a Website VAST Spot instead of a TMA Spot, or currently no-fill for this IP), or test Web VAST below.`,
+        };
+      }
+      return {
+        title: `OnClickA Init Notice (Spot ${spotId})`,
+        body: rawMsg || 'Unexpected initCdTma error. Check console trace below.',
+      };
+    }
 
     function buildOnClickaSnippet(spotId) {
       return [
         '<head>',
+        '  <script src="https://telegram.org/js/telegram-web-app.js"></scr' + 'ipt>',
         `  <script src="${ONCLICKA_TMA_SRC}"></scr` + 'ipt>',
         '</head>',
         '<body>',
@@ -1017,11 +1120,15 @@
       const spotId = getActiveSpotId();
       const spotInput = document.getElementById('onclickaSpotIdInput');
       const unlockCheck = document.getElementById('onclickaUnlockOnPlayCheck');
+      const bridgeCheck = document.getElementById('onclickaTmaBridgeCheck');
       const statusPill = document.getElementById('onclickaSdkStatusPill');
       const kvInit = document.getElementById('kvOnclickaInit');
       const kvShow = document.getElementById('kvOnclickaShow');
+      const kvCtx = document.getElementById('kvOnclickaTmaCtx');
       const kvLast = document.getElementById('kvOnclickaLastResult');
-      const kvCount = document.getElementById('kvOnclickaPlayedCount');
+      const diagBox = document.getElementById('onclickaDiagAlert');
+      const diagTitle = document.getElementById('onclickaDiagTitle');
+      const diagBody = document.getElementById('onclickaDiagBody');
       const codePre = document.getElementById('onclickaCodePre');
       const pbBadge = document.getElementById('postbackSpotBadge');
       const hudYmidSub = document.getElementById('hudYmidSub');
@@ -1030,6 +1137,7 @@
         spotInput.value = spotId;
       }
       if (unlockCheck) unlockCheck.checked = Boolean(state.onclickaUnlockOnPlay);
+      if (bridgeCheck) bridgeCheck.checked = Boolean(state.onclickaTmaBridge);
       if (pbBadge) pbBadge.textContent = `Spot ${spotId}`;
       if (hudYmidSub) hudYmidSub.textContent = `OnClickA Spot ${spotId}`;
 
@@ -1048,24 +1156,46 @@
       if (kvShow) {
         kvShow.textContent = hasShowFn
           ? 'READY'
-          : (onclickaRuntime.initializing ? 'INITIALIZING...' : (onclickaRuntime.lastError ? 'INIT_ERR' : 'NOT_READY'));
+          : (onclickaRuntime.initializing
+            ? 'INITIALIZING...'
+            : (onclickaRuntime.errorKind === 'no_fill' ? 'NO_FILL' : (onclickaRuntime.lastError ? 'INIT_ERR' : 'NOT_READY')));
+      }
+      if (kvCtx) {
+        kvCtx.textContent = window.__ADMXTV_TMA_NATIVE__
+          ? 'NATIVE_TMA'
+          : (window.Telegram ? 'WEB_BRIDGE' : 'MISSING');
       }
       if (kvLast) {
-        kvLast.textContent = onclickaRuntime.lastError
-          ? onclickaRuntime.lastError.slice(0, 42)
-          : onclickaRuntime.lastResult;
+        const resLabel = onclickaRuntime.lastError ? onclickaRuntime.lastError.slice(0, 32) : onclickaRuntime.lastResult;
+        kvLast.textContent = `${resLabel} (${state.onclickaPlayedCount || 0})`;
       }
-      if (kvCount) {
-        kvCount.textContent = String(state.onclickaPlayedCount || 0);
+
+      if (diagBox && diagTitle && diagBody) {
+        if (!hasShowFn && (errored || onclickaRuntime.lastError)) {
+          const kind = errored ? 'blocked' : (onclickaRuntime.errorKind || classifyOnClickaError(onclickaRuntime.lastError, hasInitFn));
+          const info = formatOnClickaDiag(kind, spotId, onclickaRuntime.lastError);
+          diagTitle.textContent = info.title;
+          diagBody.textContent = info.body;
+          diagBox.style.display = 'block';
+        } else {
+          diagBox.style.display = 'none';
+        }
       }
+
       if (statusPill) {
         statusPill.className = 'adsweb-scheduler-pill';
         if (hasShowFn) {
           statusPill.classList.add('is-running');
           statusPill.textContent = `READY (SPOT ${spotId})`;
-        } else if (errored || onclickaRuntime.lastError) {
+        } else if (errored) {
           statusPill.classList.add('is-capped');
-          statusPill.textContent = errored ? 'TMA.JS BLOCKED' : 'INIT ERROR';
+          statusPill.textContent = 'TMA.JS BLOCKED';
+        } else if (onclickaRuntime.errorKind === 'no_fill') {
+          statusPill.classList.add('is-capped');
+          statusPill.textContent = `NO FILL (SPOT ${spotId})`;
+        } else if (onclickaRuntime.lastError) {
+          statusPill.classList.add('is-capped');
+          statusPill.textContent = 'INIT ERROR';
         } else {
           statusPill.textContent = onclickaRuntime.initializing ? 'INITIALIZING...' : 'LOADING TMA.JS';
         }
@@ -1097,9 +1227,14 @@
         pill.innerHTML = '<i class="fas fa-exclamation-triangle"></i> <span id="sdkHealthText">tma.js Blocked / Offline</span>';
         return false;
       }
+      if (hasInitFn && onclickaRuntime.errorKind === 'no_fill') {
+        pill.className = 'adsweb-sdk-pill is-blocked';
+        pill.innerHTML = `<i class="fas fa-exclamation-triangle"></i> <span id="sdkHealthText">No Fill (Spot ${escapeHtml(spotId)})</span>`;
+        return false;
+      }
       if (hasInitFn && onclickaRuntime.lastError) {
         pill.className = 'adsweb-sdk-pill is-blocked';
-        pill.innerHTML = '<i class="fas fa-exclamation-triangle"></i> <span id="sdkHealthText">initCdTma Error</span>';
+        pill.innerHTML = `<i class="fas fa-exclamation-triangle"></i> <span id="sdkHealthText">${escapeHtml(onclickaRuntime.lastError.slice(0, 30))}</span>`;
         return false;
       }
       pill.className = 'adsweb-sdk-pill is-loading';
@@ -1399,8 +1534,14 @@
           return;
         }
         const existing = document.getElementById('onclickaTmaScript');
-        if (!forceReload && existing && existing.dataset.loaded === '1' && typeof window.initCdTma === 'function') {
-          resolve(true);
+        if (!forceReload && existing && existing.dataset.errored !== '1') {
+          if (existing.dataset.loaded === '1' || typeof window.initCdTma === 'function') {
+            resolve(typeof window.initCdTma === 'function');
+            return;
+          }
+          existing.addEventListener('load', () => resolve(typeof window.initCdTma === 'function'), { once: true });
+          existing.addEventListener('error', () => resolve(false), { once: true });
+          setTimeout(() => resolve(typeof window.initCdTma === 'function'), 4500);
           return;
         }
         if (existing) existing.remove();
@@ -1431,43 +1572,57 @@
       state.onclickaSpotId = spotId;
       saveState();
 
+      syncTelegramTmaBridge();
       onclickaRuntime.initializing = true;
       onclickaRuntime.lastError = '';
+      onclickaRuntime.errorKind = '';
+      window.show = undefined;
       refreshSdkHealth();
 
       const scriptOk = await loadOnClickaScript(forceReloadScript);
       if (!scriptOk || typeof window.initCdTma !== 'function') {
         onclickaRuntime.initializing = false;
-        onclickaRuntime.lastError = 'initCdTma unavailable';
+        onclickaRuntime.lastError = 'tma.js script blocked or offline';
+        onclickaRuntime.errorKind = 'blocked';
         refreshSdkHealth();
-        addConsoleLog('TMA ERR', 'window.initCdTma is unavailable. Disable any ad-blocker and click Re-Init SDK.', 'error');
+        addConsoleLog('TMA ERR', 'tma.js failed to load (blocked by browser/ad-blocker or offline).', 'error');
         return false;
       }
 
-      addConsoleLog('ONCLICKA INIT', `Calling window.initCdTma?.({ id: '${spotId}' })...`, 'info');
+      addConsoleLog('ONCLICKA INIT', `Calling window.initCdTma?.({ id: '${spotId}' }) [TMA=${window.Telegram ? 'OK' : 'NONE'}]...`, 'info');
       try {
         const showFn = await window.initCdTma?.({ id: spotId });
         if (typeof showFn === 'function') {
           window.show = showFn;
           onclickaRuntime.initializing = false;
           onclickaRuntime.lastError = '';
+          onclickaRuntime.errorKind = '';
           refreshSdkHealth();
           addConsoleLog('ONCLICKA INIT', `window.show bound and ready for Spot ${spotId}`, 'success');
           return true;
         }
         window.show = showFn;
         onclickaRuntime.initializing = false;
-        onclickaRuntime.lastError = 'No show function returned';
+        onclickaRuntime.lastError = 'No show() returned';
+        onclickaRuntime.errorKind = 'init_error';
         refreshSdkHealth();
         addConsoleLog('ONCLICKA INIT', `initCdTma({ id: '${spotId}' }) returned without a show() function`, 'warning');
         return false;
       } catch (e) {
         console.log(e);
         const msg = (e && e.message) || String(e || 'init error');
+        const kind = classifyOnClickaError(msg, true);
         onclickaRuntime.initializing = false;
         onclickaRuntime.lastError = msg;
+        onclickaRuntime.errorKind = kind;
         refreshSdkHealth();
-        addConsoleLog('ONCLICKA ERR', `initCdTma error: ${msg}`, 'error');
+        if (kind === 'no_fill') {
+          addConsoleLog('ONCLICKA NO-FILL', `Spot ${spotId}: ${msg} (vast.yomeno.xyz returned 0 creatives — ensure Spot ID is an active TMA Video Spot).`, 'warning');
+        } else if (kind === 'not_tma') {
+          addConsoleLog('ONCLICKA TMA', `${msg} — enable Telegram WebApp Context Bridge above.`, 'warning');
+        } else {
+          addConsoleLog('ONCLICKA ERR', `initCdTma error: ${msg}`, 'error');
+        }
         return false;
       }
     }
@@ -1482,8 +1637,16 @@
       if (typeof window.show !== 'function') {
         const ready = await initOnClickaSdk(spotId, false);
         if (!ready || typeof window.show !== 'function') {
+          const errToast =
+            onclickaRuntime.errorKind === 'blocked'
+              ? 'tma.js blocked by Ad-Blocker / Browser'
+              : onclickaRuntime.errorKind === 'no_fill'
+                ? `Spot ${spotId}: No ads for current client (use TMA Spot ID)`
+                : onclickaRuntime.errorKind === 'not_tma'
+                  ? 'Enable Telegram WebApp Bridge & Retry'
+                  : (onclickaRuntime.lastError || 'OnClickA init failed');
           if (typeof P.showPortalToast === 'function') {
-            P.showPortalToast('OnClickA tma.js blocked or not initialized');
+            P.showPortalToast(errToast);
           }
           return false;
         }
@@ -1595,6 +1758,24 @@
       saveState();
       renderOnClickaController();
       addConsoleLog('ONCLICKA CFG', `Unlock 24h pass on Play Ads: ${state.onclickaUnlockOnPlay}`, 'info');
+    });
+
+    document.getElementById('onclickaTmaBridgeCheck')?.addEventListener('change', (e) => {
+      state.onclickaTmaBridge = Boolean(e.target.checked);
+      saveState();
+      syncTelegramTmaBridge();
+      addConsoleLog('ONCLICKA CFG', `Telegram WebApp Context Bridge: ${state.onclickaTmaBridge ? 'ON' : 'OFF'}`, 'info');
+      initOnClickaSdk(getActiveSpotId(), false);
+    });
+
+    document.getElementById('diagRetryInitBtn')?.addEventListener('click', () => {
+      const inputSpot = document.getElementById('onclickaSpotIdInput')?.value;
+      initOnClickaSdk(inputSpot, false);
+    });
+
+    document.getElementById('diagFallbackVastBtn')?.addEventListener('click', () => {
+      const ch = getActiveChannel();
+      startLiveVastPreRoll(ch, 'tma_fallback_vast');
     });
 
     document.getElementById('playOnclickaAdBtn')?.addEventListener('click', () => {
