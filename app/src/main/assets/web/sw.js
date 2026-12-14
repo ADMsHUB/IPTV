@@ -110,9 +110,9 @@ function shouldBypassCache(request, url) {
     host.endsWith('.magsrv.com') ||
     host === 'bid.onclckstr.com' ||
     host.endsWith('.onclckstr.com') ||
-    host.endsWith('.sensitiveclick.com') ||
     host === 'youradexchange.com' ||
     host.endsWith('.youradexchange.com') ||
+    host.endsWith('.sensitiveclick.com') ||
     host.endsWith('.bxcdn.net') ||
     url.pathname.includes('vast.php') ||
     url.pathname.includes('select.php') ||

@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="../portal.css?v=1.1.46">
+  <link rel="stylesheet" href="../portal.css?v=1.1.47">
   <script src="https://libtl.com/sdk.js" data-zone="12481441" data-sdk="show_12481441" async id="monetagSdkTag"></script>
 </head>
 <body>
@@ -205,11 +205,11 @@
             <video class="adsweb-vast-video" id="vastVideoEl" playsinline muted preload="auto"></video>
 
             <div class="adsweb-vast-demo-card" id="vastDemoCard">
-              <span class="log-mono-chip">DEMO VAST PRE-ROLL &bull; SPOT 6156887</span>
+              <span class="log-mono-chip" id="vastDemoChip">DEMO VAST PRE-ROLL &bull; SMART WATERFALL</span>
               <div class="adsweb-sim-ring" id="vastDemoRing">5</div>
               <h3 id="vastDemoHeading" style="font-size:18px;font-weight:800;color:#ffffff;">Pre-Roll Ad Playing</h3>
               <p id="vastDemoSub" style="font-size:12px;color:#cbd5e1;max-width:340px;">
-                Simulating VAST Pre-Roll (<code style="color:var(--cyan);">spot_id=6156887</code>) before channel starts.
+                Simulating Smart VAST Waterfall Pre-Roll before channel starts.
               </p>
             </div>
 
@@ -492,34 +492,20 @@
     </div>
   </section>
 
-  <!-- Channel-Start VAST Pre-Roll Lab (spot_id=6156887) -->
+  <!-- Channel-Start VAST Pre-Roll Lab (Smart Waterfall Auto-Failover) -->
   <section class="adsweb-card" style="margin-top:18px;" aria-label="VAST Pre-Roll Channel Start Lab">
     <div class="adsweb-card-head">
       <div class="adsweb-card-title">
         <i class="fas fa-film" style="color:var(--amber);"></i>
-        <span>VAST Pre-Roll Ad on Channel Start (<code style="color:var(--cyan);">spot_id=6156887</code>)</span>
+        <span>VAST Pre-Roll on Channel Start (<code style="color:var(--cyan);">Smart Waterfall</code>)</span>
       </div>
       <span class="adsweb-scheduler-pill" id="vastLabStatusPill">READY</span>
     </div>
     <div class="adsweb-card-body">
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;align-items:end;">
         <div>
-          <label for="vastTagUrlInput" class="adsweb-field-label">VAST Tag XML URL (GET)</label>
-          <input type="url" id="vastTagUrlInput" class="adsweb-input" value="https://bid.onclckstr.com/vast?spot_id=6156887">
-          <div class="adsweb-qa-strip" id="vastLabPresetStrip" style="margin-top:8px;">
-            <button type="button" class="adsweb-qa-btn" data-vast-lab-preset="https://bid.onclckstr.com/vast?spot_id=6156887" style="min-height:36px;padding:5px 10px;font-size:11px;">
-              Spot 6156887
-            </button>
-            <button type="button" class="adsweb-qa-btn" data-vast-lab-preset="https://bid.onclckstr.com/vast?spot_id=6048693" style="min-height:36px;padding:5px 10px;font-size:11px;">
-              Spot 6048693
-            </button>
-            <button type="button" class="adsweb-qa-btn" data-vast-lab-preset="https://youradexchange.com/video/select.php?r=12559138" style="min-height:36px;padding:5px 10px;font-size:11px;border-color:rgba(34,211,238,0.5);">
-              YourAdExchange 12559138
-            </button>
-            <button type="button" class="adsweb-qa-btn" data-vast-lab-preset="https://s.magsrv.com/v1/vast.php?idz=6134246" style="min-height:36px;padding:5px 10px;font-size:11px;">
-              MagSrv 6134246
-            </button>
-          </div>
+          <label for="vastTagUrlInput" class="adsweb-field-label">Primary VAST Tag XML URL (GET)</label>
+          <input type="url" id="vastTagUrlInput" class="adsweb-input" value="https://bid.onclckstr.com/vast?spot_id=6048693">
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;">
           <label class="adsweb-toggle-row" for="vastEnabledCheck" style="cursor:pointer;">
@@ -528,6 +514,13 @@
               <div style="font-size:11px;color:var(--text-muted);">Runs automatically on initial load &amp; channel switch</div>
             </div>
             <input type="checkbox" id="vastEnabledCheck" checked style="width:20px;height:20px;accent-color:#22d3ee;">
+          </label>
+          <label class="adsweb-toggle-row" for="vastWaterfallCheck" style="cursor:pointer;">
+            <div>
+              <div style="font-size:12.5px;font-weight:800;color:#f8fafc;">Auto-Failover VAST Waterfall Pool</div>
+              <div style="font-size:11px;color:var(--text-muted);">Automatically tries next VAST tag whenever one returns No-Fill or errors</div>
+            </div>
+            <input type="checkbox" id="vastWaterfallCheck" checked style="width:20px;height:20px;accent-color:#22d3ee;">
           </label>
           <label class="adsweb-toggle-row" for="vastSkipOnPassCheck" style="cursor:pointer;">
             <div>
@@ -539,9 +532,41 @@
         </div>
       </div>
 
+      <!-- Ordered Smart VAST Waterfall Pool -->
+      <div class="adsweb-waterfall-box">
+        <div class="adsweb-waterfall-head">
+          <div>
+            <div style="font-size:12.5px;font-weight:800;color:#ffffff;">
+              <i class="fas fa-sitemap" style="color:var(--cyan);"></i> Smart VAST Waterfall Rotation Pool
+            </div>
+            <div style="font-size:11px;color:var(--text-muted);">
+              Checks enabled VAST tags top-to-bottom (#1 &rarr; #N) and loads the first tag with an active video ad.
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="adsweb-qa-btn" id="vastProbeAllBtn" style="min-height:40px;padding:6px 12px;border-color:rgba(34,211,238,0.45);color:#a5f3fc;">
+              <i class="fas fa-radar"></i> <span>Probe Live Waterfall</span>
+            </button>
+            <button type="button" class="adsweb-qa-btn" id="vastRestorePoolBtn" style="min-height:40px;padding:6px 12px;">
+              <i class="fas fa-undo"></i> <span>Restore 4 Defaults</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="adsweb-waterfall-list" id="vastWaterfallList"></div>
+
+        <div class="adsweb-waterfall-add">
+          <input type="text" id="vastCustomLabelInput" class="adsweb-input" placeholder="Tag Label (e.g. Custom Spot)" autocomplete="off">
+          <input type="url" id="vastCustomUrlInput" class="adsweb-input" placeholder="https://example.com/vast.xml" autocomplete="off">
+          <button type="button" class="btn btn-cyan" id="vastAddPoolBtn" style="min-height:44px;font-size:12.5px;">
+            <i class="fas fa-plus"></i> <span>Add Tag</span>
+          </button>
+        </div>
+      </div>
+
       <div class="adsweb-kv-grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));">
         <div class="adsweb-kv-box">
-          <div class="adsweb-kv-label">VAST Engine / Version</div>
+          <div class="adsweb-kv-label">Winning VAST Tag / Version</div>
           <div class="adsweb-kv-val" id="vastKvVersion">IDLE</div>
         </div>
         <div class="adsweb-kv-box">
@@ -563,10 +588,10 @@
           <i class="fas fa-play"></i> <span id="vastPlayNowText">Play Pre-Roll on Active Channel</span>
         </button>
         <button type="button" class="adsweb-qa-btn" id="vastInspectBtn">
-          <i class="fas fa-search"></i> Inspect Live VAST XML
+          <i class="fas fa-search"></i> Inspect Primary XML
         </button>
         <button type="button" class="adsweb-qa-btn" id="vastResetUrlBtn">
-          <i class="fas fa-undo"></i> Restore Default VAST URL
+          <i class="fas fa-undo"></i> Restore Primary URL
         </button>
       </div>
 
@@ -584,7 +609,7 @@
     <div class="adsweb-card-head">
       <div class="adsweb-card-title">
         <i class="fas fa-vial" style="color:var(--cyan);"></i>
-        <span>Dedicated VAST Tag Checker (<code style="color:var(--cyan);">spot_id=6048693</code>)</span>
+        <span>Dedicated VAST Tag Checker (<code style="color:var(--cyan);">Auto-Waterfall &amp; Single Tag</code>)</span>
       </div>
       <span class="adsweb-scheduler-pill" id="vastCheckStatusPill">READY</span>
     </div>
@@ -610,14 +635,17 @@
       </div>
 
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="btn btn-primary" id="vastCheckRunBtn" style="min-height:46px;font-size:13px;">
-          <i class="fas fa-play-circle"></i> <span>Check &amp; Preview VAST</span>
+        <button type="button" class="btn btn-primary" id="vastCheckWaterfallBtn" style="min-height:46px;font-size:13px;">
+          <i class="fas fa-magic"></i> <span>Find Working Ad (Auto-Waterfall)</span>
         </button>
-        <button type="button" class="btn btn-cyan" id="vastCheckFetchOnlyBtn" style="min-height:46px;font-size:12.5px;">
+        <button type="button" class="btn btn-cyan" id="vastCheckRunBtn" style="min-height:46px;font-size:13px;">
+          <i class="fas fa-play-circle"></i> <span>Check &amp; Preview Selected</span>
+        </button>
+        <button type="button" class="adsweb-qa-btn" id="vastCheckFetchOnlyBtn" style="min-height:46px;">
           <i class="fas fa-code"></i> <span>Fetch XML Only</span>
         </button>
-        <button type="button" class="adsweb-qa-btn" id="vastCheckApplyBtn">
-          <i class="fas fa-arrow-up"></i> <span>Use in Channel Pre-Roll Above</span>
+        <button type="button" class="adsweb-qa-btn" id="vastCheckApplyBtn" style="min-height:46px;">
+          <i class="fas fa-arrow-up"></i> <span>Use as #1 in Pool</span>
         </button>
       </div>
 
@@ -728,7 +756,7 @@
 
 <footer id="portalFooter"></footer>
 
-<script src="../portal.js?v=1.1.46"></script>
+<script src="../portal.js?v=1.1.47"></script>
 <script>
   (function () {
     'use strict';
@@ -742,8 +770,14 @@
     const ZONE_ID = '12481441';
     const PREVIEW_MAX_SEC = 300;
     const UNLOCK_DURATION_MS = 24 * 60 * 60 * 1000;
-    const VAST_DEFAULT_URL = 'https://bid.onclckstr.com/vast?spot_id=6156887';
-    const LEGACY_VAST_URLS = new Set(['https://s.magsrv.com/v1/vast.php?idz=6134246']);
+    const VAST_DEFAULT_URL = 'https://bid.onclckstr.com/vast?spot_id=6048693';
+    const VAST_FETCH_TIMEOUT_MS = 4500;
+    const DEFAULT_VAST_WATERFALL = [
+      { id: 'onclck_6048693', label: 'OnClickA Spot 6048693', url: 'https://bid.onclckstr.com/vast?spot_id=6048693', enabled: true },
+      { id: 'youradex_12559138', label: 'YourAdExchange 12559138', url: 'https://youradexchange.com/video/select.php?r=12559138', enabled: true },
+      { id: 'onclck_6156887', label: 'OnClickA Spot 6156887', url: 'https://bid.onclckstr.com/vast?spot_id=6156887', enabled: true },
+      { id: 'magsrv_6134246', label: 'MagSrv IDZ 6134246', url: 'https://s.magsrv.com/v1/vast.php?idz=6134246', enabled: true },
+    ];
     const CF_DEFAULT_ENDPOINT = 'https://axtv.xup.workers.dev/ADsWEB/';
     const FB_DEFAULT_ENDPOINT = 'https://us-central1-gen-lang-client-0569752142.cloudfunctions.net/monetagPostback';
 
@@ -802,6 +836,36 @@
       '});',
     ].join('\n');
 
+    function cloneDefaultVastPool() {
+      return DEFAULT_VAST_WATERFALL.map((item) => ({ ...item }));
+    }
+
+    function normalizeVastPool(savedPool) {
+      const result = [];
+      const seen = new Set();
+      if (Array.isArray(savedPool)) {
+        savedPool.forEach((entry, idx) => {
+          const url = entry && typeof entry.url === 'string' ? entry.url.trim() : '';
+          if (!/^https?:\/\//i.test(url) || seen.has(url)) return;
+          seen.add(url);
+          const def = DEFAULT_VAST_WATERFALL.find((d) => d.url === url);
+          result.push({
+            id: String(entry.id || (def ? def.id : `custom_${idx}_${Date.now()}`)),
+            label: String(entry.label || (def ? def.label : `VAST Tag #${result.length + 1}`)).trim() || `VAST Tag #${result.length + 1}`,
+            url,
+            enabled: entry.enabled !== false,
+          });
+        });
+      }
+      DEFAULT_VAST_WATERFALL.forEach((def) => {
+        if (!seen.has(def.url)) {
+          seen.add(def.url);
+          result.push({ ...def });
+        }
+      });
+      return result;
+    }
+
     function createInitialState() {
       const previews = {};
       TEST_CHANNELS.forEach((ch) => { previews[ch.id] = PREVIEW_MAX_SEC; });
@@ -814,8 +878,10 @@
         lastReceipt: null,
         tickPaused: false,
         vastEnabled: true,
+        vastWaterfallEnabled: true,
         vastSkipOnPass: false,
         vastTagUrl: VAST_DEFAULT_URL,
+        vastPool: cloneDefaultVastPool(),
       };
     }
 
@@ -840,6 +906,10 @@
             }
           });
         }
+        const normalizedPool = normalizeVastPool(parsed.vastPool);
+        const primaryUrl = (typeof parsed.vastTagUrl === 'string' && /^https?:\/\//i.test(parsed.vastTagUrl.trim()))
+          ? parsed.vastTagUrl.trim()
+          : (normalizedPool[0] ? normalizedPool[0].url : VAST_DEFAULT_URL);
         return {
           mode: parsed.mode === 'live' ? 'live' : 'demo',
           activeChannelId: TEST_CHANNELS.some((c) => c.id === parsed.activeChannelId)
@@ -853,12 +923,10 @@
           lastReceipt: parsed.lastReceipt || null,
           tickPaused: Boolean(parsed.tickPaused),
           vastEnabled: parsed.vastEnabled !== false,
+          vastWaterfallEnabled: parsed.vastWaterfallEnabled !== false,
           vastSkipOnPass: Boolean(parsed.vastSkipOnPass),
-          vastTagUrl: (typeof parsed.vastTagUrl === 'string' &&
-            /^https?:\/\//i.test(parsed.vastTagUrl.trim()) &&
-            !LEGACY_VAST_URLS.has(parsed.vastTagUrl.trim()))
-            ? parsed.vastTagUrl.trim()
-            : VAST_DEFAULT_URL,
+          vastTagUrl: primaryUrl,
+          vastPool: normalizedPool,
         };
       } catch (_) {
         return fresh;
@@ -1376,6 +1444,7 @@
       state = createInitialState();
       saveState();
       attachFirestoreListener(state.activeYmid);
+      resetWaterfallStatuses([]);
       renderAllUi();
       updateVastLabUi();
       addConsoleLog('QA', 'Reset all 4 channels to 05:00 first-visit preview & cleared 24h pass', 'info');
@@ -1891,8 +1960,11 @@
     });
 
     // =========================================================================
-    // VAST 2.0 - 4.3 Pre-Roll Engine (Runs on Channel Start & Channel Switch)
+    // VAST 2.0 - 4.3 Smart Waterfall Pre-Roll Engine (Auto-Failover)
     // =========================================================================
+    const vastPoolStatuses = {};
+    let vastWinningLabel = '';
+
     let vastSession = {
       active: false,
       mode: 'demo',
@@ -1911,6 +1983,130 @@
 
     function isVastPlaying() {
       return Boolean(vastSession.active);
+    }
+
+    function findVastLabel(url) {
+      const target = String(url || '').trim();
+      const inPool = (state.vastPool || []).find((item) => item.url === target);
+      if (inPool) return inPool.label;
+      const inDef = DEFAULT_VAST_WATERFALL.find((item) => item.url === target);
+      if (inDef) return inDef.label;
+      try {
+        return new URL(target).hostname;
+      } catch (_) {
+        return 'Custom VAST';
+      }
+    }
+
+    function getWaterfallCandidates(forceAllPool = false) {
+      const pool = Array.isArray(state.vastPool) ? state.vastPool : cloneDefaultVastPool();
+      const primaryUrl = (document.getElementById('vastTagUrlInput')?.value || state.vastTagUrl || VAST_DEFAULT_URL).trim();
+
+      if (!forceAllPool && !state.vastWaterfallEnabled) {
+        return [{
+          id: 'primary_only',
+          label: findVastLabel(primaryUrl),
+          url: /^https?:\/\//i.test(primaryUrl) ? primaryUrl : VAST_DEFAULT_URL,
+          enabled: true,
+        }];
+      }
+
+      const list = [];
+      const seen = new Set();
+      const pushUnique = (entry) => {
+        if (!entry || !/^https?:\/\//i.test(entry.url || '') || seen.has(entry.url)) return;
+        seen.add(entry.url);
+        list.push(entry);
+      };
+
+      // Priority follows enabled pool items; if user typed an ad-hoc primary URL not in pool, test it first
+      if (!forceAllPool && /^https?:\/\//i.test(primaryUrl) && !pool.some((p) => p.url === primaryUrl)) {
+        pushUnique({ id: 'primary_custom', label: findVastLabel(primaryUrl), url: primaryUrl, enabled: true });
+      }
+      pool.filter((item) => item && item.enabled !== false).forEach(pushUnique);
+
+      if (!list.length) {
+        pushUnique({
+          id: 'fallback_primary',
+          label: findVastLabel(primaryUrl),
+          url: /^https?:\/\//i.test(primaryUrl) ? primaryUrl : VAST_DEFAULT_URL,
+          enabled: true,
+        });
+      }
+      return list;
+    }
+
+    function setVastPoolStatus(url, stState, badge, detail) {
+      if (!url) return;
+      vastPoolStatuses[url] = {
+        state: stState || 'idle',
+        badge: badge || 'IDLE',
+        detail: detail || '',
+      };
+      renderVastWaterfallPool();
+    }
+
+    function resetWaterfallStatuses(urls) {
+      Object.keys(vastPoolStatuses).forEach((k) => {
+        delete vastPoolStatuses[k];
+      });
+      if (Array.isArray(urls)) {
+        urls.forEach((u) => {
+          vastPoolStatuses[u] = { state: 'idle', badge: 'QUEUED', detail: '' };
+        });
+      }
+      renderVastWaterfallPool();
+    }
+
+    function renderVastWaterfallPool() {
+      const container = document.getElementById('vastWaterfallList');
+      if (!container) return;
+      const pool = Array.isArray(state.vastPool) ? state.vastPool : [];
+      if (!pool.length) {
+        container.innerHTML = '<div class="log-empty-state" style="padding:14px;">No VAST tags configured. Click Restore 4 Defaults.</div>';
+        return;
+      }
+
+      container.innerHTML = pool.map((entry, idx) => {
+        const st = vastPoolStatuses[entry.url] || { state: 'idle', badge: entry.enabled ? 'READY' : 'PAUSED', detail: '' };
+        const rowTone =
+          st.state === 'winner' ? 'is-winner' :
+          st.state === 'trying' ? 'is-trying' :
+          st.state === 'nofill' ? 'is-nofill' :
+          st.state === 'err' ? 'is-err' : '';
+        const statusTone =
+          st.state === 'winner' ? 'is-winner' :
+          st.state === 'trying' ? 'is-trying' :
+          st.state === 'nofill' ? 'is-nofill' :
+          st.state === 'err' ? 'is-err' : '';
+
+        return `
+          <div class="adsweb-waterfall-row ${entry.enabled ? '' : 'is-disabled'} ${rowTone}" data-wf-index="${idx}">
+            <div class="adsweb-wf-rank">
+              <span class="adsweb-wf-num">#${idx + 1}</span>
+              <input type="checkbox" data-wf-action="toggle" data-wf-index="${idx}" ${entry.enabled ? 'checked' : ''} aria-label="Enable ${escapeHtml(entry.label)}" style="width:20px;height:20px;accent-color:#22d3ee;cursor:pointer;">
+            </div>
+            <div class="adsweb-wf-meta">
+              <div class="adsweb-wf-title-row">
+                <span class="adsweb-wf-label">${escapeHtml(entry.label)}</span>
+                <span class="adsweb-wf-status ${statusTone}">${escapeHtml(st.badge)}</span>
+              </div>
+              <div class="adsweb-wf-url" title="${escapeHtml(entry.url)}">${escapeHtml(entry.url)}</div>
+            </div>
+            <div class="adsweb-wf-actions">
+              <button type="button" class="adsweb-wf-iconbtn" data-wf-action="up" data-wf-index="${idx}" ${idx === 0 ? 'disabled' : ''} title="Move Priority Up" aria-label="Move priority up">
+                <i class="fas fa-arrow-up"></i>
+              </button>
+              <button type="button" class="adsweb-wf-iconbtn" data-wf-action="test" data-wf-index="${idx}" title="Test This VAST Tag Now" aria-label="Test this VAST tag">
+                <i class="fas fa-vial"></i> <span>Test</span>
+              </button>
+              <button type="button" class="adsweb-wf-iconbtn" data-wf-action="remove" data-wf-index="${idx}" ${pool.length <= 1 ? 'disabled' : ''} title="Remove Tag" aria-label="Remove tag" style="border-color:rgba(239,68,68,0.34);color:#fca5a5;">
+                <i class="fas fa-trash"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
     }
 
     function parseVastClockSec(raw, totalDurationSec) {
@@ -1974,7 +2170,32 @@
       return out;
     }
 
-    async function fetchAndParseVastChain(url, depth = 0, inherited = null) {
+    async function fetchWithVastTimeout(url, timeoutMs, externalSignal) {
+      const controller = typeof AbortController === 'function' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(new Error('VAST timeout')), timeoutMs) : null;
+      const onExternalAbort = () => {
+        if (controller) controller.abort(new Error('Cancelled'));
+      };
+      if (externalSignal && externalSignal.addEventListener) {
+        if (externalSignal.aborted) onExternalAbort();
+        externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+      try {
+        return await fetch(url, {
+          method: 'GET',
+          cache: 'no-store',
+          credentials: 'same-origin',
+          signal: controller ? controller.signal : undefined,
+        });
+      } finally {
+        if (timer) clearTimeout(timer);
+        if (externalSignal && externalSignal.removeEventListener) {
+          externalSignal.removeEventListener('abort', onExternalAbort);
+        }
+      }
+    }
+
+    async function fetchAndParseVastChain(url, depth = 0, inherited = null, externalSignal = null) {
       if (depth > 3) {
         throw new Error('VAST wrapper redirect depth exceeded (>3)');
       }
@@ -1986,11 +2207,7 @@
         progressEvents: [],
         hops: [],
       };
-      const res = await fetch(url, {
-        method: 'GET',
-        cache: 'no-store',
-        credentials: 'same-origin',
-      });
+      const res = await fetchWithVastTimeout(url, VAST_FETCH_TIMEOUT_MS, externalSignal);
       if (!res.ok) {
         throw new Error(`VAST HTTP ${res.status} ${res.statusText || ''}`.trim());
       }
@@ -2047,7 +2264,7 @@
         if (!nextTag) {
           return { filled: false, version, xmlText, hops: base.hops };
         }
-        return fetchAndParseVastChain(nextTag, depth + 1, base);
+        return fetchAndParseVastChain(nextTag, depth + 1, base, externalSignal);
       }
 
       base.hops.push({ depth, url, nodeType: 'InLine', adSystem: hopAdSystem, version, status: res.status });
@@ -2100,6 +2317,78 @@
       };
     }
 
+    async function resolveVastWaterfall(candidates, options = {}) {
+      const startIndex = Math.max(0, Number(options.startIndex) || 0);
+      const isCancelled = typeof options.isCancelled === 'function' ? options.isCancelled : () => false;
+      const onStep = typeof options.onStep === 'function' ? options.onStep : () => {};
+      const signal = options.signal || null;
+      const attempts = [];
+
+      if (startIndex === 0) {
+        resetWaterfallStatuses(candidates.map((c) => c.url));
+      }
+
+      for (let i = startIndex; i < candidates.length; i += 1) {
+        if (isCancelled()) return { cancelled: true, attempts };
+        const entry = candidates[i];
+        setVastPoolStatus(entry.url, 'trying', `CHECKING #${i + 1}`, 'Fetching VAST XML...');
+        onStep({ phase: 'checking', index: i, total: candidates.length, entry, attempts });
+
+        try {
+          const parsed = await fetchAndParseVastChain(entry.url, 0, null, signal);
+          if (isCancelled()) return { cancelled: true, attempts };
+
+          if (parsed && parsed.filled && parsed.mediaFile && parsed.mediaFile.src) {
+            setVastPoolStatus(entry.url, 'winner', `AD FOUND • VAST ${parsed.version}`, parsed.adSystem);
+            const attempt = {
+              index: i + 1,
+              label: entry.label,
+              url: entry.url,
+              status: 'FILLED',
+              version: parsed.version,
+              adSystem: parsed.adSystem,
+              hops: (parsed.hops || []).length,
+            };
+            attempts.push(attempt);
+            addConsoleLog('WATERFALL', `#${i + 1} ${entry.label} FILLED (${parsed.mediaFile.type || 'video'} via ${(parsed.hops || []).length} hop)`, 'success');
+            return {
+              filled: true,
+              winnerIndex: i,
+              winnerEntry: entry,
+              parsed,
+              attempts,
+            };
+          }
+
+          const ver = (parsed && parsed.version) || 'VAST';
+          setVastPoolStatus(entry.url, 'nofill', `NO-FILL (${ver})`, 'Empty <VAST/>');
+          attempts.push({
+            index: i + 1,
+            label: entry.label,
+            url: entry.url,
+            status: 'NO_FILL',
+            version: ver,
+            hops: (parsed && parsed.hops ? parsed.hops.length : 1),
+          });
+          addConsoleLog('WATERFALL', `#${i + 1} ${entry.label} returned NO-FILL (${ver}) -> trying next VAST tag...`, 'warning');
+        } catch (err) {
+          if (isCancelled()) return { cancelled: true, attempts };
+          const msg = err && err.message ? err.message : 'Network / CORS error';
+          setVastPoolStatus(entry.url, 'err', 'ERROR / SKIPPED', msg);
+          attempts.push({
+            index: i + 1,
+            label: entry.label,
+            url: entry.url,
+            status: 'ERROR',
+            error: msg,
+          });
+          addConsoleLog('WATERFALL', `#${i + 1} ${entry.label} failed (${msg}) -> trying next VAST tag...`, 'warning');
+        }
+      }
+
+      return { filled: false, attempts };
+    }
+
     function updateVastLabUi(statusLabel) {
       const pill = document.getElementById('vastLabStatusPill');
       const kvVer = document.getElementById('vastKvVersion');
@@ -2107,19 +2396,21 @@
       const kvTiming = document.getElementById('vastKvTiming');
       const kvBeacons = document.getElementById('vastKvBeacons');
       const enabledCheck = document.getElementById('vastEnabledCheck');
+      const waterfallCheck = document.getElementById('vastWaterfallCheck');
       const skipPassCheck = document.getElementById('vastSkipOnPassCheck');
       const urlInput = document.getElementById('vastTagUrlInput');
       const playNowText = document.getElementById('vastPlayNowText');
 
       if (enabledCheck) enabledCheck.checked = Boolean(state.vastEnabled);
+      if (waterfallCheck) waterfallCheck.checked = Boolean(state.vastWaterfallEnabled);
       if (skipPassCheck) skipPassCheck.checked = Boolean(state.vastSkipOnPass);
       if (urlInput && document.activeElement !== urlInput) {
         urlInput.value = state.vastTagUrl || VAST_DEFAULT_URL;
       }
       if (playNowText) {
         playNowText.textContent = state.mode === 'live'
-          ? 'Play Live VAST Pre-Roll Now'
-          : 'Simulate VAST Pre-Roll Now';
+          ? (state.vastWaterfallEnabled ? 'Run Live Waterfall & Play Ad' : 'Play Live VAST Pre-Roll Now')
+          : 'Simulate Waterfall Pre-Roll Now';
       }
 
       if (pill) {
@@ -2128,15 +2419,15 @@
           pill.classList.add('is-running');
           pill.textContent = `PLAYING (${vastSession.mode.toUpperCase()})`;
         } else {
-          pill.textContent = statusLabel || (state.vastEnabled ? 'ARMED ON START' : 'DISABLED');
+          pill.textContent = statusLabel || (state.vastEnabled ? (state.vastWaterfallEnabled ? 'WATERFALL ARMED' : 'SINGLE TAG ARMED') : 'DISABLED');
         }
       }
 
       const ad = vastSession.ad;
       if (kvVer) {
         kvVer.textContent = ad
-          ? `VAST ${ad.version || '4.3'} (${vastSession.mode.toUpperCase()})`
-          : (state.mode === 'live' ? 'LIVE VAST 4.3' : 'DEMO SIMULATOR');
+          ? `${vastWinningLabel ? vastWinningLabel + ' • ' : ''}VAST ${ad.version || '4.3'}`
+          : (state.mode === 'live' ? (state.vastWaterfallEnabled ? 'WATERFALL AUTO' : 'SINGLE VAST') : 'DEMO WATERFALL');
       }
       if (kvMedia) {
         if (ad && ad.mediaFile && ad.mediaFile.src) {
@@ -2147,7 +2438,7 @@
             kvMedia.textContent = ad.mediaFile.src.slice(0, 40);
           }
         } else {
-          kvMedia.textContent = vastSession.active && vastSession.mode === 'demo' ? 'Simulated 5s Pre-Roll' : '--';
+          kvMedia.textContent = vastSession.active && vastSession.mode === 'demo' ? 'Simulated Waterfall 5s' : '--';
         }
       }
       if (kvTiming) {
@@ -2156,7 +2447,7 @@
         } else if (vastSession.active && vastSession.mode === 'demo') {
           kvTiming.textContent = `${vastSession.demoDurationSec}s / Skip @ ${vastSession.demoSkipAfterSec}s`;
         } else {
-          kvTiming.textContent = 'Default Skip 5s';
+          kvTiming.textContent = `${getWaterfallCandidates().length} Tag(s) Ready`;
         }
       }
       if (kvBeacons) {
@@ -2185,7 +2476,7 @@
       const pct = Math.min(100, (safeElapsed / safeTotal) * 100);
 
       if (badge) {
-        badge.innerHTML = `<i class="fas fa-film"></i> SPONSORED VAST PRE-ROLL &bull; ${fmtMmSs(remSec)}`;
+        badge.innerHTML = `<i class="fas fa-film"></i> ${escapeHtml(vastWinningLabel || 'SPONSORED VAST PRE-ROLL')} &bull; ${fmtMmSs(remSec)}`;
       }
       if (fill) fill.style.width = `${pct.toFixed(1)}%`;
       if (demoRing) demoRing.textContent = remSec > 0 ? String(remSec) : '0';
@@ -2249,6 +2540,12 @@
     function startDemoVastPreRoll(channel, triggerSource) {
       stopVastPlayback('silent');
       const myRun = vastSession.runId;
+      const candidates = getWaterfallCandidates(false);
+      const simulatedWinner = candidates[0] || DEFAULT_VAST_WATERFALL[0];
+      resetWaterfallStatuses(candidates.map((c) => c.url));
+      setVastPoolStatus(simulatedWinner.url, 'winner', 'AD FOUND (DEMO)', 'Simulated Fill');
+      vastWinningLabel = simulatedWinner.label;
+
       vastSession.active = true;
       vastSession.mode = 'demo';
       vastSession.channelName = channel.name;
@@ -2263,15 +2560,19 @@
 
       const overlay = document.getElementById('vastPrerollOverlay');
       const targetPill = document.getElementById('vastTargetChannelPill');
+      const demoChip = document.getElementById('vastDemoChip');
       const demoHead = document.getElementById('vastDemoHeading');
       const demoSub = document.getElementById('vastDemoSub');
       const ctaLink = document.getElementById('vastClickThroughLink');
 
       if (targetPill) targetPill.textContent = `Starting: ${channel.name}`;
+      if (demoChip) demoChip.textContent = `DEMO WATERFALL #1 • ${simulatedWinner.label.toUpperCase()}`;
       if (demoHead) demoHead.textContent = `Pre-Roll Before ${channel.name}`;
-      if (demoSub) demoSub.textContent = `Trigger: ${triggerSource} • Simulating spot_id=6156887 (Skip unlocks in 3s)`;
+      if (demoSub) {
+        demoSub.textContent = `Pool: ${candidates.length} active VAST tag(s) • Loaded ${simulatedWinner.label} (${triggerSource}). Switch to Live SDK Mode to probe real VAST XML.`;
+      }
       if (ctaLink) {
-        ctaLink.href = state.vastTagUrl || VAST_DEFAULT_URL;
+        ctaLink.href = simulatedWinner.url;
         ctaLink.style.display = 'inline-flex';
       }
       updateVastMuteBtnUi();
@@ -2280,13 +2581,13 @@
         overlay.classList.add('is-demo', 'visible');
       }
       updateVastLabUi();
-      addConsoleLog('VAST DEMO', `Started 5s pre-roll before ${channel.name} (${triggerSource})`, 'info');
+      addConsoleLog('VAST DEMO', `Started 5s Waterfall pre-roll (${simulatedWinner.label}) before ${channel.name}`, 'info');
 
       vastSession.demoTimerId = setInterval(() => {
         if (!vastSession.active || vastSession.runId !== myRun) return;
         vastSession.demoElapsedSec += 1;
-        if (vastSession.demoElapsedSec === 2) vastSession.beaconsFired += 1; // firstQuartile/midpoint sim
-        if (vastSession.demoElapsedSec === 4) vastSession.beaconsFired += 1; // thirdQuartile sim
+        if (vastSession.demoElapsedSec === 2) vastSession.beaconsFired += 1;
+        if (vastSession.demoElapsedSec === 4) vastSession.beaconsFired += 1;
         updateVastOverlayProgress(vastSession.demoElapsedSec, vastSession.demoDurationSec, vastSession.demoSkipAfterSec);
         updateVastLabUi();
 
@@ -2300,7 +2601,8 @@
     async function startLiveVastPreRoll(channel, triggerSource) {
       stopVastPlayback('silent');
       const myRun = vastSession.runId;
-      const vastUrl = (document.getElementById('vastTagUrlInput')?.value || state.vastTagUrl || VAST_DEFAULT_URL).trim();
+      const candidates = getWaterfallCandidates(false);
+      vastWinningLabel = '';
 
       vastSession.active = true;
       vastSession.mode = 'live';
@@ -2324,20 +2626,36 @@
       }
       updateVastMuteBtnUi();
       updateVastOverlayProgress(0, 5, 5);
-      updateVastLabUi();
-      addConsoleLog('VAST LIVE', `Fetching ${vastUrl} before ${channel.name} (${triggerSource})...`, 'info');
+      updateVastLabUi(`PROBING ${candidates.length} TAG(S)...`);
+      addConsoleLog('WATERFALL', `Starting VAST Waterfall (${candidates.length} tag(s)) before ${channel.name} (${triggerSource})...`, 'info');
 
-      try {
-        const parsed = await fetchAndParseVastChain(vastUrl);
+      async function tryWaterfallFrom(startIdx) {
         if (vastSession.runId !== myRun) return;
+        const result = await resolveVastWaterfall(candidates, {
+          startIndex: startIdx,
+          isCancelled: () => vastSession.runId !== myRun,
+          onStep: (step) => {
+            if (vastSession.runId !== myRun) return;
+            const badge = document.getElementById('vastBadgeText');
+            if (badge) {
+              badge.innerHTML = `<i class="fas fa-circle-notch fa-spin"></i> CHECKING TAG #${step.index + 1}/${step.total}: ${escapeHtml(step.entry.label)}`;
+            }
+            updateVastLabUi(`CHECKING #${step.index + 1}/${step.total}`);
+          },
+        });
 
-        if (!parsed.filled || !parsed.mediaFile) {
-          stopVastPlayback('NO_FILL');
-          addConsoleLog('VAST NO-FILL', `VAST endpoint returned empty ${parsed.version || ''} XML (no fill for current IP/cap) -> Playing ${channel.name}`, 'warning');
-          updateVastLabUi('NO-FILL -> STREAMING');
+        if (vastSession.runId !== myRun || result.cancelled) return;
+
+        if (!result.filled || !result.parsed || !result.parsed.mediaFile) {
+          stopVastPlayback('ALL_NO_FILL');
+          addConsoleLog('WATERFALL', `All ${candidates.length} VAST tag(s) returned No-Fill/Error -> Starting ${channel.name} directly`, 'warning');
+          updateVastLabUi('ALL NO-FILL -> STREAMING');
           return;
         }
 
+        const parsed = result.parsed;
+        const winEntry = result.winnerEntry;
+        vastWinningLabel = winEntry.label;
         vastSession.ad = parsed;
         if (ctaLink) {
           if (parsed.clickThrough) {
@@ -2347,7 +2665,7 @@
             ctaLink.style.display = 'none';
           }
         }
-        updateVastLabUi();
+        updateVastLabUi(`PLAYING ${winEntry.label}`);
 
         if (!video) {
           stopVastPlayback('NO_VIDEO_EL');
@@ -2361,7 +2679,7 @@
           const total = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : parsed.durationSec;
           parsed.durationSec = total;
           updateVastOverlayProgress(0, total, parsed.skipOffsetSec);
-          updateVastLabUi();
+          updateVastLabUi(`PLAYING ${winEntry.label}`);
         };
 
         video.ontimeupdate = () => {
@@ -2400,26 +2718,28 @@
 
         video.onended = () => {
           if (vastSession.runId !== myRun) return;
-          finishVastAndPlayChannel('Live VAST completed', false);
+          finishVastAndPlayChannel(`Live VAST (${winEntry.label}) completed`, false);
         };
 
         video.onerror = () => {
           if (vastSession.runId !== myRun) return;
           fireVastBeacons(parsed.errors, 'error', 405);
-          stopVastPlayback('MEDIA_ERR');
-          addConsoleLog('VAST ERR', `Video playback failed -> Proceeding straight to ${channel.name}`, 'warning');
-          updateVastLabUi('MEDIA ERR -> STREAMING');
+          setVastPoolStatus(winEntry.url, 'err', 'MEDIA ERR -> NEXT', 'Creative failed to decode');
+          addConsoleLog('WATERFALL', `${winEntry.label} MediaFile playback failed -> Failover to next VAST tag...`, 'warning');
+          tryWaterfallFrom(result.winnerIndex + 1);
         };
 
         fireVastBeacons(parsed.impressions, 'impression');
-        await video.play();
-        addConsoleLog('VAST LIVE', `Playing ${parsed.mediaFile.type || 'mp4'} creative (${Math.round(parsed.durationSec)}s, skip @ ${parsed.skipOffsetSec}s)`, 'success');
-      } catch (err) {
-        if (vastSession.runId !== myRun) return;
-        stopVastPlayback('FETCH_ERR');
-        addConsoleLog('VAST ERR', `${err && err.message ? err.message : 'VAST fetch failed'} -> Starting ${channel.name}`, 'warning');
-        updateVastLabUi('FETCH ERR -> STREAMING');
+        try {
+          await video.play();
+          addConsoleLog('VAST LIVE', `Playing #${result.winnerIndex + 1} ${winEntry.label} (${parsed.mediaFile.type || 'mp4'}, ${Math.round(parsed.durationSec)}s)`, 'success');
+        } catch (_) {
+          if (vastSession.runId !== myRun) return;
+          addConsoleLog('VAST LIVE', `Autoplay muted/paused by browser on ${winEntry.label} -> Trying next or tap Skip`, 'info');
+        }
       }
+
+      await tryWaterfallFrom(0);
     }
 
     function maybeStartVastOnChannel(channel, triggerSource) {
@@ -2487,6 +2807,13 @@
       addConsoleLog('VAST CFG', `Channel-start VAST Pre-Roll ${state.vastEnabled ? 'ENABLED' : 'DISABLED'}`, 'info');
     });
 
+    document.getElementById('vastWaterfallCheck')?.addEventListener('change', (e) => {
+      state.vastWaterfallEnabled = Boolean(e.target.checked);
+      saveState();
+      updateVastLabUi();
+      addConsoleLog('WATERFALL', `Auto-Failover Waterfall Pool ${state.vastWaterfallEnabled ? 'ENABLED' : 'DISABLED (Primary URL only)'}`, 'info');
+    });
+
     document.getElementById('vastSkipOnPassCheck')?.addEventListener('change', (e) => {
       state.vastSkipOnPass = Boolean(e.target.checked);
       saveState();
@@ -2494,25 +2821,13 @@
       addConsoleLog('VAST CFG', `Bypass VAST during 24h pass: ${state.vastSkipOnPass}`, 'info');
     });
 
-    document.getElementById('vastLabPresetStrip')?.addEventListener('click', (e) => {
-      const btn = e.target && e.target.closest ? e.target.closest('[data-vast-lab-preset]') : null;
-      if (!btn) return;
-      const presetUrl = btn.getAttribute('data-vast-lab-preset');
-      if (!presetUrl) return;
-      state.vastTagUrl = presetUrl;
-      saveState();
-      const input = document.getElementById('vastTagUrlInput');
-      if (input) input.value = presetUrl;
-      updateVastLabUi();
-      addConsoleLog('VAST URL', `Selected Channel Pre-Roll VAST preset: ${presetUrl}`, 'info');
-    });
-
     document.getElementById('vastTagUrlInput')?.addEventListener('change', (e) => {
       const val = String(e.target.value || '').trim();
       state.vastTagUrl = /^https?:\/\//i.test(val) ? val : VAST_DEFAULT_URL;
       e.target.value = state.vastTagUrl;
       saveState();
-      addConsoleLog('VAST URL', `Updated VAST tag URL: ${state.vastTagUrl}`, 'info');
+      updateVastLabUi();
+      addConsoleLog('VAST URL', `Updated Primary VAST URL: ${state.vastTagUrl}`, 'info');
     });
 
     document.getElementById('vastResetUrlBtn')?.addEventListener('click', () => {
@@ -2520,7 +2835,91 @@
       saveState();
       const input = document.getElementById('vastTagUrlInput');
       if (input) input.value = VAST_DEFAULT_URL;
-      addConsoleLog('VAST URL', `Restored default VAST URL (${VAST_DEFAULT_URL})`, 'info');
+      updateVastLabUi();
+      addConsoleLog('VAST URL', `Restored Primary VAST URL (${VAST_DEFAULT_URL})`, 'info');
+    });
+
+    document.getElementById('vastRestorePoolBtn')?.addEventListener('click', () => {
+      state.vastPool = cloneDefaultVastPool();
+      state.vastTagUrl = VAST_DEFAULT_URL;
+      saveState();
+      resetWaterfallStatuses([]);
+      updateVastLabUi();
+      addConsoleLog('WATERFALL', 'Restored all 4 default VAST waterfall tags (6048693, 12559138, 6156887, 6134246)', 'info');
+    });
+
+    document.getElementById('vastAddPoolBtn')?.addEventListener('click', () => {
+      const labelEl = document.getElementById('vastCustomLabelInput');
+      const urlEl = document.getElementById('vastCustomUrlInput');
+      const rawUrl = (urlEl && urlEl.value.trim()) || '';
+      if (!/^https?:\/\//i.test(rawUrl)) {
+        addConsoleLog('WATERFALL', 'Enter a valid http/https VAST XML URL before adding.', 'warning');
+        return;
+      }
+      if ((state.vastPool || []).some((item) => item.url === rawUrl)) {
+        addConsoleLog('WATERFALL', 'This VAST URL is already in your waterfall pool.', 'info');
+        return;
+      }
+      const rawLabel = (labelEl && labelEl.value.trim()) || findVastLabel(rawUrl);
+      state.vastPool.push({
+        id: `custom_${Date.now()}`,
+        label: rawLabel,
+        url: rawUrl,
+        enabled: true,
+      });
+      saveState();
+      if (labelEl) labelEl.value = '';
+      if (urlEl) urlEl.value = '';
+      renderVastWaterfallPool();
+      updateVastLabUi();
+      addConsoleLog('WATERFALL', `Added ${rawLabel} to VAST waterfall pool (#${state.vastPool.length})`, 'success');
+    });
+
+    document.getElementById('vastWaterfallList')?.addEventListener('click', (e) => {
+      const target = e.target && e.target.closest ? e.target.closest('[data-wf-action]') : null;
+      if (!target) return;
+      const action = target.getAttribute('data-wf-action');
+      const idx = Number(target.getAttribute('data-wf-index'));
+      if (!Number.isInteger(idx) || idx < 0 || idx >= state.vastPool.length) return;
+
+      if (action === 'toggle') {
+        state.vastPool[idx].enabled = Boolean(target.checked);
+        saveState();
+        renderVastWaterfallPool();
+        updateVastLabUi();
+        return;
+      }
+      if (action === 'up' && idx > 0) {
+        const tmp = state.vastPool[idx - 1];
+        state.vastPool[idx - 1] = state.vastPool[idx];
+        state.vastPool[idx] = tmp;
+        state.vastTagUrl = state.vastPool[0].url;
+        saveState();
+        renderVastWaterfallPool();
+        updateVastLabUi();
+        addConsoleLog('WATERFALL', `Promoted ${state.vastPool[idx - 1].label} to priority #${idx}`, 'info');
+        return;
+      }
+      if (action === 'remove' && state.vastPool.length > 1) {
+        const removed = state.vastPool.splice(idx, 1)[0];
+        state.vastTagUrl = state.vastPool[0].url;
+        saveState();
+        renderVastWaterfallPool();
+        updateVastLabUi();
+        addConsoleLog('WATERFALL', `Removed ${removed.label} from waterfall pool`, 'warning');
+        return;
+      }
+      if (action === 'test') {
+        const chosen = state.vastPool[idx];
+        const checkInput = document.getElementById('vastCheckUrlInput');
+        if (checkInput) checkInput.value = chosen.url;
+        document.getElementById('vastCheckerSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        runDedicatedVastCheck(true);
+      }
+    });
+
+    document.getElementById('vastProbeAllBtn')?.addEventListener('click', () => {
+      runDedicatedWaterfallCheck(true);
     });
 
     document.getElementById('vastInspectBtn')?.addEventListener('click', async () => {
@@ -2559,17 +2958,18 @@
         addConsoleLog('VAST INSPECT', `Parsed live VAST ${parsed.version} creative (${parsed.mediaFile?.type || 'video'})`, 'success');
       } catch (err) {
         if (head) head.textContent = 'VAST Fetch Error / CORS Notice';
-        if (pre) pre.textContent = `${err && err.message ? err.message : 'Request failed'}\n\nVerify CORS/network access and disable any ad-blocker for bid.onclckstr.com.`;
+        if (pre) pre.textContent = `${err && err.message ? err.message : 'Request failed'}\n\nVerify CORS/network access and disable any ad-blocker for VAST ad hosts.`;
         addConsoleLog('VAST INSPECT', `Failed: ${err && err.message ? err.message : 'error'}`, 'error');
       }
     });
 
     // =========================================================================
-    // Dedicated VAST Tag Checker & Standalone Video Preview (spot_id=6048693)
+    // Dedicated VAST Tag Checker & Auto-Waterfall Ad Finder
     // =========================================================================
+    let dedicatedCheckRunId = 0;
     const vastCheckState = {
       activeTab: 'summary',
-      summaryText: 'Click "Check & Preview VAST" or "Fetch XML Only" to inspect https://bid.onclckstr.com/vast?spot_id=6048693',
+      summaryText: 'Click "Find Working Ad (Auto-Waterfall)" to scan your VAST pool and load the first live ad, or test a single tag.',
       xmlText: '<!-- No VAST XML fetched yet -->',
     };
 
@@ -2602,8 +3002,7 @@
       }
     }
 
-    async function runDedicatedVastCheck(autoPlayVideo) {
-      const urlInput = document.getElementById('vastCheckUrlInput');
+    function renderParsedVastIntoChecker(vastUrl, parsed, autoPlayVideo, extraWaterfallAttempts) {
       const pill = document.getElementById('vastCheckStatusPill');
       const kvVer = document.getElementById('vastCheckKvVersion');
       const kvHops = document.getElementById('vastCheckKvHops');
@@ -2615,13 +3014,153 @@
       const ctaLink = document.getElementById('vastCheckCtaLink');
       const badge = document.getElementById('vastCheckPlayerBadge');
 
-      const vastUrl = (urlInput && urlInput.value.trim()) || 'https://bid.onclckstr.com/vast?spot_id=6048693';
+      const hops = parsed.hops || [];
+      vastCheckState.xmlText = parsed.xmlText || '<VAST/>';
+      if (kvHops) {
+        kvHops.textContent = hops.length
+          ? `${hops.length} (${hops.map((h) => h.nodeType).join(' -> ')})`
+          : '1 (Direct)';
+      }
+
+      const evtKeys = Object.keys(parsed.trackingEvents || {});
+      if (pill) {
+        pill.className = 'adsweb-scheduler-pill is-running';
+        pill.textContent = `FILLED VAST ${parsed.version}`;
+      }
+      if (kvVer) kvVer.textContent = `${findVastLabel(vastUrl)} • VAST ${parsed.version}`;
+      if (kvMedia) {
+        kvMedia.textContent = `${parsed.mediaFile.type || 'video/mp4'} • ${Math.round(parsed.durationSec)}s (Skip ${parsed.skipOffsetSec}s)`;
+      }
+      if (kvBeacons) {
+        kvBeacons.textContent = `${parsed.impressions.length} Imp / ${evtKeys.length} Evt`;
+      }
+
+      const payload = {
+        winningTag: findVastLabel(vastUrl),
+        url: vastUrl,
+        filled: true,
+        version: parsed.version,
+        adSystem: parsed.adSystem,
+        adTitle: parsed.adTitle,
+        durationSec: parsed.durationSec,
+        skipOffsetSec: parsed.skipOffsetSec,
+        hops,
+        mediaFile: parsed.mediaFile,
+        clickThrough: parsed.clickThrough || '(none)',
+        impressionCount: parsed.impressions.length,
+        trackingEvents: evtKeys,
+        progressOffsets: (parsed.progressEvents || []).map((p) => p.offsetRaw),
+      };
+      if (Array.isArray(extraWaterfallAttempts)) {
+        payload.waterfallAttempts = extraWaterfallAttempts;
+      }
+      vastCheckState.summaryText = JSON.stringify(payload, null, 2);
+      renderVastCheckOutput();
+
+      if (autoPlayVideo && video && stage) {
+        video.muted = true;
+        video.src = parsed.mediaFile.src;
+        stage.classList.add('is-playing');
+        if (stopBtn) stopBtn.style.display = 'inline-flex';
+        if (ctaLink) {
+          if (parsed.clickThrough) {
+            ctaLink.href = parsed.clickThrough;
+            ctaLink.style.display = 'inline-flex';
+          } else {
+            ctaLink.style.display = 'none';
+          }
+        }
+        if (badge) {
+          badge.innerHTML = `<i class="fas fa-film"></i> ${escapeHtml(findVastLabel(vastUrl))} &bull; ${Math.round(parsed.durationSec)}s`;
+        }
+        fireVastBeacons(parsed.impressions, null);
+        video.play().catch(() => {
+          addConsoleLog('VAST CHECK', 'Video loaded; tap Play inside preview box if browser paused autoplay.', 'info');
+        });
+      }
+    }
+
+    async function runDedicatedWaterfallCheck(autoPlayVideo) {
+      dedicatedCheckRunId += 1;
+      const myCheckRun = dedicatedCheckRunId;
+      const candidates = getWaterfallCandidates(true);
+      const pill = document.getElementById('vastCheckStatusPill');
+      const kvVer = document.getElementById('vastCheckKvVersion');
+      const kvHops = document.getElementById('vastCheckKvHops');
+      const kvMedia = document.getElementById('vastCheckKvMedia');
+      const kvBeacons = document.getElementById('vastCheckKvBeacons');
+      const urlInput = document.getElementById('vastCheckUrlInput');
+
+      stopVastCheckPreview();
+      if (pill) {
+        pill.className = 'adsweb-scheduler-pill is-running';
+        pill.textContent = `SCANNING ${candidates.length} TAG(S)...`;
+      }
+      if (kvVer) kvVer.textContent = 'WATERFALL SCAN...';
+      if (kvHops) kvHops.textContent = '--';
+      if (kvMedia) kvMedia.textContent = 'Checking pool #1 -> #' + candidates.length;
+      if (kvBeacons) kvBeacons.textContent = '--';
+
+      vastCheckState.summaryText = `Scanning ${candidates.length} VAST tag(s) in waterfall priority order...`;
+      vastCheckState.activeTab = 'summary';
+      renderVastCheckOutput();
+
+      const result = await resolveVastWaterfall(candidates, {
+        isCancelled: () => myCheckRun !== dedicatedCheckRunId,
+        onStep: (step) => {
+          if (myCheckRun !== dedicatedCheckRunId) return;
+          if (pill) pill.textContent = `CHECKING #${step.index + 1}/${step.total}`;
+          vastCheckState.summaryText = `Checking #${step.index + 1}/${step.total}: ${step.entry.label}\nGET ${step.entry.url}`;
+          renderVastCheckOutput();
+        },
+      });
+
+      if (myCheckRun !== dedicatedCheckRunId || result.cancelled) return;
+
+      if (!result.filled || !result.parsed) {
+        if (pill) {
+          pill.className = 'adsweb-scheduler-pill is-capped';
+          pill.textContent = 'ALL NO-FILL';
+        }
+        if (kvVer) kvVer.textContent = 'NO ACTIVE FILL';
+        if (kvMedia) kvMedia.textContent = `0 / ${candidates.length} filled`;
+        vastCheckState.xmlText = '<!-- All VAST tags returned No-Fill or failed -->';
+        vastCheckState.summaryText = JSON.stringify({
+          waterfallFilled: false,
+          checkedTags: candidates.length,
+          attempts: result.attempts,
+          note: 'No VAST tag returned a playable <MediaFile> right now (frequency cap / geo / blocker). Try disabling ad-blocker or testing another geo.',
+        }, null, 2);
+        renderVastCheckOutput();
+        addConsoleLog('WATERFALL', `Scan finished: 0 / ${candidates.length} VAST tags had active fill.`, 'warning');
+        return;
+      }
+
+      if (urlInput) urlInput.value = result.winnerEntry.url;
+      document.querySelectorAll('#vastCheckerSection [data-vast-preset]').forEach((b) => {
+        b.style.borderColor = b.getAttribute('data-vast-preset') === result.winnerEntry.url ? 'var(--cyan)' : '';
+      });
+      renderParsedVastIntoChecker(result.winnerEntry.url, result.parsed, autoPlayVideo, result.attempts);
+    }
+
+    async function runDedicatedVastCheck(autoPlayVideo) {
+      dedicatedCheckRunId += 1;
+      const myCheckRun = dedicatedCheckRunId;
+      const urlInput = document.getElementById('vastCheckUrlInput');
+      const pill = document.getElementById('vastCheckStatusPill');
+      const kvVer = document.getElementById('vastCheckKvVersion');
+      const kvHops = document.getElementById('vastCheckKvHops');
+      const kvMedia = document.getElementById('vastCheckKvMedia');
+      const kvBeacons = document.getElementById('vastCheckKvBeacons');
+
+      const vastUrl = (urlInput && urlInput.value.trim()) || VAST_DEFAULT_URL;
       if (!/^https?:\/\//i.test(vastUrl)) {
         addConsoleLog('VAST CHECK', 'Invalid VAST URL (must start with http:// or https://)', 'warning');
         return;
       }
 
       stopVastCheckPreview();
+      setVastPoolStatus(vastUrl, 'trying', 'TESTING SINGLE', 'Direct probe');
       if (pill) {
         pill.className = 'adsweb-scheduler-pill is-running';
         pill.textContent = 'CHECKING...';
@@ -2632,21 +3171,22 @@
 
       try {
         const parsed = await fetchAndParseVastChain(vastUrl);
+        if (myCheckRun !== dedicatedCheckRunId) return;
         const hops = parsed.hops || [];
         vastCheckState.xmlText = parsed.xmlText || '<VAST/>';
 
-        if (kvHops) {
-          kvHops.textContent = hops.length
-            ? `${hops.length} (${hops.map((h) => h.nodeType).join(' -> ')})`
-            : '1 (Direct)';
-        }
-
         if (!parsed.filled || !parsed.mediaFile) {
+          setVastPoolStatus(vastUrl, 'nofill', `NO-FILL (${parsed.version})`, 'Empty <VAST/>');
           if (pill) {
             pill.className = 'adsweb-scheduler-pill is-capped';
             pill.textContent = `NO-FILL (${parsed.version})`;
           }
           if (kvVer) kvVer.textContent = `VAST ${parsed.version} • NO-FILL`;
+          if (kvHops) {
+            kvHops.textContent = hops.length
+              ? `${hops.length} (${hops.map((h) => h.nodeType).join(' -> ')})`
+              : '1 (Direct)';
+          }
           if (kvMedia) kvMedia.textContent = 'No MediaFile returned';
           if (kvBeacons) kvBeacons.textContent = '0 / 0';
           vastCheckState.summaryText = JSON.stringify({
@@ -2661,66 +3201,19 @@
           return;
         }
 
-        const evtKeys = Object.keys(parsed.trackingEvents || {});
-        if (pill) {
-          pill.className = 'adsweb-scheduler-pill is-running';
-          pill.textContent = `FILLED VAST ${parsed.version}`;
-        }
-        if (kvVer) kvVer.textContent = `VAST ${parsed.version} • ${parsed.adSystem}`;
-        if (kvMedia) {
-          kvMedia.textContent = `${parsed.mediaFile.type || 'video/mp4'} • ${Math.round(parsed.durationSec)}s (Skip ${parsed.skipOffsetSec}s)`;
-        }
-        if (kvBeacons) {
-          kvBeacons.textContent = `${parsed.impressions.length} Imp / ${evtKeys.length} Evt`;
-        }
-
-        vastCheckState.summaryText = JSON.stringify({
-          url: vastUrl,
-          filled: true,
-          version: parsed.version,
-          adSystem: parsed.adSystem,
-          adTitle: parsed.adTitle,
-          durationSec: parsed.durationSec,
-          skipOffsetSec: parsed.skipOffsetSec,
-          hops,
-          mediaFile: parsed.mediaFile,
-          clickThrough: parsed.clickThrough || '(none)',
-          impressionCount: parsed.impressions.length,
-          trackingEvents: evtKeys,
-          progressOffsets: (parsed.progressEvents || []).map((p) => p.offsetRaw),
-        }, null, 2);
-        renderVastCheckOutput();
+        setVastPoolStatus(vastUrl, 'winner', `AD FOUND • VAST ${parsed.version}`, parsed.adSystem);
+        renderParsedVastIntoChecker(vastUrl, parsed, autoPlayVideo, null);
         addConsoleLog('VAST CHECK', `Resolved ${hops.length} hop(s) -> ${parsed.mediaFile.type || 'video/mp4'} (${Math.round(parsed.durationSec)}s)`, 'success');
-
-        if (autoPlayVideo && video && stage) {
-          video.muted = true;
-          video.src = parsed.mediaFile.src;
-          stage.classList.add('is-playing');
-          if (stopBtn) stopBtn.style.display = 'inline-flex';
-          if (ctaLink) {
-            if (parsed.clickThrough) {
-              ctaLink.href = parsed.clickThrough;
-              ctaLink.style.display = 'inline-flex';
-            } else {
-              ctaLink.style.display = 'none';
-            }
-          }
-          if (badge) {
-            badge.innerHTML = `<i class="fas fa-film"></i> VAST ${escapeHtml(parsed.version)} &bull; ${Math.round(parsed.durationSec)}s`;
-          }
-          fireVastBeacons(parsed.impressions, null);
-          video.play().catch(() => {
-            addConsoleLog('VAST CHECK', 'Video loaded; tap Play inside preview box if browser paused autoplay.', 'info');
-          });
-        }
       } catch (err) {
+        if (myCheckRun !== dedicatedCheckRunId) return;
+        setVastPoolStatus(vastUrl, 'err', 'ERROR', err && err.message ? err.message : 'failed');
         if (pill) {
           pill.className = 'adsweb-scheduler-pill is-capped';
           pill.textContent = 'FETCH ERROR';
         }
         if (kvVer) kvVer.textContent = 'ERROR';
         if (kvHops) kvHops.textContent = 'Blocked / CORS';
-        vastCheckState.summaryText = `${err && err.message ? err.message : 'Request failed'}\n\nURL: ${vastUrl}\nTip: Disable ad-blocker or inspect if a wrapper destination blocks cross-origin fetch.`;
+        vastCheckState.summaryText = `${err && err.message ? err.message : 'Request failed'}\n\nURL: ${vastUrl}\nTip: Disable ad-blocker or click "Find Working Ad (Auto-Waterfall)" to try other tags.`;
         renderVastCheckOutput();
         addConsoleLog('VAST CHECK', `Error checking ${vastUrl}: ${err && err.message ? err.message : 'failed'}`, 'error');
       }
@@ -2737,6 +3230,7 @@
       });
     });
 
+    document.getElementById('vastCheckWaterfallBtn')?.addEventListener('click', () => runDedicatedWaterfallCheck(true));
     document.getElementById('vastCheckRunBtn')?.addEventListener('click', () => runDedicatedVastCheck(true));
     document.getElementById('vastCheckFetchOnlyBtn')?.addEventListener('click', () => runDedicatedVastCheck(false));
     document.getElementById('vastCheckStopBtn')?.addEventListener('click', stopVastCheckPreview);
@@ -2744,14 +3238,28 @@
     document.getElementById('vastCheckApplyBtn')?.addEventListener('click', () => {
       const checkUrl = document.getElementById('vastCheckUrlInput')?.value.trim();
       if (!checkUrl || !/^https?:\/\//i.test(checkUrl)) return;
+      const existingIdx = state.vastPool.findIndex((item) => item.url === checkUrl);
+      if (existingIdx >= 0) {
+        const [item] = state.vastPool.splice(existingIdx, 1);
+        item.enabled = true;
+        state.vastPool.unshift(item);
+      } else {
+        state.vastPool.unshift({
+          id: `pinned_${Date.now()}`,
+          label: findVastLabel(checkUrl),
+          url: checkUrl,
+          enabled: true,
+        });
+      }
       state.vastTagUrl = checkUrl;
       saveState();
       const labInput = document.getElementById('vastTagUrlInput');
       if (labInput) labInput.value = checkUrl;
+      renderVastWaterfallPool();
       updateVastLabUi();
-      addConsoleLog('VAST APPLY', `Applied ${checkUrl} to Channel Pre-Roll Player`, 'success');
+      addConsoleLog('VAST APPLY', `Set ${findVastLabel(checkUrl)} as Waterfall Priority #1`, 'success');
       if (typeof P.showPortalToast === 'function') {
-        P.showPortalToast('Applied VAST URL to Channel Pre-Roll!');
+        P.showPortalToast('Set as #1 in VAST Waterfall Pool!');
       }
     });
 
@@ -2827,9 +3335,10 @@
     attachFirestoreListener(state.activeYmid);
     renderCodeViewer();
     renderInAppSummaryAndCode();
+    renderVastWaterfallPool();
     updateVastLabUi();
     renderAllUi();
-    addConsoleLog('BOOT', 'ADsWEB Sandbox ready (VAST Pre-Roll spot_id=6156887 + Monetag Rewarded/Popup/In-App). Production /WEB/ remains untouched.', 'info');
+    addConsoleLog('BOOT', 'ADsWEB Sandbox ready (Smart VAST Waterfall Pool + Monetag Rewarded/Popup/In-App). Production /WEB/ remains untouched.', 'info');
     maybeStartVastOnChannel(getActiveChannel(), 'initial_channel_start');
   })();
 </script>
