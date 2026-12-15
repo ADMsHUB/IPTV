@@ -16,6 +16,33 @@
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
   <link rel="stylesheet" href="../portal.css?v=1.1.47">
+  <style>
+    #vastCheckStage { aspect-ratio: 16 / 9; min-height: 270px; }
+    #vastCheckerSection .adsweb-vastcheck-controls { pointer-events: none; }
+    #vastCheckerSection .adsweb-vastcheck-controls > * { pointer-events: auto; }
+    .adsweb-vast-tapplay {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 4;
+      display: none;
+      align-items: center;
+      gap: 9px;
+      min-height: 48px;
+      padding: 12px 22px;
+      border-radius: 999px;
+      border: 1px solid rgba(34, 211, 238, 0.72);
+      background: linear-gradient(135deg, rgba(34, 211, 238, 0.94), rgba(139, 92, 246, 0.94));
+      color: #050816;
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+    }
+    .adsweb-vast-tapplay.visible { display: inline-flex; }
+  </style>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     (function () {
@@ -227,7 +254,10 @@
 
           <!-- VAST Pre-Roll Video Ad Overlay (Runs on Channel Start / Switch) -->
           <div class="adsweb-vast-overlay" id="vastPrerollOverlay" aria-live="polite">
-            <video class="adsweb-vast-video" id="vastVideoEl" playsinline muted preload="auto"></video>
+            <video class="adsweb-vast-video" id="vastVideoEl" playsinline webkit-playsinline muted autoplay preload="auto"></video>
+            <button type="button" class="adsweb-vast-tapplay" id="vastTapToPlayBtn">
+              <i class="fas fa-play"></i> <span>Tap to Play VAST Ad</span>
+            </button>
 
             <div class="adsweb-vast-demo-card" id="vastDemoCard">
               <span class="log-mono-chip" id="vastDemoChip">DEMO VAST PRE-ROLL &bull; SMART WATERFALL</span>
@@ -522,6 +552,13 @@
           <input type="url" id="vastTagUrlInput" class="adsweb-input" value="https://smooth-survey.com/dZmXF/zgd.GDNbvBZiGpU-/UeLmM9nuZZ/UyltkGPlTncp3FMQzuIv5qMDj/UqtGNUz-cVzTMljGkRyUO_QX">
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;">
+          <label class="adsweb-toggle-row" for="vastLiveModeCheck" style="cursor:pointer;">
+            <div>
+              <div style="font-size:12.5px;font-weight:800;color:#f8fafc;">Use Live VAST XML (Real Ads)</div>
+              <div style="font-size:11px;color:var(--text-muted);">On = fetches &amp; plays real HilltopAds VAST 3.0 video on channel start</div>
+            </div>
+            <input type="checkbox" id="vastLiveModeCheck" checked style="width:20px;height:20px;accent-color:#22d3ee;">
+          </label>
           <label class="adsweb-toggle-row" for="vastEnabledCheck" style="cursor:pointer;">
             <div>
               <div style="font-size:12.5px;font-weight:800;color:#f8fafc;">Play VAST Pre-Roll on Channel Start</div>
@@ -693,8 +730,11 @@
 
       <div class="adsweb-vastcheck-split">
         <div class="adsweb-vastcheck-stage" id="vastCheckStage">
-          <video id="vastCheckVideoEl" playsinline muted controls preload="metadata"></video>
+          <video id="vastCheckVideoEl" playsinline webkit-playsinline muted controls preload="auto"></video>
           <div id="vastCheckImaContainer" style="position:absolute;inset:0;z-index:2;display:none;background:#02040d;"></div>
+          <button type="button" class="adsweb-vast-tapplay" id="vastCheckTapPlayBtn">
+            <i class="fas fa-play"></i> <span>Tap to Play VAST Preview</span>
+          </button>
           <div class="adsweb-vastcheck-controls">
             <span class="adsweb-vast-badge" id="vastCheckPlayerBadge">
               <i class="fas fa-film"></i> PREVIEW IDLE
@@ -795,10 +835,10 @@
     const ONCLICKA_TMA_SRC = 'https://js.onclckvd.com/in-stream-ad-admanager/tma.js';
     const PREVIEW_MAX_SEC = 300;
     const UNLOCK_DURATION_MS = 24 * 60 * 60 * 1000;
-    const VAST_CONFIG_VERSION = 'hilltopads_vast3_primary_v2';
+    const VAST_CONFIG_VERSION = 'hilltopads_vast3_primary_v3';
     const VAST_DEFAULT_URL = 'https://smooth-survey.com/dZmXF/zgd.GDNbvBZiGpU-/UeLmM9nuZZ/UyltkGPlTncp3FMQzuIv5qMDj/UqtGNUz-cVzTMljGkRyUO_QX';
     const VAST_IMA_URL = 'https://smooth-survey.com/d.mqFMz/dRGyNgvXZvGYUa/jevmL9/uBZrUHlmkzPCTLcY3NM/z/IL5gMAjiUIt/NZz/cRzYMSjfk/yOOMS/Z-sha/WI1upedUDc0Exu';
-    const VAST_FETCH_TIMEOUT_MS = 4500;
+    const VAST_FETCH_TIMEOUT_MS = 10000;
     const DEFAULT_VAST_WATERFALL = [
       { id: 'hilltop_vast3_1', label: 'HilltopAds VAST 3.0 (#1)', url: VAST_DEFAULT_URL, enabled: true },
       { id: 'hilltop_ima_vast3_2', label: 'HilltopAds IMA VAST 3.0 (#2)', url: VAST_IMA_URL, enabled: true },
@@ -925,6 +965,7 @@
         onclickaTmaBridge: true,
         onclickaPlayedCount: 0,
         vastEnabled: true,
+        vastLiveMode: true,
         vastWaterfallEnabled: true,
         vastSkipOnPass: false,
         vastConfigVersion: VAST_CONFIG_VERSION,
@@ -978,6 +1019,7 @@
           onclickaTmaBridge: parsed.onclickaTmaBridge !== false,
           onclickaPlayedCount: Math.max(0, Math.round(Number(parsed.onclickaPlayedCount) || 0)),
           vastEnabled: parsed.vastEnabled !== false,
+          vastLiveMode: needsVastMigration ? true : parsed.vastLiveMode !== false,
           vastWaterfallEnabled: parsed.vastWaterfallEnabled !== false,
           vastSkipOnPass: Boolean(parsed.vastSkipOnPass),
           vastConfigVersion: VAST_CONFIG_VERSION,
@@ -2238,13 +2280,21 @@
         if (externalSignal.aborted) onExternalAbort();
         externalSignal.addEventListener('abort', onExternalAbort, { once: true });
       }
+      const doFetch = (credMode) => fetch(url, {
+        method: 'GET',
+        cache: 'no-store',
+        credentials: credMode,
+        signal: controller ? controller.signal : undefined,
+      });
       try {
-        return await fetch(url, {
-          method: 'GET',
-          cache: 'no-store',
-          credentials: 'same-origin',
-          signal: controller ? controller.signal : undefined,
-        });
+        try {
+          // Match external VAST / IMA testers (withCredentials=true for HilltopAds cookies)
+          return await doFetch('include');
+        } catch (err) {
+          if (err && err.name === 'AbortError') throw err;
+          // Automatic fallback if tag server responds with wildcard Access-Control-Allow-Origin: *
+          return await doFetch('omit');
+        }
       } finally {
         if (timer) clearTimeout(timer);
         if (externalSignal && externalSignal.removeEventListener) {
@@ -2360,7 +2410,7 @@
         const skipOffsetSec = parsedSkip !== null ? Math.max(1, Math.min(durationSec, Math.ceil(parsedSkip))) : Math.min(5, Math.ceil(durationSec));
         const clickThrough = textNodesList(inlineNode, 'ClickThrough')[0] || '';
 
-        const mediaNodes = inlineNode.getElementsByTagName('MediaFile');
+        const mediaNodes = xmlElements(inlineNode, 'MediaFile');
         const mediaCandidates = [];
         for (let i = 0; i < mediaNodes.length; i += 1) {
           const mn = mediaNodes[i];
@@ -2372,11 +2422,18 @@
               type,
               delivery: String(mn.getAttribute('delivery') || 'progressive').toLowerCase(),
               width: Number(mn.getAttribute('width')) || 0,
+              bitrate: Number(mn.getAttribute('bitrate')) || 0,
             });
           }
         }
         mediaCandidates.sort((a, b) => {
-          const score = (m) => (m.type.includes('mp4') ? 40 : m.type.includes('webm') ? 30 : 10) + (m.delivery === 'progressive' ? 10 : 0);
+          const score = (m) => {
+            let s = m.type.includes('mp4') ? 60 : m.type.includes('webm') ? 35 : 10;
+            if (m.delivery === 'progressive') s += 15;
+            if (m.width >= 480 && m.width <= 1280) s += 8;
+            if (m.bitrate >= 200) s += 5;
+            return s;
+          };
           return score(b) - score(a);
         });
 
@@ -2390,6 +2447,7 @@
             skipOffsetSec,
             clickThrough,
             mediaFile: mediaCandidates[0],
+            mediaFiles: mediaCandidates,
             impressions: adBranch.impressions,
             errors: adBranch.errors,
             clickTrackings: adBranch.clickTrackings,
@@ -2483,12 +2541,15 @@
       const kvMedia = document.getElementById('vastKvMedia');
       const kvTiming = document.getElementById('vastKvTiming');
       const kvBeacons = document.getElementById('vastKvBeacons');
+      const liveModeCheck = document.getElementById('vastLiveModeCheck');
       const enabledCheck = document.getElementById('vastEnabledCheck');
       const waterfallCheck = document.getElementById('vastWaterfallCheck');
       const skipPassCheck = document.getElementById('vastSkipOnPassCheck');
       const urlInput = document.getElementById('vastTagUrlInput');
       const playNowText = document.getElementById('vastPlayNowText');
 
+      const liveVast = state.vastLiveMode !== false;
+      if (liveModeCheck) liveModeCheck.checked = liveVast;
       if (enabledCheck) enabledCheck.checked = Boolean(state.vastEnabled);
       if (waterfallCheck) waterfallCheck.checked = Boolean(state.vastWaterfallEnabled);
       if (skipPassCheck) skipPassCheck.checked = Boolean(state.vastSkipOnPass);
@@ -2496,7 +2557,7 @@
         urlInput.value = state.vastTagUrl || VAST_DEFAULT_URL;
       }
       if (playNowText) {
-        playNowText.textContent = state.mode === 'live'
+        playNowText.textContent = liveVast
           ? (state.vastWaterfallEnabled ? 'Run Live Waterfall & Play Ad' : 'Play Live VAST Pre-Roll Now')
           : 'Simulate Waterfall Pre-Roll Now';
       }
@@ -2507,7 +2568,7 @@
           pill.classList.add('is-running');
           pill.textContent = `PLAYING (${vastSession.mode.toUpperCase()})`;
         } else {
-          pill.textContent = statusLabel || (state.vastEnabled ? (state.vastWaterfallEnabled ? 'WATERFALL ARMED' : 'SINGLE TAG ARMED') : 'DISABLED');
+          pill.textContent = statusLabel || (state.vastEnabled ? (liveVast ? (state.vastWaterfallEnabled ? 'LIVE WATERFALL' : 'LIVE SINGLE TAG') : 'DEMO WATERFALL') : 'DISABLED');
         }
       }
 
@@ -2515,7 +2576,7 @@
       if (kvVer) {
         kvVer.textContent = ad
           ? `${vastWinningLabel ? vastWinningLabel + ' • ' : ''}VAST ${ad.version || '3.0'}`
-          : (state.mode === 'live' ? (state.vastWaterfallEnabled ? 'WATERFALL AUTO' : 'SINGLE VAST') : 'DEMO WATERFALL');
+          : (liveVast ? (state.vastWaterfallEnabled ? 'WATERFALL LIVE' : 'SINGLE LIVE VAST') : 'DEMO WATERFALL');
       }
       if (kvMedia) {
         if (ad && ad.mediaFile && ad.mediaFile.src) {
@@ -2591,12 +2652,15 @@
 
       const overlay = document.getElementById('vastPrerollOverlay');
       const video = document.getElementById('vastVideoEl');
+      const tapBtn = document.getElementById('vastTapToPlayBtn');
+      if (tapBtn) tapBtn.classList.remove('visible');
       if (overlay) {
         overlay.classList.remove('visible', 'is-demo');
       }
       if (video) {
         try { video.pause(); } catch (_) {}
         video.onloadedmetadata = null;
+        video.onplaying = null;
         video.ontimeupdate = null;
         video.onended = null;
         video.onerror = null;
@@ -2759,14 +2823,86 @@
           stopVastPlayback('NO_VIDEO_EL');
           return;
         }
-        video.muted = true;
-        video.src = parsed.mediaFile.src;
+        const mediaCandidates = Array.isArray(parsed.mediaFiles) && parsed.mediaFiles.length
+          ? parsed.mediaFiles
+          : [parsed.mediaFile];
+        let mediaIdx = 0;
+        let pausedElapsed = 0;
+        let impressionsFired = false;
+        const tapBtn = document.getElementById('vastTapToPlayBtn');
+
+        const startSkipFallbackTimer = () => {
+          clearInterval(vastSession.demoTimerId);
+          vastSession.demoTimerId = setInterval(() => {
+            if (!vastSession.active || vastSession.runId !== myRun) {
+              clearInterval(vastSession.demoTimerId);
+              return;
+            }
+            if (!video.paused && !video.ended) return;
+            pausedElapsed += 1;
+            updateVastOverlayProgress(pausedElapsed, parsed.durationSec, parsed.skipOffsetSec);
+          }, 1000);
+        };
+
+        const loadMediaAt = (idx) => {
+          if (vastSession.runId !== myRun) return;
+          const mf = mediaCandidates[idx];
+          if (!mf || !mf.src) {
+            fireVastBeacons(parsed.errors, 'error', 405);
+            setVastPoolStatus(winEntry.url, 'err', 'MEDIA ERR -> NEXT', 'All creatives failed');
+            addConsoleLog('WATERFALL', `${winEntry.label} all MediaFiles failed -> Failover to next VAST tag...`, 'warning');
+            tryWaterfallFrom(result.winnerIndex + 1);
+            return;
+          }
+          parsed.mediaFile = mf;
+          updateVastLabUi(`LOADING ${winEntry.label}`);
+          video.muted = true;
+          video.playsInline = true;
+          video.setAttribute('playsinline', '');
+          video.setAttribute('webkit-playsinline', '');
+          video.src = mf.src;
+          try { video.load(); } catch (_) {}
+
+          video.play().then(() => {
+            if (vastSession.runId !== myRun) return;
+            if (tapBtn) tapBtn.classList.remove('visible');
+            clearInterval(vastSession.demoTimerId);
+            addConsoleLog('VAST LIVE', `Playing #${result.winnerIndex + 1} ${winEntry.label} (${mf.type || 'mp4'}, ${Math.round(parsed.durationSec)}s)`, 'success');
+          }).catch(() => {
+            if (vastSession.runId !== myRun) return;
+            if (tapBtn) tapBtn.classList.add('visible');
+            startSkipFallbackTimer();
+            addConsoleLog('VAST LIVE', `Browser paused autoplay on ${winEntry.label} — tap "Tap to Play VAST Ad" or Skip`, 'info');
+          });
+        };
+
+        if (tapBtn) {
+          tapBtn.classList.remove('visible');
+          tapBtn.onclick = () => {
+            if (!vastSession.active || vastSession.runId !== myRun) return;
+            video.play().then(() => {
+              tapBtn.classList.remove('visible');
+              clearInterval(vastSession.demoTimerId);
+            }).catch(() => {});
+          };
+        }
 
         video.onloadedmetadata = () => {
           if (vastSession.runId !== myRun) return;
           const total = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : parsed.durationSec;
           parsed.durationSec = total;
           updateVastOverlayProgress(0, total, parsed.skipOffsetSec);
+          updateVastLabUi(`PLAYING ${winEntry.label}`);
+        };
+
+        video.onplaying = () => {
+          if (vastSession.runId !== myRun) return;
+          if (tapBtn) tapBtn.classList.remove('visible');
+          clearInterval(vastSession.demoTimerId);
+          if (!impressionsFired) {
+            impressionsFired = true;
+            fireVastBeacons(parsed.impressions, 'impression');
+          }
           updateVastLabUi(`PLAYING ${winEntry.label}`);
         };
 
@@ -2811,20 +2947,19 @@
 
         video.onerror = () => {
           if (vastSession.runId !== myRun) return;
-          fireVastBeacons(parsed.errors, 'error', 405);
-          setVastPoolStatus(winEntry.url, 'err', 'MEDIA ERR -> NEXT', 'Creative failed to decode');
-          addConsoleLog('WATERFALL', `${winEntry.label} MediaFile playback failed -> Failover to next VAST tag...`, 'warning');
-          tryWaterfallFrom(result.winnerIndex + 1);
+          mediaIdx += 1;
+          if (mediaIdx < mediaCandidates.length) {
+            addConsoleLog('VAST MEDIA', `Retrying creative #${mediaIdx + 1}/${mediaCandidates.length} (${mediaCandidates[mediaIdx].type || 'video'})...`, 'info');
+            loadMediaAt(mediaIdx);
+          } else {
+            fireVastBeacons(parsed.errors, 'error', 405);
+            setVastPoolStatus(winEntry.url, 'err', 'MEDIA ERR -> NEXT', 'Creative failed to decode');
+            addConsoleLog('WATERFALL', `${winEntry.label} MediaFile playback failed -> Failover to next VAST tag...`, 'warning');
+            tryWaterfallFrom(result.winnerIndex + 1);
+          }
         };
 
-        fireVastBeacons(parsed.impressions, 'impression');
-        try {
-          await video.play();
-          addConsoleLog('VAST LIVE', `Playing #${result.winnerIndex + 1} ${winEntry.label} (${parsed.mediaFile.type || 'mp4'}, ${Math.round(parsed.durationSec)}s)`, 'success');
-        } catch (_) {
-          if (vastSession.runId !== myRun) return;
-          addConsoleLog('VAST LIVE', `Autoplay muted/paused by browser on ${winEntry.label} -> Trying next or tap Skip`, 'info');
-        }
+        loadMediaAt(0);
       }
 
       await tryWaterfallFrom(0);
@@ -2843,7 +2978,7 @@
       }
       if (document.getElementById('demoAdModal')?.classList.contains('open')) return false;
 
-      if (state.mode === 'live') {
+      if (state.vastLiveMode !== false) {
         startLiveVastPreRoll(ch, triggerSource);
       } else {
         startDemoVastPreRoll(ch, triggerSource);
@@ -2872,7 +3007,7 @@
 
     document.getElementById('qaReplayVastBtn')?.addEventListener('click', () => {
       const ch = getActiveChannel();
-      if (state.mode === 'live') {
+      if (state.vastLiveMode !== false) {
         startLiveVastPreRoll(ch, 'manual_replay');
       } else {
         startDemoVastPreRoll(ch, 'manual_replay');
@@ -2881,11 +3016,18 @@
 
     document.getElementById('vastPlayNowBtn')?.addEventListener('click', () => {
       const ch = getActiveChannel();
-      if (state.mode === 'live') {
+      if (state.vastLiveMode !== false) {
         startLiveVastPreRoll(ch, 'lab_trigger');
       } else {
         startDemoVastPreRoll(ch, 'lab_trigger');
       }
+    });
+
+    document.getElementById('vastLiveModeCheck')?.addEventListener('change', (e) => {
+      state.vastLiveMode = Boolean(e.target.checked);
+      saveState();
+      updateVastLabUi();
+      addConsoleLog('VAST CFG', `Live VAST XML Mode ${state.vastLiveMode ? 'ENABLED (Real HilltopAds Video)' : 'DISABLED (Demo Simulator)'}`, 'info');
     });
 
     document.getElementById('vastEnabledCheck')?.addEventListener('change', (e) => {
@@ -3072,18 +3214,53 @@
       }
     }
 
+    let imaAdDisplayContainer = null;
+    let imaAdsLoader = null;
+    let imaAdsManager = null;
+
     function stopVastCheckPreview() {
       const stage = document.getElementById('vastCheckStage');
+      const imaBox = document.getElementById('vastCheckImaContainer');
       const video = document.getElementById('vastCheckVideoEl');
       const stopBtn = document.getElementById('vastCheckStopBtn');
       const ctaLink = document.getElementById('vastCheckCtaLink');
       const badge = document.getElementById('vastCheckPlayerBadge');
+      const tapBtn = document.getElementById('vastCheckTapPlayBtn');
 
+      if (imaAdsManager) {
+        try { imaAdsManager.destroy(); } catch (_) {}
+        imaAdsManager = null;
+      }
+      if (imaAdsLoader) {
+        try { imaAdsLoader.destroy(); } catch (_) {}
+        imaAdsLoader = null;
+      }
+      if (imaAdDisplayContainer) {
+        try { imaAdDisplayContainer.destroy(); } catch (_) {}
+        imaAdDisplayContainer = null;
+      }
+      if (imaBox) {
+        imaBox.style.display = 'none';
+        imaBox.innerHTML = '';
+      }
+      if (tapBtn) {
+        tapBtn.classList.remove('visible');
+        tapBtn.onclick = null;
+      }
       if (stage) stage.classList.remove('is-playing');
       if (stopBtn) stopBtn.style.display = 'none';
-      if (ctaLink) ctaLink.style.display = 'none';
+      if (ctaLink) {
+        ctaLink.style.display = 'none';
+        ctaLink.onclick = null;
+      }
       if (badge) badge.innerHTML = '<i class="fas fa-film"></i> PREVIEW IDLE';
       if (video) {
+        video.onloadedmetadata = null;
+        video.onplaying = null;
+        video.ontimeupdate = null;
+        video.onended = null;
+        video.onerror = null;
+        video.setAttribute('controls', '');
         try { video.pause(); } catch (_) {}
         video.removeAttribute('src');
         try { video.load(); } catch (_) {}
@@ -3097,12 +3274,17 @@
       const kvMedia = document.getElementById('vastCheckKvMedia');
       const kvBeacons = document.getElementById('vastCheckKvBeacons');
       const stage = document.getElementById('vastCheckStage');
+      const imaBox = document.getElementById('vastCheckImaContainer');
       const video = document.getElementById('vastCheckVideoEl');
       const stopBtn = document.getElementById('vastCheckStopBtn');
       const ctaLink = document.getElementById('vastCheckCtaLink');
       const badge = document.getElementById('vastCheckPlayerBadge');
+      const tapBtn = document.getElementById('vastCheckTapPlayBtn');
 
       const hops = parsed.hops || [];
+      const mediaCandidates = Array.isArray(parsed.mediaFiles) && parsed.mediaFiles.length
+        ? parsed.mediaFiles
+        : [parsed.mediaFile];
       vastCheckState.xmlText = parsed.xmlText || '<VAST/>';
       if (kvHops) {
         kvHops.textContent = hops.length
@@ -3117,7 +3299,7 @@
       }
       if (kvVer) kvVer.textContent = `${findVastLabel(vastUrl)} • VAST ${parsed.version}`;
       if (kvMedia) {
-        kvMedia.textContent = `${parsed.mediaFile.type || 'video/mp4'} • ${Math.round(parsed.durationSec)}s (Skip ${parsed.skipOffsetSec}s)`;
+        kvMedia.textContent = `${parsed.mediaFile.type || 'video/mp4'} (${mediaCandidates.length} file${mediaCandidates.length > 1 ? 's' : ''}) • ${Math.round(parsed.durationSec)}s`;
       }
       if (kvBeacons) {
         kvBeacons.textContent = `${parsed.impressions.length} Imp / ${evtKeys.length} Evt`;
@@ -3134,6 +3316,7 @@
         skipOffsetSec: parsed.skipOffsetSec,
         hops,
         mediaFile: parsed.mediaFile,
+        mediaCandidateCount: mediaCandidates.length,
         clickThrough: parsed.clickThrough || '(none)',
         impressionCount: parsed.impressions.length,
         trackingEvents: evtKeys,
@@ -3146,25 +3329,152 @@
       renderVastCheckOutput();
 
       if (autoPlayVideo && video && stage) {
-        video.muted = true;
-        video.src = parsed.mediaFile.src;
+        const myCheckRun = dedicatedCheckRunId;
+        const labelShort = escapeHtml(findVastLabel(vastUrl));
+        let mediaIdx = 0;
+        let impressionsFired = false;
+        const firedEvents = new Set();
+        const firedProgressIds = new Set();
+
+        if (imaBox) {
+          imaBox.style.display = 'none';
+          imaBox.innerHTML = '';
+        }
         stage.classList.add('is-playing');
         if (stopBtn) stopBtn.style.display = 'inline-flex';
         if (ctaLink) {
           if (parsed.clickThrough) {
             ctaLink.href = parsed.clickThrough;
             ctaLink.style.display = 'inline-flex';
+            ctaLink.onclick = () => {
+              fireVastBeacons(parsed.clickTrackings, null);
+            };
           } else {
             ctaLink.style.display = 'none';
+            ctaLink.onclick = null;
           }
         }
         if (badge) {
-          badge.innerHTML = `<i class="fas fa-film"></i> ${escapeHtml(findVastLabel(vastUrl))} &bull; ${Math.round(parsed.durationSec)}s`;
+          badge.innerHTML = `<i class="fas fa-film"></i> ${labelShort} &bull; ${Math.round(parsed.durationSec)}s`;
         }
-        fireVastBeacons(parsed.impressions, null);
-        video.play().catch(() => {
-          addConsoleLog('VAST CHECK', 'Video loaded; tap Play inside preview box if browser paused autoplay.', 'info');
-        });
+
+        const loadCheckerMedia = (idx) => {
+          if (dedicatedCheckRunId !== myCheckRun) return;
+          const mf = mediaCandidates[idx];
+          if (!mf || !mf.src) {
+            fireVastBeacons(parsed.errors, null, 405);
+            if (pill) {
+              pill.className = 'adsweb-scheduler-pill is-capped';
+              pill.textContent = 'MEDIA PLAY ERROR';
+            }
+            if (badge) badge.innerHTML = '<i class="fas fa-exclamation-triangle"></i> MEDIA PLAYBACK FAILED';
+            addConsoleLog('VAST CHECK', `All ${mediaCandidates.length} MediaFile(s) failed to play in this browser.`, 'error');
+            return;
+          }
+          parsed.mediaFile = mf;
+          video.setAttribute('controls', '');
+          video.muted = true;
+          video.playsInline = true;
+          video.setAttribute('playsinline', '');
+          video.setAttribute('webkit-playsinline', '');
+          video.src = mf.src;
+          try { video.load(); } catch (_) {}
+
+          video.play().then(() => {
+            if (dedicatedCheckRunId !== myCheckRun) return;
+            if (tapBtn) tapBtn.classList.remove('visible');
+          }).catch(() => {
+            if (dedicatedCheckRunId !== myCheckRun) return;
+            if (tapBtn) tapBtn.classList.add('visible');
+            addConsoleLog('VAST CHECK', 'Video loaded; tap "Tap to Play VAST Preview" if browser paused autoplay.', 'info');
+          });
+        };
+
+        if (tapBtn) {
+          tapBtn.classList.remove('visible');
+          tapBtn.onclick = () => {
+            if (dedicatedCheckRunId !== myCheckRun) return;
+            video.play().then(() => {
+              tapBtn.classList.remove('visible');
+            }).catch(() => {});
+          };
+        }
+
+        video.onloadedmetadata = () => {
+          if (dedicatedCheckRunId !== myCheckRun) return;
+          const total = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : parsed.durationSec;
+          parsed.durationSec = total;
+          if (kvMedia) {
+            kvMedia.textContent = `${parsed.mediaFile.type || 'video/mp4'} (${mediaCandidates.length} file${mediaCandidates.length > 1 ? 's' : ''}) • ${Math.round(total)}s`;
+          }
+          if (badge) {
+            badge.innerHTML = `<i class="fas fa-film"></i> ${labelShort} &bull; 0s / ${Math.round(total)}s`;
+          }
+        };
+
+        video.onplaying = () => {
+          if (dedicatedCheckRunId !== myCheckRun) return;
+          if (tapBtn) tapBtn.classList.remove('visible');
+          if (!impressionsFired) {
+            impressionsFired = true;
+            fireVastBeacons(parsed.impressions, null);
+          }
+        };
+
+        video.ontimeupdate = () => {
+          if (dedicatedCheckRunId !== myCheckRun) return;
+          const total = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : parsed.durationSec;
+          const cur = video.currentTime || 0;
+          if (badge) {
+            badge.innerHTML = `<i class="fas fa-film"></i> ${labelShort} &bull; ${Math.round(cur)}s / ${Math.round(total)}s`;
+          }
+          const ratio = total > 0 ? cur / total : 0;
+          const te = parsed.trackingEvents || {};
+          if (cur >= 0.1 && !firedEvents.has('start')) {
+            firedEvents.add('start');
+            fireVastBeacons(te.start, null);
+          }
+          if (ratio >= 0.25 && !firedEvents.has('firstQuartile')) {
+            firedEvents.add('firstQuartile');
+            fireVastBeacons(te.firstQuartile, null);
+          }
+          if (ratio >= 0.5 && !firedEvents.has('midpoint')) {
+            firedEvents.add('midpoint');
+            fireVastBeacons(te.midpoint, null);
+          }
+          if (ratio >= 0.75 && !firedEvents.has('thirdQuartile')) {
+            firedEvents.add('thirdQuartile');
+            fireVastBeacons(te.thirdQuartile, null);
+          }
+          (parsed.progressEvents || []).forEach((pe) => {
+            if (firedProgressIds.has(pe.id)) return;
+            const targetSec = parseVastClockSec(pe.offsetRaw, total);
+            if (targetSec !== null && cur >= targetSec) {
+              firedProgressIds.add(pe.id);
+              fireVastBeacons([pe.url], null);
+            }
+          });
+        };
+
+        video.onended = () => {
+          if (dedicatedCheckRunId !== myCheckRun) return;
+          const te = parsed.trackingEvents || {};
+          if (!firedEvents.has('complete')) {
+            firedEvents.add('complete');
+            fireVastBeacons(te.complete, null);
+          }
+          if (badge) badge.innerHTML = `<i class="fas fa-check-circle"></i> ${labelShort} &bull; COMPLETED`;
+          addConsoleLog('VAST CHECK', `Completed preview of ${findVastLabel(vastUrl)}`, 'success');
+        };
+
+        video.onerror = () => {
+          if (dedicatedCheckRunId !== myCheckRun) return;
+          mediaIdx += 1;
+          addConsoleLog('VAST CHECK', `MediaFile #${mediaIdx} failed; trying next candidate (${mediaIdx + 1}/${mediaCandidates.length})...`, 'warning');
+          loadCheckerMedia(mediaIdx);
+        };
+
+        loadCheckerMedia(0);
       }
     }
 
@@ -3307,19 +3617,26 @@
       }
     }
 
-    function runDedicatedImaCheck() {
+    async function ensureImaSdkReady(maxWaitMs = 2800) {
+      if (window.google && window.google.ima) return true;
+      const tag = document.getElementById('googleImaSdkScript');
+      if (tag && tag.dataset.errored === '1') return false;
+      const start = Date.now();
+      while (Date.now() - start < maxWaitMs) {
+        if (window.google && window.google.ima) return true;
+        if (tag && tag.dataset.errored === '1') return false;
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      return Boolean(window.google && window.google.ima);
+    }
+
+    async function runDedicatedImaCheck() {
       dedicatedCheckRunId += 1;
       const myCheckRun = dedicatedCheckRunId;
       const urlInput = document.getElementById('vastCheckUrlInput');
       const vastUrl = (urlInput && urlInput.value.trim()) || VAST_IMA_URL;
       if (!/^https?:\/\//i.test(vastUrl)) {
         addConsoleLog('IMA SDK', 'Invalid VAST URL (must start with http:// or https://)', 'warning');
-        return;
-      }
-
-      if (!window.google || !window.google.ima) {
-        addConsoleLog('IMA SDK', 'Google IMA SDK (ima3.js) blocked or not loaded yet -> falling back to native VAST 3.0 preview', 'warning');
-        runDedicatedVastCheck(true);
         return;
       }
 
@@ -3337,14 +3654,25 @@
       stopVastCheckPreview();
       if (!stage || !imaBox || !video) return;
 
-      stage.classList.add('is-playing');
-      imaBox.style.display = 'block';
-      if (stopBtn) stopBtn.style.display = 'inline-flex';
-      if (badge) badge.innerHTML = '<i class="fas fa-ad"></i> GOOGLE IMA SDK (VAST 3.0)';
       if (pill) {
         pill.className = 'adsweb-scheduler-pill is-running';
         pill.textContent = 'IMA LOADING...';
       }
+
+      const imaReady = await ensureImaSdkReady(2800);
+      if (myCheckRun !== dedicatedCheckRunId) return;
+      if (!imaReady) {
+        addConsoleLog('IMA SDK', 'Google IMA SDK (ima3.js) blocked or unavailable -> falling back to native VAST 3.0 preview', 'warning');
+        runDedicatedVastCheck(true);
+        return;
+      }
+
+      stage.classList.add('is-playing');
+      video.removeAttribute('controls');
+      video.muted = true;
+      imaBox.style.display = 'block';
+      if (stopBtn) stopBtn.style.display = 'inline-flex';
+      if (badge) badge.innerHTML = '<i class="fas fa-ad"></i> GOOGLE IMA SDK (VAST 3.0)';
       if (kvVer) kvVer.textContent = `${findVastLabel(vastUrl)} • IMA SDK`;
       if (kvHops) kvHops.textContent = 'Google IMA HTML5';
       if (kvMedia) kvMedia.textContent = 'Requesting VAST 3.0...';
@@ -3354,6 +3682,9 @@
       renderVastCheckOutput();
 
       try {
+        if (google.ima.settings && typeof google.ima.settings.setVpaidMode === 'function') {
+          google.ima.settings.setVpaidMode(google.ima.ImaSdkSettings.VpaidMode.ENABLED);
+        }
         imaAdDisplayContainer = new google.ima.AdDisplayContainer(imaBox, video);
         imaAdDisplayContainer.initialize();
         imaAdsLoader = new google.ima.AdsLoader(imaAdDisplayContainer);
@@ -3365,15 +3696,19 @@
             try {
               const renderSettings = new google.ima.AdsRenderingSettings();
               renderSettings.restoreCustomPlaybackStateOnAdBreakComplete = true;
+              renderSettings.enablePreloading = true;
+              renderSettings.useStyledLinearAds = true;
+              renderSettings.useStyledNonLinearAds = true;
               imaAdsManager = loadedEvent.getAdsManager(video, renderSettings);
               const w = Math.max(300, stage.clientWidth || 320);
-              const h = Math.max(220, stage.clientHeight || 245);
+              const h = Math.max(220, stage.clientHeight || 270);
 
               imaAdsManager.addEventListener(google.ima.AdErrorEvent.Type.AD_ERROR, (adErr) => {
                 if (myCheckRun !== dedicatedCheckRunId) return;
-                const msg = adErr && adErr.getError ? adErr.getError().getMessage() : 'IMA playback error';
-                addConsoleLog('IMA SDK', `Ad error: ${msg}`, 'warning');
-                stopVastCheckPreview();
+                const errObj = adErr && adErr.getError ? adErr.getError() : null;
+                const msg = errObj ? `${errObj.getErrorCode()}: ${errObj.getMessage()}` : 'IMA playback error';
+                addConsoleLog('IMA SDK', `IMA playback error (${msg}) -> falling back to native VAST 3.0 XML player`, 'warning');
+                runDedicatedVastCheck(true);
               });
 
               imaAdsManager.addEventListener(google.ima.AdEvent.Type.STARTED, (adEvt) => {
@@ -3428,8 +3763,9 @@
 
         const req = new google.ima.AdsRequest();
         req.adTagUrl = vastUrl;
+        req.vastLoadTimeout = VAST_FETCH_TIMEOUT_MS;
         req.linearAdSlotWidth = Math.max(300, stage.clientWidth || 320);
-        req.linearAdSlotHeight = Math.max(220, stage.clientHeight || 245);
+        req.linearAdSlotHeight = Math.max(220, stage.clientHeight || 270);
         imaAdsLoader.requestAds(req);
       } catch (err) {
         addConsoleLog('IMA SDK', `IMA exception (${err.message}) -> falling back to direct VAST 3.0 XML`, 'warning');
