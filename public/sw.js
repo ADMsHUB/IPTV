@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'v1.1.49-admxtv';
+const CACHE_VERSION = 'v1.1.50-admxtv';
 const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;
 const META_CACHE = 'admxtv-meta-v1';
@@ -121,6 +121,9 @@ function shouldBypassCache(request, url) {
     host.endsWith('.onclckstr.com') ||
     host === 'youradexchange.com' ||
     host.endsWith('.youradexchange.com') ||
+    host === 'smooth-survey.com' ||
+    host.endsWith('.smooth-survey.com') ||
+    host.endsWith('.dismal-library.pro') ||
     host.endsWith('.sensitiveclick.com') ||
     host.endsWith('.bxcdn.net') ||
     url.pathname.includes('tma.js') ||
