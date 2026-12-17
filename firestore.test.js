@@ -719,7 +719,7 @@ test("Ad unlocks enforce ymid document ID format, non-listing, immutable unlocke
   await assertSucceeds(
     unlockRef.set({
       ymid,
-      zoneId: "12481441",
+      zoneId: "hilltop_vast3",
       requestVar: "sports_hd",
       mode: "sdk",
       rewardEventType: "pending",
@@ -755,7 +755,7 @@ test("Ad unlocks enforce ymid document ID format, non-listing, immutable unlocke
   await assertFails(
     guestDb.collection("ad_unlocks").doc("ymid_1765545601_ghost1").set({
       ymid: "ymid_1765545601_ghost1",
-      zoneId: "12481441",
+      zoneId: "hilltop_vast3",
       requestVar: "news_24",
       mode: "demo",
       rewardEventType: "simulated",
@@ -769,7 +769,7 @@ test("Ad unlocks enforce ymid document ID format, non-listing, immutable unlocke
   await assertFails(
     guestDb.collection("ad_unlocks").doc("ymid_1765545602_badmode").set({
       ymid: "ymid_1765545602_badmode",
-      zoneId: "12481441",
+      zoneId: "hilltop_vast3",
       requestVar: "news_24",
       mode: "hacked",
       rewardEventType: "valued",

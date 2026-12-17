@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'v1.1.53-admxtv';
+const CACHE_VERSION = 'v1.1.54-admxtv';
 const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;
 const META_CACHE = 'admxtv-meta-v1';
@@ -104,21 +104,8 @@ function shouldBypassCache(request, url) {
     host.includes('firebaseai.googleapis.com') ||
     host === 'www.googleapis.com' ||
     host === 'api.github.com' ||
-    host === 'js.onclckvd.com' ||
-    host.endsWith('.onclckvd.com') ||
-    host.endsWith('.netdeliveryservice.com') ||
-    host === 'vast.yomeno.xyz' ||
-    host.endsWith('.yomeno.xyz') ||
-    host.endsWith('.bartcons.com') ||
-    host.endsWith('.mcpuwpsh.com') ||
-    host === 'telegram.org' ||
-    host.endsWith('.telegram.org') ||
-    host === 'libtl.com' ||
-    host.endsWith('.libtl.com') ||
     host === 's.magsrv.com' ||
     host.endsWith('.magsrv.com') ||
-    host === 'bid.onclckstr.com' ||
-    host.endsWith('.onclckstr.com') ||
     host === 'youradexchange.com' ||
     host.endsWith('.youradexchange.com') ||
     host === 'hilltopads.com' ||
@@ -135,7 +122,6 @@ function shouldBypassCache(request, url) {
     host.endsWith('.imasdk.googleapis.com') ||
     host.endsWith('.sensitiveclick.com') ||
     host.endsWith('.bxcdn.net') ||
-    url.pathname.includes('tma.js') ||
     url.pathname.includes('vast.php') ||
     url.pathname.includes('select.php') ||
     url.pathname === '/vast' ||
@@ -144,8 +130,8 @@ function shouldBypassCache(request, url) {
     url.searchParams.has('katds_ep') ||
     url.pathname.includes('vregister.php') ||
     url.pathname.includes('click.php') ||
-    url.pathname.includes('monetag-postback') ||
-    url.pathname.includes('monetagPostback')
+    url.pathname.includes('ad-postback') ||
+    url.pathname.includes('adPostback')
   ) {
     return true;
   }

@@ -1369,7 +1369,7 @@
       const ref = fsMod.doc(db, 'ad_unlocks', ymid);
       const snap = await fsMod.getDoc(ref);
 
-      const zoneId = String(payload.zoneId || '12481441').slice(0, 24) || '12481441';
+      const zoneId = String(payload.zoneId || 'hilltop_vast3').slice(0, 24) || 'hilltop_vast3';
       const requestVar = String(payload.requestVar || 'global_pass').slice(0, 64);
       const mode = ['demo', 'sdk', 'postback'].includes(payload.mode) ? payload.mode : 'demo';
       const rewardEventType = ['valued', 'non_valued', 'simulated', 'pending'].includes(payload.rewardEventType)
