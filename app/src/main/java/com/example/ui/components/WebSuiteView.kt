@@ -61,7 +61,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewFeature
 import com.example.ui.theme.BroadcastCrimson
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.ElectricCyan
@@ -163,14 +165,25 @@ private fun WebSuiteInstance(
                 databaseEnabled = true
                 mediaPlaybackRequiresUserGesture = false
                 allowFileAccess = false
-                allowContentAccess = true
+                allowContentAccess = false
+                setGeolocationEnabled(false)
+                @Suppress("DEPRECATION")
+                saveFormData = false
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    safeBrowsingEnabled = true
+                }
                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                 useWideViewPort = true
                 loadWithOverviewMode = true
             }
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+                runCatching {
+                    WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
+                }
+            }
             runCatching {
                 CookieManager.getInstance().setAcceptCookie(true)
-                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
             }
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {

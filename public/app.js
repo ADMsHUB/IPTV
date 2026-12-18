@@ -569,12 +569,12 @@ function parseM3U(text, isLive, isMovie) {
 
 async function fetchTextWithProxyFallback(url) {
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
     if (res.ok) return await res.text();
   } catch (_) {}
   if (!PROXY_URL) return '';
   try {
-    const proxied = await fetch(`${PROXY_URL}?url=${encodeURIComponent(url)}`);
+    const proxied = await fetch(`${PROXY_URL}?url=${encodeURIComponent(url)}`, { credentials: 'omit', referrerPolicy: 'no-referrer' });
     if (proxied.ok) return await proxied.text();
   } catch (_) {}
   return '';
@@ -712,7 +712,7 @@ async function enrichMoviesWithTMDB() {
 
     try {
       const url = `https://api.themoviedb.org/3/search/movie?api_key=${TMDB_KEY}&query=${encodeURIComponent(searchName)}${year ? `&year=${year}` : ''}&language=en-US`;
-      const res = await fetch(url);
+      const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
       const data = await res.json();
       const result = data.results && data.results.length > 0 ? data.results[0] : null;
       if (result && result.poster_path) {
@@ -1066,7 +1066,7 @@ async function probeSingleVisibleStream(url) {
   const timer = setTimeout(() => controller.abort(), 3500);
   const start = Date.now();
   try {
-    const res = await fetch(url, { method: 'HEAD', cache: 'no-store', signal: controller.signal });
+    const res = await fetch(url, { method: 'HEAD', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal });
     const latencyMs = Math.max(1, Date.now() - start);
     let status = 'live';
     if (res.status === 429 || (res.status >= 500 && res.status < 600)) status = 'maintenance';
@@ -1081,7 +1081,7 @@ async function probeSingleVisibleStream(url) {
     const opaqueCtrl = new AbortController();
     const opaqueTimer = setTimeout(() => opaqueCtrl.abort(), 3200);
     try {
-      await fetch(url, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: opaqueCtrl.signal });
+      await fetch(url, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: opaqueCtrl.signal });
       const latencyMs = Math.max(1, Date.now() - start);
       const existing = streamStatusMap[url];
       if (existing && (existing.status === 'offline' || existing.status === 'maintenance') && !existing.clientPolled) {
@@ -6469,7 +6469,7 @@ async function fetchXmltvTextWithGzipFallback(url) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 22000);
     try {
-      const res = await fetch(targetUrl, { signal: controller.signal });
+      const res = await fetch(targetUrl, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const buf = await res.arrayBuffer();
       const bytes = new Uint8Array(buf);

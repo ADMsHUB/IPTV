@@ -1104,6 +1104,8 @@
     try {
       const res = await fetch(RELEASES_API, {
         cache: 'no-cache',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
         headers: { Accept: 'application/vnd.github+json' },
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1224,10 +1226,14 @@
       const [userRes, contribRes] = await Promise.all([
         fetch(ABSUP_USER_API, {
           cache: 'no-cache',
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
           headers: { Accept: 'application/vnd.github+json' },
         }),
         fetch(CONTRIBUTORS_API, {
           cache: 'no-cache',
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
           headers: { Accept: 'application/vnd.github+json' },
         }),
       ]);
@@ -1273,6 +1279,8 @@
         method: ep.method || 'GET',
         mode: ep.corsMode || 'no-cors',
         cache: 'no-store',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
       });
       const latencyMs = Math.max(1, Math.round(performance.now() - start));
       const isOk = res.type === 'opaque' || res.ok;
