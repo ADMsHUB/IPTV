@@ -373,7 +373,7 @@
 
   const FIRESTORE_DATABASE_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';
   const ADMIN_EMAIL = 'hotgirlbybbc@gmail.com';
-  let API_BASE = 'https://asia-southeast1-gen-lang-client-0569752142.cloudfunctions.net/streakApi';
+  let API_BASE = 'https://axtv.xup.workers.dev';
 
   const DEFAULT_MILESTONES = [
     { day: 1, bonusMinutes: 15, label: '15 Min Ad-Free', enabled: true },
@@ -552,9 +552,9 @@
         renderAuditLogs();
         return;
       }
-      setBanner(`streakApi responded with an error (${(data && data.error) || 'unavailable'}) — showing live Firestore data.`, 'warn');
+      setBanner(`Streak Worker responded with an error (${(data && data.error) || 'unavailable'}) — showing live Firestore data.`, 'warn');
     } catch (_) {
-      setBanner('streakApi is not deployed on Firebase yet — showing live Firestore data. Run the GitHub Actions "Firebase & Rules Deploy" workflow (with FIREBASE_SERVICE_ACCOUNT, TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID secrets) to activate Cloud Functions & Telegram alerts.', 'warn');
+      setBanner('Cloudflare Worker (axtv.xup.workers.dev) is not deployed or reachable yet — showing live Firestore data. Run the GitHub Actions "Cloudflare Worker Streak API Deploy" workflow (with CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, FIREBASE_SERVICE_ACCOUNT & Telegram secrets) — no Blaze plan needed.', 'warn');
     }
 
     // Fallback: direct verified-admin Firestore reads (no fake data!)
@@ -738,7 +738,7 @@
           setBanner((res && res.error) || 'Revocation failed.', 'err');
         }
       } catch (_) {
-        setBanner('Cloud Function streakApi is required to revoke rewards safely.', 'warn');
+        setBanner('Cloudflare Worker (axtv.xup.workers.dev) is required to revoke rewards safely.', 'warn');
       }
     });
 
@@ -747,7 +747,7 @@
         const res = await apiCall('/admin/test-telegram', 'POST', {});
         setBanner(res && res.ok ? 'Telegram test alert sent successfully!' : `Telegram not sent: ${(res && res.reason) || 'not configured in secrets'}`, res && res.ok ? '' : 'warn');
       } catch (_) {
-        setBanner('Deploy functions:streakApi with TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID secrets to test alerts.', 'warn');
+        setBanner('Deploy Cloudflare Worker (axtv.xup.workers.dev) with TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID secrets to test alerts.', 'warn');
       }
     });
 

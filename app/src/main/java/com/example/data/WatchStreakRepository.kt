@@ -38,7 +38,7 @@ import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 private const val ADMIN_EMAIL = "hotgirlbybbc@gmail.com"
-private const val DEFAULT_STREAK_API = "https://asia-southeast1-gen-lang-client-0569752142.cloudfunctions.net/streakApi"
+private const val DEFAULT_STREAK_API = "https://axtv.xup.workers.dev"
 
 class WatchStreakRepository(context: Context) {
     private val appContext = context.applicationContext
@@ -298,7 +298,7 @@ class WatchStreakRepository(context: Context) {
             _state.update { it.copy(statusMessage = null) }
         }.onFailure { err ->
             _state.update {
-                it.copy(statusMessage = err.message ?: "Deploy Cloud Functions (streakApi) to activate verified check-ins.")
+                it.copy(statusMessage = err.message ?: "Deploy Cloudflare Worker (axtv.xup.workers.dev) to activate verified check-ins.")
             }
         }
     }
@@ -321,7 +321,7 @@ class WatchStreakRepository(context: Context) {
         }
         val sid = activeSessionId
         if (sid.isNullOrBlank()) {
-            val msg = "Streak backend function is not yet active. Deploy functions:streakApi to verify check-ins."
+            val msg = "Streak Worker (axtv.xup.workers.dev) is not yet reachable. Run the Cloudflare Worker deploy workflow to verify check-ins."
             _state.update { it.copy(isBusy = false, statusMessage = msg) }
             return Result.failure(IllegalStateException(msg))
         }

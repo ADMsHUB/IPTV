@@ -1,0 +1,121 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  DEFAULT_STREAK_CONFIG,
+  calculateStackedExpiration,
+  evaluateCheckInTransition,
+  validateConfigInput
+} from './src/streakLogic.js';
+import {
+  sanitizeDocPath,
+  toFirestoreValue,
+  fromFirestoreValue,
+  fromFirestoreDoc,
+  parseServiceAccount
+} from './src/firestoreRest.js';
+import { validateIdTokenClaims } from './src/firebaseAuth.js';
+import { buildCorsHeaders, handleRequest } from './src/index.js';
+
+test('Firestore REST value codec round-trips primitives, arrays, and maps', () => {
+  const input = {
+    enabled: true,
+    count: 42,
+    ratio: 1.5,
+    note: 'UTC',
+    empty: null,
+    days: [1, 3, 7],
+    nested: { label: '15 Min Ad-Free', active: false }
+  };
+  const encoded = toFirestoreValue(input);
+  const decoded = fromFirestoreValue(encoded);
+  assert.deepEqual(decoded, input);
+});
+
+test('fromFirestoreDoc extracts id, fields, and updateTime cleanly', () => {
+  const doc = fromFirestoreDoc({
+    name: 'projects/p/databases/d/documents/users/u123/engagement/streak',
+    updateTime: '2026-12-19T00:00:00Z',
+    fields: { currentStreak: { integerValue: '7' } }
+  });
+  assert.equal(doc.exists, true);
+  assert.equal(doc.id, 'streak');
+  assert.equal(doc.data().currentStreak, 7);
+});
+
+test('sanitizeDocPath blocks traversal and invalid characters', () => {
+  assert.equal(sanitizeDocPath('/users/abc_123/engagement/streak/'), 'users/abc_123/engagement/streak');
+  assert.throws(() => sanitizeDocPath('users/../admins/me'));
+  assert.throws(() => sanitizeDocPath('users/bad$id/engagement/streak'));
+});
+
+test('parseServiceAccount rejects malformed JSON and incomplete objects', () => {
+  assert.equal(parseServiceAccount('not-json'), null);
+  assert.equal(parseServiceAccount('{"client_email":"x@y.com"}'), null);
+  const ok = parseServiceAccount({
+    project_id: 'gen-lang-client-0569752142',
+    client_email: 'svc@gen-lang-client-0569752142.iam.gserviceaccount.com',
+    private_key: '-----BEGIN PRIVATE KEY-----\nABC\n-----END PRIVATE KEY-----\n'
+  });
+  assert.equal(ok.projectId, 'gen-lang-client-0569752142');
+});
+
+test('validateIdTokenClaims enforces issuer, audience, subject, and expiration', () => {
+  const nowMs = Date.UTC(2026, 11, 19, 12, 0, 0);
+  const nowSec = Math.floor(nowMs / 1000);
+  const validPayload = {
+    iss: 'https://securetoken.google.com/gen-lang-client-0569752142',
+    aud: 'gen-lang-client-0569752142',
+    sub: 'user_abc',
+    iat: nowSec - 60,
+    exp: nowSec + 300
+  };
+  assert.equal(validateIdTokenClaims(validPayload, 'gen-lang-client-0569752142', nowMs), true);
+  assert.equal(validateIdTokenClaims({ ...validPayload, aud: 'other-project' }, 'gen-lang-client-0569752142', nowMs), false);
+  assert.equal(validateIdTokenClaims({ ...validPayload, exp: nowSec - 60 }, 'gen-lang-client-0569752142', nowMs), false);
+  assert.equal(validateIdTokenClaims({ ...validPayload, sub: '' }, 'gen-lang-client-0569752142', nowMs), false);
+});
+
+test('buildCorsHeaders allowlists production origins and blocks arbitrary origins', () => {
+  const allowed = buildCorsHeaders('https://admshub.github.io', {});
+  assert.equal(allowed['Access-Control-Allow-Origin'], 'https://admshub.github.io');
+  const preview = buildCorsHeaders('https://ais-dev-abc123.asia-southeast1.run.app', {});
+  assert.equal(preview['Access-Control-Allow-Origin'], 'https://ais-dev-abc123.asia-southeast1.run.app');
+  const denied = buildCorsHeaders('https://evil.example', {});
+  assert.equal(denied['Access-Control-Allow-Origin'], undefined);
+});
+
+test('health endpoint returns ok and runtime metadata without exposing secrets', async () => {
+  const res = await handleRequest(
+    new Request('https://axtv.xup.workers.dev/health', {
+      headers: { Origin: 'https://admshub.github.io' }
+    }),
+    { TELEGRAM_BOT_TOKEN: 'secret-token', TELEGRAM_CHAT_ID: '12345' }
+  );
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.runtime, 'cloudflare-worker');
+  assert.equal(body.firebaseConfigured, false);
+  assert.equal(body.telegramConfigured, true);
+  assert.equal(JSON.stringify(body).includes('secret-token'), false);
+});
+
+test('protected endpoints return 503 when FIREBASE_SERVICE_ACCOUNT is missing', async () => {
+  const res = await handleRequest(new Request('https://axtv.xup.workers.dev/config'), {});
+  assert.equal(res.status, 503);
+});
+
+test('streak logic parity: 5-min check-in, weekly freeze, and reward stacking', () => {
+  const t1 = Date.UTC(2026, 11, 10, 12, 0, 0);
+  const res1 = evaluateCheckInTransition({ currentState: null, nowMs: t1, config: DEFAULT_STREAK_CONFIG, activeSeconds: 300 });
+  assert.equal(res1.ok, true);
+  assert.equal(res1.nextState.currentStreak, 1);
+  assert.equal(res1.matchedMilestone.bonusMinutes, 15);
+
+  const stacked = calculateStackedExpiration({ currentExpiresAtMs: t1 + 3600000, bonusMinutes: 15, nowMs: t1 });
+  assert.equal(stacked.expiresAtMs, t1 + 4500000);
+
+  const cfgCheck = validateConfigInput(DEFAULT_STREAK_CONFIG);
+  assert.equal(cfgCheck.ok, true);
+});

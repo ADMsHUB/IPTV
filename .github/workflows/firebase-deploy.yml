@@ -80,35 +80,12 @@ jobs:
           firebase deploy --project gen-lang-client-0569752142 --only firestore:rules,hosting --non-interactive
           rm -f "$SA_FILE"
 
-      - name: ⚡ Deploy Cloud Function (streakApi + Telegram Secrets)
-        if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
-        continue-on-error: true
-        env:
-          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: |
-          npm --prefix functions install --omit=dev --no-audit --no-fund
-          node -e "
-            const fs = require('fs');
-            const esc = (v) => String(v || '').replace(/\r?\n/g, '').trim();
-            const lines = [];
-            const botToken = esc(process.env.TELEGRAM_BOT_TOKEN);
-            const chatId = esc(process.env.TELEGRAM_CHAT_ID);
-            if (botToken) lines.push('TELEGRAM_BOT_TOKEN=' + JSON.stringify(botToken));
-            if (chatId) lines.push('TELEGRAM_CHAT_ID=' + JSON.stringify(chatId));
-            if (lines.length) fs.writeFileSync('functions/.env', lines.join('\n') + '\n', { mode: 0o600 });
-          "
-          command -v firebase >/dev/null 2>&1 || npm install -g firebase-tools@13
-          SA_FILE="$(mktemp)"
-          printf '%s' "$FIREBASE_SA" > "$SA_FILE"
-          export GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE"
-          firebase deploy --project gen-lang-client-0569752142 --only functions:streakApi --force --non-interactive
-          rm -f "$SA_FILE"
+      - name: ℹ️ Cloud Functions Note (Free Tier Mode)
+        run: echo "Watch Streak API runs on Cloudflare Workers (axtv.xup.workers.dev) via cloudflare-worker-deploy.yml — Firebase Blaze plan not required."
 
-      - name: 🧹 Remove temporary staged config & secrets
+      - name: 🧹 Remove temporary staged config
         if: ${{ always() }}
-        run: rm -f public/firebase-config.json functions/.env
+        run: rm -f public/firebase-config.json
 
       - name: 📊 Publish ABxAG Firebase deployment telemetry (@ABsUP)
         if: ${{ always() }}
