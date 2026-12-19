@@ -183,7 +183,7 @@ function buildTelegramHtml({ title, pct = 0, elapsed = '0s', eta = '', spinner =
     `━━━━━━━━━━━━━━━━━━━━━━`,
     `<code>${renderBar(pct, 14)} ${String(Math.round(pct)).padStart(3)}%</code> ${pulse ? `<code>${escHtml(pulse)}</code>` : ''}`.trim(),
     `⏱ <b>Elapsed:</b> <code>${escHtml(elapsed)}</code>${eta ? `  •  <b>ETA:</b> <code>~${escHtml(eta)}</code>` : ''}`,
-    `👤 <b>Operator:</b> <code>@ABsUP</code>  •  <code>${escHtml(repo)} (${escHtml(branch)})</code>`,
+    `👤 <b>Operator:</b> <code>@ABsUPs</code>  •  <code>${escHtml(repo)} (${escHtml(branch)})</code>`,
     `🔖 <b>Commit:</b> <code>${escHtml(sha)}</code> — <i>${escHtml(subject)}</i>`,
     ``,
     `<b>MATRIX TELEMETRY</b>`,
@@ -198,7 +198,7 @@ function buildTelegramHtml({ title, pct = 0, elapsed = '0s', eta = '', spinner =
     `🕒 <code>${escHtml(formatClockBoth(Date.now()))}</code>`,
   ];
   if (footer) tail.push(footer);
-  tail.push(`<i>🧬 LIVE @ABsUP • ABxAG Telemetry Engine</i>`);
+  tail.push(`<i>🧬 LIVE @ABsUPs • ABxAG Telemetry Engine</i>`);
 
   return [...headerLines, ...bodyLines, ...tail].join('\n').slice(0, 3900);
 }
@@ -267,7 +267,7 @@ async function sendOrEditTelegram({ messageId, text, replyMarkup }) {
 
 async function handleTgInit() {
   const text = buildTelegramHtml({
-    title: 'ADMxTV LIVE @ABsUP DEPLOY',
+    title: 'ADMxTV LIVE @ABsUPs DEPLOY',
     pct: 5,
     elapsed: '1s',
     eta: '1m 20s',
@@ -467,7 +467,7 @@ async function handleLiveMonitor() {
           return `${tgStatusEmoji(display)} <b>${escHtml(s.short)}</b> — <code>${escHtml(s.target)}</code> • <i>${escHtml(labelState)}</i>`;
         });
         const tgText = buildTelegramHtml({
-          title: allDone ? 'ADMxTV LIVE @ABsUP • FINALIZING' : 'ADMxTV LIVE @ABsUP DEPLOY',
+          title: allDone ? 'ADMxTV LIVE @ABsUPs • FINALIZING' : 'ADMxTV LIVE @ABsUPs DEPLOY',
           pct: allDone ? 96 : pct,
           elapsed: elapsedStr,
           eta: allDone ? '5s' : formatDuration(etaSec),
@@ -599,7 +599,7 @@ async function handleFinalReport() {
       `${tgStatusEmoji(results.pages)} <b>axtv Pages</b> — <code>${cfReady && probes[4] ? `${probes[4].code || 'ERR'} · ${probes[4].latencyMs}ms` : results.pages.toUpperCase()}</code>`,
     ];
     const finalText = buildTelegramHtml({
-      title: anyFail ? 'ADMxTV @ABsUP DEPLOY • ALERT' : (cfReady ? 'ADMxTV @ABsUP DEPLOY • COMPLETE' : 'ADMxTV @ABsUP DEPLOY • DRY RUN'),
+      title: anyFail ? 'ADMxTV @ABsUPs DEPLOY • ALERT' : (cfReady ? 'ADMxTV @ABsUPs DEPLOY • COMPLETE' : 'ADMxTV @ABsUPs DEPLOY • DRY RUN'),
       pct: 100,
       elapsed: duration,
       spinner: anyFail ? '🚨' : '🛸',
@@ -638,9 +638,9 @@ function runSelfTest() {
   }, Date.now() - 15000);
   assert(prog.pct > 40 && prog.pct < 100);
   const card = renderCard({ title: 'TEST', subtitle: 'SUB', pct: 100, duration: '10s', rows: [{ col1: 'A', col2: 'B', col3: statusBadge('success') }] });
-  assert(card.includes('@ABsUP') && card.includes('100%') && card.includes('abxag-complete-badge.svg'));
+  assert(card.includes('@ABsUP') && !card.includes('@ABsUPs') && card.includes('100%') && card.includes('abxag-complete-badge.svg'));
   const tg = buildTelegramHtml({ title: 'LIVE <TEST>', pct: 65, elapsed: '25s', eta: '15s', stageLines: ['✅ <b>Core</b>'] });
-  assert(tg.includes('LIVE &lt;TEST&gt;') && tg.includes('65%') && tg.includes('@ABsUP'));
+  assert(tg.includes('LIVE &lt;TEST&gt;') && tg.includes('65%') && tg.includes('@ABsUPs') && !/@ABsUP(?!s)/.test(tg));
   console.log('abxag-cloudflare-progress.js self-test passed!');
 }
 

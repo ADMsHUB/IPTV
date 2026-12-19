@@ -9,12 +9,15 @@ const API_HEALTH_URL = 'https://ipxtv.xup.workers.dev/health';
 const ADMIN_HEALTH_URL = 'https://ipstv.xup.workers.dev/__edge-health';
 const COMMUNITY_URL = 'https://t.me/s/ABWEBS';
 
+export const HUB_LINK_BUTTON = '🛡️ADMs⚙️HUB📡LINK🔗';
+
 export const BOT_COMMANDS = [
   { command: 'start', description: 'স্বাগতম বার্তা ও মূল মেনু' },
   { command: 'watch', description: 'লাইভ টিভি ও ওয়েব প্লেয়ার লিংক' },
   { command: 'apps', description: 'Android, Desktop ও iOS ডাউনলোড' },
   { command: 'status', description: 'সার্ভার ও সাইটের লাইভ স্ট্যাটাস' },
   { command: 'streak', description: 'Daily Watch Streak ও রিওয়ার্ড নিয়ম' },
+  { command: 'lang', description: 'Change language (বাংলা / English)' },
   { command: 'help', description: 'সব কমান্ড ও ব্যবহার নির্দেশিকা' },
   { command: 'id', description: 'আপনার Telegram Chat ID দেখুন' },
 ];
@@ -46,54 +49,99 @@ export function verifyWebhookSecret(request, env) {
   return timingSafeEqualStr(expected, provided);
 }
 
-export function buildMainMenuKeyboard() {
+export function buildPersistentReplyKeyboard(isAdmin = false) {
+  const keyboard = [
+    [{ text: HUB_LINK_BUTTON }],
+    [{ text: '📺 Watch Live TV' }, { text: '📱 Apps Download' }],
+    [{ text: '📡 Live Status' }, { text: '🔥 Streak Rewards' }],
+    [{ text: '🌐 Change language' }, { text: '❓ Help' }],
+  ];
+  if (isAdmin) {
+    keyboard.push([{ text: '🛡️ Admin Panel' }]);
+  }
+  return {
+    keyboard,
+    resize_keyboard: true,
+    is_persistent: true,
+  };
+}
+
+export function buildMainMenuKeyboard(lang = 'bn') {
+  const nextLang = lang === 'en' ? 'bn' : 'en';
+  const langLabel = lang === 'en' ? 'Change language 🌐 (বাংলা)' : 'Change language 🌐';
   return {
     inline_keyboard: [
       [
-        { text: '📺 Watch Live TV', url: WEB_PLAYER_URL },
-        { text: '🏠 Main Portal', url: PORTAL_URL },
+        { text: '🛡️ ADMs⚙️HUB • Watch Live TV 🔗', url: WEB_PLAYER_URL },
       ],
       [
-        { text: '📄 Pages Mirror', url: PAGES_MIRROR_URL },
+        { text: '🏠 Main Portal', url: PORTAL_URL },
         { text: '📱 Apps Download', url: APPS_URL },
       ],
       [
-        { text: '📡 Live Status', callback_data: 'cmd:status' },
-        { text: '🔥 Streak Rewards', callback_data: 'cmd:streak' },
+        { text: '📄 Pages Mirror', url: PAGES_MIRROR_URL },
+        { text: '📢 Community', url: COMMUNITY_URL },
       ],
       [
-        { text: '📢 Community', url: COMMUNITY_URL },
-        { text: '❓ Help & Commands', callback_data: 'cmd:help' },
+        { text: '📡 Live Status', callback_data: `cmd:status:${lang}` },
+        { text: '🔥 Streak Rewards', callback_data: `cmd:streak:${lang}` },
+      ],
+      [
+        { text: langLabel, callback_data: `cmd:lang:${nextLang}` },
       ],
     ],
   };
 }
 
-function buildBackToMenuKeyboard() {
+function buildBackToMenuKeyboard(lang = 'bn') {
   return {
     inline_keyboard: [
       [
         { text: '📺 Watch Live TV', url: WEB_PLAYER_URL },
-        { text: '📡 Refresh Status', callback_data: 'cmd:status' },
+        { text: '📡 Refresh Status', callback_data: `cmd:status:${lang}` },
       ],
-      [{ text: '⬅️ Back to Menu', callback_data: 'cmd:home' }],
+      [
+        { text: '⬅️ Back to Menu', callback_data: `cmd:home:${lang}` },
+        { text: '🌐 Language', callback_data: `cmd:lang:${lang === 'en' ? 'bn' : 'en'}` },
+      ],
     ],
   };
 }
 
-export function buildWelcomeMessage(firstName) {
-  const name = escHtml(String(firstName || 'বন্ধু').slice(0, 60));
+export function buildWelcomeMessage(firstName, lang = 'bn') {
+  const name = escHtml(String(firstName || (lang === 'en' ? 'User' : 'বন্ধু')).slice(0, 60));
+  if (lang === 'en') {
+    return [
+      `<b>👑 ADMs⚡HUB🚀</b>`,
+      `Welcome (<b>${name}</b>), choose from the buttons below.`,
+    ].join('\n');
+  }
   return [
-    `👋 <b>স্বাগতম, ${name}!</b>`,
-    `<b>ADMxTV / Livefy IPTV</b> অফিসিয়াল বটে আপনাকে স্বাগতম।`,
-    `━━━━━━━━━━━━━━━━━━━━━━`,
-    `নিচের বাটনগুলো থেকে সরাসরি লাইভ টিভি দেখুন, অ্যাপ ডাউনলোড করুন, সার্ভার স্ট্যাটাস চেক করুন অথবা আপনার <b>Daily Watch Streak</b> রিওয়ার্ড সম্পর্কে জানুন।`,
-    ``,
-    `💡 সব কমান্ড দেখতে <code>/help</code> লিখুন।`,
+    `<b>👑 ADMs⚡HUB🚀</b>`,
+    `স্বাগতম (<b>${name}</b>), নিচের বাটনগুলো থেকে বেছে নিন।`,
   ].join('\n');
 }
 
-export function buildHelpMessage(isAdmin = false) {
+export function buildHelpMessage(isAdmin = false, lang = 'bn') {
+  if (lang === 'en') {
+    const lines = [
+      `📖 <b>ADMxTV Bot Commands</b>`,
+      `━━━━━━━━━━━━━━━━━━━━━━`,
+      `/start — Welcome message &amp; main menu`,
+      `/watch — Live TV &amp; Web Player links`,
+      `/apps — Android, Desktop &amp; iOS downloads`,
+      `/status — Live status &amp; latency check`,
+      `/streak — Daily Watch Streak &amp; Ad-Free rules`,
+      `/lang — Switch language (English / বাংলা)`,
+      `/id — Show your Telegram Chat ID`,
+      `/help — Show this command guide`,
+    ];
+    if (isAdmin) {
+      lines.push(`/admin — Admin Overview &amp; Control Center (Admin only)`);
+    }
+    lines.push(``, `<i>Choose from the buttons below for instant access.</i>`);
+    return lines.join('\n');
+  }
   const lines = [
     `📖 <b>ADMxTV বট কমান্ড তালিকা</b>`,
     `━━━━━━━━━━━━━━━━━━━━━━`,
@@ -102,6 +150,7 @@ export function buildHelpMessage(isAdmin = false) {
     `/apps — Android, Desktop ও iOS অ্যাপ ডাউনলোড`,
     `/status — সব ডোমেইনের লাইভ স্ট্যাটাস ও লেটেন্সি`,
     `/streak — Daily Watch Streak ও Ad-Free রিওয়ার্ড নিয়ম`,
+    `/lang — ভাষা পরিবর্তন (বাংলা / English)`,
     `/id — আপনার Telegram Chat ID দেখুন`,
     `/help — এই নির্দেশিকা বার্তাটি`,
   ];
@@ -112,9 +161,18 @@ export function buildHelpMessage(isAdmin = false) {
   return lines.join('\n');
 }
 
-export function buildWatchMessage() {
+export function buildWatchMessage(lang = 'bn') {
+  if (lang === 'en') {
+    return [
+      `<b>${HUB_LINK_BUTTON}</b>`,
+      `━━━━━━━━━━━━━━━━━━━━━━`,
+      `• <b>Web Player:</b> Stream live channels in your browser`,
+      `• <b>Main Portal:</b> Channels, updates &amp; feature hub`,
+      `• <b>Mirror (Pages):</b> Fast backup access link`,
+    ].join('\n');
+  }
   return [
-    `📺 <b>ADMxTV লাইভ টিভি ও পোর্টাল</b>`,
+    `<b>${HUB_LINK_BUTTON}</b>`,
     `━━━━━━━━━━━━━━━━━━━━━━`,
     `• <b>Web Player:</b> সরাসরি ব্রাউজারে লাইভ চ্যানেল দেখুন`,
     `• <b>Main Portal:</b> চ্যানেল, আপডেট ও ফিচার তালিকা`,
@@ -122,7 +180,14 @@ export function buildWatchMessage() {
   ].join('\n');
 }
 
-export function buildAppsMessage() {
+export function buildAppsMessage(lang = 'bn') {
+  if (lang === 'en') {
+    return [
+      `📱 <b>ADMxTV Multi-Platform Apps</b>`,
+      `━━━━━━━━━━━━━━━━━━━━━━`,
+      `Tap <b>Apps Download</b> below to get the latest Android (APK / XAPK), Windows, macOS, Linux, and iOS builds.`,
+    ].join('\n');
+  }
   return [
     `📱 <b>ADMxTV মাল্টি-প্ল্যাটফর্ম অ্যাপস</b>`,
     `━━━━━━━━━━━━━━━━━━━━━━`,
@@ -130,8 +195,20 @@ export function buildAppsMessage() {
   ].join('\n');
 }
 
-export function buildStreakMessage() {
+export function buildStreakMessage(lang = 'bn') {
   const rows = DEFAULT_MILESTONES.map((m) => `• <b>Day ${m.day}:</b> ${escHtml(m.label)}`);
+  if (lang === 'en') {
+    return [
+      `🔥 <b>Daily Watch Streak &amp; Ad-Free Rewards</b>`,
+      `━━━━━━━━━━━━━━━━━━━━━━`,
+      `Watch actively for <b>5 minutes daily (UTC)</b> to keep your streak alive (includes 1 weekly <b>Streak Freeze</b>).`,
+      ``,
+      `<b>Milestone Rewards:</b>`,
+      ...rows,
+      ``,
+      `💡 All rewards stack onto your active Ad-Free pass.`,
+    ].join('\n');
+  }
   return [
     `🔥 <b>Daily Watch Streak &amp; Ad-Free Rewards</b>`,
     `━━━━━━━━━━━━━━━━━━━━━━`,
@@ -323,27 +400,33 @@ export async function handleTelegramUpdate(update, env, fs) {
   // Handle inline keyboard button taps
   if (update.callback_query) {
     const cq = update.callback_query;
-    const data = String(cq.data || '');
+    const rawData = String(cq.data || '');
+    const parts = rawData.split(':');
+    const action = `${parts[0] || ''}:${parts[1] || ''}`;
+    const lang = parts[2] === 'en' ? 'en' : 'bn';
     const msg = cq.message || {};
     const chatId = msg.chat && msg.chat.id;
     const messageId = msg.message_id;
-    const firstName = (cq.from && cq.from.first_name) || 'বন্ধু';
+    const firstName = (cq.from && cq.from.first_name) || (lang === 'en' ? 'User' : 'বন্ধু');
 
-    await tgApi(env, 'answerCallbackQuery', { callback_query_id: cq.id });
+    const toast = action === 'cmd:lang'
+      ? (lang === 'en' ? 'Language set to English 🌐' : 'ভাষা বাংলায় সেট হয়েছে 🌐')
+      : undefined;
+    await tgApi(env, 'answerCallbackQuery', toast ? { callback_query_id: cq.id, text: toast } : { callback_query_id: cq.id });
     if (!chatId || !messageId) return { ok: true };
 
     let text = '';
-    let markup = buildBackToMenuKeyboard();
-    if (data === 'cmd:home') {
-      text = buildWelcomeMessage(firstName);
-      markup = buildMainMenuKeyboard();
-    } else if (data === 'cmd:status') {
+    let markup = buildBackToMenuKeyboard(lang);
+    if (action === 'cmd:home' || action === 'cmd:lang') {
+      text = buildWelcomeMessage(firstName, lang);
+      markup = buildMainMenuKeyboard(lang);
+    } else if (action === 'cmd:status') {
       text = await buildLiveStatusMessage();
-    } else if (data === 'cmd:streak') {
-      text = buildStreakMessage();
-    } else if (data === 'cmd:help') {
-      text = buildHelpMessage(isAdminChat(chatId, env));
-      markup = buildMainMenuKeyboard();
+    } else if (action === 'cmd:streak') {
+      text = buildStreakMessage(lang);
+    } else if (action === 'cmd:help') {
+      text = buildHelpMessage(isAdminChat(chatId, env), lang);
+      markup = buildMainMenuKeyboard(lang);
     } else {
       return { ok: true, ignored: true };
     }
@@ -356,10 +439,10 @@ export async function handleTelegramUpdate(update, env, fs) {
       disable_web_page_preview: true,
       reply_markup: markup,
     });
-    return { ok: true, handled: data };
+    return { ok: true, handled: rawData };
   }
 
-  // Handle bot slash commands
+  // Handle bot slash commands & persistent reply-keyboard button taps
   const message = update.message;
   if (!message || !message.chat || typeof message.text !== 'string') {
     return { ok: true, ignored: true };
@@ -367,51 +450,95 @@ export async function handleTelegramUpdate(update, env, fs) {
 
   const chatId = message.chat.id;
   const firstName = (message.from && message.from.first_name) || 'বন্ধু';
-  const rawCmd = message.text.trim().split(/\s+/)[0].toLowerCase().split('@')[0];
+  const rawText = message.text.trim();
+  const rawCmd = rawText.split(/\s+/)[0].toLowerCase().split('@')[0];
   const admin = isAdminChat(chatId, env);
-
-  let text = '';
-  let replyMarkup = buildMainMenuKeyboard();
-
   const isPrivateChat = message.chat.type === 'private';
 
-  if (rawCmd === '/start' || rawCmd === '/menu') {
-    text = buildWelcomeMessage(firstName);
-  } else if (rawCmd === '/help') {
-    text = buildHelpMessage(admin);
-  } else if (rawCmd === '/watch' || rawCmd === '/live') {
-    text = buildWatchMessage();
-  } else if (rawCmd === '/apps' || rawCmd === '/download') {
-    text = buildAppsMessage();
-  } else if (rawCmd === '/streak') {
-    text = buildStreakMessage();
-    replyMarkup = buildBackToMenuKeyboard();
-  } else if (rawCmd === '/status') {
+  // Map persistent reply keyboard buttons cleanly to actions
+  let resolvedAction = rawCmd;
+  if (rawText === HUB_LINK_BUTTON || /^🛡️\s*ADMs/i.test(rawText)) {
+    resolvedAction = '/watch';
+  } else if (rawText === '📺 Watch Live TV') {
+    resolvedAction = '/watch';
+  } else if (rawText === '📱 Apps Download') {
+    resolvedAction = '/apps';
+  } else if (rawText === '📡 Live Status') {
+    resolvedAction = '/status';
+  } else if (rawText === '🔥 Streak Rewards') {
+    resolvedAction = '/streak';
+  } else if (rawText === '🌐 Change language') {
+    resolvedAction = '/lang';
+  } else if (rawText === '❓ Help') {
+    resolvedAction = '/help';
+  } else if (rawText === '🛡️ Admin Panel') {
+    resolvedAction = '/admin';
+  }
+
+  let text = '';
+  let replyMarkup = buildMainMenuKeyboard('bn');
+  let attachPersistentBar = false;
+
+  if (resolvedAction === '/start' || resolvedAction === '/menu') {
+    text = buildWelcomeMessage(firstName, 'bn');
+    attachPersistentBar = isPrivateChat;
+  } else if (resolvedAction === '/lang') {
+    text = `<b>🌐 Choose language / ভাষা বেছে নিন</b>\n\nWelcome (<b>${escHtml(String(firstName).slice(0, 60))}</b>), choose from the buttons below.`;
+    replyMarkup = {
+      inline_keyboard: [
+        [
+          { text: '🇧🇩 বাংলা', callback_data: 'cmd:lang:bn' },
+          { text: '🇺🇸 English', callback_data: 'cmd:lang:en' },
+        ],
+      ],
+    };
+  } else if (resolvedAction === '/help') {
+    text = buildHelpMessage(admin, 'bn');
+  } else if (resolvedAction === '/watch' || resolvedAction === '/live' || resolvedAction === '/links' || resolvedAction === '/hub') {
+    text = buildWatchMessage('bn');
+  } else if (resolvedAction === '/apps' || resolvedAction === '/download') {
+    text = buildAppsMessage('bn');
+  } else if (resolvedAction === '/streak') {
+    text = buildStreakMessage('bn');
+    replyMarkup = buildBackToMenuKeyboard('bn');
+  } else if (resolvedAction === '/status') {
     text = await buildLiveStatusMessage();
-    replyMarkup = buildBackToMenuKeyboard();
-  } else if (rawCmd === '/id') {
+    replyMarkup = buildBackToMenuKeyboard('bn');
+  } else if (resolvedAction === '/id') {
     text = `🆔 <b>আপনার Telegram Chat ID:</b> <code>${escHtml(String(chatId))}</code>`;
-    replyMarkup = buildBackToMenuKeyboard();
-  } else if (rawCmd === '/admin') {
+    replyMarkup = buildBackToMenuKeyboard('bn');
+  } else if (resolvedAction === '/admin') {
     if (!admin) {
       text = '⛔ এই কমান্ডটি শুধু অনুমোদিত অ্যাডমিনের জন্য সংরক্ষিত।';
-      replyMarkup = buildBackToMenuKeyboard();
+      replyMarkup = buildBackToMenuKeyboard('bn');
     } else {
       text = await buildAdminOverviewMessage(fs);
       replyMarkup = {
         inline_keyboard: [
           [{ text: '🛡️ Open Admin Portal (ipstv)', url: ADMIN_URL }],
           [
-            { text: '📡 Live Status', callback_data: 'cmd:status' },
-            { text: '⬅️ Menu', callback_data: 'cmd:home' },
+            { text: '📡 Live Status', callback_data: 'cmd:status:bn' },
+            { text: '⬅️ Menu', callback_data: 'cmd:home:bn' },
           ],
         ],
       };
     }
   } else if (isPrivateChat) {
-    text = buildWelcomeMessage(firstName);
+    text = buildWelcomeMessage(firstName, 'bn');
+    attachPersistentBar = true;
   } else {
     return { ok: true, ignored: true };
+  }
+
+  // On /start in private chat, activate the persistent bottom reply bar alongside the inline menu
+  if (attachPersistentBar) {
+    await tgApi(env, 'sendMessage', {
+      chat_id: chatId,
+      text: `<b>${HUB_LINK_BUTTON}</b>`,
+      parse_mode: 'HTML',
+      disable_web_page_preview: true,
+      reply_markup: buildPersistentReplyKeyboard(admin),
+    });
   }
 
   const res = await tgApi(env, 'sendMessage', {
@@ -421,5 +548,5 @@ export async function handleTelegramUpdate(update, env, fs) {
     disable_web_page_preview: true,
     reply_markup: replyMarkup,
   });
-  return { ok: res.ok, handled: rawCmd };
+  return { ok: res.ok, handled: resolvedAction };
 }
