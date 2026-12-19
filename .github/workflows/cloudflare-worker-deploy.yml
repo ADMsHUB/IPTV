@@ -1,9 +1,9 @@
-# Multi-Domain Free-Tier Cloudflare Deployment:
+# Multi-Domain Free-Tier Cloudflare Deployment with LIVE @ABsUP Progress & Telemetry
 # - Homepage:       axtv.xup.workers.dev (Worker + Static Assets) & axtv.pages.dev (Pages)
 # - Serverless API: ipxtv.xup.workers.dev (Watch Streak, Firestore REST, Telegram, /web-config)
 # - Admin Portal:   ipstv.xup.workers.dev (Hardened noindex Admin Control Center)
-name: "⚡ ADMxTV // Cloudflare Multi-Domain Deploy"
-run-name: "⚡ CLOUDFLARE • ${{ github.ref_name }} • axtv / ipxtv / ipstv"
+name: "🧠 ADMxTV // @ABsUP Cloudflare Protocol"
+run-name: "🛸 ABxAG LIVE • @ABsUP • ${{ github.ref_name }} • axtv / ipxtv / ipstv"
 
 on:
   push:
@@ -15,20 +15,30 @@ on:
       - "workers/**"
       - "public/**"
       - ".github/workflows/cloudflare-worker-deploy.yml"
+      - ".github/scripts/abxag-cloudflare-progress.js"
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: "cf-multidomain-${{ github.ref }}"
   cancel-in-progress: false
 
 jobs:
-  deploy-cloudflare:
-    name: ⚡ 01 // TEST & DEPLOY ALL CLOUDFLARE TARGETS
+  core:
+    name: 🧠 01 // @ABsUP CORE • Tests & Config Init
     runs-on: ubuntu-latest
+    outputs:
+      started: ${{ steps.timer.outputs.started }}
+      cf_ready: ${{ steps.cf_check.outputs.ready }}
+      tg_msg_id: ${{ steps.tg_init.outputs.tg_msg_id }}
     steps:
+      - name: ⏱️ Mark @ABsUP Core start timestamp
+        id: timer
+        run: echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
       - name: 📥 Checkout repository
         uses: actions/checkout@v4
 
@@ -37,7 +47,7 @@ jobs:
         with:
           node-version: "20"
 
-      - name: 🧪 Syntax Check & Unit Tests (All 3 Workers)
+      - name: 🧪 Syntax Check & Unit Tests (All 3 Workers + Telemetry)
         run: |
           node --check workers/streak-worker/src/streakLogic.js
           node --check workers/streak-worker/src/firebaseAuth.js
@@ -46,9 +56,11 @@ jobs:
           node --check workers/streak-worker/src/index.js
           node --check workers/homepage-worker/src/index.js
           node --check workers/admin-worker/src/index.js
+          node --check .github/scripts/abxag-cloudflare-progress.js
           node --test workers/streak-worker/worker.test.mjs
           node --test workers/homepage-worker/worker.test.mjs
           node --test workers/admin-worker/worker.test.mjs
+          node .github/scripts/abxag-cloudflare-progress.js --self-test
 
       - name: 🔎 Check Cloudflare Deploy Secrets
         id: cf_check
@@ -63,39 +75,50 @@ jobs:
             echo "::warning::Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in GitHub Secrets to deploy axtv, ipxtv, and ipstv."
           fi
 
-      - name: 🔐 Stage Public firebase-config.json (if FIREBASE_WEB_API_KEY is valid)
-        if: steps.cf_check.outputs.ready == 'true'
+      - name: 📨 Post Initial Live Telegram Telemetry Card
+        id: tg_init
+        continue-on-error: true
         env:
-          FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: node .github/scripts/abxag-cloudflare-progress.js --mode=tg-init
+
+      - name: 📊 Publish @ABsUP Core progress card
+        if: ${{ always() }}
+        continue-on-error: true
         run: |
-          if [ -n "$FIREBASE_WEB_API_KEY" ]; then
-            node -e "
-              const fs = require('fs');
-              const key = String(process.env.FIREBASE_WEB_API_KEY || '').trim();
-              if (!/^AIza[0-9A-Za-z_-]{20,}$/.test(key)) {
-                console.log('::warning::FIREBASE_WEB_API_KEY is invalid; skipping static firebase-config.json staging.');
-                process.exit(0);
-              }
-              const cfg = JSON.parse(fs.readFileSync('public/firebase-config.example.json', 'utf8'));
-              cfg.apiKey = key;
-              cfg.streakApiUrl = 'https://ipxtv.xup.workers.dev';
-              cfg.adminPortalUrl = 'https://ipstv.xup.workers.dev';
-              const content = JSON.stringify(cfg, null, 2) + '\n';
-              fs.writeFileSync('public/firebase-config.json', content);
-              fs.writeFileSync('workers/admin-worker/public/firebase-config.json', content);
-            "
-          fi
+          node .github/scripts/abxag-cloudflare-progress.js \
+            --mode=job-card \
+            --job=core \
+            --status="${{ job.status }}" \
+            --started="${{ steps.timer.outputs.started }}"
+
+  deploy_ipxtv:
+    name: ⚡ 02 // API MATRIX • ipxtv.xup.workers.dev
+    needs: core
+    if: needs.core.outputs.cf_ready == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: ⏱️ Mark API Matrix start timestamp
+        id: timer
+        run: echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: 📥 Checkout repository
+        uses: actions/checkout@v4
+
+      - name: 🟢 Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
 
       - name: ⚡ Deploy Serverless API Worker (ipxtv.xup.workers.dev)
-        if: steps.cf_check.outputs.ready == 'true'
         working-directory: workers/streak-worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@3 deploy
 
-      - name: 🔐 Sync Encrypted Secrets to ipxtv Worker (stdin only)
-        if: steps.cf_check.outputs.ready == 'true'
+      - name: 🔐 Sync Encrypted Secrets to ipxtv (stdin only)
         working-directory: workers/streak-worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -120,8 +143,52 @@ jobs:
             printf '%s' "$TELEGRAM_CHAT_ID" | npx --yes wrangler@3 secret put TELEGRAM_CHAT_ID
           fi
 
+      - name: 📊 Publish API Matrix progress card
+        if: ${{ always() }}
+        continue-on-error: true
+        run: |
+          node .github/scripts/abxag-cloudflare-progress.js \
+            --mode=job-card \
+            --job=ipxtv \
+            --status="${{ job.status }}" \
+            --started="${{ steps.timer.outputs.started }}"
+
+  deploy_ipstv:
+    name: 🛡️ 03 // ADMIN MATRIX • ipstv.xup.workers.dev
+    needs: core
+    if: needs.core.outputs.cf_ready == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: ⏱️ Mark Admin Matrix start timestamp
+        id: timer
+        run: echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: 📥 Checkout repository
+        uses: actions/checkout@v4
+
+      - name: 🟢 Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 🔐 Stage Public firebase-config.json (if valid)
+        env:
+          FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
+        run: |
+          if [ -n "$FIREBASE_WEB_API_KEY" ]; then
+            node -e "
+              const fs = require('fs');
+              const key = String(process.env.FIREBASE_WEB_API_KEY || '').trim();
+              if (!/^AIza[0-9A-Za-z_-]{20,}$/.test(key)) process.exit(0);
+              const cfg = JSON.parse(fs.readFileSync('public/firebase-config.example.json', 'utf8'));
+              cfg.apiKey = key;
+              cfg.streakApiUrl = 'https://ipxtv.xup.workers.dev';
+              cfg.adminPortalUrl = 'https://ipstv.xup.workers.dev';
+              fs.writeFileSync('workers/admin-worker/public/firebase-config.json', JSON.stringify(cfg, null, 2) + '\n');
+            "
+          fi
+
       - name: 🛡️ Deploy Admin Portal Worker (ipstv.xup.workers.dev)
-        if: steps.cf_check.outputs.ready == 'true'
         working-directory: workers/admin-worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -133,8 +200,56 @@ jobs:
             printf '%s' "$FIREBASE_WEB_API_KEY" | npx --yes wrangler@3 secret put FIREBASE_WEB_API_KEY
           fi
 
+      - name: 🧹 Clean staged admin config
+        if: ${{ always() }}
+        run: rm -f workers/admin-worker/public/firebase-config.json
+
+      - name: 📊 Publish Admin Matrix progress card
+        if: ${{ always() }}
+        continue-on-error: true
+        run: |
+          node .github/scripts/abxag-cloudflare-progress.js \
+            --mode=job-card \
+            --job=ipstv \
+            --status="${{ job.status }}" \
+            --started="${{ steps.timer.outputs.started }}"
+
+  deploy_axtv:
+    name: 🌐 04 // WEB MATRIX • axtv.xup.workers.dev
+    needs: core
+    if: needs.core.outputs.cf_ready == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: ⏱️ Mark Web Matrix start timestamp
+        id: timer
+        run: echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: 📥 Checkout repository
+        uses: actions/checkout@v4
+
+      - name: 🟢 Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 🔐 Stage Public firebase-config.json (if valid)
+        env:
+          FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
+        run: |
+          if [ -n "$FIREBASE_WEB_API_KEY" ]; then
+            node -e "
+              const fs = require('fs');
+              const key = String(process.env.FIREBASE_WEB_API_KEY || '').trim();
+              if (!/^AIza[0-9A-Za-z_-]{20,}$/.test(key)) process.exit(0);
+              const cfg = JSON.parse(fs.readFileSync('public/firebase-config.example.json', 'utf8'));
+              cfg.apiKey = key;
+              cfg.streakApiUrl = 'https://ipxtv.xup.workers.dev';
+              cfg.adminPortalUrl = 'https://ipstv.xup.workers.dev';
+              fs.writeFileSync('public/firebase-config.json', JSON.stringify(cfg, null, 2) + '\n');
+            "
+          fi
+
       - name: 🌐 Deploy Homepage Worker (axtv.xup.workers.dev)
-        if: steps.cf_check.outputs.ready == 'true'
         working-directory: workers/homepage-worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -146,28 +261,125 @@ jobs:
             printf '%s' "$FIREBASE_WEB_API_KEY" | npx --yes wrangler@3 secret put FIREBASE_WEB_API_KEY
           fi
 
-      - name: 📄 Deploy Homepage to Cloudflare Pages (axtv.pages.dev)
-        if: steps.cf_check.outputs.ready == 'true'
+      - name: 🧹 Clean staged web config
+        if: ${{ always() }}
+        run: rm -f public/firebase-config.json
+
+      - name: 📊 Publish Web Matrix progress card
+        if: ${{ always() }}
         continue-on-error: true
+        run: |
+          node .github/scripts/abxag-cloudflare-progress.js \
+            --mode=job-card \
+            --job=axtv \
+            --status="${{ job.status }}" \
+            --started="${{ steps.timer.outputs.started }}"
+
+  deploy_pages:
+    name: 📄 05 // PAGES MATRIX • axtv.pages.dev
+    needs: core
+    if: needs.core.outputs.cf_ready == 'true'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - name: ⏱️ Mark Pages Matrix start timestamp
+        id: timer
+        run: echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: 📥 Checkout repository
+        uses: actions/checkout@v4
+
+      - name: 🟢 Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 🔐 Stage Public firebase-config.json (if valid)
+        env:
+          FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
+        run: |
+          if [ -n "$FIREBASE_WEB_API_KEY" ]; then
+            node -e "
+              const fs = require('fs');
+              const key = String(process.env.FIREBASE_WEB_API_KEY || '').trim();
+              if (!/^AIza[0-9A-Za-z_-]{20,}$/.test(key)) process.exit(0);
+              const cfg = JSON.parse(fs.readFileSync('public/firebase-config.example.json', 'utf8'));
+              cfg.apiKey = key;
+              cfg.streakApiUrl = 'https://ipxtv.xup.workers.dev';
+              cfg.adminPortalUrl = 'https://ipstv.xup.workers.dev';
+              fs.writeFileSync('public/firebase-config.json', JSON.stringify(cfg, null, 2) + '\n');
+            "
+          fi
+
+      - name: 📄 Deploy Homepage to Cloudflare Pages (axtv.pages.dev)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@3 pages deploy public --project-name=axtv --branch=main --commit-dirty=true
 
-      - name: 🧹 Remove temporary staged firebase-config.json files
+      - name: 🧹 Clean staged Pages config
         if: ${{ always() }}
-        run: rm -f public/firebase-config.json workers/admin-worker/public/firebase-config.json
+        run: rm -f public/firebase-config.json
 
-      - name: 🩺 Verify All Live Endpoints
-        if: steps.cf_check.outputs.ready == 'true'
+      - name: 📊 Publish Pages Matrix progress card
+        if: ${{ always() }}
         continue-on-error: true
         run: |
-          sleep 3
-          echo "=== ipxtv /health ==="
-          curl -fsS "https://ipxtv.xup.workers.dev/health" && echo ""
-          echo "=== ipstv /__edge-health ==="
-          curl -fsS "https://ipstv.xup.workers.dev/__edge-health" && echo ""
-          echo "=== axtv /__edge-health ==="
-          curl -fsS "https://axtv.xup.workers.dev/__edge-health" && echo ""
-          echo "=== axtv /AB redirect check ==="
-          curl -sI "https://axtv.xup.workers.dev/AB" | head -n 5
+          node .github/scripts/abxag-cloudflare-progress.js \
+            --mode=job-card \
+            --job=pages \
+            --status="${{ job.status }}" \
+            --started="${{ steps.timer.outputs.started }}"
+
+  live_monitor:
+    name: 📡 06 // LIVE TELEMETRY • Progress & ETA
+    needs: core
+    if: needs.core.outputs.cf_ready == 'true'
+    outputs:
+      tg_msg_id: ${{ steps.stream.outputs.tg_msg_id }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Checkout telemetry script
+        uses: actions/checkout@v4
+
+      - name: 🟢 Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 📡 Stream animated @ABsUP progress & ETA (GitHub + Telegram edit)
+        id: stream
+        env:
+          ACTIONS_TOKEN: ${{ github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_MESSAGE_ID: ${{ needs.core.outputs.tg_msg_id }}
+        run: node .github/scripts/abxag-cloudflare-progress.js --mode=live
+
+  mission_control:
+    name: 🛸 07 // MISSION CONTROL • @ABsUP Live Report
+    needs: [core, deploy_ipxtv, deploy_ipstv, deploy_axtv, deploy_pages, live_monitor]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Checkout telemetry script
+        uses: actions/checkout@v4
+
+      - name: 🟢 Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 🛸 Generate @ABsUP Mission Control live report (final Telegram edit)
+        env:
+          SEQ_STARTED: ${{ needs.core.outputs.started }}
+          CF_READY: ${{ needs.core.outputs.cf_ready }}
+          RES_CORE: ${{ needs.core.result }}
+          RES_IPXTV: ${{ needs.deploy_ipxtv.result }}
+          RES_IPSTV: ${{ needs.deploy_ipstv.result }}
+          RES_AXTV: ${{ needs.deploy_axtv.result }}
+          RES_PAGES: ${{ needs.deploy_pages.result }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_MESSAGE_ID: ${{ needs.live_monitor.outputs.tg_msg_id || needs.core.outputs.tg_msg_id }}
+        run: node .github/scripts/abxag-cloudflare-progress.js --mode=final-report
