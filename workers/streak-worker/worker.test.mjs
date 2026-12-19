@@ -23,7 +23,10 @@ import {
   buildMainMenuKeyboard,
   buildWelcomeMessage,
   buildHelpMessage,
-  buildStreakMessage
+  buildStreakMessage,
+  isValidTelegramSecretToken,
+  registerTelegramCommands,
+  registerTelegramWebhook
 } from './src/telegramBot.js';
 
 test('Firestore REST value codec round-trips primitives, arrays, and maps', () => {
@@ -259,4 +262,83 @@ test('POST /telegram/webhook ignores unknown non-command text gracefully', async
   assert.equal(body.ok, true);
   assert.equal(body.ignored, true);
 });
+
+test('GET /telegram/webhook reports 24/7 readiness without leaking tokens', async () => {
+  const res = await handleRequest(
+    new Request('https://ipxtv.xup.workers.dev/telegram/webhook', { method: 'GET' }),
+    { TELEGRAM_BOT_TOKEN: 'super_secret_bot_token' }
+  );
+  assert.equal(res.status, 200);
+  const raw = await res.text();
+  assert.equal(raw.includes('super_secret_bot_token'), false);
+  const body = JSON.parse(raw);
+  assert.equal(body.ok, true);
+  assert.equal(body.mode, '24/7-cloudflare-worker');
+  assert.equal(body.telegramConfigured, true);
+});
+
+test('registerTelegramWebhook rejects invalid secret_token characters cleanly', async () => {
+  assert.equal(isValidTelegramSecretToken('valid_secret-123'), true);
+  assert.equal(isValidTelegramSecretToken('bad secret!@#'), false);
+  const res = await registerTelegramWebhook({ TELEGRAM_BOT_TOKEN: '123:abc', TELEGRAM_WEBHOOK_SECRET: 'has spaces!' });
+  assert.equal(res.ok, false);
+  assert.ok(String(res.webhook.reason).includes('invalid_secret_token_chars'));
+});
+
+test('registerTelegramCommands sets default + private scopes and persistent menu button', async () => {
+  const calls = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const method = String(url).split('/').pop();
+    calls.push({ method, body: JSON.parse(init.body) });
+    return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
+  };
+  try {
+    const res = await registerTelegramCommands({ TELEGRAM_BOT_TOKEN: '123:dummy' });
+    assert.equal(res.ok, true);
+    assert.deepEqual(
+      calls.map((c) => c.method),
+      ['setMyCommands', 'setMyCommands', 'setChatMenuButton']
+    );
+    assert.equal(calls[0].body.scope.type, 'default');
+    assert.equal(calls[1].body.scope.type, 'all_private_chats');
+    assert.equal(calls[2].body.menu_button.type, 'commands');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('POST /telegram/webhook handles /menu and private chat text with welcome menu', async () => {
+  const menuRes = await handleRequest(
+    new Request('https://ipxtv.xup.workers.dev/telegram/webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        update_id: 3,
+        message: { chat: { id: 123, type: 'private' }, from: { first_name: 'Nadia' }, text: '/menu' }
+      })
+    }),
+    {}
+  );
+  assert.equal(menuRes.status, 200);
+  const menuBody = await menuRes.json();
+  assert.equal(menuBody.handled, '/menu');
+  assert.equal(menuBody.ignored, false);
+
+  const privTextRes = await handleRequest(
+    new Request('https://ipxtv.xup.workers.dev/telegram/webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        update_id: 4,
+        message: { chat: { id: 123, type: 'private' }, from: { first_name: 'Nadia' }, text: 'hi bot' }
+      })
+    }),
+    {}
+  );
+  assert.equal(privTextRes.status, 200);
+  const privBody = await privTextRes.json();
+  assert.equal(privBody.ignored, false);
+});
+
 

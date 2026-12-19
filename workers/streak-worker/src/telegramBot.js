@@ -149,8 +149,12 @@ async function probeUrl(url) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
   try {
-    const res = await fetch(url, { method: 'GET', signal: controller.signal });
+    const res = await fetch(url, { method: 'GET', redirect: 'manual', signal: controller.signal });
     const ms = Date.now() - start;
+    const loc = String(res.headers.get('location') || '');
+    if (res.status >= 300 && res.status < 400 && loc.includes('cloudflareaccess.com')) {
+      return `🔒 <code>${res.status} Access</code> • <code>${ms}ms</code>`;
+    }
     const ok = res.status >= 200 && res.status < 400;
     return `${ok ? '🟢' : '🟡'} <code>${res.status}</code> • <code>${ms}ms</code>`;
   } catch {
@@ -240,20 +244,75 @@ async function tgApi(env, method, payload) {
   }
 }
 
+const TELEGRAM_SECRET_TOKEN_RE = /^[A-Za-z0-9_-]{1,256}$/;
+
+export function isValidTelegramSecretToken(secret) {
+  return TELEGRAM_SECRET_TOKEN_RE.test(String(secret || '').trim());
+}
+
 export async function registerTelegramCommands(env) {
-  return tgApi(env, 'setMyCommands', { commands: BOT_COMMANDS });
+  const defaultRes = await tgApi(env, 'setMyCommands', {
+    commands: BOT_COMMANDS,
+    scope: { type: 'default' },
+  });
+  const privateRes = await tgApi(env, 'setMyCommands', {
+    commands: BOT_COMMANDS,
+    scope: { type: 'all_private_chats' },
+  });
+  const menuButtonRes = await tgApi(env, 'setChatMenuButton', {
+    menu_button: { type: 'commands' },
+  });
+  return {
+    ok: defaultRes.ok && privateRes.ok && menuButtonRes.ok,
+    defaultScope: defaultRes,
+    privateScope: privateRes,
+    menuButton: menuButtonRes,
+    reason: defaultRes.reason || privateRes.reason || menuButtonRes.reason || null,
+  };
+}
+
+export async function getTelegramWebhookStatus(env, expectedUrl = 'https://ipxtv.xup.workers.dev/telegram/webhook') {
+  const info = await tgApi(env, 'getWebhookInfo', {});
+  if (!info.ok || !info.result) {
+    return { ok: false, reason: info.reason || 'unavailable' };
+  }
+  const r = info.result;
+  return {
+    ok: true,
+    urlMatches: String(r.url || '') === expectedUrl,
+    hasUrl: Boolean(r.url),
+    pendingUpdateCount: Number(r.pending_update_count || 0),
+    maxConnections: Number(r.max_connections || 0),
+    lastErrorDate: Number(r.last_error_date || 0) || null,
+    lastErrorMessage: r.last_error_message ? String(r.last_error_message).slice(0, 180) : null,
+  };
 }
 
 export async function registerTelegramWebhook(env, webhookUrl = 'https://ipxtv.xup.workers.dev/telegram/webhook') {
   const payload = {
     url: webhookUrl,
     allowed_updates: ['message', 'callback_query'],
+    max_connections: 40,
+    drop_pending_updates: false,
   };
   const secret = String((env && env.TELEGRAM_WEBHOOK_SECRET) || '').trim();
-  if (secret) payload.secret_token = secret;
+  if (secret) {
+    if (!isValidTelegramSecretToken(secret)) {
+      return {
+        ok: false,
+        webhook: {
+          ok: false,
+          reason: 'invalid_secret_token_chars (allowed: A-Z, a-z, 0-9, _, -)',
+        },
+        commands: { ok: false, reason: 'skipped' },
+      };
+    }
+    payload.secret_token = secret;
+  }
   const wh = await tgApi(env, 'setWebhook', payload);
   const cmd = await registerTelegramCommands(env);
-  return { ok: wh.ok && cmd.ok, webhook: wh, commands: cmd };
+  const status = await getTelegramWebhookStatus(env, webhookUrl);
+  return { ok: wh.ok && cmd.ok, webhook: wh, commands: cmd, status };
 }
 
 export async function handleTelegramUpdate(update, env, fs) {
@@ -314,7 +373,9 @@ export async function handleTelegramUpdate(update, env, fs) {
   let text = '';
   let replyMarkup = buildMainMenuKeyboard();
 
-  if (rawCmd === '/start') {
+  const isPrivateChat = message.chat.type === 'private';
+
+  if (rawCmd === '/start' || rawCmd === '/menu') {
     text = buildWelcomeMessage(firstName);
   } else if (rawCmd === '/help') {
     text = buildHelpMessage(admin);
@@ -347,6 +408,8 @@ export async function handleTelegramUpdate(update, env, fs) {
         ],
       };
     }
+  } else if (isPrivateChat) {
+    text = buildWelcomeMessage(firstName);
   } else {
     return { ok: true, ignored: true };
   }

@@ -245,6 +245,20 @@ export async function handleRequest(request, env = {}) {
   }
 
   // Telegram Bot Webhook — placed before fs.configured so /start, /watch, /apps, /status, /streak, /help, /id always respond
+  if (request.method === 'GET' && route === '/telegram/webhook') {
+    return jsonResponse(
+      {
+        ok: true,
+        service: 'ADMxTV Telegram Bot Webhook (ipxtv)',
+        mode: '24/7-cloudflare-worker',
+        methodRequired: 'POST',
+        telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN)
+      },
+      200,
+      corsHeaders
+    );
+  }
+
   if (request.method === 'POST' && route === '/telegram/webhook') {
     if (!verifyWebhookSecret(request, env)) {
       return jsonResponse({ ok: false, error: 'Invalid webhook secret.' }, 401, corsHeaders);
