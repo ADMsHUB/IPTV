@@ -1,42 +1,42 @@
-# Daily Watch Streak & Ad-Free Reward System — Free-Tier Deployment Runbook (Cloudflare Worker + GitHub Actions)
+# ADMxTV Multi-Domain Cloudflare Deployment Runbook (Free Tier — No Blaze Plan)
 
-No **Firebase Blaze Plan** is required. The entire Watch Streak verification API runs on **Cloudflare Workers Free Tier** (`https://axtv.xup.workers.dev`) using **Firestore REST API + atomic transactions** and **RS256 Firebase ID token verification**, deployed automatically by **GitHub Actions**.
+| Role | Domain | Technology |
+| --- | --- | --- |
+| **Homepage / Web Portal** | `https://axtv.xup.workers.dev` | Cloudflare Worker + Static Assets + Edge Middleware |
+| **Homepage Mirror (Pages)** | `https://axtv.pages.dev` | Cloudflare Pages (`_redirects` & `_headers`) |
+| **Serverless Backend API** | `https://ipxtv.xup.workers.dev` | Cloudflare Worker + Firestore REST + RS256 Auth + Telegram |
+| **Dedicated Admin Portal** | `https://ipstv.xup.workers.dev` | Cloudflare Worker (`noindex`, anti-framing, Zero Trust ready) |
+
+All legacy `/AB` URLs (`axtv.xup.workers.dev/AB`, `axtv.pages.dev/AB`, GitHub Pages `/IPTV/AB`, Firebase Hosting `/AB`) automatically redirect to `https://ipstv.xup.workers.dev/`.
 
 ## 1. Required GitHub Actions Secrets
-Add these in **GitHub Repository → Settings → Secrets and variables → Actions** (never commit values to git):
+Add in **GitHub Repository → Settings → Secrets and variables → Actions**:
 
-- `CLOUDFLARE_API_TOKEN` — Cloudflare API token with **Edit Cloudflare Workers** permission.
-- `CLOUDFLARE_ACCOUNT_ID` — Your Cloudflare Account ID (shown on the right sidebar of Cloudflare Dashboard → Workers & Pages).
-- `FIREBASE_SERVICE_ACCOUNT` — Raw JSON content of your Firebase Service Account key for `gen-lang-client-0569752142`.
-- `TELEGRAM_BOT_TOKEN` — Bot token from `@BotFather` for server-side admin alerts.
-- `TELEGRAM_CHAT_ID` — Developer Telegram chat/channel ID receiving alerts.
-- `FIREBASE_WEB_API_KEY` — Firebase Web API key (for Hosting runtime injection).
+- `CLOUDFLARE_API_TOKEN` — Token with **Workers Scripts Edit** and **Cloudflare Pages Edit** permissions.
+- `CLOUDFLARE_ACCOUNT_ID` — Cloudflare Account ID owning `xup.workers.dev` and `axtv.pages.dev`.
+- `FIREBASE_SERVICE_ACCOUNT` — Full raw JSON key for `gen-lang-client-0569752142`.
+- `FIREBASE_WEB_API_KEY` — Firebase Web API key (for GitHub Actions staging, Worker env injection, and `ipxtv /web-config`).
+- `TELEGRAM_BOT_TOKEN` & `TELEGRAM_CHAT_ID` — For server-side admin alerts via `ipxtv`.
 
-## 2. Automatic Deployment via GitHub Actions (Recommended)
-1. Push your latest code (or open **GitHub → Actions → `ADMxTV // Cloudflare Worker Streak API Deploy` → Run workflow**).
-2. The workflow automatically:
-   - Syntax-checks and runs `node --test workers/streak-worker/worker.test.mjs`
-   - Deploys `workers/streak-worker` to `https://axtv.xup.workers.dev`
-   - Syncs `FIREBASE_SERVICE_ACCOUNT`, `TELEGRAM_BOT_TOKEN`, and `TELEGRAM_CHAT_ID` securely as encrypted Cloudflare Worker secrets (via stdin)
-   - Verifies `https://axtv.xup.workers.dev/health`
-3. Keep running `ADMxTV // ABxAG Firebase & Rules Deploy` for **free-tier Spark** Firestore Security Rules & Hosting deploys.
+## 2. One-Time Firebase Authorized Domains Step
+Add all three Cloudflare domains in **Firebase Console → Authentication → Settings → Authorized domains** so Google Sign-In works seamlessly:
+- `axtv.xup.workers.dev`
+- `axtv.pages.dev`
+- `ipstv.xup.workers.dev`
 
-## 3. Manual CLI Deployment (Alternative)
-```bash
-cd workers/streak-worker
-npx wrangler@3 deploy
-npx wrangler@3 secret put FIREBASE_SERVICE_ACCOUNT
-npx wrangler@3 secret put TELEGRAM_BOT_TOKEN
-npx wrangler@3 secret put TELEGRAM_CHAT_ID
-```
+## 3. Optional Cloudflare Access Zero Trust (Later)
+When you enable Cloudflare Access on `ipstv.xup.workers.dev`, set these two variables on the `ipstv` Worker in Cloudflare Dashboard → Settings → Variables:
+- `ACCESS_TEAM_DOMAIN` (e.g. `yourteam.cloudflareaccess.com`)
+- `ACCESS_AUD` (your Access application AUD tag)
 
-## 4. Bootstrap Additional Admins (Optional)
-The verified email `hotgirlbybbc@gmail.com` (`email_verified == true`) is bootstrapped as owner admin. To authorize additional developer UIDs, create `/admins/{uid}` in Firestore Console with:
-```json
-{ "userId": "<uid>", "email": "<email>", "role": "admin", "createdAt": "<server timestamp>" }
-```
+Once set, `ipstv` automatically verifies `Cf-Access-Jwt-Assertion` before serving the Admin Portal.
+
+## 4. 3-Way Firebase Web Config Fallback Chain
+Every frontend checks in order:
+1. Local/runtime `/firebase-config.json` (GitHub Actions staged OR Worker `FIREBASE_WEB_API_KEY` env OR manual dashboard file)
+2. `https://ipxtv.xup.workers.dev/web-config` (public Web SDK fields only)
+3. Legacy cross-origin fallback (`https://admshub.github.io/IPTV/firebase-config.json`)
 
 ## 5. Emergency Kill-Switch & Rollback
-1. **Instant Pause (Zero Data Loss):** Open `/AB` → Rules & Milestones → toggle **Enable Watch Streak System** OFF.
-2. **Rules Rollback:** Re-deploy previous `firestore.rules` release from Firebase Console → Firestore → Rules → History.
-3. **Worker Rollback:** Cloudflare Dashboard → Workers & Pages → `axtv` → Deployments → Rollback.
+1. **Pause Streak Rewards:** Open `https://ipstv.xup.workers.dev` → Rules & Milestones → toggle **Enable Watch Streak System** OFF.
+2. **Rollback Any Worker:** Cloudflare Dashboard → Workers & Pages → select `axtv`, `ipxtv`, or `ipstv` → Deployments → Rollback.

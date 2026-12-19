@@ -1,6 +1,9 @@
-# Free-Tier Watch Streak API Deploy via Cloudflare Workers (https://axtv.xup.workers.dev)
-name: "⚡ ADMxTV // Cloudflare Worker Streak API Deploy"
-run-name: "⚡ CLOUDFLARE WORKER • ${{ github.ref_name }} • axtv.xup.workers.dev"
+# Multi-Domain Free-Tier Cloudflare Deployment:
+# - Homepage:       axtv.xup.workers.dev (Worker + Static Assets) & axtv.pages.dev (Pages)
+# - Serverless API: ipxtv.xup.workers.dev (Watch Streak, Firestore REST, Telegram, /web-config)
+# - Admin Portal:   ipstv.xup.workers.dev (Hardened noindex Admin Control Center)
+name: "⚡ ADMxTV // Cloudflare Multi-Domain Deploy"
+run-name: "⚡ CLOUDFLARE • ${{ github.ref_name }} • axtv / ipxtv / ipstv"
 
 on:
   push:
@@ -9,7 +12,8 @@ on:
       - main
       - master
     paths:
-      - "workers/streak-worker/**"
+      - "workers/**"
+      - "public/**"
       - ".github/workflows/cloudflare-worker-deploy.yml"
   workflow_dispatch:
 
@@ -17,12 +21,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: "cf-streak-worker-${{ github.ref }}"
+  group: "cf-multidomain-${{ github.ref }}"
   cancel-in-progress: false
 
 jobs:
-  deploy-worker:
-    name: ⚡ 01 // TEST & DEPLOY WORKER (FREE TIER)
+  deploy-cloudflare:
+    name: ⚡ 01 // TEST & DEPLOY ALL CLOUDFLARE TARGETS
     runs-on: ubuntu-latest
     steps:
       - name: 📥 Checkout repository
@@ -33,14 +37,18 @@ jobs:
         with:
           node-version: "20"
 
-      - name: 🧪 Syntax Check & Unit Tests
+      - name: 🧪 Syntax Check & Unit Tests (All 3 Workers)
         run: |
           node --check workers/streak-worker/src/streakLogic.js
           node --check workers/streak-worker/src/firebaseAuth.js
           node --check workers/streak-worker/src/firestoreRest.js
           node --check workers/streak-worker/src/telegram.js
           node --check workers/streak-worker/src/index.js
+          node --check workers/homepage-worker/src/index.js
+          node --check workers/admin-worker/src/index.js
           node --test workers/streak-worker/worker.test.mjs
+          node --test workers/homepage-worker/worker.test.mjs
+          node --test workers/admin-worker/worker.test.mjs
 
       - name: 🔎 Check Cloudflare Deploy Secrets
         id: cf_check
@@ -52,10 +60,33 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in GitHub Secrets to deploy axtv.xup.workers.dev."
+            echo "::warning::Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in GitHub Secrets to deploy axtv, ipxtv, and ipstv."
           fi
 
-      - name: 🚀 Deploy Cloudflare Worker (axtv.xup.workers.dev)
+      - name: 🔐 Stage Public firebase-config.json (if FIREBASE_WEB_API_KEY is valid)
+        if: steps.cf_check.outputs.ready == 'true'
+        env:
+          FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
+        run: |
+          if [ -n "$FIREBASE_WEB_API_KEY" ]; then
+            node -e "
+              const fs = require('fs');
+              const key = String(process.env.FIREBASE_WEB_API_KEY || '').trim();
+              if (!/^AIza[0-9A-Za-z_-]{20,}$/.test(key)) {
+                console.log('::warning::FIREBASE_WEB_API_KEY is invalid; skipping static firebase-config.json staging.');
+                process.exit(0);
+              }
+              const cfg = JSON.parse(fs.readFileSync('public/firebase-config.example.json', 'utf8'));
+              cfg.apiKey = key;
+              cfg.streakApiUrl = 'https://ipxtv.xup.workers.dev';
+              cfg.adminPortalUrl = 'https://ipstv.xup.workers.dev';
+              const content = JSON.stringify(cfg, null, 2) + '\n';
+              fs.writeFileSync('public/firebase-config.json', content);
+              fs.writeFileSync('workers/admin-worker/public/firebase-config.json', content);
+            "
+          fi
+
+      - name: ⚡ Deploy Serverless API Worker (ipxtv.xup.workers.dev)
         if: steps.cf_check.outputs.ready == 'true'
         working-directory: workers/streak-worker
         env:
@@ -63,20 +94,24 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@3 deploy
 
-      - name: 🔐 Sync Encrypted Worker Secrets (stdin only)
+      - name: 🔐 Sync Encrypted Secrets to ipxtv Worker (stdin only)
         if: steps.cf_check.outputs.ready == 'true'
         working-directory: workers/streak-worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           if [ -n "$FIREBASE_SERVICE_ACCOUNT" ]; then
             printf '%s' "$FIREBASE_SERVICE_ACCOUNT" | npx --yes wrangler@3 secret put FIREBASE_SERVICE_ACCOUNT
           else
-            echo "::warning::FIREBASE_SERVICE_ACCOUNT secret is not set; Worker /config and check-ins will return 503 until set."
+            echo "::warning::FIREBASE_SERVICE_ACCOUNT secret is not set; ipxtv check-ins will return 503 until set."
+          fi
+          if [ -n "$FIREBASE_WEB_API_KEY" ]; then
+            printf '%s' "$FIREBASE_WEB_API_KEY" | npx --yes wrangler@3 secret put FIREBASE_WEB_API_KEY
           fi
           if [ -n "$TELEGRAM_BOT_TOKEN" ]; then
             printf '%s' "$TELEGRAM_BOT_TOKEN" | npx --yes wrangler@3 secret put TELEGRAM_BOT_TOKEN
@@ -85,9 +120,54 @@ jobs:
             printf '%s' "$TELEGRAM_CHAT_ID" | npx --yes wrangler@3 secret put TELEGRAM_CHAT_ID
           fi
 
-      - name: 🩺 Verify Worker Health Endpoint
+      - name: 🛡️ Deploy Admin Portal Worker (ipstv.xup.workers.dev)
         if: steps.cf_check.outputs.ready == 'true'
+        working-directory: workers/admin-worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
+        run: |
+          npx --yes wrangler@3 deploy
+          if [ -n "$FIREBASE_WEB_API_KEY" ]; then
+            printf '%s' "$FIREBASE_WEB_API_KEY" | npx --yes wrangler@3 secret put FIREBASE_WEB_API_KEY
+          fi
+
+      - name: 🌐 Deploy Homepage Worker (axtv.xup.workers.dev)
+        if: steps.cf_check.outputs.ready == 'true'
+        working-directory: workers/homepage-worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
+        run: |
+          npx --yes wrangler@3 deploy
+          if [ -n "$FIREBASE_WEB_API_KEY" ]; then
+            printf '%s' "$FIREBASE_WEB_API_KEY" | npx --yes wrangler@3 secret put FIREBASE_WEB_API_KEY
+          fi
+
+      - name: 📄 Deploy Homepage to Cloudflare Pages (axtv.pages.dev)
+        if: steps.cf_check.outputs.ready == 'true'
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@3 pages deploy public --project-name=axtv --branch=main --commit-dirty=true
+
+      - name: 🧹 Remove temporary staged firebase-config.json files
+        if: ${{ always() }}
+        run: rm -f public/firebase-config.json workers/admin-worker/public/firebase-config.json
+
+      - name: 🩺 Verify All Live Endpoints
+        if: steps.cf_check.outputs.ready == 'true'
+        continue-on-error: true
         run: |
           sleep 3
-          curl -fsS "https://axtv.xup.workers.dev/health"
-          echo ""
+          echo "=== ipxtv /health ==="
+          curl -fsS "https://ipxtv.xup.workers.dev/health" && echo ""
+          echo "=== ipstv /__edge-health ==="
+          curl -fsS "https://ipstv.xup.workers.dev/__edge-health" && echo ""
+          echo "=== axtv /__edge-health ==="
+          curl -fsS "https://axtv.xup.workers.dev/__edge-health" && echo ""
+          echo "=== axtv /AB redirect check ==="
+          curl -sI "https://axtv.xup.workers.dev/AB" | head -n 5

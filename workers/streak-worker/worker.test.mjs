@@ -77,32 +77,64 @@ test('validateIdTokenClaims enforces issuer, audience, subject, and expiration',
 });
 
 test('buildCorsHeaders allowlists production origins and blocks arbitrary origins', () => {
-  const allowed = buildCorsHeaders('https://admshub.github.io', {});
-  assert.equal(allowed['Access-Control-Allow-Origin'], 'https://admshub.github.io');
-  const preview = buildCorsHeaders('https://ais-dev-abc123.asia-southeast1.run.app', {});
-  assert.equal(preview['Access-Control-Allow-Origin'], 'https://ais-dev-abc123.asia-southeast1.run.app');
+  for (const origin of [
+    'https://axtv.xup.workers.dev',
+    'https://axtv.pages.dev',
+    'https://ipstv.xup.workers.dev',
+    'https://admshub.github.io',
+    'https://ais-dev-abc123.asia-southeast1.run.app'
+  ]) {
+    const allowed = buildCorsHeaders(origin, {});
+    assert.equal(allowed['Access-Control-Allow-Origin'], origin);
+  }
   const denied = buildCorsHeaders('https://evil.example', {});
   assert.equal(denied['Access-Control-Allow-Origin'], undefined);
 });
 
 test('health endpoint returns ok and runtime metadata without exposing secrets', async () => {
   const res = await handleRequest(
-    new Request('https://axtv.xup.workers.dev/health', {
-      headers: { Origin: 'https://admshub.github.io' }
+    new Request('https://ipxtv.xup.workers.dev/health', {
+      headers: { Origin: 'https://axtv.xup.workers.dev' }
     }),
     { TELEGRAM_BOT_TOKEN: 'secret-token', TELEGRAM_CHAT_ID: '12345' }
   );
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.equal(body.ok, true);
+  assert.equal(body.worker, 'ipxtv');
   assert.equal(body.runtime, 'cloudflare-worker');
   assert.equal(body.firebaseConfigured, false);
+  assert.equal(body.webConfigReady, false);
   assert.equal(body.telegramConfigured, true);
   assert.equal(JSON.stringify(body).includes('secret-token'), false);
 });
 
+test('/web-config returns strictly public fields when FIREBASE_WEB_API_KEY is valid', async () => {
+  const resMissing = await handleRequest(new Request('https://ipxtv.xup.workers.dev/web-config'), {});
+  assert.equal(resMissing.status, 503);
+
+  const resOk = await handleRequest(
+    new Request('https://ipxtv.xup.workers.dev/web-config', {
+      headers: { Origin: 'https://ipstv.xup.workers.dev' }
+    }),
+    {
+      FIREBASE_WEB_API_KEY: 'AIzaSyTestPublicKey1234567890abcdef',
+      FIREBASE_SERVICE_ACCOUNT: '{"private_key":"TOP_SECRET"}',
+      TELEGRAM_BOT_TOKEN: 'tg_secret'
+    }
+  );
+  assert.equal(resOk.status, 200);
+  const raw = await resOk.text();
+  assert.equal(raw.includes('TOP_SECRET'), false);
+  assert.equal(raw.includes('tg_secret'), false);
+  const parsed = JSON.parse(raw);
+  assert.equal(parsed.projectId, 'gen-lang-client-0569752142');
+  assert.equal(parsed.streakApiUrl, 'https://ipxtv.xup.workers.dev');
+  assert.equal(parsed.adminPortalUrl, 'https://ipstv.xup.workers.dev');
+});
+
 test('protected endpoints return 503 when FIREBASE_SERVICE_ACCOUNT is missing', async () => {
-  const res = await handleRequest(new Request('https://axtv.xup.workers.dev/config'), {});
+  const res = await handleRequest(new Request('https://ipxtv.xup.workers.dev/config'), {});
   assert.equal(res.status, 503);
 });
 

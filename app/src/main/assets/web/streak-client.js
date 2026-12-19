@@ -3,7 +3,7 @@
   'use strict';
 
   const FIRESTORE_DATABASE_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';
-  const DEFAULT_API_BASE = 'https://axtv.xup.workers.dev';
+  const DEFAULT_API_BASE = 'https://ipxtv.xup.workers.dev';
   const ADMIN_EMAIL = 'hotgirlbybbc@gmail.com';
   const STORAGE_LOCAL_KEY = 'admxtv_streak_guest_timer_v1';
   const STORAGE_AD_UNLOCK_KEY = 'admxtv_adsweb_unlock_exp_ms_v1';
@@ -162,7 +162,10 @@
   }
 
   async function loadFirebaseConfig() {
-    const candidates = [`${getRootPrefix()}firebase-config.json`];
+    const candidates = [
+      `${getRootPrefix()}firebase-config.json`,
+      `${DEFAULT_API_BASE}/web-config`
+    ];
     if (location.hostname !== 'admshub.github.io') {
       candidates.push('https://admshub.github.io/IPTV/firebase-config.json');
     }
@@ -357,7 +360,7 @@
       return {
         ok: false,
         unavailable: true,
-        error: 'Watch Streak Worker (axtv.xup.workers.dev) is not reachable yet. Run the Cloudflare Worker deploy workflow to activate verified check-ins.'
+        error: 'Watch Streak API (ipxtv.xup.workers.dev) is not reachable yet. Run the Cloudflare Multi-Domain Deploy workflow to activate verified check-ins.'
       };
     }
   }

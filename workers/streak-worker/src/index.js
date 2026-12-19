@@ -21,6 +21,9 @@ const MAX_SESSIONS_PER_MINUTE = 6;
 const MAX_BODY_BYTES = 32768;
 
 const DEFAULT_ALLOWED_ORIGINS = [
+  'https://axtv.xup.workers.dev',
+  'https://axtv.pages.dev',
+  'https://ipstv.xup.workers.dev',
   'https://admshub.github.io',
   'https://livefyiptv.web.app',
   'https://livefyiptv.firebaseapp.com',
@@ -190,16 +193,46 @@ export async function handleRequest(request, env = {}) {
     serviceAccountRaw: env.FIREBASE_SERVICE_ACCOUNT
   });
 
+  const webApiKey = String(env.FIREBASE_WEB_API_KEY || '').trim();
+  const webConfigReady = /^AIza[0-9A-Za-z_-]{20,}$/.test(webApiKey);
+
   if (request.method === 'GET' && (route === '/' || route === '/health')) {
     return jsonResponse(
       {
         ok: true,
-        service: 'ADMxTV Watch Streak API',
+        service: 'ADMxTV Serverless API (ipxtv)',
+        worker: 'ipxtv',
         runtime: 'cloudflare-worker',
         utcDate: toUtcDateKey(Date.now()),
         serverTimeMs: Date.now(),
         firebaseConfigured: fs.configured,
+        webConfigReady,
         telegramConfigured
+      },
+      200,
+      corsHeaders
+    );
+  }
+
+  // Strictly public Firebase Web SDK configuration (never exposes private/service-account/Telegram secrets)
+  if (request.method === 'GET' && route === '/web-config') {
+    if (!webConfigReady) {
+      return jsonResponse(
+        { ok: false, code: 'WEB_CONFIG_NOT_SET', error: 'FIREBASE_WEB_API_KEY is not configured on ipxtv Worker.' },
+        503,
+        corsHeaders
+      );
+    }
+    return jsonResponse(
+      {
+        apiKey: webApiKey,
+        authDomain: String(env.FIREBASE_AUTH_DOMAIN || 'livefyiptv.firebaseapp.com').trim(),
+        projectId,
+        storageBucket: String(env.FIREBASE_STORAGE_BUCKET || `${projectId}.firebasestorage.app`).trim(),
+        messagingSenderId: String(env.FIREBASE_MESSAGING_SENDER_ID || '393236362373').trim(),
+        appId: String(env.FIREBASE_APP_ID || '1:393236362373:web:bd930b5b9c1ff63bf725ec').trim(),
+        streakApiUrl: String(env.STREAK_API_URL || 'https://ipxtv.xup.workers.dev').trim(),
+        adminPortalUrl: String(env.ADMIN_PORTAL_URL || 'https://ipstv.xup.workers.dev').trim()
       },
       200,
       corsHeaders
@@ -921,8 +954,8 @@ export async function handleRequest(request, env = {}) {
       if (request.method === 'POST' && route === '/admin/test-telegram') {
         const tg = await sendTelegramAlert(env, {
           severity: 'info',
-          title: 'ADMxTV /AB Telegram Test',
-          message: `Test alert triggered by ${decoded.email || uid} via Cloudflare Worker (axtv.xup.workers.dev).`
+          title: 'ADMxTV Admin Telegram Test',
+          message: `Test alert triggered by ${decoded.email || uid} via ipxtv.xup.workers.dev (Admin: ipstv.xup.workers.dev).`
         });
         return jsonResponse({ ok: tg.sent, ...tg }, tg.sent ? 200 : 400, corsHeaders);
       }

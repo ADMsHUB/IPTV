@@ -174,6 +174,7 @@ function resolveFirebaseWebConfig() {
     if (host.endsWith('.web.app') || host.endsWith('.firebaseapp.com')) {
       candidates.unshift('/__/firebase/init.json');
     } else {
+      candidates.push('https://ipxtv.xup.workers.dev/web-config');
       candidates.push('https://admshub.github.io/IPTV/firebase-config.json');
       candidates.push('https://gen-lang-client-0569752142.web.app/__/firebase/init.json');
       candidates.push('https://livefyiptv.web.app/__/firebase/init.json');

@@ -426,7 +426,7 @@ async function createWindow() {
 
   const startAdminMode = process.argv.includes('--admin');
   const startUrl = startAdminMode
-    ? `http://localhost:${port}/AB/index.html`
+    ? 'https://ipstv.xup.workers.dev/'
     : `http://localhost:${port}/WEB/index.html`;
   await mainWindow.loadURL(startUrl);
 
@@ -440,16 +440,12 @@ async function createWindow() {
 }
 
 function openAdminWindow() {
-  if (!staticServer) return;
-  const addr = staticServer.address();
-  const port = addr && typeof addr === 'object' ? addr.port : null;
-  if (!port) return;
   const adminWin = new BrowserWindow({
     width: 1240,
     height: 820,
     minWidth: 420,
     minHeight: 560,
-    title: 'ADMxTV /AB Admin Control Center',
+    title: 'ADMxTV Admin Control Center (ipstv)',
     backgroundColor: '#050816',
     autoHideMenuBar: true,
     icon: path.join(__dirname, 'assets', 'icon.png'),
@@ -460,7 +456,7 @@ function openAdminWindow() {
       sandbox: true
     }
   });
-  adminWin.loadURL(`http://localhost:${port}/AB/index.html`);
+  adminWin.loadURL('https://ipstv.xup.workers.dev/');
 }
 
 ipcMain.handle('updater:getVersion', () => app.getVersion());
