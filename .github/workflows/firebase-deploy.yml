@@ -68,8 +68,20 @@ jobs:
             "
           fi
 
+      - name: 🔎 Check Firebase Service Account Secret
+        id: fb_check
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -n "$FIREBASE_SA" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::FIREBASE_SERVICE_ACCOUNT secret is not set; skipping Rules & Hosting deploy."
+          fi
+
       - name: 🛡️ Deploy Firestore Security Rules & Firebase Hosting
-        if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+        if: steps.fb_check.outputs.ready == 'true'
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |

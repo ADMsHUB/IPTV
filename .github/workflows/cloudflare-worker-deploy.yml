@@ -42,8 +42,21 @@ jobs:
           node --check workers/streak-worker/src/index.js
           node --test workers/streak-worker/worker.test.mjs
 
+      - name: 🔎 Check Cloudflare Deploy Secrets
+        id: cf_check
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in GitHub Secrets to deploy axtv.xup.workers.dev."
+          fi
+
       - name: 🚀 Deploy Cloudflare Worker (axtv.xup.workers.dev)
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        if: steps.cf_check.outputs.ready == 'true'
         working-directory: workers/streak-worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -51,7 +64,7 @@ jobs:
         run: npx --yes wrangler@3 deploy
 
       - name: 🔐 Sync Encrypted Worker Secrets (stdin only)
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        if: steps.cf_check.outputs.ready == 'true'
         working-directory: workers/streak-worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -73,7 +86,7 @@ jobs:
           fi
 
       - name: 🩺 Verify Worker Health Endpoint
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        if: steps.cf_check.outputs.ready == 'true'
         run: |
           sleep 3
           curl -fsS "https://axtv.xup.workers.dev/health"
