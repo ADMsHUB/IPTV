@@ -317,6 +317,11 @@ function createMenu() {
           label: 'Check for Updates',
           click: () => checkGitHubReleaseUpdate(true)
         },
+        {
+          label: 'Developer Admin Console (/AB)',
+          accelerator: 'CmdOrCtrl+Shift+A',
+          click: () => openAdminWindow()
+        },
         { type: 'separator' },
         isMac ? { role: 'close' } : { role: 'quit' }
       ]
@@ -419,7 +424,11 @@ async function createWindow() {
     });
   });
 
-  await mainWindow.loadURL(`http://localhost:${port}/WEB/index.html`);
+  const startAdminMode = process.argv.includes('--admin');
+  const startUrl = startAdminMode
+    ? `http://localhost:${port}/AB/index.html`
+    : `http://localhost:${port}/WEB/index.html`;
+  await mainWindow.loadURL(startUrl);
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -428,6 +437,30 @@ async function createWindow() {
   setTimeout(() => {
     checkGitHubReleaseUpdate(false);
   }, 4000);
+}
+
+function openAdminWindow() {
+  if (!staticServer) return;
+  const addr = staticServer.address();
+  const port = addr && typeof addr === 'object' ? addr.port : null;
+  if (!port) return;
+  const adminWin = new BrowserWindow({
+    width: 1240,
+    height: 820,
+    minWidth: 420,
+    minHeight: 560,
+    title: 'ADMxTV /AB Admin Control Center',
+    backgroundColor: '#050816',
+    autoHideMenuBar: true,
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+  adminWin.loadURL(`http://localhost:${port}/AB/index.html`);
 }
 
 ipcMain.handle('updater:getVersion', () => app.getVersion());

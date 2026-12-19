@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Icon
@@ -121,11 +122,18 @@ import com.example.ui.theme.NeonViolet
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.ADMxTVTheme
+import com.example.data.WatchStreakRepository
+import com.example.ui.components.AdminConsoleDialog
+import com.example.ui.components.GuestStreakPromptDialog
+import com.example.ui.components.WatchStreakModal
+import com.example.ui.theme.AmberGold
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -320,9 +328,44 @@ private fun ADMxTVMainScreen(
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var pendingReminderPair by remember { mutableStateOf<Pair<Channel, EpgProgram>?>(null) }
     var pendingNotifyToggleChannel by remember { mutableStateOf<Channel?>(null) }
+
+    val streakRepo = remember(context) { WatchStreakRepository(context) }
+    val streakUiState by streakRepo.state.collectAsStateWithLifecycle()
+    var isStreakModalOpen by remember { mutableStateOf(false) }
+    var isAdminConsoleOpen by remember { mutableStateOf(false) }
+    var isGuestPromptOpen by remember { mutableStateOf(false) }
+    var isAppForeground by remember { mutableStateOf(true) }
+
+    val activeFirebaseUser = remember(isSignedIn, userEmail) {
+        if (FirebaseApp.getApps(context).isNotEmpty()) Firebase.auth.currentUser else null
+    }
+
+    LaunchedEffect(activeFirebaseUser?.uid) {
+        streakRepo.bindUser(activeFirebaseUser)
+    }
+
+    DisposableEffect(streakRepo) {
+        onDispose { streakRepo.detachListeners() }
+    }
+
+    LaunchedEffect(isAppForeground, activeFirebaseUser?.uid) {
+        var tickCount = 0
+        while (isAppForeground) {
+            delay(1000L)
+            tickCount += 1
+            val shouldPromptGuest = streakRepo.incrementLocalForegroundSecond()
+            if (shouldPromptGuest) {
+                isGuestPromptOpen = true
+            }
+            if (activeFirebaseUser != null && tickCount % 30 == 0) {
+                streakRepo.sendHeartbeatIfActive(activeFirebaseUser)
+            }
+        }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -389,8 +432,14 @@ private fun ADMxTVMainScreen(
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> viewModel.onAppStart()
-                Lifecycle.Event.ON_STOP -> viewModel.onAppStop()
+                Lifecycle.Event.ON_START -> {
+                    isAppForeground = true
+                    viewModel.onAppStart()
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    isAppForeground = false
+                    viewModel.onAppStop()
+                }
                 else -> Unit
             }
         }
@@ -486,7 +535,10 @@ private fun ADMxTVMainScreen(
                     ADMxTVTopBar(
                         experienceMode = uiState.experienceMode,
                         sleepRemainingSec = uiState.sleepRemainingSec,
+                        streakCount = streakUiState.streak?.currentStreak ?: 0,
+                        isAdFreeActive = streakUiState.entitlement.active && streakUiState.entitlement.expiresAtMs > System.currentTimeMillis(),
                         onModeChange = viewModel::setExperienceMode,
+                        onOpenStreak = { isStreakModalOpen = true },
                         onOpenTimer = { viewModel.setSleepTimerOpen(true) },
                         onOpenAddSettings = { viewModel.setAddSettingsOpen(true) }
                     )
@@ -904,13 +956,90 @@ private fun ADMxTVMainScreen(
             onDismiss = { viewModel.setEpgTimelineOpen(false) }
         )
     }
+
+    if (isGuestPromptOpen && !isSignedIn) {
+        GuestStreakPromptDialog(
+            onSignInClick = {
+                isGuestPromptOpen = false
+                onSignIn()
+            },
+            onDismiss = { isGuestPromptOpen = false }
+        )
+    }
+
+    if (isStreakModalOpen) {
+        WatchStreakModal(
+            state = streakUiState,
+            todayUtcKey = streakRepo.todayUtcKey(),
+            onSignInClick = {
+                isStreakModalOpen = false
+                onSignIn()
+            },
+            onVerifyCheckIn = {
+                scope.launch {
+                    val res = streakRepo.verifyCheckIn(activeFirebaseUser)
+                    snackbarHostState.showSnackbar(res.getOrElse { it.message ?: "Check-in failed" })
+                }
+            },
+            onClaimReward = { rewardId ->
+                scope.launch {
+                    val res = streakRepo.claimPendingReward(activeFirebaseUser, rewardId)
+                    snackbarHostState.showSnackbar(res.getOrElse { it.message ?: "Claim failed" })
+                }
+            },
+            onChangeClaimMode = { mode ->
+                scope.launch { streakRepo.setPreferredClaimMode(activeFirebaseUser, mode) }
+            },
+            onMarkNotificationRead = { notifId ->
+                scope.launch { streakRepo.markNotificationRead(activeFirebaseUser, notifId) }
+            },
+            onOpenAdminConsole = {
+                isStreakModalOpen = false
+                scope.launch { streakRepo.refreshAdminData(activeFirebaseUser) }
+                isAdminConsoleOpen = true
+            },
+            onDismiss = { isStreakModalOpen = false }
+        )
+    }
+
+    if (isAdminConsoleOpen && streakUiState.isAdmin) {
+        AdminConsoleDialog(
+            state = streakUiState,
+            todayUtcKey = streakRepo.todayUtcKey(),
+            onRefresh = {
+                scope.launch { streakRepo.refreshAdminData(activeFirebaseUser) }
+            },
+            onSaveConfig = { cfg ->
+                scope.launch {
+                    val res = streakRepo.saveAdminConfig(activeFirebaseUser, cfg)
+                    snackbarHostState.showSnackbar(res.getOrElse { it.message ?: "Save failed" })
+                }
+            },
+            onRevokeReward = { targetUid, rewardId, reason ->
+                scope.launch {
+                    val res = streakRepo.revokeAdminReward(activeFirebaseUser, targetUid, rewardId, reason)
+                    snackbarHostState.showSnackbar(res.getOrElse { it.message ?: "Revoke failed" })
+                }
+            },
+            onMarkAdminNotifRead = { notifId ->
+                scope.launch {
+                    streakRepo.markAdminNotificationRead(notifId)
+                    streakRepo.refreshAdminData(activeFirebaseUser)
+                }
+            },
+            onDismiss = { isAdminConsoleOpen = false }
+        )
+    }
 }
 
 @Composable
 private fun ADMxTVTopBar(
     experienceMode: AppExperienceMode,
     sleepRemainingSec: Int,
+    streakCount: Int,
+    isAdFreeActive: Boolean,
     onModeChange: (AppExperienceMode) -> Unit,
+    onOpenStreak: () -> Unit,
     onOpenTimer: () -> Unit,
     onOpenAddSettings: () -> Unit
 ) {
@@ -989,6 +1118,19 @@ private fun ADMxTVTopBar(
                             testTag = "mode_web_button"
                         )
                     }
+                }
+
+                IconButton(
+                    onClick = onOpenStreak,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("top_streak_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.LocalFireDepartment,
+                        contentDescription = if (streakCount > 0) "Watch streak $streakCount days" else "Daily Watch Streak",
+                        tint = if (isAdFreeActive) LiveEmerald else if (streakCount > 0) AmberGold else TextMuted
+                    )
                 }
 
                 IconButton(

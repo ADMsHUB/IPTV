@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'v1.1.55-admxtv';
+const CACHE_VERSION = 'v1.1.56-admxtv';
 const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;
 const META_CACHE = 'admxtv-meta-v1';
@@ -18,6 +18,9 @@ const CORE_ASSETS = [
   toScopedUrl('index.html'),
   toScopedUrl('portal.css'),
   toScopedUrl('portal.js'),
+  toScopedUrl('streak-ui.css'),
+  toScopedUrl('streak-client.js'),
+  toScopedUrl('AB/'),
   toScopedUrl('APPs/'),
   toScopedUrl('APPs/V/'),
   toScopedUrl('RoadMap/'),

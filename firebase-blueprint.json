@@ -405,6 +405,193 @@
         "expiresAtMs",
         "updatedAt"
       ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Allowlist record granting Developer Admin access to /AB and Android/PC Admin Console.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the administrator." },
+        "email": { "type": "string", "description": "Verified email address of the administrator." },
+        "role": { "type": "string", "enum": ["owner", "admin"], "description": "Administrator role tier." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when granted." }
+      },
+      "required": ["userId", "email", "role", "createdAt"]
+    },
+    "StreakSystemConfig": {
+      "title": "StreakSystemConfig",
+      "description": "Remote configuration governing the Daily Watch Streak & Ad-Free Reward System.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean", "description": "Master kill-switch for check-ins and rewards." },
+        "minSessionSeconds": { "type": "integer", "description": "Required foreground active seconds per UTC day (default 300)." },
+        "timezonePolicy": { "type": "string", "enum": ["UTC"], "description": "Calendar day evaluation policy." },
+        "freezeEnabled": { "type": "boolean", "description": "Whether weekly streak freezes are active." },
+        "weeklyFreezeLimit": { "type": "integer", "description": "Maximum streak freezes granted per ISO UTC week." },
+        "defaultClaimMode": { "type": "string", "enum": ["auto", "manual"], "description": "Default milestone reward claim mode." },
+        "maxStackedHours": { "type": "integer", "description": "Optional maximum cap for stacked ad-free hours (0 = uncapped)." },
+        "milestones": { "type": "array", "description": "Ordered array of milestone tier objects { day, bonusMinutes, label, enabled }." },
+        "updatedBy": { "type": "string", "description": "Admin UID or email that last edited config." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of latest config change." }
+      },
+      "required": [
+        "enabled",
+        "minSessionSeconds",
+        "timezonePolicy",
+        "freezeEnabled",
+        "weeklyFreezeLimit",
+        "defaultClaimMode",
+        "maxStackedHours",
+        "milestones",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "UserStreakState": {
+      "title": "UserStreakState",
+      "description": "Authoritative per-user Daily Watch Streak state managed strictly by Cloud Functions.",
+      "type": "object",
+      "properties": {
+        "currentStreak": { "type": "integer" },
+        "longestStreak": { "type": "integer" },
+        "totalActiveDays": { "type": "integer" },
+        "lastCheckInDate": { "type": "string", "description": "UTC date string (YYYY-MM-DD) or empty string." },
+        "lastCheckInAt": { "type": "string", "format": "date-time" },
+        "freezeAvailable": { "type": "integer" },
+        "freezeWeekKey": { "type": "string", "description": "ISO UTC week identifier (e.g. 2026-W51)." },
+        "freezesUsedThisWeek": { "type": "integer" },
+        "lastFreezeDate": { "type": "string" },
+        "preferredClaimMode": { "type": "string", "enum": ["auto", "manual"] },
+        "timezonePolicy": { "type": "string", "enum": ["UTC"] },
+        "status": { "type": "string", "enum": ["new", "active", "frozen", "broken"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "currentStreak",
+        "longestStreak",
+        "totalActiveDays",
+        "lastCheckInDate",
+        "freezeAvailable",
+        "freezeWeekKey",
+        "freezesUsedThisWeek",
+        "lastFreezeDate",
+        "preferredClaimMode",
+        "timezonePolicy",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StreakHistoryEntry": {
+      "title": "StreakHistoryEntry",
+      "description": "Daily UTC calendar history record for check-ins, streak freezes, and resets.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "description": "UTC calendar date (YYYY-MM-DD) matching document ID." },
+        "status": { "type": "string", "enum": ["verified", "freeze", "broken"] },
+        "activeSeconds": { "type": "integer" },
+        "platform": { "type": "string", "enum": ["web", "android", "windows", "macos", "linux", "ios", "system"] },
+        "streakAfter": { "type": "integer" },
+        "sessionIdHash": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "status", "activeSeconds", "platform", "streakAfter", "createdAt"]
+    },
+    "RewardHistoryEntry": {
+      "title": "RewardHistoryEntry",
+      "description": "Immutable reward ledger entry recording milestone unlock, claim, expiry, or revocation.",
+      "type": "object",
+      "properties": {
+        "milestoneDay": { "type": "integer" },
+        "bonusMinutes": { "type": "integer" },
+        "claimMode": { "type": "string", "enum": ["auto", "manual", "admin"] },
+        "status": { "type": "string", "enum": ["pending", "claimed", "revoked", "expired"] },
+        "source": { "type": "string", "enum": ["watch_streak", "admin_adjustment"] },
+        "streakCycleDate": { "type": "string" },
+        "stackedExpiresAtMs": { "type": "integer" },
+        "grantedAt": { "type": "string", "format": "date-time" },
+        "claimedAt": { "type": "string", "format": "date-time" },
+        "revokedAt": { "type": "string", "format": "date-time" },
+        "revokedReason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["milestoneDay", "bonusMinutes", "claimMode", "status", "source", "createdAt", "updatedAt"]
+    },
+    "AdFreeEntitlement": {
+      "title": "AdFreeEntitlement",
+      "description": "Server-authoritative stacked Ad-Free Pass entitlement synced across all platforms and ADsWEB.",
+      "type": "object",
+      "properties": {
+        "isActive": { "type": "boolean" },
+        "expiresAtMs": { "type": "integer" },
+        "totalBonusMinutesGranted": { "type": "integer" },
+        "lastRewardId": { "type": "string" },
+        "source": { "type": "string", "enum": ["watch_streak", "adsweb", "combined", "admin_adjustment"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["isActive", "expiresAtMs", "totalBonusMinutesGranted", "lastRewardId", "source", "updatedAt"]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "In-app notification entry for check-ins, milestones, freezes, and reward expiration alerts.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["check_in", "milestone", "reward_claimed", "freeze_used", "streak_broken", "reward_expiring", "reward_revoked", "system"] },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "title", "message", "read", "createdAt"]
+    },
+    "AdminNotification": {
+      "title": "AdminNotification",
+      "description": "Operational alert visible in /AB Admin Dashboard Notifications tab, Android/PC Admin Mode, and Telegram.",
+      "type": "object",
+      "properties": {
+        "severity": { "type": "string", "enum": ["info", "warning", "critical"] },
+        "type": { "type": "string", "enum": ["fraud_flag", "check_in_error", "reward_revoked", "config_change", "milestone_spike", "system"] },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "targetUid": { "type": "string" },
+        "read": { "type": "boolean" },
+        "telegramSent": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["severity", "type", "title", "message", "read", "telegramSent", "createdAt"]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Immutable administrative and security audit log written exclusively by Cloud Functions.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "action": { "type": "string" },
+        "targetUid": { "type": "string" },
+        "reason": { "type": "string" },
+        "detail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "action", "detail", "createdAt"]
+    },
+    "StreakSession": {
+      "title": "StreakSession",
+      "description": "Backend-only active session nonce record verifying real 5-minute foreground activity.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "utcDate": { "type": "string" },
+        "platform": { "type": "string" },
+        "accumulatedSeconds": { "type": "integer" },
+        "startedAtMs": { "type": "integer" },
+        "lastHeartbeatMs": { "type": "integer" },
+        "consumed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "utcDate", "platform", "accumulatedSeconds", "startedAtMs", "lastHeartbeatMs", "consumed", "createdAt"]
     }
   },
   "firestore": {
@@ -419,6 +606,66 @@
         "$ref": "#/entities/FavoriteChannel"
       },
       "description": "Per-user synced Favorites channels subcollection."
+    },
+    "/users/{userId}/engagement/{docId}": {
+      "schema": {
+        "$ref": "#/entities/UserStreakState"
+      },
+      "description": "Per-user Watch Streak state document (docId = 'streak')."
+    },
+    "/users/{userId}/streakHistory/{utcDate}": {
+      "schema": {
+        "$ref": "#/entities/StreakHistoryEntry"
+      },
+      "description": "Per-user UTC daily streak check-in, freeze, and broken history."
+    },
+    "/users/{userId}/rewardHistory/{rewardId}": {
+      "schema": {
+        "$ref": "#/entities/RewardHistoryEntry"
+      },
+      "description": "Per-user milestone reward ledger (pending, claimed, revoked, expired)."
+    },
+    "/users/{userId}/entitlements/{docId}": {
+      "schema": {
+        "$ref": "#/entities/AdFreeEntitlement"
+      },
+      "description": "Per-user server-verified Ad-Free Pass entitlement (docId = 'adFree')."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": {
+        "$ref": "#/entities/UserNotification"
+      },
+      "description": "Per-user in-app streak and reward notification feed."
+    },
+    "/admins/{adminUid}": {
+      "schema": {
+        "$ref": "#/entities/AdminRecord"
+      },
+      "description": "Trusted administrator allowlist documents."
+    },
+    "/systemConfig/{configId}": {
+      "schema": {
+        "$ref": "#/entities/StreakSystemConfig"
+      },
+      "description": "Remote system configuration (docId = 'streakRewards')."
+    },
+    "/streakSessions/{sessionId}": {
+      "schema": {
+        "$ref": "#/entities/StreakSession"
+      },
+      "description": "Backend-only active session nonce and heartbeat tracking."
+    },
+    "/adminNotifications/{notificationId}": {
+      "schema": {
+        "$ref": "#/entities/AdminNotification"
+      },
+      "description": "Admin-only notifications center and Telegram dispatch history."
+    },
+    "/auditLogs/{logId}": {
+      "schema": {
+        "$ref": "#/entities/AuditLogEntry"
+      },
+      "description": "Immutable admin & security audit trail."
     },
     "/public_metrics/{metricId}": {
       "schema": {

@@ -782,3 +782,106 @@ test("Ad unlocks enforce ymid document ID format, non-listing, immutable unlocke
   await assertFails(unlockRef.delete());
 });
 
+test("Watch Streak: owner can read own streak/history/rewards/entitlement and toggle claim mode only; cannot manipulate counters or forge rewards", async () => {
+  const past = new Date(Date.now() - 5000);
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminFs = ctx.firestore();
+    await adminFs.collection("users").doc(ALICE_UID).collection("engagement").doc("streak").set({
+      currentStreak: 3,
+      longestStreak: 5,
+      totalActiveDays: 7,
+      lastCheckInDate: "2026-12-18",
+      freezeAvailable: 1,
+      freezeWeekKey: "2026-W51",
+      freezesUsedThisWeek: 0,
+      lastFreezeDate: "",
+      preferredClaimMode: "manual",
+      timezonePolicy: "UTC",
+      status: "active",
+      createdAt: past,
+      updatedAt: past,
+    });
+    await adminFs.collection("users").doc(ALICE_UID).collection("entitlements").doc("adFree").set({
+      isActive: true,
+      expiresAtMs: Date.now() + 3600000,
+      totalBonusMinutesGranted: 60,
+      lastRewardId: "rw_20261218_d3",
+      source: "watch_streak",
+      updatedAt: past,
+    });
+    await adminFs.collection("users").doc(ALICE_UID).collection("notifications").doc("n_1").set({
+      type: "check_in",
+      title: "Day 3 Verified",
+      message: "Verified UTC check-in",
+      read: false,
+      createdAt: past,
+    });
+  });
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const aliceStreakRef = aliceDb.collection("users").doc(ALICE_UID).collection("engagement").doc("streak");
+
+  // Owner read allowed; Bob blocked
+  await assertSucceeds(aliceStreakRef.get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("engagement").doc("streak").get());
+
+  // Owner can ONLY change preferredClaimMode + updatedAt
+  await assertSucceeds(aliceStreakRef.update({ preferredClaimMode: "auto", updatedAt: new Date(Date.now() - 1000) }));
+
+  // Owner CANNOT inflate currentStreak or freezeAvailable
+  await assertFails(aliceStreakRef.update({ currentStreak: 100, updatedAt: new Date(Date.now() - 1000) }));
+  await assertFails(aliceStreakRef.update({ freezeAvailable: 99, updatedAt: new Date(Date.now() - 1000) }));
+
+  // Owner CANNOT write entitlement directly
+  await assertFails(aliceDb.collection("users").doc(ALICE_UID).collection("entitlements").doc("adFree").set({
+    isActive: true,
+    expiresAtMs: Date.now() + 999999999,
+    totalBonusMinutesGranted: 9999,
+    lastRewardId: "hacked",
+    source: "watch_streak",
+    updatedAt: new Date(Date.now() - 1000),
+  }));
+
+  // Owner CAN mark own notification read, cannot edit message
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("notifications").doc("n_1").update({ read: true }));
+  await assertFails(aliceDb.collection("users").doc(ALICE_UID).collection("notifications").doc("n_1").update({ title: "Spoofed" }));
+
+  // Sessions are strictly backend-only
+  await assertFails(aliceDb.collection("streakSessions").doc("ss_123").get());
+  await assertFails(aliceDb.collection("streakSessions").doc("ss_123").set({ userId: ALICE_UID }));
+});
+
+test("Admin /AB rules: rejects unverified spoofed admin email; allows verified owner admin to update config and read audit logs", async () => {
+  const spoofDb = testEnv.authenticatedContext("spoof_uid", {
+    email: "hotgirlbybbc@gmail.com",
+    email_verified: false,
+  }).firestore();
+  const realAdminDb = testEnv.authenticatedContext("admin_uid", {
+    email: "hotgirlbybbc@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  const cfgPayload = {
+    enabled: true,
+    minSessionSeconds: 300,
+    timezonePolicy: "UTC",
+    freezeEnabled: true,
+    weeklyFreezeLimit: 1,
+    defaultClaimMode: "manual",
+    maxStackedHours: 0,
+    milestones: [{ day: 1, bonusMinutes: 15, label: "15m", enabled: true }],
+    updatedBy: "hotgirlbybbc@gmail.com",
+    updatedAt: new Date(Date.now() - 1000),
+  };
+
+  await assertFails(spoofDb.collection("systemConfig").doc("streakRewards").set(cfgPayload));
+  await assertFails(spoofDb.collection("adminNotifications").get());
+  await assertFails(spoofDb.collection("auditLogs").get());
+
+  await assertSucceeds(realAdminDb.collection("systemConfig").doc("streakRewards").set(cfgPayload));
+  await assertSucceeds(realAdminDb.collection("adminNotifications").get());
+  await assertSucceeds(realAdminDb.collection("auditLogs").get());
+  // Audit logs remain immutable even to admin clients
+  await assertFails(realAdminDb.collection("auditLogs").doc("au_1").set({ actorUid: "admin_uid", action: "forge", detail: "x", createdAt: new Date(Date.now() - 1000) }));
+});

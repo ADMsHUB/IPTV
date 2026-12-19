@@ -1127,7 +1127,8 @@
     }
 
     function isGlobalPassActive() {
-      return Number(state.passExpiresAtMs) > Date.now();
+      const streakActive = Boolean(window.ADMxTVStreak && typeof window.ADMxTVStreak.isAdFreeActive === 'function' && window.ADMxTVStreak.isAdFreeActive());
+      return Number(state.passExpiresAtMs) > Date.now() || streakActive;
     }
 
     const gateRuntime = {
@@ -1436,6 +1437,9 @@
         } else {
           addConsoleLog('FIRESTORE', `Local 24h pass active; Firestore note: ${(res && res.error) || 'skipped'}`, 'warning');
         }
+      }
+      if (window.ADMxTVStreak && typeof window.ADMxTVStreak.syncAdsWebUnlockExpiry === 'function') {
+        window.ADMxTVStreak.syncAdsWebUnlockExpiry(expiresAtMs);
       }
       attachFirestoreListener(ymid);
       renderAllUi();
@@ -3930,8 +3934,12 @@
     renderAllUi();
     refreshSdkHealth();
     addConsoleLog('BOOT', 'ADsWEB Sandbox ready with Strict 3rd-Party Privacy Guard (no 3P cookies, no referrers, no Client Hints, no auto 3P requests on boot).', 'success');
+    window.addEventListener('admxtv:adfree-change', () => {
+      renderAllUi();
+    });
     maybeStartVastOnChannel(getActiveChannel(), 'initial_channel_start');
   })();
 </script>
+<script src="../streak-client.js?v=1.0.0"></script>
 </body>
 </html>
