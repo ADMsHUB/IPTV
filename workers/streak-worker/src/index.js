@@ -11,6 +11,11 @@ import {
 import { verifyFirebaseIdToken } from './firebaseAuth.js';
 import { createFirestoreClient } from './firestoreRest.js';
 import { sendTelegramAlert } from './telegram.js';
+import {
+  handleTelegramUpdate,
+  registerTelegramWebhook,
+  verifyWebhookSecret
+} from './telegramBot.js';
 
 const DEFAULT_DB_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';
 const DEFAULT_PROJECT_ID = 'gen-lang-client-0569752142';
@@ -237,6 +242,28 @@ export async function handleRequest(request, env = {}) {
       200,
       corsHeaders
     );
+  }
+
+  // Telegram Bot Webhook — placed before fs.configured so /start, /watch, /apps, /status, /streak, /help, /id always respond
+  if (request.method === 'POST' && route === '/telegram/webhook') {
+    if (!verifyWebhookSecret(request, env)) {
+      return jsonResponse({ ok: false, error: 'Invalid webhook secret.' }, 401, corsHeaders);
+    }
+    const parsedBody = await readJsonBody(request);
+    if (parsedBody.error) {
+      return jsonResponse({ ok: false, error: parsedBody.error }, parsedBody.status, corsHeaders);
+    }
+    try {
+      const result = await handleTelegramUpdate(parsedBody.value, env, fs);
+      return jsonResponse(
+        { ok: true, handled: result.handled || null, ignored: Boolean(result.ignored), delivered: result.ok !== false },
+        200,
+        corsHeaders
+      );
+    } catch (err) {
+      console.error('telegram webhook error:', err && err.message ? err.message : err);
+      return jsonResponse({ ok: true, handled: null, delivered: false }, 200, corsHeaders);
+    }
   }
 
   if (!fs.configured) {
@@ -958,6 +985,12 @@ export async function handleRequest(request, env = {}) {
           message: `Test alert triggered by ${decoded.email || uid} via ipxtv.xup.workers.dev (Admin: ipstv.xup.workers.dev).`
         });
         return jsonResponse({ ok: tg.sent, ...tg }, tg.sent ? 200 : 400, corsHeaders);
+      }
+
+      if (request.method === 'POST' && route === '/admin/setup-telegram-webhook') {
+        const webhookUrl = String(env.TELEGRAM_WEBHOOK_URL || 'https://ipxtv.xup.workers.dev/telegram/webhook').trim();
+        const res = await registerTelegramWebhook(env, webhookUrl);
+        return jsonResponse({ ok: res.ok, webhookUrl, webhook: res.webhook, commands: res.commands }, res.ok ? 200 : 400, corsHeaders);
       }
     }
 

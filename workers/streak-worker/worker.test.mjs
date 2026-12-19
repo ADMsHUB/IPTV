@@ -16,6 +16,15 @@ import {
 } from './src/firestoreRest.js';
 import { validateIdTokenClaims } from './src/firebaseAuth.js';
 import { buildCorsHeaders, handleRequest } from './src/index.js';
+import {
+  BOT_COMMANDS,
+  escHtml,
+  verifyWebhookSecret,
+  buildMainMenuKeyboard,
+  buildWelcomeMessage,
+  buildHelpMessage,
+  buildStreakMessage
+} from './src/telegramBot.js';
 
 test('Firestore REST value codec round-trips primitives, arrays, and maps', () => {
   const input = {
@@ -151,3 +160,103 @@ test('streak logic parity: 5-min check-in, weekly freeze, and reward stacking', 
   const cfgCheck = validateConfigInput(DEFAULT_STREAK_CONFIG);
   assert.equal(cfgCheck.ok, true);
 });
+
+test('telegram bot helpers escape HTML, expose expected commands/buttons, and gate /admin help', () => {
+  assert.equal(escHtml('<script>"a&b"</script>'), '&lt;script&gt;&quot;a&amp;b&quot;&lt;/script&gt;');
+  assert.ok(BOT_COMMANDS.some((c) => c.command === 'start'));
+  assert.ok(BOT_COMMANDS.some((c) => c.command === 'status'));
+  assert.ok(BOT_COMMANDS.some((c) => c.command === 'streak'));
+
+  const welcome = buildWelcomeMessage('<script>alert(1)</script>');
+  assert.equal(welcome.includes('<script>'), false);
+  assert.ok(welcome.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.ok(welcome.includes('স্বাগতম'));
+
+  const kb = buildMainMenuKeyboard();
+  const labels = kb.inline_keyboard.flat().map((b) => b.text);
+  assert.ok(labels.some((l) => l.includes('Watch Live TV')));
+  assert.ok(labels.some((l) => l.includes('Live Status')));
+  assert.ok(labels.some((l) => l.includes('Streak Rewards')));
+
+  const streakMsg = buildStreakMessage();
+  assert.ok(streakMsg.includes('Day 1'));
+  assert.ok(streakMsg.includes('Streak Freeze'));
+
+  assert.equal(buildHelpMessage(false).includes('/admin'), false);
+  assert.equal(buildHelpMessage(true).includes('/admin'), true);
+});
+
+test('verifyWebhookSecret allows when unset and enforces exact match when configured', () => {
+  const reqNoHeader = new Request('https://ipxtv.xup.workers.dev/telegram/webhook', { method: 'POST' });
+  assert.equal(verifyWebhookSecret(reqNoHeader, {}), true);
+  assert.equal(verifyWebhookSecret(reqNoHeader, { TELEGRAM_WEBHOOK_SECRET: 's3cr3t' }), false);
+
+  const reqWrong = new Request('https://ipxtv.xup.workers.dev/telegram/webhook', {
+    method: 'POST',
+    headers: { 'X-Telegram-Bot-Api-Secret-Token': 'wrong!' }
+  });
+  assert.equal(verifyWebhookSecret(reqWrong, { TELEGRAM_WEBHOOK_SECRET: 's3cr3t' }), false);
+
+  const reqMatch = new Request('https://ipxtv.xup.workers.dev/telegram/webhook', {
+    method: 'POST',
+    headers: { 'X-Telegram-Bot-Api-Secret-Token': 's3cr3t' }
+  });
+  assert.equal(verifyWebhookSecret(reqMatch, { TELEGRAM_WEBHOOK_SECRET: 's3cr3t' }), true);
+});
+
+test('POST /telegram/webhook enforces secret token and accepts /start before Firestore is configured', async () => {
+  const startUpdate = {
+    update_id: 1,
+    message: {
+      message_id: 10,
+      chat: { id: 999888, type: 'private' },
+      from: { first_name: 'Arif' },
+      text: '/start'
+    }
+  };
+
+  const denied = await handleRequest(
+    new Request('https://ipxtv.xup.workers.dev/telegram/webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': 'bad' },
+      body: JSON.stringify(startUpdate)
+    }),
+    { TELEGRAM_WEBHOOK_SECRET: 'good-secret' }
+  );
+  assert.equal(denied.status, 401);
+
+  const allowed = await handleRequest(
+    new Request('https://ipxtv.xup.workers.dev/telegram/webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': 'good-secret' },
+      body: JSON.stringify(startUpdate)
+    }),
+    { TELEGRAM_WEBHOOK_SECRET: 'good-secret' }
+  );
+  assert.equal(allowed.status, 200);
+  const body = await allowed.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.handled, '/start');
+  assert.equal(body.ignored, false);
+  // No TELEGRAM_BOT_TOKEN provided in unit test env, so delivery gracefully reports false
+  assert.equal(body.delivered, false);
+});
+
+test('POST /telegram/webhook ignores unknown non-command text gracefully', async () => {
+  const res = await handleRequest(
+    new Request('https://ipxtv.xup.workers.dev/telegram/webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        update_id: 2,
+        message: { chat: { id: 123 }, text: 'hello there' }
+      })
+    }),
+    {}
+  );
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.ignored, true);
+});
+

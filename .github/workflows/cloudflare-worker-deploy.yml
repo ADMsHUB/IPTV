@@ -53,6 +53,7 @@ jobs:
           node --check workers/streak-worker/src/firebaseAuth.js
           node --check workers/streak-worker/src/firestoreRest.js
           node --check workers/streak-worker/src/telegram.js
+          node --check workers/streak-worker/src/telegramBot.js
           node --check workers/streak-worker/src/index.js
           node --check workers/homepage-worker/src/index.js
           node --check workers/admin-worker/src/index.js
@@ -127,6 +128,7 @@ jobs:
           FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
         run: |
           if [ -n "$FIREBASE_SERVICE_ACCOUNT" ]; then
             printf '%s' "$FIREBASE_SERVICE_ACCOUNT" | npx --yes wrangler@3 secret put FIREBASE_SERVICE_ACCOUNT
@@ -142,6 +144,37 @@ jobs:
           if [ -n "$TELEGRAM_CHAT_ID" ]; then
             printf '%s' "$TELEGRAM_CHAT_ID" | npx --yes wrangler@3 secret put TELEGRAM_CHAT_ID
           fi
+          if [ -n "$TELEGRAM_WEBHOOK_SECRET" ]; then
+            printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | npx --yes wrangler@3 secret put TELEGRAM_WEBHOOK_SECRET
+          fi
+
+      - name: 🤖 Register Telegram Bot Webhook & Menu Commands
+        working-directory: workers/streak-worker
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
+            echo "::notice::TELEGRAM_BOT_TOKEN is not set; skipping Telegram webhook registration."
+            exit 0
+          fi
+          node --input-type=module <<'EOF'
+          import { registerTelegramWebhook } from './src/telegramBot.js';
+          const webhookUrl = 'https://ipxtv.xup.workers.dev/telegram/webhook';
+          const result = await registerTelegramWebhook(process.env, webhookUrl);
+          const safeSummary = {
+            ok: result.ok,
+            webhookOk: Boolean(result.webhook && result.webhook.ok),
+            webhookReason: (result.webhook && result.webhook.reason) || null,
+            commandsOk: Boolean(result.commands && result.commands.ok),
+            commandsReason: (result.commands && result.commands.reason) || null
+          };
+          console.log('Telegram bot registration:', JSON.stringify(safeSummary));
+          if (!result.ok) {
+            process.exitCode = 1;
+          }
+          EOF
 
       - name: 📊 Publish API Matrix progress card
         if: ${{ always() }}
