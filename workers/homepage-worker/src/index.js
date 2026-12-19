@@ -9,6 +9,12 @@ function applyPublicHeaders(headers, pathname) {
   if (pathname === '/firebase-config.json' || pathname === '/sw.js') {
     headers.set('Cache-Control', 'no-store, max-age=0');
   }
+  if (String(pathname || '').toLowerCase().startsWith('/tg')) {
+    headers.set(
+      'Content-Security-Policy',
+      "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org https://t.me;"
+    );
+  }
 }
 
 export async function handleHomepageRequest(request, env = {}) {

@@ -1,5 +1,9 @@
 import { DEFAULT_MILESTONES, toUtcDateKey } from './streakLogic.js';
 
+export const MINI_APP_URL = 'https://axtv.xup.workers.dev/TG/';
+const MINI_APP_TV_URL = 'https://axtv.xup.workers.dev/TG/?tab=tv';
+const MINI_APP_APPS_URL = 'https://axtv.xup.workers.dev/TG/?tab=apps';
+const MINI_APP_STATUS_URL = 'https://axtv.xup.workers.dev/TG/?tab=streak';
 const PORTAL_URL = 'https://axtv.xup.workers.dev/';
 const WEB_PLAYER_URL = 'https://axtv.xup.workers.dev/WEB/';
 const PAGES_MIRROR_URL = 'https://axtv.pages.dev/';
@@ -9,18 +13,57 @@ const API_HEALTH_URL = 'https://ipxtv.xup.workers.dev/health';
 const ADMIN_HEALTH_URL = 'https://ipstv.xup.workers.dev/__edge-health';
 const COMMUNITY_URL = 'https://t.me/s/ABWEBS';
 
-export const HUB_LINK_BUTTON = '🛡️ADMs⚙️HUB📡LINK🔗';
+// Official ADMxTV Bot Profile Metadata (synced automatically via Bot API)
+// Note: Telegram Bot API does not provide setMyPhoto; upload public/assets/tg-bot-avatar.jpg via @BotFather -> /setuserpic.
+export const BOT_PROFILE = {
+  name: 'ADMxTV',
+  shortDescription:
+    'Official ADMxTV Bot — Watch Live TV, Sports & Movies inside Telegram Mini App, get Apps & Daily Streak Rewards.',
+  description: [
+    '📺 ADMxTV — Live TV, Sports & Movies inside Telegram',
+    '',
+    '• Launch the ADMxTV Mini App right inside Telegram to stream live channels.',
+    '• Download ADMxTV for Android, Windows, macOS, Linux & iOS.',
+    '• Check live server status and Daily Watch Streak Ad-Free rewards.',
+    '',
+    'টেলিগ্রামের ভেতরেই সরাসরি লাইভ টিভি, খেলা ও মুভি দেখুন এবং সব অ্যাপ ডাউনলোড করুন। শুরু করতে নিচে Start চাপুন।',
+  ].join('\n'),
+};
 
 export const BOT_COMMANDS = [
-  { command: 'start', description: 'স্বাগতম বার্তা ও মূল মেনু' },
-  { command: 'watch', description: 'লাইভ টিভি ও ওয়েব প্লেয়ার লিংক' },
-  { command: 'apps', description: 'Android, Desktop ও iOS ডাউনলোড' },
-  { command: 'status', description: 'সার্ভার ও সাইটের লাইভ স্ট্যাটাস' },
-  { command: 'streak', description: 'Daily Watch Streak ও রিওয়ার্ড নিয়ম' },
-  { command: 'lang', description: 'Change language (বাংলা / English)' },
-  { command: 'help', description: 'সব কমান্ড ও ব্যবহার নির্দেশিকা' },
-  { command: 'id', description: 'আপনার Telegram Chat ID দেখুন' },
+  { command: 'start', description: 'Welcome message & main menu' },
+  { command: 'app', description: 'Open ADMxTV Mini App inside Telegram' },
+  { command: 'watch', description: 'Watch Live TV (Mini App & Web Player)' },
+  { command: 'apps', description: 'Download Android, Desktop & iOS apps' },
+  { command: 'status', description: 'Check live server status & latency' },
+  { command: 'streak', description: 'Daily Watch Streak & Ad-Free rewards' },
+  { command: 'lang', description: 'Switch language (বাংলা / English)' },
+  { command: 'help', description: 'View all commands & guide' },
+  { command: 'id', description: 'Show your Telegram Chat ID' },
 ];
+
+export const REPLY_BTN_LABELS = {
+  bn: {
+    miniApp: '📺 Open Mini App',
+    tv: '🎬 লাইভ টিভি',
+    apps: '📱 অ্যাপস',
+    status: '📡 সার্ভার স্ট্যাটাস',
+    streak: '🔥 স্ট্রিক রিওয়ার্ড',
+    lang: '🌐 ভাষা / Language',
+    help: '❓ সাহায্য',
+    admin: '🛡️ অ্যাডমিন প্যানেল',
+  },
+  en: {
+    miniApp: '📺 Open Mini App',
+    tv: '🎬 Live TV',
+    apps: '📱 Apps',
+    status: '📡 Server Status',
+    streak: '🔥 Streak Rewards',
+    lang: '🌐 Language / ভাষা',
+    help: '❓ Help',
+    admin: '🛡️ Admin Panel',
+  },
+};
 
 export function escHtml(input) {
   return String(input == null ? '' : input)
@@ -49,15 +92,16 @@ export function verifyWebhookSecret(request, env) {
   return timingSafeEqualStr(expected, provided);
 }
 
-export function buildPersistentReplyKeyboard(isAdmin = false) {
+export function buildPersistentReplyKeyboard(isAdmin = false, lang = 'bn') {
+  const L = REPLY_BTN_LABELS[lang === 'en' ? 'en' : 'bn'];
   const keyboard = [
-    [{ text: HUB_LINK_BUTTON }],
-    [{ text: '📺 Watch Live TV' }, { text: '📱 Apps Download' }],
-    [{ text: '📡 Live Status' }, { text: '🔥 Streak Rewards' }],
-    [{ text: '🌐 Change language' }, { text: '❓ Help' }],
+    [{ text: L.miniApp, web_app: { url: MINI_APP_URL } }],
+    [{ text: L.tv }, { text: L.apps }],
+    [{ text: L.status }, { text: L.streak }],
+    [{ text: L.lang }, { text: L.help }],
   ];
   if (isAdmin) {
-    keyboard.push([{ text: '🛡️ Admin Panel' }]);
+    keyboard.push([{ text: L.admin }]);
   }
   return {
     keyboard,
@@ -67,27 +111,42 @@ export function buildPersistentReplyKeyboard(isAdmin = false) {
 }
 
 export function buildMainMenuKeyboard(lang = 'bn') {
-  const nextLang = lang === 'en' ? 'bn' : 'en';
-  const langLabel = lang === 'en' ? 'Change language 🌐 (বাংলা)' : 'Change language 🌐';
+  const isEn = lang === 'en';
+  const nextLang = isEn ? 'bn' : 'en';
   return {
     inline_keyboard: [
+      [{ text: isEn ? '🚀 Open ADMxTV Mini App' : '🚀 ADMxTV মিনি অ্যাপ খুলুন', web_app: { url: MINI_APP_URL } }],
       [
-        { text: '🛡️ ADMs⚙️HUB • Watch Live TV 🔗', url: WEB_PLAYER_URL },
+        { text: isEn ? '📺 Live TV' : '📺 লাইভ টিভি', web_app: { url: MINI_APP_TV_URL } },
+        { text: isEn ? '📱 Apps' : '📱 অ্যাপস', web_app: { url: MINI_APP_APPS_URL } },
       ],
       [
-        { text: '🏠 Main Portal', url: PORTAL_URL },
-        { text: '📱 Apps Download', url: APPS_URL },
+        { text: isEn ? '🏠 Main Portal' : '🏠 মেইন পোর্টাল', url: PORTAL_URL },
+        { text: isEn ? '📄 Pages Mirror' : '📄 মিরর সাইট', url: PAGES_MIRROR_URL },
       ],
       [
-        { text: '📄 Pages Mirror', url: PAGES_MIRROR_URL },
-        { text: '📢 Community', url: COMMUNITY_URL },
+        { text: isEn ? '📡 Server Status' : '📡 সার্ভার স্ট্যাটাস', callback_data: `cmd:status:${lang}` },
+        { text: isEn ? '🔥 Streak Rewards' : '🔥 স্ট্রিক রিওয়ার্ড', callback_data: `cmd:streak:${lang}` },
       ],
       [
-        { text: '📡 Live Status', callback_data: `cmd:status:${lang}` },
-        { text: '🔥 Streak Rewards', callback_data: `cmd:streak:${lang}` },
+        { text: isEn ? '📢 Community' : '📢 কমিউনিটি', url: COMMUNITY_URL },
+        { text: isEn ? '❓ Help' : '❓ সাহায্য', callback_data: `cmd:help:${lang}` },
       ],
       [
-        { text: langLabel, callback_data: `cmd:lang:${nextLang}` },
+        { text: isEn ? '🌐 Change language (বাংলা)' : '🌐 Change language (English)', callback_data: `cmd:lang:${nextLang}` },
+      ],
+    ],
+  };
+}
+
+function buildMiniAppActionKeyboard(primaryLabel, primaryUrl, browserLabel, browserUrl, lang = 'bn') {
+  return {
+    inline_keyboard: [
+      [{ text: primaryLabel, web_app: { url: primaryUrl } }],
+      [{ text: browserLabel, url: browserUrl }],
+      [
+        { text: lang === 'en' ? '⬅️ Back to Menu' : '⬅️ মূল মেনু', callback_data: `cmd:home:${lang}` },
+        { text: '🌐 Language', callback_data: `cmd:lang:${lang === 'en' ? 'bn' : 'en'}` },
       ],
     ],
   };
@@ -97,11 +156,11 @@ function buildBackToMenuKeyboard(lang = 'bn') {
   return {
     inline_keyboard: [
       [
-        { text: '📺 Watch Live TV', url: WEB_PLAYER_URL },
-        { text: '📡 Refresh Status', callback_data: `cmd:status:${lang}` },
+        { text: lang === 'en' ? '📺 Open Mini App' : '📺 মিনি অ্যাপ খুলুন', web_app: { url: MINI_APP_STATUS_URL } },
+        { text: lang === 'en' ? '📡 Refresh Status' : '📡 রিফ্রেশ স্ট্যাটাস', callback_data: `cmd:status:${lang}` },
       ],
       [
-        { text: '⬅️ Back to Menu', callback_data: `cmd:home:${lang}` },
+        { text: lang === 'en' ? '⬅️ Back to Menu' : '⬅️ মূল মেনু', callback_data: `cmd:home:${lang}` },
         { text: '🌐 Language', callback_data: `cmd:lang:${lang === 'en' ? 'bn' : 'en'}` },
       ],
     ],
@@ -112,13 +171,36 @@ export function buildWelcomeMessage(firstName, lang = 'bn') {
   const name = escHtml(String(firstName || (lang === 'en' ? 'User' : 'বন্ধু')).slice(0, 60));
   if (lang === 'en') {
     return [
-      `<b>👑 ADMs⚡HUB🚀</b>`,
-      `Welcome (<b>${name}</b>), choose from the buttons below.`,
+      `📺 <b>ADMxTV — Official Bot</b>`,
+      `━━━━━━━━━━━━━━━━━━━━━━`,
+      `Welcome, <b>${name}</b>!`,
+      `Watch Live TV, Sports &amp; Movies directly inside Telegram using the <b>ADMxTV Mini App</b>.`,
+      ``,
+      `Choose an option from the buttons below:`,
     ].join('\n');
   }
   return [
-    `<b>👑 ADMs⚡HUB🚀</b>`,
-    `স্বাগতম (<b>${name}</b>), নিচের বাটনগুলো থেকে বেছে নিন।`,
+    `📺 <b>ADMxTV — অফিসিয়াল বট</b>`,
+    `━━━━━━━━━━━━━━━━━━━━━━`,
+    `স্বাগতম, <b>${name}</b>!`,
+    `টেলিগ্রামের ভেতরেই সরাসরি লাইভ টিভি, খেলা ও মুভি দেখুন অফিসিয়াল <b>ADMxTV Mini App</b>-এ।`,
+    ``,
+    `নিচের বাটনগুলো থেকে আপনার পছন্দের অপশন বেছে নিন:`,
+  ].join('\n');
+}
+
+export function buildMiniAppMessage(lang = 'bn') {
+  if (lang === 'en') {
+    return [
+      `🚀 <b>ADMxTV Telegram Mini App</b>`,
+      `━━━━━━━━━━━━━━━━━━━━━━`,
+      `Stream Live TV channels, browse multi-platform downloads, and check server health without leaving Telegram.`,
+    ].join('\n');
+  }
+  return [
+    `🚀 <b>ADMxTV টেলিগ্রাম মিনি অ্যাপ</b>`,
+    `━━━━━━━━━━━━━━━━━━━━━━`,
+    `টেলিগ্রাম থেকে বের না হয়েই সরাসরি লাইভ টিভি দেখুন, অ্যাপ ডাউনলোড করুন এবং সার্ভার স্ট্যাটাস চেক করুন।`,
   ].join('\n');
 }
 
@@ -128,7 +210,8 @@ export function buildHelpMessage(isAdmin = false, lang = 'bn') {
       `📖 <b>ADMxTV Bot Commands</b>`,
       `━━━━━━━━━━━━━━━━━━━━━━`,
       `/start — Welcome message &amp; main menu`,
-      `/watch — Live TV &amp; Web Player links`,
+      `/app — Open ADMxTV Mini App inside Telegram`,
+      `/watch — Watch Live TV (Mini App &amp; Web Player)`,
       `/apps — Android, Desktop &amp; iOS downloads`,
       `/status — Live status &amp; latency check`,
       `/streak — Daily Watch Streak &amp; Ad-Free rules`,
@@ -139,16 +222,16 @@ export function buildHelpMessage(isAdmin = false, lang = 'bn') {
     if (isAdmin) {
       lines.push(`/admin — Admin Overview &amp; Control Center (Admin only)`);
     }
-    lines.push(``, `<i>Choose from the buttons below for instant access.</i>`);
     return lines.join('\n');
   }
   const lines = [
     `📖 <b>ADMxTV বট কমান্ড তালিকা</b>`,
     `━━━━━━━━━━━━━━━━━━━━━━`,
     `/start — স্বাগতম বার্তা ও মূল মেনু`,
-    `/watch — লাইভ টিভি ও ওয়েব প্লেয়ার লিংক`,
+    `/app — টেলিগ্রামের ভেতরে ADMxTV মিনি অ্যাপ খুলুন`,
+    `/watch — লাইভ টিভি (মিনি অ্যাপ ও ওয়েব প্লেয়ার)`,
     `/apps — Android, Desktop ও iOS অ্যাপ ডাউনলোড`,
-    `/status — সব ডোমেইনের লাইভ স্ট্যাটাস ও লেটেন্সি`,
+    `/status — সব সার্ভারের লাইভ স্ট্যাটাস ও লেটেন্সি`,
     `/streak — Daily Watch Streak ও Ad-Free রিওয়ার্ড নিয়ম`,
     `/lang — ভাষা পরিবর্তন (বাংলা / English)`,
     `/id — আপনার Telegram Chat ID দেখুন`,
@@ -157,26 +240,23 @@ export function buildHelpMessage(isAdmin = false, lang = 'bn') {
   if (isAdmin) {
     lines.push(`/admin — অ্যাডমিন ওভারভিউ ও Control Center (শুধু অ্যাডমিন)`);
   }
-  lines.push(``, `<i>নিচের যেকোনো বাটনে ট্যাপ করে দ্রুত ব্যবহার করুন।</i>`);
   return lines.join('\n');
 }
 
 export function buildWatchMessage(lang = 'bn') {
   if (lang === 'en') {
     return [
-      `<b>${HUB_LINK_BUTTON}</b>`,
+      `🎬 <b>ADMxTV Live TV</b>`,
       `━━━━━━━━━━━━━━━━━━━━━━`,
-      `• <b>Web Player:</b> Stream live channels in your browser`,
-      `• <b>Main Portal:</b> Channels, updates &amp; feature hub`,
-      `• <b>Mirror (Pages):</b> Fast backup access link`,
+      `• <b>Mini App Player:</b> Watch live inside Telegram`,
+      `• <b>Full Web Player:</b> Open in browser with Favorites &amp; Cloud Sync`,
     ].join('\n');
   }
   return [
-    `<b>${HUB_LINK_BUTTON}</b>`,
+    `🎬 <b>ADMxTV লাইভ টিভি</b>`,
     `━━━━━━━━━━━━━━━━━━━━━━`,
-    `• <b>Web Player:</b> সরাসরি ব্রাউজারে লাইভ চ্যানেল দেখুন`,
-    `• <b>Main Portal:</b> চ্যানেল, আপডেট ও ফিচার তালিকা`,
-    `• <b>Mirror (Pages):</b> বিকল্প দ্রুত অ্যাক্সেস লিংক`,
+    `• <b>Mini App Player:</b> টেলিগ্রামের ভেতরেই সরাসরি লাইভ দেখুন`,
+    `• <b>Full Web Player:</b> ফেভারিট ও ক্লাউড সিংকসহ ব্রাউজারে খুলুন`,
   ].join('\n');
 }
 
@@ -185,13 +265,13 @@ export function buildAppsMessage(lang = 'bn') {
     return [
       `📱 <b>ADMxTV Multi-Platform Apps</b>`,
       `━━━━━━━━━━━━━━━━━━━━━━`,
-      `Tap <b>Apps Download</b> below to get the latest Android (APK / XAPK), Windows, macOS, Linux, and iOS builds.`,
+      `Download ADMxTV for <b>Android (APK/XAPK)</b>, <b>Windows</b>, <b>macOS</b>, <b>Linux</b>, and <b>iOS</b>.`,
     ].join('\n');
   }
   return [
     `📱 <b>ADMxTV মাল্টি-প্ল্যাটফর্ম অ্যাপস</b>`,
     `━━━━━━━━━━━━━━━━━━━━━━`,
-    `Android (APK / XAPK), Windows, macOS, Linux ও iOS-এর সর্বশেষ সংস্করণ ডাউনলোড করতে নিচের <b>Apps Download</b> বাটনে ক্লিক করুন।`,
+    `<b>Android (APK/XAPK)</b>, <b>Windows</b>, <b>macOS</b>, <b>Linux</b> এবং <b>iOS</b>-এর সর্বশেষ সংস্করণ ডাউনলোড করুন।`,
   ].join('\n');
 }
 
@@ -241,15 +321,16 @@ async function probeUrl(url) {
   }
 }
 
-async function buildLiveStatusMessage() {
+async function buildLiveStatusMessage(lang = 'bn') {
   const [pPortal, pPages, pApi, pAdmin] = await Promise.all([
     probeUrl(PORTAL_URL),
     probeUrl(PAGES_MIRROR_URL),
     probeUrl(API_HEALTH_URL),
     probeUrl(ADMIN_HEALTH_URL),
   ]);
+  const title = lang === 'en' ? 'ADMxTV Live Server Status' : 'ADMxTV লাইভ সার্ভার স্ট্যাটাস';
   return [
-    `📡 <b>ADMxTV লাইভ সার্ভার স্ট্যাটাস</b>`,
+    `📡 <b>${title}</b>`,
     `━━━━━━━━━━━━━━━━━━━━━━`,
     `• <b>axtv Portal:</b> ${pPortal}`,
     `• <b>axtv Pages:</b> ${pPages}`,
@@ -284,7 +365,7 @@ async function buildAdminOverviewMessage(fs) {
     }
   }
   return [
-    `🛡️ <b>ADMxTV অ্যাডমিন কন্ট্রোল সেন্টার</b>`,
+    `🛡️ <b>ADMxTV Admin Control Center</b>`,
     `━━━━━━━━━━━━━━━━━━━━━━`,
     statsLine,
     `📅 UTC Date: <code>${escHtml(todayUtc)}</code>`,
@@ -327,6 +408,23 @@ export function isValidTelegramSecretToken(secret) {
   return TELEGRAM_SECRET_TOKEN_RE.test(String(secret || '').trim());
 }
 
+export async function registerTelegramProfile(env) {
+  const nameRes = await tgApi(env, 'setMyName', { name: BOT_PROFILE.name });
+  const shortDescRes = await tgApi(env, 'setMyShortDescription', {
+    short_description: BOT_PROFILE.shortDescription,
+  });
+  const descRes = await tgApi(env, 'setMyDescription', {
+    description: BOT_PROFILE.description,
+  });
+  return {
+    ok: nameRes.ok && shortDescRes.ok && descRes.ok,
+    name: nameRes,
+    shortDescription: shortDescRes,
+    description: descRes,
+    reason: nameRes.reason || shortDescRes.reason || descRes.reason || null,
+  };
+}
+
 export async function registerTelegramCommands(env) {
   const defaultRes = await tgApi(env, 'setMyCommands', {
     commands: BOT_COMMANDS,
@@ -336,15 +434,22 @@ export async function registerTelegramCommands(env) {
     commands: BOT_COMMANDS,
     scope: { type: 'all_private_chats' },
   });
+  // Configure the persistent button beside the message input to launch the ADMxTV Mini App in 1 tap
   const menuButtonRes = await tgApi(env, 'setChatMenuButton', {
-    menu_button: { type: 'commands' },
+    menu_button: {
+      type: 'web_app',
+      text: '📺 ADMxTV',
+      web_app: { url: MINI_APP_URL },
+    },
   });
+  const profileRes = await registerTelegramProfile(env);
   return {
-    ok: defaultRes.ok && privateRes.ok && menuButtonRes.ok,
+    ok: defaultRes.ok && privateRes.ok && menuButtonRes.ok && profileRes.ok,
     defaultScope: defaultRes,
     privateScope: privateRes,
     menuButton: menuButtonRes,
-    reason: defaultRes.reason || privateRes.reason || menuButtonRes.reason || null,
+    profile: profileRes,
+    reason: defaultRes.reason || privateRes.reason || menuButtonRes.reason || profileRes.reason || null,
   };
 }
 
@@ -392,6 +497,21 @@ export async function registerTelegramWebhook(env, webhookUrl = 'https://ipxtv.x
   return { ok: wh.ok && cmd.ok, webhook: wh, commands: cmd, status };
 }
 
+function resolveReplyButton(rawText) {
+  for (const langKey of ['bn', 'en']) {
+    const L = REPLY_BTN_LABELS[langKey];
+    if (rawText === L.miniApp) return { action: '/app', lang: langKey };
+    if (rawText === L.tv) return { action: '/watch', lang: langKey };
+    if (rawText === L.apps) return { action: '/apps', lang: langKey };
+    if (rawText === L.status) return { action: '/status', lang: langKey };
+    if (rawText === L.streak) return { action: '/streak', lang: langKey };
+    if (rawText === L.lang) return { action: '/lang', lang: langKey };
+    if (rawText === L.help) return { action: '/help', lang: langKey };
+    if (rawText === L.admin) return { action: '/admin', lang: langKey };
+  }
+  return null;
+}
+
 export async function handleTelegramUpdate(update, env, fs) {
   if (!update || typeof update !== 'object') {
     return { ok: true, ignored: true };
@@ -410,7 +530,7 @@ export async function handleTelegramUpdate(update, env, fs) {
     const firstName = (cq.from && cq.from.first_name) || (lang === 'en' ? 'User' : 'বন্ধু');
 
     const toast = action === 'cmd:lang'
-      ? (lang === 'en' ? 'Language set to English 🌐' : 'ভাষা বাংলায় সেট হয়েছে 🌐')
+      ? (lang === 'en' ? 'Language switched to English' : 'ভাষা বাংলায় পরিবর্তন হয়েছে')
       : undefined;
     await tgApi(env, 'answerCallbackQuery', toast ? { callback_query_id: cq.id, text: toast } : { callback_query_id: cq.id });
     if (!chatId || !messageId) return { ok: true };
@@ -421,7 +541,7 @@ export async function handleTelegramUpdate(update, env, fs) {
       text = buildWelcomeMessage(firstName, lang);
       markup = buildMainMenuKeyboard(lang);
     } else if (action === 'cmd:status') {
-      text = await buildLiveStatusMessage();
+      text = await buildLiveStatusMessage(lang);
     } else if (action === 'cmd:streak') {
       text = buildStreakMessage(lang);
     } else if (action === 'cmd:help') {
@@ -439,6 +559,13 @@ export async function handleTelegramUpdate(update, env, fs) {
       disable_web_page_preview: true,
       reply_markup: markup,
     });
+    if (action === 'cmd:lang' && msg.chat && msg.chat.type === 'private') {
+      await tgApi(env, 'sendMessage', {
+        chat_id: chatId,
+        text: lang === 'en' ? '✅ Keyboard updated to English.' : '✅ বাটন মেনু বাংলায় আপডেট হয়েছে।',
+        reply_markup: buildPersistentReplyKeyboard(isAdminChat(chatId, env), lang),
+      });
+    }
     return { ok: true, handled: rawData };
   }
 
@@ -451,39 +578,30 @@ export async function handleTelegramUpdate(update, env, fs) {
   const chatId = message.chat.id;
   const firstName = (message.from && message.from.first_name) || 'বন্ধু';
   const rawText = message.text.trim();
-  const rawCmd = rawText.split(/\s+/)[0].toLowerCase().split('@')[0];
+  const mapped = resolveReplyButton(rawText);
+  const rawCmd = mapped ? mapped.action : rawText.split(/\s+/)[0].toLowerCase().split('@')[0];
+  const lang = mapped ? mapped.lang : 'bn';
   const admin = isAdminChat(chatId, env);
   const isPrivateChat = message.chat.type === 'private';
 
-  // Map persistent reply keyboard buttons cleanly to actions
-  let resolvedAction = rawCmd;
-  if (rawText === HUB_LINK_BUTTON || /^🛡️\s*ADMs/i.test(rawText)) {
-    resolvedAction = '/watch';
-  } else if (rawText === '📺 Watch Live TV') {
-    resolvedAction = '/watch';
-  } else if (rawText === '📱 Apps Download') {
-    resolvedAction = '/apps';
-  } else if (rawText === '📡 Live Status') {
-    resolvedAction = '/status';
-  } else if (rawText === '🔥 Streak Rewards') {
-    resolvedAction = '/streak';
-  } else if (rawText === '🌐 Change language') {
-    resolvedAction = '/lang';
-  } else if (rawText === '❓ Help') {
-    resolvedAction = '/help';
-  } else if (rawText === '🛡️ Admin Panel') {
-    resolvedAction = '/admin';
-  }
-
   let text = '';
-  let replyMarkup = buildMainMenuKeyboard('bn');
+  let replyMarkup = buildMainMenuKeyboard(lang);
   let attachPersistentBar = false;
 
-  if (resolvedAction === '/start' || resolvedAction === '/menu') {
-    text = buildWelcomeMessage(firstName, 'bn');
+  if (rawCmd === '/start' || rawCmd === '/menu') {
+    text = buildWelcomeMessage(firstName, lang);
     attachPersistentBar = isPrivateChat;
-  } else if (resolvedAction === '/lang') {
-    text = `<b>🌐 Choose language / ভাষা বেছে নিন</b>\n\nWelcome (<b>${escHtml(String(firstName).slice(0, 60))}</b>), choose from the buttons below.`;
+  } else if (rawCmd === '/app' || rawCmd === '/miniapp') {
+    text = buildMiniAppMessage(lang);
+    replyMarkup = buildMiniAppActionKeyboard(
+      lang === 'en' ? '🚀 Open ADMxTV Mini App' : '🚀 ADMxTV মিনি অ্যাপ খুলুন',
+      MINI_APP_URL,
+      lang === 'en' ? '🌐 Open in Browser' : '🌐 ব্রাউজারে খুলুন',
+      PORTAL_URL,
+      lang
+    );
+  } else if (rawCmd === '/lang') {
+    text = `🌐 <b>Choose your language / আপনার ভাষা বেছে নিন</b>`;
     replyMarkup = {
       inline_keyboard: [
         [
@@ -492,52 +610,67 @@ export async function handleTelegramUpdate(update, env, fs) {
         ],
       ],
     };
-  } else if (resolvedAction === '/help') {
-    text = buildHelpMessage(admin, 'bn');
-  } else if (resolvedAction === '/watch' || resolvedAction === '/live' || resolvedAction === '/links' || resolvedAction === '/hub') {
-    text = buildWatchMessage('bn');
-  } else if (resolvedAction === '/apps' || resolvedAction === '/download') {
-    text = buildAppsMessage('bn');
-  } else if (resolvedAction === '/streak') {
-    text = buildStreakMessage('bn');
-    replyMarkup = buildBackToMenuKeyboard('bn');
-  } else if (resolvedAction === '/status') {
-    text = await buildLiveStatusMessage();
-    replyMarkup = buildBackToMenuKeyboard('bn');
-  } else if (resolvedAction === '/id') {
+  } else if (rawCmd === '/help') {
+    text = buildHelpMessage(admin, lang);
+  } else if (rawCmd === '/watch' || rawCmd === '/live') {
+    text = buildWatchMessage(lang);
+    replyMarkup = buildMiniAppActionKeyboard(
+      lang === 'en' ? '📺 Watch Live TV (Mini App)' : '📺 লাইভ টিভি দেখুন (মিনি অ্যাপ)',
+      MINI_APP_TV_URL,
+      lang === 'en' ? '🌐 Open Full Web Player' : '🌐 ফুল ওয়েব প্লেয়ার খুলুন',
+      WEB_PLAYER_URL,
+      lang
+    );
+  } else if (rawCmd === '/apps' || rawCmd === '/download') {
+    text = buildAppsMessage(lang);
+    replyMarkup = buildMiniAppActionKeyboard(
+      lang === 'en' ? '📱 View Apps (Mini App)' : '📱 অ্যাপস দেখুন (মিনি অ্যাপ)',
+      MINI_APP_APPS_URL,
+      lang === 'en' ? '⬇️ Open Downloads Page' : '⬇️ ডাউনলোড পেজ খুলুন',
+      APPS_URL,
+      lang
+    );
+  } else if (rawCmd === '/streak') {
+    text = buildStreakMessage(lang);
+    replyMarkup = buildBackToMenuKeyboard(lang);
+  } else if (rawCmd === '/status') {
+    text = await buildLiveStatusMessage(lang);
+    replyMarkup = buildBackToMenuKeyboard(lang);
+  } else if (rawCmd === '/id') {
     text = `🆔 <b>আপনার Telegram Chat ID:</b> <code>${escHtml(String(chatId))}</code>`;
-    replyMarkup = buildBackToMenuKeyboard('bn');
-  } else if (resolvedAction === '/admin') {
+    replyMarkup = buildBackToMenuKeyboard(lang);
+  } else if (rawCmd === '/admin') {
     if (!admin) {
-      text = '⛔ এই কমান্ডটি শুধু অনুমোদিত অ্যাডমিনের জন্য সংরক্ষিত।';
-      replyMarkup = buildBackToMenuKeyboard('bn');
+      text = lang === 'en'
+        ? '⛔ This command is restricted to the verified ADMxTV Admin.'
+        : '⛔ এই কমান্ডটি শুধু অনুমোদিত ADMxTV অ্যাডমিনের জন্য সংরক্ষিত।';
+      replyMarkup = buildBackToMenuKeyboard(lang);
     } else {
       text = await buildAdminOverviewMessage(fs);
       replyMarkup = {
         inline_keyboard: [
           [{ text: '🛡️ Open Admin Portal (ipstv)', url: ADMIN_URL }],
           [
-            { text: '📡 Live Status', callback_data: 'cmd:status:bn' },
-            { text: '⬅️ Menu', callback_data: 'cmd:home:bn' },
+            { text: '📡 Server Status', callback_data: `cmd:status:${lang}` },
+            { text: '⬅️ Menu', callback_data: `cmd:home:${lang}` },
           ],
         ],
       };
     }
   } else if (isPrivateChat) {
-    text = buildWelcomeMessage(firstName, 'bn');
+    text = buildWelcomeMessage(firstName, lang);
     attachPersistentBar = true;
   } else {
     return { ok: true, ignored: true };
   }
 
-  // On /start in private chat, activate the persistent bottom reply bar alongside the inline menu
   if (attachPersistentBar) {
     await tgApi(env, 'sendMessage', {
       chat_id: chatId,
-      text: `<b>${HUB_LINK_BUTTON}</b>`,
+      text: lang === 'en' ? '📺 <b>ADMxTV Quick Menu</b>' : '📺 <b>ADMxTV কুইক মেনু</b>',
       parse_mode: 'HTML',
       disable_web_page_preview: true,
-      reply_markup: buildPersistentReplyKeyboard(admin),
+      reply_markup: buildPersistentReplyKeyboard(admin, lang),
     });
   }
 
@@ -548,5 +681,5 @@ export async function handleTelegramUpdate(update, env, fs) {
     disable_web_page_preview: true,
     reply_markup: replyMarkup,
   });
-  return { ok: res.ok, handled: resolvedAction };
+  return { ok: res.ok, handled: rawCmd };
 }

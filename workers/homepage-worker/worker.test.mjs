@@ -57,3 +57,18 @@ test('falls back to static /firebase-config.json asset when Worker env key is ab
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('cache-control'), 'no-store, max-age=0');
 });
+
+test('allows Telegram WebApp iframe framing on /TG/ Mini App paths', async () => {
+  const mockAssets = {
+    fetch: async () => new Response('<h1>Mini App</h1>', { status: 200, headers: { 'Content-Type': 'text/html' } })
+  };
+  const res = await handleHomepageRequest(
+    new Request('https://axtv.xup.workers.dev/TG/'),
+    { ASSETS: mockAssets }
+  );
+  assert.equal(res.status, 200);
+  const csp = String(res.headers.get('content-security-policy') || '');
+  assert.ok(csp.includes('https://web.telegram.org'));
+  assert.ok(csp.includes('https://*.telegram.org'));
+});
+

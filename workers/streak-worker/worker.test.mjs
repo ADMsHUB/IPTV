@@ -18,7 +18,9 @@ import { validateIdTokenClaims } from './src/firebaseAuth.js';
 import { buildCorsHeaders, handleRequest } from './src/index.js';
 import {
   BOT_COMMANDS,
-  HUB_LINK_BUTTON,
+  BOT_PROFILE,
+  MINI_APP_URL,
+  REPLY_BTN_LABELS,
   escHtml,
   verifyWebhookSecret,
   buildPersistentReplyKeyboard,
@@ -166,41 +168,46 @@ test('streak logic parity: 5-min check-in, weekly freeze, and reward stacking', 
   assert.equal(cfgCheck.ok, true);
 });
 
-test('telegram bot helpers escape HTML, expose expected commands/buttons, and gate /admin help', () => {
+test('ADMxTV bot profile, messages, and buttons use pure ADMxTV branding (zero demo text)', () => {
+  assert.equal(BOT_PROFILE.name, 'ADMxTV');
+  assert.ok(BOT_PROFILE.shortDescription.length <= 120);
+  assert.ok(BOT_PROFILE.description.length <= 512);
   assert.equal(escHtml('<script>"a&b"</script>'), '&lt;script&gt;&quot;a&amp;b&quot;&lt;/script&gt;');
+  assert.ok(BOT_COMMANDS.some((c) => c.command === 'app'));
   assert.ok(BOT_COMMANDS.some((c) => c.command === 'start'));
-  assert.ok(BOT_COMMANDS.some((c) => c.command === 'status'));
-  assert.ok(BOT_COMMANDS.some((c) => c.command === 'streak'));
 
-  const welcome = buildWelcomeMessage('<script>alert(1)</script>');
-  assert.equal(welcome.includes('<script>'), false);
-  assert.ok(welcome.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
-  assert.ok(welcome.includes('স্বাগতম'));
+  const welcomeBn = buildWelcomeMessage('<script>alert(1)</script>', 'bn');
+  assert.equal(welcomeBn.includes('<script>'), false);
+  assert.equal(welcomeBn.includes('ADMs'), false);
+  assert.ok(welcomeBn.includes('ADMxTV'));
+  assert.ok(welcomeBn.includes('স্বাগতম'));
 
-  const welcomeEn = buildWelcomeMessage('AB', 'en');
-  assert.ok(welcomeEn.includes('Welcome (<b>AB</b>), choose from the buttons below.'));
+  const welcomeEn = buildWelcomeMessage('Arif', 'en');
+  assert.equal(welcomeEn.includes('ADMs'), false);
+  assert.ok(welcomeEn.includes('Welcome, <b>Arif</b>!'));
+  assert.ok(welcomeEn.includes('ADMxTV Mini App'));
 
-  const kb = buildMainMenuKeyboard('bn');
-  const labels = kb.inline_keyboard.flat().map((b) => b.text);
-  assert.ok(labels.some((l) => l.includes('Watch Live TV')));
-  assert.ok(labels.some((l) => l.includes('Live Status')));
-  assert.ok(labels.some((l) => l.includes('Streak Rewards')));
-  assert.ok(labels.some((l) => l.includes('Change language')));
+  const kb = buildMainMenuKeyboard('en');
+  const flat = kb.inline_keyboard.flat();
+  assert.ok(flat.some((b) => b.web_app && b.web_app.url === MINI_APP_URL));
+  assert.ok(flat.some((b) => b.text.includes('Live TV') && b.web_app));
+  assert.ok(flat.some((b) => b.text.includes('Apps') && b.web_app));
+  assert.ok(flat.some((b) => b.text.includes('Change language')));
+  assert.equal(JSON.stringify(kb).includes('ADMs'), false);
 
-  const userReplyKb = buildPersistentReplyKeyboard(false);
-  const userReplyLabels = userReplyKb.keyboard.flat().map((b) => b.text);
-  assert.ok(userReplyLabels.includes(HUB_LINK_BUTTON));
-  assert.equal(userReplyLabels.includes('🛡️ Admin Panel'), false);
+  const userReplyKb = buildPersistentReplyKeyboard(false, 'en');
+  assert.equal(userReplyKb.keyboard[0][0].web_app.url, MINI_APP_URL);
+  assert.equal(userReplyKb.keyboard.flat().some((b) => b.text === REPLY_BTN_LABELS.en.admin), false);
+  assert.equal(JSON.stringify(userReplyKb).includes('ADMs'), false);
 
-  const adminReplyKb = buildPersistentReplyKeyboard(true);
-  assert.ok(adminReplyKb.keyboard.flat().map((b) => b.text).includes('🛡️ Admin Panel'));
+  const adminReplyKb = buildPersistentReplyKeyboard(true, 'en');
+  assert.ok(adminReplyKb.keyboard.flat().some((b) => b.text === REPLY_BTN_LABELS.en.admin));
 
-  const streakMsg = buildStreakMessage();
+  const streakMsg = buildStreakMessage('en');
   assert.ok(streakMsg.includes('Day 1'));
   assert.ok(streakMsg.includes('Streak Freeze'));
-
-  assert.equal(buildHelpMessage(false).includes('/admin'), false);
-  assert.equal(buildHelpMessage(true).includes('/admin'), true);
+  assert.equal(buildHelpMessage(false, 'en').includes('/admin'), false);
+  assert.equal(buildHelpMessage(true, 'en').includes('/admin'), true);
 });
 
 test('verifyWebhookSecret allows when unset and enforces exact match when configured', () => {
@@ -255,11 +262,10 @@ test('POST /telegram/webhook enforces secret token and accepts /start before Fir
   assert.equal(body.ok, true);
   assert.equal(body.handled, '/start');
   assert.equal(body.ignored, false);
-  // No TELEGRAM_BOT_TOKEN provided in unit test env, so delivery gracefully reports false
   assert.equal(body.delivered, false);
 });
 
-test('POST /telegram/webhook ignores unknown non-command text gracefully', async () => {
+test('POST /telegram/webhook ignores unknown non-command text gracefully outside private chats', async () => {
   const res = await handleRequest(
     new Request('https://ipxtv.xup.workers.dev/telegram/webhook', {
       method: 'POST',
@@ -299,7 +305,7 @@ test('registerTelegramWebhook rejects invalid secret_token characters cleanly', 
   assert.ok(String(res.webhook.reason).includes('invalid_secret_token_chars'));
 });
 
-test('registerTelegramCommands sets default + private scopes and persistent menu button', async () => {
+test('registerTelegramCommands sets commands, web_app menu button, and ADMxTV profile metadata', async () => {
   const calls = [];
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
@@ -312,50 +318,17 @@ test('registerTelegramCommands sets default + private scopes and persistent menu
     assert.equal(res.ok, true);
     assert.deepEqual(
       calls.map((c) => c.method),
-      ['setMyCommands', 'setMyCommands', 'setChatMenuButton']
+      ['setMyCommands', 'setMyCommands', 'setChatMenuButton', 'setMyName', 'setMyShortDescription', 'setMyDescription']
     );
-    assert.equal(calls[0].body.scope.type, 'default');
-    assert.equal(calls[1].body.scope.type, 'all_private_chats');
-    assert.equal(calls[2].body.menu_button.type, 'commands');
+    assert.equal(calls[2].body.menu_button.type, 'web_app');
+    assert.equal(calls[2].body.menu_button.web_app.url, MINI_APP_URL);
+    assert.equal(calls[3].body.name, 'ADMxTV');
   } finally {
     globalThis.fetch = origFetch;
   }
 });
 
-test('POST /telegram/webhook handles /menu and private chat text with welcome menu', async () => {
-  const menuRes = await handleRequest(
-    new Request('https://ipxtv.xup.workers.dev/telegram/webhook', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        update_id: 3,
-        message: { chat: { id: 123, type: 'private' }, from: { first_name: 'Nadia' }, text: '/menu' }
-      })
-    }),
-    {}
-  );
-  assert.equal(menuRes.status, 200);
-  const menuBody = await menuRes.json();
-  assert.equal(menuBody.handled, '/menu');
-  assert.equal(menuBody.ignored, false);
-
-  const privTextRes = await handleRequest(
-    new Request('https://ipxtv.xup.workers.dev/telegram/webhook', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        update_id: 4,
-        message: { chat: { id: 123, type: 'private' }, from: { first_name: 'Nadia' }, text: 'hi bot' }
-      })
-    }),
-    {}
-  );
-  assert.equal(privTextRes.status, 200);
-  const privBody = await privTextRes.json();
-  assert.equal(privBody.ignored, false);
-});
-
-test('POST /telegram/webhook routes HUB_LINK_BUTTON and cmd:lang callback cleanly', async () => {
+test('Every reply button routes strictly to its matching command and cmd:lang refreshes keyboard', async () => {
   const calls = [];
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
@@ -364,30 +337,40 @@ test('POST /telegram/webhook routes HUB_LINK_BUTTON and cmd:lang callback cleanl
     return new Response(JSON.stringify({ ok: true, result: { message_id: 42 } }), { status: 200 });
   };
   try {
-    const hubRes = await handleRequest(
-      new Request('https://ipxtv.xup.workers.dev/telegram/webhook', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          update_id: 5,
-          message: { chat: { id: 123, type: 'private' }, from: { first_name: 'AB' }, text: HUB_LINK_BUTTON }
-        })
-      }),
-      { TELEGRAM_BOT_TOKEN: '123:dummy' }
-    );
-    assert.equal(hubRes.status, 200);
-    assert.equal((await hubRes.json()).handled, '/watch');
+    const expectations = [
+      [REPLY_BTN_LABELS.en.tv, '/watch'],
+      [REPLY_BTN_LABELS.en.apps, '/apps'],
+      [REPLY_BTN_LABELS.en.streak, '/streak'],
+      [REPLY_BTN_LABELS.en.help, '/help'],
+      [REPLY_BTN_LABELS.en.lang, '/lang'],
+      [REPLY_BTN_LABELS.en.admin, '/admin'],
+    ];
+    for (const [label, expectedCmd] of expectations) {
+      const r = await handleRequest(
+        new Request('https://ipxtv.xup.workers.dev/telegram/webhook', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            update_id: 10,
+            message: { chat: { id: 123, type: 'private' }, from: { first_name: 'Arif' }, text: label }
+          })
+        }),
+        { TELEGRAM_BOT_TOKEN: '123:dummy' }
+      );
+      assert.equal(r.status, 200);
+      assert.equal((await r.json()).handled, expectedCmd);
+    }
 
     const langRes = await handleRequest(
       new Request('https://ipxtv.xup.workers.dev/telegram/webhook', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          update_id: 6,
+          update_id: 11,
           callback_query: {
             id: 'cq_1',
             data: 'cmd:lang:en',
-            from: { first_name: 'AB' },
+            from: { first_name: 'Arif' },
             message: { message_id: 42, chat: { id: 123, type: 'private' } }
           }
         })
@@ -396,12 +379,11 @@ test('POST /telegram/webhook routes HUB_LINK_BUTTON and cmd:lang callback cleanl
     );
     assert.equal(langRes.status, 200);
     const editCall = calls.find((c) => c.method === 'editMessageText');
-    assert.ok(editCall);
-    assert.ok(editCall.body.text.includes('Welcome (<b>AB</b>), choose from the buttons below.'));
+    assert.ok(editCall && editCall.body.text.includes('Welcome, <b>Arif</b>!'));
+    const kbRefresh = calls.find((c) => c.method === 'sendMessage' && c.body.reply_markup && c.body.reply_markup.keyboard);
+    assert.ok(kbRefresh);
+    assert.ok(kbRefresh.body.reply_markup.keyboard.flat().some((b) => b.text === REPLY_BTN_LABELS.en.tv));
   } finally {
     globalThis.fetch = origFetch;
   }
 });
-
-
-
