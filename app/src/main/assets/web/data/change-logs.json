@@ -1,9 +1,91 @@
 {
-  "generatedAt": "2026-12-19T19:23:14.532Z",
+  "generatedAt": "2026-12-19T19:42:27.873Z",
   "repo": "ADMsHUB/IPTV",
   "branch": "AB",
   "syncedBy": "@ABsUP",
   "commits": [
+    {
+      "sha": "8f7094af1dab161086dcdb70db59fbb119d22eb3",
+      "shortSha": "8f7094a",
+      "author": "GIRLsAB",
+      "date": "2026-12-20T01:41:48+06:00",
+      "message": "feat(telegram): add Cloudflare Access detection and enhance webhook validation",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/8f7094af1dab161086dcdb70db59fbb119d22eb3",
+      "filesCount": 4,
+      "totalAdditions": 182,
+      "totalDeletions": 8,
+      "files": [
+        {
+          "path": ".github/workflows/cloudflare-worker-deploy.yml",
+          "status": "modified",
+          "additions": 17,
+          "deletions": 2,
+          "patch": "@@ -163,14 +163,29 @@ jobs:\n           import { registerTelegramWebhook } from './src/telegramBot.js';\n           const webhookUrl = 'https://ipxtv.xup.workers.dev/telegram/webhook';\n+          let accessBlocked = false;\n+          try {\n+            const probe = await fetch(webhookUrl, { method: 'GET', redirect: 'manual' });\n+            const loc = String(probe.headers.get('location') || '');\n+            if (probe.status >= 300 && probe.status < 400 && loc.includes('cloudflareaccess.com')) {\n+              accessBlocked = true;\n+              console.log('::error::Cloudflare Access is BLOCKING ipxtv.xup.workers.dev (HTTP ' + probe.status + ' redirect to cloudflareaccess.com). Disable Cloudflare Access on ipxtv.xup.workers.dev so Telegram & apps can reach it 24/7.');\n+            }\n+          } catch (e) {\n+            console.log('::warning::Could not probe ipxtv webhook URL before registration.');\n+          }\n           const result = await registerTelegramWebhook(process.env, webhookUrl);\n           const safeSummary = {\n             ok: result.ok,\n+            accessBlocked,\n             webhookOk: Boolean(result.webhook && result.webhook.ok),\n             webhookReason: (result.webhook && result.webhook.reason) || null,\n             commandsOk: Boolean(result.commands && result.commands.ok),\n-            commandsReason: (result.commands && result.commands.reason) || null\n+            menuButtonOk: Boolean(result.commands && result.commands.menuButton && result.commands.menuButton.ok),\n+            commandsReason: (result.commands && result.commands.reason) || null,\n+            pendingUpdateCount: result.status && result.status.ok ? result.status.pendingUpdateCount : null,\n+            lastErrorMessage: result.status && result.status.ok ? result.status.lastErrorMessage : null\n           };\n           console.log('Telegram bot registration:', JSON.stringify(safeSummary));\n-          if (!result.ok) {\n+          if (!result.ok || accessBlocked) {\n             process.exitCode = 1;\n           }\n"
+        },
+        {
+          "path": "workers/streak-worker/src/index.js",
+          "status": "added",
+          "additions": 14,
+          "deletions": 0,
+          "patch": "@@ -246,4 +246,18 @@ export async function handleRequest(request, env = {}) {\n \n   // Telegram Bot Webhook — placed before fs.configured so /start, /watch, /apps, /status, /streak, /help, /id always respond\n+  if (request.method === 'GET' && route === '/telegram/webhook') {\n+    return jsonResponse(\n+      {\n+        ok: true,\n+        service: 'ADMxTV Telegram Bot Webhook (ipxtv)',\n+        mode: '24/7-cloudflare-worker',\n+        methodRequired: 'POST',\n+        telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN)\n+      },\n+      200,\n+      corsHeaders\n+    );\n+  }\n+\n   if (request.method === 'POST' && route === '/telegram/webhook') {\n     if (!verifyWebhookSecret(request, env)) {\n"
+        },
+        {
+          "path": "workers/streak-worker/src/telegramBot.js",
+          "status": "modified",
+          "additions": 68,
+          "deletions": 5,
+          "patch": "@@ -150,6 +150,10 @@ async function probeUrl(url) {\n   const timer = setTimeout(() => controller.abort(), 5000);\n   try {\n-    const res = await fetch(url, { method: 'GET', signal: controller.signal });\n+    const res = await fetch(url, { method: 'GET', redirect: 'manual', signal: controller.signal });\n     const ms = Date.now() - start;\n+    const loc = String(res.headers.get('location') || '');\n+    if (res.status >= 300 && res.status < 400 && loc.includes('cloudflareaccess.com')) {\n+      return `🔒 <code>${res.status} Access</code> • <code>${ms}ms</code>`;\n+    }\n     const ok = res.status >= 200 && res.status < 400;\n     return `${ok ? '🟢' : '🟡'} <code>${res.status}</code> • <code>${ms}ms</code>`;\n@@ -241,6 +245,46 @@ async function tgApi(env, method, payload) {\n }\n \n+const TELEGRAM_SECRET_TOKEN_RE = /^[A-Za-z0-9_-]{1,256}$/;\n+\n+export function isValidTelegramSecretToken(secret) {\n+  return TELEGRAM_SECRET_TOKEN_RE.test(String(secret || '').trim());\n+}\n+\n export async function registerTelegramCommands(env) {\n-  return tgApi(env, 'setMyCommands', { commands: BOT_COMMANDS });\n+  const defaultRes = await tgApi(env, 'setMyCommands', {\n+    commands: BOT_COMMANDS,\n+    scope: { type: 'default' },\n+  });\n+  const privateRes = await tgApi(env, 'setMyCommands', {\n+    commands: BOT_COMMANDS,\n+    scope: { type: 'all_private_chats' },\n+  });\n+  const menuButtonRes = await tgApi(env, 'setChatMenuButton', {\n+    menu_button: { type: 'commands' },\n+  });\n+  return {\n+    ok: defaultRes.ok && privateRes.ok && menuButtonRes.ok,\n+    defaultScope: defaultRes,\n+    privateScope: privateRes,\n+    menuButton: menuButtonRes,\n+    reason: defaultRes.reason || privateRes.reason || menuButtonRes.reason || null,\n+  };\n+}\n... [63 more lines]"
+        },
+        {
+          "path": "workers/streak-worker/worker.test.mjs",
+          "status": "modified",
+          "additions": 83,
+          "deletions": 1,
+          "patch": "@@ -24,5 +24,8 @@ import {\n   buildWelcomeMessage,\n   buildHelpMessage,\n-  buildStreakMessage\n+  buildStreakMessage,\n+  isValidTelegramSecretToken,\n+  registerTelegramCommands,\n+  registerTelegramWebhook\n } from './src/telegramBot.js';\n \n@@ -261,2 +264,81 @@ test('POST /telegram/webhook ignores unknown non-command text gracefully', async\n });\n \n+test('GET /telegram/webhook reports 24/7 readiness without leaking tokens', async () => {\n+  const res = await handleRequest(\n+    new Request('https://ipxtv.xup.workers.dev/telegram/webhook', { method: 'GET' }),\n+    { TELEGRAM_BOT_TOKEN: 'super_secret_bot_token' }\n+  );\n+  assert.equal(res.status, 200);\n+  const raw = await res.text();\n+  assert.equal(raw.includes('super_secret_bot_token'), false);\n+  const body = JSON.parse(raw);\n+  assert.equal(body.ok, true);\n+  assert.equal(body.mode, '24/7-cloudflare-worker');\n+  assert.equal(body.telegramConfigured, true);\n+});\n+\n+test('registerTelegramWebhook rejects invalid secret_token characters cleanly', async () => {\n+  assert.equal(isValidTelegramSecretToken('valid_secret-123'), true);\n+  assert.equal(isValidTelegramSecretToken('bad secret!@#'), false);\n+  const res = await registerTelegramWebhook({ TELEGRAM_BOT_TOKEN: '123:abc', TELEGRAM_WEBHOOK_SECRET: 'has spaces!' });\n+  assert.equal(res.ok, false);\n+  assert.ok(String(res.webhook.reason).includes('invalid_secret_token_chars'));\n+});\n+\n+test('registerTelegramCommands sets default + private scopes and persistent menu button', async () => {\n+  const calls = [];\n+  const origFetch = globalThis.fetch;\n+  globalThis.fetch = async (url, init) => {\n+    const method = String(url).split('/').pop();\n+    calls.push({ method, body: JSON.parse(init.body) });\n+    return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });\n... [51 more lines]"
+        }
+      ]
+    },
+    {
+      "sha": "7c2f6cf6387819a55c586184c78a6e65c468c438",
+      "shortSha": "7c2f6cf",
+      "author": "ABsUP",
+      "date": "2026-12-19T19:23:15Z",
+      "message": "chore(status): sync live traffic analytics, change logs & uptime (@ABsUP)",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/7c2f6cf6387819a55c586184c78a6e65c468c438",
+      "filesCount": 4,
+      "totalAdditions": 550,
+      "totalDeletions": 506,
+      "files": [
+        {
+          "path": "app/src/main/assets/web/data/change-logs.json",
+          "status": "modified",
+          "additions": 238,
+          "deletions": 216,
+          "patch": "@@ -1,8 +1,96 @@\n {\n-  \"generatedAt\": \"2026-12-19T19:11:41.158Z\",\n+  \"generatedAt\": \"2026-12-19T19:23:14.532Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"dc4676e934d3dcb8d52b5a80fd6ddc8a629696ef\",\n+      \"shortSha\": \"dc4676e\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-19T19:12:07Z\",\n+      \"message\": \"chore(stream-status): update live/offline/maintenance channel badges\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/dc4676e934d3dcb8d52b5a80fd6ddc8a629696ef\",\n+      \"filesCount\": 2,\n+      \"totalAdditions\": 1744,\n+      \"totalDeletions\": 1744,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/data/stream-status.json\",\n+          \"status\": \"modified\",\n+          \"additions\": 872,\n+          \"deletions\": 872,\n+          \"patch\": \"@@ -1,64 +1,58 @@\\n {\\n-  \\\"generatedAt\\\": \\\"2026-12-19T18:50:42.470Z\\\",\\n+  \\\"generatedAt\\\": \\\"2026-12-19T19:12:02.067Z\\\",\\n   \\\"summary\\\": {\\n     \\\"total\\\": 420,\\n-    \\\"live\\\": 233,\\n+    \\\"live\\\": 228,\\n     \\\"offline\\\": 187,\\n-    \\\"maintenance\\\": 0\\n+    \\\"maintenance\\\": 5\\n   },\\n   \\\"channels\\\": {\\n-    \\\"https://tencent-cdn.tapmad.com/v1/01a14ab8af8915fc600b1e3e9683f0/01a14ab953dd1ea540a81c2b41b75f/main.m3u8\\\": {\\n-      \\\"status\\\": \\\"live\\\",\\n-      \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 1287,\\n-      \\\"checkedAt\\\": \\\"2026-12-19T18:50:21.123Z\\\"\\n-    },\\n     \\\"https://multiregion-asia-cdn.tapmad.com/v1/01a154a641d51567ee931e109fa59f/01a154a676281ea557841e1612cf77/main.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 1283,\\n-      \\\"checkedAt\\\": \\\"2026-12-19T18:50:21.122Z\\\"\\n+      \\\"latencyMs\\\": 687,\\n+      \\\"checkedAt\\\": \\\"2026-12-19T19:11:40.282Z\\\"\\n     },\\n     \\\"https://tencent-cdn.tapmad.com/v1/01a145abfb3a1ea540a81c2b41b751/01a145ae0ac115fc600b1e3e9683da/main.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 1350,\\n-      \\\"checkedAt\\\": \\\"2026-12-19T18:50:21.339Z\\\"\\n+      \\\"latencyMs\\\": 680,\\n+      \\\"checkedAt\\\": \\\"2026-12-19T19:11:40.279Z\\\"\\n     },\\n     \\\"https://playztv.pages.dev/promo/master.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 200,\\n-      \\\"latencyMs\\\": 622,\\n-      \\\"checkedAt\\\": \\\"2026-12-19T18:50:19.897Z\\\"\\n+      \\\"latencyMs\\\": 386,\\n+      \\\"checkedAt\\\": \\\"2026-12-19T19:11:39.663Z\\\"\\n... [3362 more lines]\"\n\n... [diff truncated]"
+        },
+        {
+          "path": "app/src/main/assets/web/data/status.json",
+          "status": "modified",
+          "additions": 37,
+          "deletions": 37,
+          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-19T19:11:40.517Z\",\n+  \"generatedAt\": \"2026-12-19T19:23:13.714Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 100,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 128\n+      \"latencyMs\": 189\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 72\n+      \"latencyMs\": 147\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 79\n+      \"latencyMs\": 141\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 81\n+      \"latencyMs\": 135\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 61\n+      \"latencyMs\": 138\n     },\n     {\n@@ -50,5 +50,5 @@\n... [102 more lines]"
+        },
+        {
+          "path": "public/data/change-logs.json",
+          "status": "modified",
+          "additions": 238,
+          "deletions": 216,
+          "patch": "@@ -1,8 +1,96 @@\n {\n-  \"generatedAt\": \"2026-12-19T19:11:41.158Z\",\n+  \"generatedAt\": \"2026-12-19T19:23:14.532Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"dc4676e934d3dcb8d52b5a80fd6ddc8a629696ef\",\n+      \"shortSha\": \"dc4676e\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-19T19:12:07Z\",\n+      \"message\": \"chore(stream-status): update live/offline/maintenance channel badges\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/dc4676e934d3dcb8d52b5a80fd6ddc8a629696ef\",\n+      \"filesCount\": 2,\n+      \"totalAdditions\": 1744,\n+      \"totalDeletions\": 1744,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/data/stream-status.json\",\n+          \"status\": \"modified\",\n+          \"additions\": 872,\n+          \"deletions\": 872,\n+          \"patch\": \"@@ -1,64 +1,58 @@\\n {\\n-  \\\"generatedAt\\\": \\\"2026-12-19T18:50:42.470Z\\\",\\n+  \\\"generatedAt\\\": \\\"2026-12-19T19:12:02.067Z\\\",\\n   \\\"summary\\\": {\\n     \\\"total\\\": 420,\\n-    \\\"live\\\": 233,\\n+    \\\"live\\\": 228,\\n     \\\"offline\\\": 187,\\n-    \\\"maintenance\\\": 0\\n+    \\\"maintenance\\\": 5\\n   },\\n   \\\"channels\\\": {\\n-    \\\"https://tencent-cdn.tapmad.com/v1/01a14ab8af8915fc600b1e3e9683f0/01a14ab953dd1ea540a81c2b41b75f/main.m3u8\\\": {\\n-      \\\"status\\\": \\\"live\\\",\\n-      \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 1287,\\n-      \\\"checkedAt\\\": \\\"2026-12-19T18:50:21.123Z\\\"\\n-    },\\n     \\\"https://multiregion-asia-cdn.tapmad.com/v1/01a154a641d51567ee931e109fa59f/01a154a676281ea557841e1612cf77/main.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 1283,\\n-      \\\"checkedAt\\\": \\\"2026-12-19T18:50:21.122Z\\\"\\n+      \\\"latencyMs\\\": 687,\\n+      \\\"checkedAt\\\": \\\"2026-12-19T19:11:40.282Z\\\"\\n     },\\n     \\\"https://tencent-cdn.tapmad.com/v1/01a145abfb3a1ea540a81c2b41b751/01a145ae0ac115fc600b1e3e9683da/main.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 1350,\\n-      \\\"checkedAt\\\": \\\"2026-12-19T18:50:21.339Z\\\"\\n+      \\\"latencyMs\\\": 680,\\n+      \\\"checkedAt\\\": \\\"2026-12-19T19:11:40.279Z\\\"\\n     },\\n     \\\"https://playztv.pages.dev/promo/master.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 200,\\n-      \\\"latencyMs\\\": 622,\\n-      \\\"checkedAt\\\": \\\"2026-12-19T18:50:19.897Z\\\"\\n+      \\\"latencyMs\\\": 386,\\n+      \\\"checkedAt\\\": \\\"2026-12-19T19:11:39.663Z\\\"\\n... [3362 more lines]\"\n\n... [diff truncated]"
+        },
+        {
+          "path": "public/data/status.json",
+          "status": "modified",
+          "additions": 37,
+          "deletions": 37,
+          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-19T19:11:40.517Z\",\n+  \"generatedAt\": \"2026-12-19T19:23:13.714Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 100,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 128\n+      \"latencyMs\": 189\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 72\n+      \"latencyMs\": 147\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 79\n+      \"latencyMs\": 141\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 81\n+      \"latencyMs\": 135\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 61\n+      \"latencyMs\": 138\n     },\n     {\n@@ -50,5 +50,5 @@\n... [102 more lines]"
+        }
+      ]
+    },
     {
       "sha": "dc4676e934d3dcb8d52b5a80fd6ddc8a629696ef",
       "shortSha": "dc4676e",
@@ -662,21 +744,21 @@
           "status": "modified",
           "additions": 16,
           "deletions": 3,
-          "patch": "@@ -43,6 +43,19 @@ jobs:\n           node --test workers/streak-worker/worker.test.mjs\n \n+      - name: 🔎 Check Cloudflare Deploy Secrets\n+        id: cf_check\n+        env:\n+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}\n+        run: |\n+          if [ -n \"$CLOUDFLARE_API_TOKEN\" ] && [ -n \"$CLOUDFLARE_ACCOUNT_ID\" ]; then\n+            echo \"ready=true\" >> \"$GITHUB_OUTPUT\"\n+          else\n+            echo \"ready=false\" >> \"$GITHUB_OUTPUT\"\n+            echo \"::warning::Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in GitHub Secrets to deploy axtv.xup.workers.dev.\"\n+          fi\n+\n       - name: 🚀 Deploy Cloudflare Worker (axtv.xup.workers.dev)\n-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}\n+        if: steps.cf_check.outputs.ready == 'true'\n         working-directory: workers/streak-worker\n         env:\n@@ -52,5 +65,5 @@ jobs:\n \n       - name: 🔐 Sync Encrypted Worker Secrets (stdin only)\n-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}\n+        if: steps.cf_check.outputs.ready == 'true'\n         working-directory: workers/streak-worker\n         env:\n@@ -74,5 +87,5 @@ jobs:\n \n       - name: 🩺 Verify Worker Health Endpoint\n-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}\n+        if: steps.cf_check.outputs.ready == 'true'\n         run: |\n           sleep 3\n"
+          "patch": ""
         },
         {
           "path": ".github/workflows/firebase-deploy.yml",
           "status": "modified",
           "additions": 13,
           "deletions": 1,
-          "patch": "@@ -69,6 +69,18 @@ jobs:\n           fi\n \n+      - name: 🔎 Check Firebase Service Account Secret\n+        id: fb_check\n+        env:\n+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}\n+        run: |\n+          if [ -n \"$FIREBASE_SA\" ]; then\n+            echo \"ready=true\" >> \"$GITHUB_OUTPUT\"\n+          else\n+            echo \"ready=false\" >> \"$GITHUB_OUTPUT\"\n+            echo \"::warning::FIREBASE_SERVICE_ACCOUNT secret is not set; skipping Rules & Hosting deploy.\"\n+          fi\n+\n       - name: 🛡️ Deploy Firestore Security Rules & Firebase Hosting\n-        if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}\n+        if: steps.fb_check.outputs.ready == 'true'\n         env:\n           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}\n"
+          "patch": ""
         },
         {
           "path": "public/assets/aistudio/image_91e657b6.png",
           "status": "modified",
           "additions": 0,
           "deletions": 0,
-          "patch": "[binary asset modified]"
+          "patch": ""
         }
       ]
     },
@@ -696,28 +778,28 @@
           "status": "modified",
           "additions": 358,
           "deletions": 238,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-19T16:47:04.951Z\",\n+  \"generatedAt\": \"2026-12-19T17:13:27.354Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n@@ -6,10 +6,244 @@\n   \"commits\": [\n     {\n-      \"sha\": \"3c002c7943ae43c343e30030e9dcb2600c0b72fa\",\n-      \"shortSha\": \"3c002c7\",\n+      \"sha\": \"1146c52a61a188a636ef5a3f6d704b6c7d5c8836\",\n+      \"shortSha\": \"1146c52\",\n       \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-19T23:12:23+06:00\",\n+      \"message\": \"feat(api): migrate watch streak backend to Cloudflare Workers\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/1146c52a61a188a636ef5a3f6d704b6c7d5c8836\",\n+      \"filesCount\": 19,\n+      \"totalAdditions\": 2088,\n+      \"totalDeletions\": 69,\n+      \"files\": [\n+        {\n+          \"path\": \".env.example\",\n+          \"status\": \"added\",\n+          \"additions\": 4,\n+          \"deletions\": 0,\n+          \"patch\": \"@@ -7,8 +7,12 @@\\n #     * FIREBASE_WEB_API_KEY\\n #     * FIREBASE_SERVICE_ACCOUNT\\n+#     * CLOUDFLARE_API_TOKEN (free-tier Cloudflare Worker deploy for axtv.xup.workers.dev)\\n+#     * CLOUDFLARE_ACCOUNT_ID (Cloudflare account ID owning xup.workers.dev)\\n #     * AD_POSTBACK_SECRET (for Cloudflare Worker / Firebase Cloud Functions S2S Postback)\\n #     * TELEGRAM_BOT_TOKEN (for server-side Watch Streak & Admin alerts)\\n #     * TELEGRAM_CHAT_ID (developer Telegram chat/channel ID for Admin alerts)\\n # FIREBASE_WEB_API_KEY=\\\"\\\"\\n+# CLOUDFLARE_API_TOKEN=\\\"\\\"\\n+# CLOUDFLARE_ACCOUNT_ID=\\\"\\\"\\n # AD_POSTBACK_SECRET=\\\"\\\"\\n # TELEGRAM_BOT_TOKEN=\\\"\\\"\\n\"\n+        },\n+        {\n+          \"path\": \".github/workflows/cloudflare-worker-deploy.yml\",\n+          \"status\": \"added\",\n+          \"additions\": 80,\n+          \"deletions\": 0,\n+          \"patch\": \"@@ -0,0 +1,80 @@\\n+# Free-Tier Watch Streak API Deploy via Cloudflare Workers (https://axtv.xup.workers.dev)\\n+name: \\\"⚡ ADMxTV // Cloudflare Worker Streak API Deploy\\\"\\n+run-name: \\\"⚡ CLOUDFLARE WORKER • ${{ github.ref_name }} • axtv.xup.workers.dev\\\"\\n+\\n+on:\\n+  push:\\n+    branches:\\n+      - AB\\n+      - main\\n+      - master\\n+    paths:\\n+      - \\\"workers/streak-worker/**\\\"\\n+      - \\\".github/workflows/cloudflare-worker-deploy.yml\\\"\\n+  workflow_dispatch:\\n+\\n+permissions:\\n+  contents: read\\n+\\n+concurrency:\\n+  group: \\\"cf-streak-worker-${{ github.ref }}\\\"\\n+  cancel-in-progress: false\\n+\\n+jobs:\\n+  deploy-worker:\\n+    name: ⚡ 01 // TEST & DEPLOY\n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/data/status.json",
           "status": "modified",
           "additions": 70,
           "deletions": 70,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-19T16:46:59.112Z\",\n+  \"generatedAt\": \"2026-12-19T17:13:20.763Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 100,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 161\n+      \"latencyMs\": 170\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 336\n+      \"latencyMs\": 149\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 110\n+      \"latencyMs\": 145\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 126\n+      \"latencyMs\": 148\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 131\n+      \"latencyMs\": 144\n     },\n     {\n@@ -50,5 +50,5 @@\n... [235 more lines]"
+          "patch": ""
         },
         {
           "path": "public/data/change-logs.json",
           "status": "modified",
           "additions": 358,
           "deletions": 238,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-19T16:47:04.951Z\",\n+  \"generatedAt\": \"2026-12-19T17:13:27.354Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n@@ -6,10 +6,244 @@\n   \"commits\": [\n     {\n-      \"sha\": \"3c002c7943ae43c343e30030e9dcb2600c0b72fa\",\n-      \"shortSha\": \"3c002c7\",\n+      \"sha\": \"1146c52a61a188a636ef5a3f6d704b6c7d5c8836\",\n+      \"shortSha\": \"1146c52\",\n       \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-19T23:12:23+06:00\",\n+      \"message\": \"feat(api): migrate watch streak backend to Cloudflare Workers\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/1146c52a61a188a636ef5a3f6d704b6c7d5c8836\",\n+      \"filesCount\": 19,\n+      \"totalAdditions\": 2088,\n+      \"totalDeletions\": 69,\n+      \"files\": [\n+        {\n+          \"path\": \".env.example\",\n+          \"status\": \"added\",\n+          \"additions\": 4,\n+          \"deletions\": 0,\n+          \"patch\": \"@@ -7,8 +7,12 @@\\n #     * FIREBASE_WEB_API_KEY\\n #     * FIREBASE_SERVICE_ACCOUNT\\n+#     * CLOUDFLARE_API_TOKEN (free-tier Cloudflare Worker deploy for axtv.xup.workers.dev)\\n+#     * CLOUDFLARE_ACCOUNT_ID (Cloudflare account ID owning xup.workers.dev)\\n #     * AD_POSTBACK_SECRET (for Cloudflare Worker / Firebase Cloud Functions S2S Postback)\\n #     * TELEGRAM_BOT_TOKEN (for server-side Watch Streak & Admin alerts)\\n #     * TELEGRAM_CHAT_ID (developer Telegram chat/channel ID for Admin alerts)\\n # FIREBASE_WEB_API_KEY=\\\"\\\"\\n+# CLOUDFLARE_API_TOKEN=\\\"\\\"\\n+# CLOUDFLARE_ACCOUNT_ID=\\\"\\\"\\n # AD_POSTBACK_SECRET=\\\"\\\"\\n # TELEGRAM_BOT_TOKEN=\\\"\\\"\\n\"\n+        },\n+        {\n+          \"path\": \".github/workflows/cloudflare-worker-deploy.yml\",\n+          \"status\": \"added\",\n+          \"additions\": 80,\n+          \"deletions\": 0,\n+          \"patch\": \"@@ -0,0 +1,80 @@\\n+# Free-Tier Watch Streak API Deploy via Cloudflare Workers (https://axtv.xup.workers.dev)\\n+name: \\\"⚡ ADMxTV // Cloudflare Worker Streak API Deploy\\\"\\n+run-name: \\\"⚡ CLOUDFLARE WORKER • ${{ github.ref_name }} • axtv.xup.workers.dev\\\"\\n+\\n+on:\\n+  push:\\n+    branches:\\n+      - AB\\n+      - main\\n+      - master\\n+    paths:\\n+      - \\\"workers/streak-worker/**\\\"\\n+      - \\\".github/workflows/cloudflare-worker-deploy.yml\\\"\\n+  workflow_dispatch:\\n+\\n+permissions:\\n+  contents: read\\n+\\n+concurrency:\\n+  group: \\\"cf-streak-worker-${{ github.ref }}\\\"\\n+  cancel-in-progress: false\\n+\\n+jobs:\\n+  deploy-worker:\\n+    name: ⚡ 01 // TEST & DEPLOY\n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "public/data/status.json",
           "status": "modified",
           "additions": 70,
           "deletions": 70,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-19T16:46:59.112Z\",\n+  \"generatedAt\": \"2026-12-19T17:13:20.763Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 100,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 161\n+      \"latencyMs\": 170\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 336\n+      \"latencyMs\": 149\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 110\n+      \"latencyMs\": 145\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 126\n+      \"latencyMs\": 148\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 131\n+      \"latencyMs\": 144\n     },\n     {\n@@ -50,5 +50,5 @@\n... [235 more lines]"
+          "patch": ""
         }
       ]
     },
@@ -1610,74 +1692,6 @@
           "patch": ""
         }
       ]
-    },
-    {
-      "sha": "fcae54499e8fd1bff7bf60170718911c2c10a802",
-      "shortSha": "fcae544",
-      "author": "ABsUP",
-      "date": "2026-12-19T07:40:37Z",
-      "message": "chore(stream-status): update live/offline/maintenance channel badges",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/fcae54499e8fd1bff7bf60170718911c2c10a802",
-      "filesCount": 2,
-      "totalAdditions": 1990,
-      "totalDeletions": 1990,
-      "files": [
-        {
-          "path": "app/src/main/assets/web/data/stream-status.json",
-          "status": "modified",
-          "additions": 995,
-          "deletions": 995,
-          "patch": ""
-        },
-        {
-          "path": "public/data/stream-status.json",
-          "status": "modified",
-          "additions": 995,
-          "deletions": 995,
-          "patch": ""
-        }
-      ]
-    },
-    {
-      "sha": "5ad5e7137c0b39e0ad60aeb56d619805cffa2057",
-      "shortSha": "5ad5e71",
-      "author": "ABsUP",
-      "date": "2026-12-19T03:38:39Z",
-      "message": "chore(status): sync live traffic analytics, change logs & uptime (@ABsUP)",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/5ad5e7137c0b39e0ad60aeb56d619805cffa2057",
-      "filesCount": 4,
-      "totalAdditions": 460,
-      "totalDeletions": 444,
-      "files": [
-        {
-          "path": "app/src/main/assets/web/data/change-logs.json",
-          "status": "modified",
-          "additions": 171,
-          "deletions": 163,
-          "patch": ""
-        },
-        {
-          "path": "app/src/main/assets/web/data/status.json",
-          "status": "modified",
-          "additions": 59,
-          "deletions": 59,
-          "patch": ""
-        },
-        {
-          "path": "public/data/change-logs.json",
-          "status": "modified",
-          "additions": 171,
-          "deletions": 163,
-          "patch": ""
-        },
-        {
-          "path": "public/data/status.json",
-          "status": "modified",
-          "additions": 59,
-          "deletions": 59,
-          "patch": ""
-        }
-      ]
     }
   ],
   "workflowRuns": [
@@ -2304,42 +2318,42 @@
     "endpoints": {
       "gh_home": {
         "status": "up",
-        "latencyMs": 189,
+        "latencyMs": 150,
         "httpCode": 200
       },
       "gh_web": {
         "status": "up",
-        "latencyMs": 147,
+        "latencyMs": 82,
         "httpCode": 200
       },
       "gh_apps": {
         "status": "up",
-        "latencyMs": 141,
+        "latencyMs": 89,
         "httpCode": 200
       },
       "gh_roadmap": {
         "status": "up",
-        "latencyMs": 135,
+        "latencyMs": 94,
         "httpCode": 200
       },
       "gh_status": {
         "status": "up",
-        "latencyMs": 138,
+        "latencyMs": 101,
         "httpCode": 200
       },
       "fb_home": {
         "status": "up",
-        "latencyMs": 180,
+        "latencyMs": 156,
         "httpCode": 200
       },
       "gh_api": {
         "status": "up",
-        "latencyMs": 315,
+        "latencyMs": 186,
         "httpCode": 200
       },
       "hls_proxy": {
         "status": "up",
-        "latencyMs": 153,
+        "latencyMs": 181,
         "httpCode": 400
       }
     },
