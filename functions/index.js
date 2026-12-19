@@ -38,7 +38,9 @@ const db = getFirestore(admin.app(), FIRESTORE_DB_ID);
 
 function applyCors(req, res) {
   const origin = String(req.headers.origin || '');
-  const isAllowed = ALLOWED_ORIGINS.some((prefix) => origin === prefix || origin.startsWith(`${prefix}:`));
+  const isAllowed =
+    ALLOWED_ORIGINS.some((prefix) => origin === prefix || origin.startsWith(`${prefix}:`)) ||
+    /^https:\/\/ais-(dev|pre)-[a-z0-9-]+\.asia-southeast1\.run\.app$/i.test(origin);
   if (isAllowed) {
     res.set('Access-Control-Allow-Origin', origin);
     res.set('Vary', 'Origin');

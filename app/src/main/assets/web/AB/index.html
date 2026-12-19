@@ -552,8 +552,9 @@
         renderAuditLogs();
         return;
       }
+      setBanner(`streakApi responded with an error (${(data && data.error) || 'unavailable'}) — showing live Firestore data.`, 'warn');
     } catch (_) {
-      setBanner('Cloud Function streakApi is not deployed yet — showing live direct Firestore read-only data.', 'warn');
+      setBanner('streakApi is not deployed on Firebase yet — showing live Firestore data. Run the GitHub Actions "Firebase & Rules Deploy" workflow (with FIREBASE_SERVICE_ACCOUNT, TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID secrets) to activate Cloud Functions & Telegram alerts.', 'warn');
     }
 
     // Fallback: direct verified-admin Firestore reads (no fake data!)

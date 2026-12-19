@@ -13,6 +13,7 @@ on:
       - "firestore.rules"
       - "firebase.json"
       - "firebase-blueprint.json"
+      - "functions/**"
   workflow_dispatch:
 
 permissions:
@@ -39,11 +40,15 @@ jobs:
         with:
           node-version: "20"
 
-      - name: 🔍 Validate Firebase JSON & Blueprint Schemas
+      - name: 🔍 Validate Firebase JSON, Blueprint & Streak Functions
         run: |
           node -e "JSON.parse(require('fs').readFileSync('firebase.json', 'utf8'))"
           node -e "JSON.parse(require('fs').readFileSync('firebase-blueprint.json', 'utf8'))"
           node -e "JSON.parse(require('fs').readFileSync('public/firebase-config.example.json', 'utf8'))"
+          node --check functions/index.js
+          node --check functions/streakLogic.js
+          node --check functions/telegram.js
+          node --test functions/streakLogic.test.js
 
       - name: 🔐 Inject Firebase Web API Key for Hosting stage (if configured)
         env:
@@ -75,9 +80,35 @@ jobs:
           firebase deploy --project gen-lang-client-0569752142 --only firestore:rules,hosting --non-interactive
           rm -f "$SA_FILE"
 
-      - name: 🧹 Remove temporary staged firebase-config.json
+      - name: ⚡ Deploy Cloud Function (streakApi + Telegram Secrets)
+        if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+        continue-on-error: true
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          npm --prefix functions install --omit=dev --no-audit --no-fund
+          node -e "
+            const fs = require('fs');
+            const esc = (v) => String(v || '').replace(/\r?\n/g, '').trim();
+            const lines = [];
+            const botToken = esc(process.env.TELEGRAM_BOT_TOKEN);
+            const chatId = esc(process.env.TELEGRAM_CHAT_ID);
+            if (botToken) lines.push('TELEGRAM_BOT_TOKEN=' + JSON.stringify(botToken));
+            if (chatId) lines.push('TELEGRAM_CHAT_ID=' + JSON.stringify(chatId));
+            if (lines.length) fs.writeFileSync('functions/.env', lines.join('\n') + '\n', { mode: 0o600 });
+          "
+          command -v firebase >/dev/null 2>&1 || npm install -g firebase-tools@13
+          SA_FILE="$(mktemp)"
+          printf '%s' "$FIREBASE_SA" > "$SA_FILE"
+          export GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE"
+          firebase deploy --project gen-lang-client-0569752142 --only functions:streakApi --force --non-interactive
+          rm -f "$SA_FILE"
+
+      - name: 🧹 Remove temporary staged config & secrets
         if: ${{ always() }}
-        run: rm -f public/firebase-config.json
+        run: rm -f public/firebase-config.json functions/.env
 
       - name: 📊 Publish ABxAG Firebase deployment telemetry (@ABsUP)
         if: ${{ always() }}
