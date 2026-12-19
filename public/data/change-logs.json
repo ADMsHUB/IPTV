@@ -1,16 +1,138 @@
 {
-  "generatedAt": "2026-12-19T17:13:27.354Z",
+  "generatedAt": "2026-12-19T17:38:33.533Z",
   "repo": "ADMsHUB/IPTV",
   "branch": "AB",
   "syncedBy": "@ABsUP",
   "commits": [
     {
-      "sha": "1146c52a61a188a636ef5a3f6d704b6c7d5c8836",
-      "shortSha": "1146c52",
+      "sha": "7f178141802d38bed8fa3bc168f10a1a35fa5b1b",
+      "shortSha": "7f17814",
       "author": "GIRLsAB",
+      "date": "2026-12-19T23:37:45+06:00",
+      "message": "ci: add explicit pre-check steps for deployment secrets",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/7f178141802d38bed8fa3bc168f10a1a35fa5b1b",
+      "filesCount": 3,
+      "totalAdditions": 29,
+      "totalDeletions": 4,
+      "files": [
+        {
+          "path": ".github/workflows/cloudflare-worker-deploy.yml",
+          "status": "modified",
+          "additions": 16,
+          "deletions": 3,
+          "patch": "@@ -43,6 +43,19 @@ jobs:\n           node --test workers/streak-worker/worker.test.mjs\n \n+      - name: 🔎 Check Cloudflare Deploy Secrets\n+        id: cf_check\n+        env:\n+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}\n+        run: |\n+          if [ -n \"$CLOUDFLARE_API_TOKEN\" ] && [ -n \"$CLOUDFLARE_ACCOUNT_ID\" ]; then\n+            echo \"ready=true\" >> \"$GITHUB_OUTPUT\"\n+          else\n+            echo \"ready=false\" >> \"$GITHUB_OUTPUT\"\n+            echo \"::warning::Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in GitHub Secrets to deploy axtv.xup.workers.dev.\"\n+          fi\n+\n       - name: 🚀 Deploy Cloudflare Worker (axtv.xup.workers.dev)\n-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}\n+        if: steps.cf_check.outputs.ready == 'true'\n         working-directory: workers/streak-worker\n         env:\n@@ -52,5 +65,5 @@ jobs:\n \n       - name: 🔐 Sync Encrypted Worker Secrets (stdin only)\n-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}\n+        if: steps.cf_check.outputs.ready == 'true'\n         working-directory: workers/streak-worker\n         env:\n@@ -74,5 +87,5 @@ jobs:\n \n       - name: 🩺 Verify Worker Health Endpoint\n-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}\n+        if: steps.cf_check.outputs.ready == 'true'\n         run: |\n           sleep 3\n"
+        },
+        {
+          "path": ".github/workflows/firebase-deploy.yml",
+          "status": "modified",
+          "additions": 13,
+          "deletions": 1,
+          "patch": "@@ -69,6 +69,18 @@ jobs:\n           fi\n \n+      - name: 🔎 Check Firebase Service Account Secret\n+        id: fb_check\n+        env:\n+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}\n+        run: |\n+          if [ -n \"$FIREBASE_SA\" ]; then\n+            echo \"ready=true\" >> \"$GITHUB_OUTPUT\"\n+          else\n+            echo \"ready=false\" >> \"$GITHUB_OUTPUT\"\n+            echo \"::warning::FIREBASE_SERVICE_ACCOUNT secret is not set; skipping Rules & Hosting deploy.\"\n+          fi\n+\n       - name: 🛡️ Deploy Firestore Security Rules & Firebase Hosting\n-        if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}\n+        if: steps.fb_check.outputs.ready == 'true'\n         env:\n           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}\n"
+        },
+        {
+          "path": "public/assets/aistudio/image_91e657b6.png",
+          "status": "modified",
+          "additions": 0,
+          "deletions": 0,
+          "patch": "[binary asset modified]"
+        }
+      ]
+    },
+    {
+      "sha": "ca6bf93529b8c080de18c73c4dd12bfd9e9ef109",
+      "shortSha": "ca6bf93",
+      "author": "ABsUP",
+      "date": "2026-12-19T17:13:27Z",
+      "message": "chore(status): sync live traffic analytics, change logs & uptime (@ABsUP)",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/ca6bf93529b8c080de18c73c4dd12bfd9e9ef109",
+      "filesCount": 4,
+      "totalAdditions": 856,
+      "totalDeletions": 616,
+      "files": [
+        {
+          "path": "app/src/main/assets/web/data/change-logs.json",
+          "status": "modified",
+          "additions": 358,
+          "deletions": 238,
+          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-19T16:47:04.951Z\",\n+  \"generatedAt\": \"2026-12-19T17:13:27.354Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n@@ -6,10 +6,244 @@\n   \"commits\": [\n     {\n-      \"sha\": \"3c002c7943ae43c343e30030e9dcb2600c0b72fa\",\n-      \"shortSha\": \"3c002c7\",\n+      \"sha\": \"1146c52a61a188a636ef5a3f6d704b6c7d5c8836\",\n+      \"shortSha\": \"1146c52\",\n       \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-19T23:12:23+06:00\",\n+      \"message\": \"feat(api): migrate watch streak backend to Cloudflare Workers\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/1146c52a61a188a636ef5a3f6d704b6c7d5c8836\",\n+      \"filesCount\": 19,\n+      \"totalAdditions\": 2088,\n+      \"totalDeletions\": 69,\n+      \"files\": [\n+        {\n+          \"path\": \".env.example\",\n+          \"status\": \"added\",\n+          \"additions\": 4,\n+          \"deletions\": 0,\n+          \"patch\": \"@@ -7,8 +7,12 @@\\n #     * FIREBASE_WEB_API_KEY\\n #     * FIREBASE_SERVICE_ACCOUNT\\n+#     * CLOUDFLARE_API_TOKEN (free-tier Cloudflare Worker deploy for axtv.xup.workers.dev)\\n+#     * CLOUDFLARE_ACCOUNT_ID (Cloudflare account ID owning xup.workers.dev)\\n #     * AD_POSTBACK_SECRET (for Cloudflare Worker / Firebase Cloud Functions S2S Postback)\\n #     * TELEGRAM_BOT_TOKEN (for server-side Watch Streak & Admin alerts)\\n #     * TELEGRAM_CHAT_ID (developer Telegram chat/channel ID for Admin alerts)\\n # FIREBASE_WEB_API_KEY=\\\"\\\"\\n+# CLOUDFLARE_API_TOKEN=\\\"\\\"\\n+# CLOUDFLARE_ACCOUNT_ID=\\\"\\\"\\n # AD_POSTBACK_SECRET=\\\"\\\"\\n # TELEGRAM_BOT_TOKEN=\\\"\\\"\\n\"\n+        },\n+        {\n+          \"path\": \".github/workflows/cloudflare-worker-deploy.yml\",\n+          \"status\": \"added\",\n+          \"additions\": 80,\n+          \"deletions\": 0,\n+          \"patch\": \"@@ -0,0 +1,80 @@\\n+# Free-Tier Watch Streak API Deploy via Cloudflare Workers (https://axtv.xup.workers.dev)\\n+name: \\\"⚡ ADMxTV // Cloudflare Worker Streak API Deploy\\\"\\n+run-name: \\\"⚡ CLOUDFLARE WORKER • ${{ github.ref_name }} • axtv.xup.workers.dev\\\"\\n+\\n+on:\\n+  push:\\n+    branches:\\n+      - AB\\n+      - main\\n+      - master\\n+    paths:\\n+      - \\\"workers/streak-worker/**\\\"\\n+      - \\\".github/workflows/cloudflare-worker-deploy.yml\\\"\\n+  workflow_dispatch:\\n+\\n+permissions:\\n+  contents: read\\n+\\n+concurrency:\\n+  group: \\\"cf-streak-worker-${{ github.ref }}\\\"\\n+  cancel-in-progress: false\\n+\\n+jobs:\\n+  deploy-worker:\\n+    name: ⚡ 01 // TEST & DEPLOY\n... [diff truncated]"
+        },
+        {
+          "path": "app/src/main/assets/web/data/status.json",
+          "status": "modified",
+          "additions": 70,
+          "deletions": 70,
+          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-19T16:46:59.112Z\",\n+  \"generatedAt\": \"2026-12-19T17:13:20.763Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 100,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 161\n+      \"latencyMs\": 170\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 336\n+      \"latencyMs\": 149\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 110\n+      \"latencyMs\": 145\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 126\n+      \"latencyMs\": 148\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 131\n+      \"latencyMs\": 144\n     },\n     {\n@@ -50,5 +50,5 @@\n... [235 more lines]"
+        },
+        {
+          "path": "public/data/change-logs.json",
+          "status": "modified",
+          "additions": 358,
+          "deletions": 238,
+          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-19T16:47:04.951Z\",\n+  \"generatedAt\": \"2026-12-19T17:13:27.354Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n@@ -6,10 +6,244 @@\n   \"commits\": [\n     {\n-      \"sha\": \"3c002c7943ae43c343e30030e9dcb2600c0b72fa\",\n-      \"shortSha\": \"3c002c7\",\n+      \"sha\": \"1146c52a61a188a636ef5a3f6d704b6c7d5c8836\",\n+      \"shortSha\": \"1146c52\",\n       \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-19T23:12:23+06:00\",\n+      \"message\": \"feat(api): migrate watch streak backend to Cloudflare Workers\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/1146c52a61a188a636ef5a3f6d704b6c7d5c8836\",\n+      \"filesCount\": 19,\n+      \"totalAdditions\": 2088,\n+      \"totalDeletions\": 69,\n+      \"files\": [\n+        {\n+          \"path\": \".env.example\",\n+          \"status\": \"added\",\n+          \"additions\": 4,\n+          \"deletions\": 0,\n+          \"patch\": \"@@ -7,8 +7,12 @@\\n #     * FIREBASE_WEB_API_KEY\\n #     * FIREBASE_SERVICE_ACCOUNT\\n+#     * CLOUDFLARE_API_TOKEN (free-tier Cloudflare Worker deploy for axtv.xup.workers.dev)\\n+#     * CLOUDFLARE_ACCOUNT_ID (Cloudflare account ID owning xup.workers.dev)\\n #     * AD_POSTBACK_SECRET (for Cloudflare Worker / Firebase Cloud Functions S2S Postback)\\n #     * TELEGRAM_BOT_TOKEN (for server-side Watch Streak & Admin alerts)\\n #     * TELEGRAM_CHAT_ID (developer Telegram chat/channel ID for Admin alerts)\\n # FIREBASE_WEB_API_KEY=\\\"\\\"\\n+# CLOUDFLARE_API_TOKEN=\\\"\\\"\\n+# CLOUDFLARE_ACCOUNT_ID=\\\"\\\"\\n # AD_POSTBACK_SECRET=\\\"\\\"\\n # TELEGRAM_BOT_TOKEN=\\\"\\\"\\n\"\n+        },\n+        {\n+          \"path\": \".github/workflows/cloudflare-worker-deploy.yml\",\n+          \"status\": \"added\",\n+          \"additions\": 80,\n+          \"deletions\": 0,\n+          \"patch\": \"@@ -0,0 +1,80 @@\\n+# Free-Tier Watch Streak API Deploy via Cloudflare Workers (https://axtv.xup.workers.dev)\\n+name: \\\"⚡ ADMxTV // Cloudflare Worker Streak API Deploy\\\"\\n+run-name: \\\"⚡ CLOUDFLARE WORKER • ${{ github.ref_name }} • axtv.xup.workers.dev\\\"\\n+\\n+on:\\n+  push:\\n+    branches:\\n+      - AB\\n+      - main\\n+      - master\\n+    paths:\\n+      - \\\"workers/streak-worker/**\\\"\\n+      - \\\".github/workflows/cloudflare-worker-deploy.yml\\\"\\n+  workflow_dispatch:\\n+\\n+permissions:\\n+  contents: read\\n+\\n+concurrency:\\n+  group: \\\"cf-streak-worker-${{ github.ref }}\\\"\\n+  cancel-in-progress: false\\n+\\n+jobs:\\n+  deploy-worker:\\n+    name: ⚡ 01 // TEST & DEPLOY\n... [diff truncated]"
+        },
+        {
+          "path": "public/data/status.json",
+          "status": "modified",
+          "additions": 70,
+          "deletions": 70,
+          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-19T16:46:59.112Z\",\n+  \"generatedAt\": \"2026-12-19T17:13:20.763Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 100,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 161\n+      \"latencyMs\": 170\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 336\n+      \"latencyMs\": 149\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 110\n+      \"latencyMs\": 145\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 126\n+      \"latencyMs\": 148\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 131\n+      \"latencyMs\": 144\n     },\n     {\n@@ -50,5 +50,5 @@\n... [235 more lines]"
+        }
+      ]
+    },
+    {
+      "sha": "6ef0ce66135fd1d0e635cd7d990b0c3902c805cc",
+      "shortSha": "6ef0ce6",
+      "author": "ABsUP",
+      "date": "2026-12-19T17:13:11Z",
+      "message": "chore(stream-status): update live/offline/maintenance channel badges",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/6ef0ce66135fd1d0e635cd7d990b0c3902c805cc",
+      "filesCount": 2,
+      "totalAdditions": 1718,
+      "totalDeletions": 1718,
+      "files": [
+        {
+          "path": "app/src/main/assets/web/data/stream-status.json",
+          "status": "modified",
+          "additions": 859,
+          "deletions": 859,
+          "patch": "@@ -1,76 +1,58 @@\n {\n-  \"generatedAt\": \"2026-12-19T16:46:56.198Z\",\n+  \"generatedAt\": \"2026-12-19T17:13:05.547Z\",\n   \"summary\": {\n     \"total\": 420,\n-    \"live\": 233,\n-    \"offline\": 187,\n+    \"live\": 239,\n+    \"offline\": 181,\n     \"maintenance\": 0\n   },\n   \"channels\": {\n-    \"https://tencent-cdn.tapmad.com/v1/01a14a9fb90c15fc60e91e1786b061/01a14a9feb881ea540a81c2b41b75e/main.m3u8\": {\n-      \"status\": \"live\",\n-      \"code\": 403,\n-      \"latencyMs\": 963,\n-      \"checkedAt\": \"2026-12-19T16:46:35.895Z\"\n-    },\n-    \"https://serieAleague.akamaized.net/hls/live/2107107/A1@25853-tapmad/master.m3u8\": {\n-      \"status\": \"live\",\n-      \"code\": 403,\n-      \"latencyMs\": 1006,\n-      \"checkedAt\": \"2026-12-19T16:46:35.753Z\"\n-    },\n-    \"https://tencent-cdn.tapmad.com/v1/01a14a80166b1ea557841e1612cf55/01a14a8047211ea557841e1612cf58/main.m3u8\": {\n-      \"status\": \"live\",\n-      \"code\": 403,\n-      \"latencyMs\": 964,\n-      \"checkedAt\": \"2026-12-19T16:46:35.892Z\"\n-    },\n     \"https://tencent-cdn.tapmad.com/v1/01a14ab8af8915fc600b1e3e9683f0/01a14ab953dd1ea540a81c2b41b75f/main.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 979,\n-      \"checkedAt\": \"2026-12-19T16:46:36.079Z\"\n+      \"latencyMs\": 721,\n+      \"checkedAt\": \"2026-12-19T17:12:46.207Z\"\n     },\n     \"https://multiregion-asia-cdn.tapmad.com/v1/01a154a641d51567ee931e109fa59f/01a154a676281ea557841e1612cf77/main.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 403,\n... [3349 more lines]"
+        },
+        {
+          "path": "public/data/stream-status.json",
+          "status": "modified",
+          "additions": 859,
+          "deletions": 859,
+          "patch": "@@ -1,76 +1,58 @@\n {\n-  \"generatedAt\": \"2026-12-19T16:46:56.198Z\",\n+  \"generatedAt\": \"2026-12-19T17:13:05.547Z\",\n   \"summary\": {\n     \"total\": 420,\n-    \"live\": 233,\n-    \"offline\": 187,\n+    \"live\": 239,\n+    \"offline\": 181,\n     \"maintenance\": 0\n   },\n   \"channels\": {\n-    \"https://tencent-cdn.tapmad.com/v1/01a14a9fb90c15fc60e91e1786b061/01a14a9feb881ea540a81c2b41b75e/main.m3u8\": {\n-      \"status\": \"live\",\n-      \"code\": 403,\n-      \"latencyMs\": 963,\n-      \"checkedAt\": \"2026-12-19T16:46:35.895Z\"\n-    },\n-    \"https://serieAleague.akamaized.net/hls/live/2107107/A1@25853-tapmad/master.m3u8\": {\n-      \"status\": \"live\",\n-      \"code\": 403,\n-      \"latencyMs\": 1006,\n-      \"checkedAt\": \"2026-12-19T16:46:35.753Z\"\n-    },\n-    \"https://tencent-cdn.tapmad.com/v1/01a14a80166b1ea557841e1612cf55/01a14a8047211ea557841e1612cf58/main.m3u8\": {\n-      \"status\": \"live\",\n-      \"code\": 403,\n-      \"latencyMs\": 964,\n-      \"checkedAt\": \"2026-12-19T16:46:35.892Z\"\n-    },\n     \"https://tencent-cdn.tapmad.com/v1/01a14ab8af8915fc600b1e3e9683f0/01a14ab953dd1ea540a81c2b41b75f/main.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 979,\n-      \"checkedAt\": \"2026-12-19T16:46:36.079Z\"\n+      \"latencyMs\": 721,\n+      \"checkedAt\": \"2026-12-19T17:12:46.207Z\"\n     },\n     \"https://multiregion-asia-cdn.tapmad.com/v1/01a154a641d51567ee931e109fa59f/01a154a676281ea557841e1612cf77/main.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 403,\n... [3349 more lines]"
+        }
+      ]
+    },
+    {
+      "sha": "6493972701a84a3600e02e7a961587e00d3a3281",
+      "shortSha": "6493972",
+      "author": "ABsUP",
+      "date": "2026-12-19T17:12:43Z",
+      "message": "chore(contributors): credit @ABsUP as primary author [skip ci]",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/6493972701a84a3600e02e7a961587e00d3a3281",
+      "filesCount": 1,
+      "totalAdditions": 1,
+      "totalDeletions": 1,
+      "files": [
+        {
+          "path": "AUTHORS.md",
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1,
+          "patch": "@@ -5,4 +5,4 @@\n - **Upstream Origin:** [ADMsHUB/IPTV](https://github.com/ADMsHUB/IPTV)\n - **Default Branch:** `AB`\n-- **Last Attributed Commit:** `47eba89b0277cb5c2f4880ca3461837bae204ec8`\n+- **Last Attributed Commit:** `de0d741b4c2b13316aa588ad1966c035599edd72`\n - **Community Channel:** [💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️](https://t.me/s/ABWEBS)\n"
+        }
+      ]
+    },
+    {
+      "sha": "de0d741b4c2b13316aa588ad1966c035599edd72",
+      "shortSha": "de0d741",
+      "author": "ABsUP",
       "date": "2026-12-19T23:12:23+06:00",
       "message": "feat(api): migrate watch streak backend to Cloudflare Workers",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/1146c52a61a188a636ef5a3f6d704b6c7d5c8836",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/de0d741b4c2b13316aa588ad1966c035599edd72",
       "filesCount": 19,
       "totalAdditions": 2088,
       "totalDeletions": 69,
@@ -594,14 +716,14 @@
           "status": "modified",
           "additions": 1054,
           "deletions": 1054,
-          "patch": "@@ -1,64 +1,100 @@\n {\n-  \"generatedAt\": \"2026-12-19T01:56:56.442Z\",\n+  \"generatedAt\": \"2026-12-19T08:21:08.822Z\",\n   \"summary\": {\n     \"total\": 420,\n-    \"live\": 238,\n-    \"offline\": 181,\n-    \"maintenance\": 1\n+    \"live\": 203,\n+    \"offline\": 188,\n+    \"maintenance\": 29\n   },\n   \"channels\": {\n+    \"https://tencent-cdn.tapmad.com/v1/01a14a9fb90c15fc60e91e1786b061/01a14a9feb881ea540a81c2b41b75e/main.m3u8\": {\n+      \"status\": \"live\",\n+      \"code\": 403,\n+      \"latencyMs\": 1074,\n+      \"checkedAt\": \"2026-12-19T08:20:46.660Z\"\n+    },\n+    \"https://serieAleague.akamaized.net/hls/live/2107107/A1@25853-tapmad/master.m3u8\": {\n+      \"status\": \"live\",\n+      \"code\": 403,\n+      \"latencyMs\": 1346,\n+      \"checkedAt\": \"2026-12-19T08:20:46.608Z\"\n+    },\n     \"https://tencent-cdn.tapmad.com/v1/01a14abbcff31ea540a81c2b41b760/01a14abc06421567ee931e109fa577/main.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 839,\n-      \"checkedAt\": \"2026-12-19T01:56:36.006Z\"\n+      \"latencyMs\": 1255,\n+      \"checkedAt\": \"2026-12-19T08:20:46.843Z\"\n     },\n     \"https://tencent-cdn.tapmad.com/v1/01a14ab8af8915fc600b1e3e9683f0/01a14ab953dd1ea540a81c2b41b75f/main.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 840,\n-      \"checkedAt\": \"2026-12-19T01:56:36.005Z\"\n+      \"latencyMs\": 1091,\n+      \"checkedAt\": \"2026-12-19T08:20:46.839Z\"\n+    },\n... [3544 more lines]"
+          "patch": ""
         },
         {
           "path": "public/data/stream-status.json",
           "status": "modified",
           "additions": 1054,
           "deletions": 1054,
-          "patch": "@@ -1,64 +1,100 @@\n {\n-  \"generatedAt\": \"2026-12-19T01:56:56.442Z\",\n+  \"generatedAt\": \"2026-12-19T08:21:08.822Z\",\n   \"summary\": {\n     \"total\": 420,\n-    \"live\": 238,\n-    \"offline\": 181,\n-    \"maintenance\": 1\n+    \"live\": 203,\n+    \"offline\": 188,\n+    \"maintenance\": 29\n   },\n   \"channels\": {\n+    \"https://tencent-cdn.tapmad.com/v1/01a14a9fb90c15fc60e91e1786b061/01a14a9feb881ea540a81c2b41b75e/main.m3u8\": {\n+      \"status\": \"live\",\n+      \"code\": 403,\n+      \"latencyMs\": 1074,\n+      \"checkedAt\": \"2026-12-19T08:20:46.660Z\"\n+    },\n+    \"https://serieAleague.akamaized.net/hls/live/2107107/A1@25853-tapmad/master.m3u8\": {\n+      \"status\": \"live\",\n+      \"code\": 403,\n+      \"latencyMs\": 1346,\n+      \"checkedAt\": \"2026-12-19T08:20:46.608Z\"\n+    },\n     \"https://tencent-cdn.tapmad.com/v1/01a14abbcff31ea540a81c2b41b760/01a14abc06421567ee931e109fa577/main.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 839,\n-      \"checkedAt\": \"2026-12-19T01:56:36.006Z\"\n+      \"latencyMs\": 1255,\n+      \"checkedAt\": \"2026-12-19T08:20:46.843Z\"\n     },\n     \"https://tencent-cdn.tapmad.com/v1/01a14ab8af8915fc600b1e3e9683f0/01a14ab953dd1ea540a81c2b41b75f/main.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 840,\n-      \"checkedAt\": \"2026-12-19T01:56:36.005Z\"\n+      \"latencyMs\": 1091,\n+      \"checkedAt\": \"2026-12-19T08:20:46.839Z\"\n+    },\n... [3544 more lines]"
+          "patch": ""
         }
       ]
     },
@@ -621,28 +743,28 @@
           "status": "modified",
           "additions": 430,
           "deletions": 283,
-          "patch": "@@ -1,8 +1,257 @@\n {\n-  \"generatedAt\": \"2026-12-19T03:38:38.654Z\",\n+  \"generatedAt\": \"2026-12-19T08:21:10.613Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"505801e92b92e23cc2d6d25493b54885f0c9ee03\",\n+      \"shortSha\": \"505801e\",\n+      \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-19T14:20:24+06:00\",\n+      \"message\": \"feat(streak): add watch streak integration and admin alerts\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/505801e92b92e23cc2d6d25493b54885f0c9ee03\",\n+      \"filesCount\": 34,\n+      \"totalAdditions\": 9990,\n+      \"totalDeletions\": 1997,\n+      \"files\": [\n+        {\n+          \"path\": \".env.example\",\n+          \"status\": \"added\",\n+          \"additions\": 4,\n+          \"deletions\": 0,\n+          \"patch\": \"@@ -8,5 +8,9 @@\\n #     * FIREBASE_SERVICE_ACCOUNT\\n #     * AD_POSTBACK_SECRET (for Cloudflare Worker / Firebase Cloud Functions S2S Postback)\\n+#     * TELEGRAM_BOT_TOKEN (for server-side Watch Streak & Admin alerts)\\n+#     * TELEGRAM_CHAT_ID (developer Telegram chat/channel ID for Admin alerts)\\n # FIREBASE_WEB_API_KEY=\\\"\\\"\\n # AD_POSTBACK_SECRET=\\\"\\\"\\n+# TELEGRAM_BOT_TOKEN=\\\"\\\"\\n+# TELEGRAM_CHAT_ID=\\\"\\\"\\n # GEMINI_API_KEY=\\\"\\\"\\n\"\n+        },\n+        {\n+          \"path\": \"app/src/main/assets/web/AB/index.html\",\n+          \"status\": \"added\",\n+          \"additions\": 776,\n+          \"deletions\": 0,\n+          \"patch\": \"@@ -0,0 +1,776 @@\\n+<!DOCTYPE html>\\n+<html lang=\\\"en\\\">\\n+<head>\\n+  <meta charset=\\\"UTF-8\\\">\\n+  <meta name=\\\"viewport\\\" content=\\\"width=device-width, initial-scale=1.0, viewport-fit=cover\\\">\\n+  <meta name=\\\"admxtv-depth\\\" content=\\\"1\\\">\\n+  <meta name=\\\"theme-color\\\" content=\\\"#050816\\\">\\n+  <meta name=\\\"referrer\\\" content=\\\"strict-origin-when-cross-origin\\\">\\n+  <title>ADMxTV /AB &mdash; Admin Control Center</title>\\n+  <link rel=\\\"canonical\\\" href=\\\"https://admshub.github.io/IPTV/AB\\\">\\n+  <link rel=\\\"manifest\\\" href=\\\"../manifest.json\\\">\\n+  <link rel=\\\"icon\\\" type=\\\"image/png\\\" href=\\\"../assets/icon-512.png\\\">\\n+  <link rel=\\\"preconnect\\\" href=\\\"https://fonts.googleapis.com\\\" referrerpolicy=\\\"no-referrer\\\">\\n+  <link rel=\\\"preconnect\\\" href=\\\"https://fonts.gstatic.com\\\" crossorigin referrerpolicy=\\\"no-referrer\\\">\\n+  <link href=\\\"https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swa\n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/data/status.json",
           "status": "modified",
           "additions": 68,
           "deletions": 68,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-19T03:38:32.758Z\",\n+  \"generatedAt\": \"2026-12-19T08:21:04.828Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 100,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 175\n+      \"latencyMs\": 169\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 126\n+      \"latencyMs\": 141\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 332\n+      \"latencyMs\": 134\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 328\n+      \"latencyMs\": 138\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 142\n+      \"latencyMs\": 146\n     },\n     {\n@@ -50,5 +50,5 @@\n... [231 more lines]"
+          "patch": ""
         },
         {
           "path": "public/data/change-logs.json",
           "status": "modified",
           "additions": 430,
           "deletions": 283,
-          "patch": "@@ -1,8 +1,257 @@\n {\n-  \"generatedAt\": \"2026-12-19T03:38:38.654Z\",\n+  \"generatedAt\": \"2026-12-19T08:21:10.613Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"505801e92b92e23cc2d6d25493b54885f0c9ee03\",\n+      \"shortSha\": \"505801e\",\n+      \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-19T14:20:24+06:00\",\n+      \"message\": \"feat(streak): add watch streak integration and admin alerts\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/505801e92b92e23cc2d6d25493b54885f0c9ee03\",\n+      \"filesCount\": 34,\n+      \"totalAdditions\": 9990,\n+      \"totalDeletions\": 1997,\n+      \"files\": [\n+        {\n+          \"path\": \".env.example\",\n+          \"status\": \"added\",\n+          \"additions\": 4,\n+          \"deletions\": 0,\n+          \"patch\": \"@@ -8,5 +8,9 @@\\n #     * FIREBASE_SERVICE_ACCOUNT\\n #     * AD_POSTBACK_SECRET (for Cloudflare Worker / Firebase Cloud Functions S2S Postback)\\n+#     * TELEGRAM_BOT_TOKEN (for server-side Watch Streak & Admin alerts)\\n+#     * TELEGRAM_CHAT_ID (developer Telegram chat/channel ID for Admin alerts)\\n # FIREBASE_WEB_API_KEY=\\\"\\\"\\n # AD_POSTBACK_SECRET=\\\"\\\"\\n+# TELEGRAM_BOT_TOKEN=\\\"\\\"\\n+# TELEGRAM_CHAT_ID=\\\"\\\"\\n # GEMINI_API_KEY=\\\"\\\"\\n\"\n+        },\n+        {\n+          \"path\": \"app/src/main/assets/web/AB/index.html\",\n+          \"status\": \"added\",\n+          \"additions\": 776,\n+          \"deletions\": 0,\n+          \"patch\": \"@@ -0,0 +1,776 @@\\n+<!DOCTYPE html>\\n+<html lang=\\\"en\\\">\\n+<head>\\n+  <meta charset=\\\"UTF-8\\\">\\n+  <meta name=\\\"viewport\\\" content=\\\"width=device-width, initial-scale=1.0, viewport-fit=cover\\\">\\n+  <meta name=\\\"admxtv-depth\\\" content=\\\"1\\\">\\n+  <meta name=\\\"theme-color\\\" content=\\\"#050816\\\">\\n+  <meta name=\\\"referrer\\\" content=\\\"strict-origin-when-cross-origin\\\">\\n+  <title>ADMxTV /AB &mdash; Admin Control Center</title>\\n+  <link rel=\\\"canonical\\\" href=\\\"https://admshub.github.io/IPTV/AB\\\">\\n+  <link rel=\\\"manifest\\\" href=\\\"../manifest.json\\\">\\n+  <link rel=\\\"icon\\\" type=\\\"image/png\\\" href=\\\"../assets/icon-512.png\\\">\\n+  <link rel=\\\"preconnect\\\" href=\\\"https://fonts.googleapis.com\\\" referrerpolicy=\\\"no-referrer\\\">\\n+  <link rel=\\\"preconnect\\\" href=\\\"https://fonts.gstatic.com\\\" crossorigin referrerpolicy=\\\"no-referrer\\\">\\n+  <link href=\\\"https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swa\n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "public/data/status.json",
           "status": "modified",
           "additions": 68,
           "deletions": 68,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-19T03:38:32.758Z\",\n+  \"generatedAt\": \"2026-12-19T08:21:04.828Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 100,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 175\n+      \"latencyMs\": 169\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 126\n+      \"latencyMs\": 141\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 332\n+      \"latencyMs\": 134\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 328\n+      \"latencyMs\": 138\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 142\n+      \"latencyMs\": 146\n     },\n     {\n@@ -50,5 +50,5 @@\n... [231 more lines]"
+          "patch": ""
         }
       ]
     },
@@ -662,7 +784,7 @@
           "status": "modified",
           "additions": 1,
           "deletions": 1,
-          "patch": "@@ -5,4 +5,4 @@\n - **Upstream Origin:** [ADMsHUB/IPTV](https://github.com/ADMsHUB/IPTV)\n - **Default Branch:** `AB`\n-- **Last Attributed Commit:** `a6074fa564da39fe378d096898ead6b07202b962`\n+- **Last Attributed Commit:** `0da668c67789946078974db82015765db3e8b68c`\n - **Community Channel:** [💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️](https://t.me/s/ABWEBS)\n"
+          "patch": ""
         }
       ]
     },
@@ -682,168 +804,168 @@
           "status": "added",
           "additions": 4,
           "deletions": 0,
-          "patch": "@@ -8,5 +8,9 @@\n #     * FIREBASE_SERVICE_ACCOUNT\n #     * AD_POSTBACK_SECRET (for Cloudflare Worker / Firebase Cloud Functions S2S Postback)\n+#     * TELEGRAM_BOT_TOKEN (for server-side Watch Streak & Admin alerts)\n+#     * TELEGRAM_CHAT_ID (developer Telegram chat/channel ID for Admin alerts)\n # FIREBASE_WEB_API_KEY=\"\"\n # AD_POSTBACK_SECRET=\"\"\n+# TELEGRAM_BOT_TOKEN=\"\"\n+# TELEGRAM_CHAT_ID=\"\"\n # GEMINI_API_KEY=\"\"\n"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/AB/index.html",
           "status": "added",
           "additions": 776,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,776 @@\n+<!DOCTYPE html>\n+<html lang=\"en\">\n+<head>\n+  <meta charset=\"UTF-8\">\n+  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, viewport-fit=cover\">\n+  <meta name=\"admxtv-depth\" content=\"1\">\n+  <meta name=\"theme-color\" content=\"#050816\">\n+  <meta name=\"referrer\" content=\"strict-origin-when-cross-origin\">\n+  <title>ADMxTV /AB &mdash; Admin Control Center</title>\n+  <link rel=\"canonical\" href=\"https://admshub.github.io/IPTV/AB\">\n+  <link rel=\"manifest\" href=\"../manifest.json\">\n+  <link rel=\"icon\" type=\"image/png\" href=\"../assets/icon-512.png\">\n+  <link rel=\"preconnect\" href=\"https://fonts.googleapis.com\" referrerpolicy=\"no-referrer\">\n+  <link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin referrerpolicy=\"no-referrer\">\n+  <link href=\"https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap\" rel=\"stylesheet\" referrerpolicy=\"no-referrer\">\n+  <link href=\"https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css\" rel=\"stylesheet\" referrerpolicy=\"no-referrer\">\n+  <style>\n+    :root {\n+      --bg: #050816;\n+      --surface: #0b112b;\n+      --card: #121a3d;\n+      --border: #28376e;\n+      --violet: #8b5cf6;\n+      --cyan: #22d3ee;\n+      --emerald: #16c784;\n+      --amber: #f59e0b;\n+      --gold: #ffd700;\n+      --crimson: #ef4444;\n+      --text: #f8fafc;\n+      --muted: #94a3b8;\n+    }\n+    * { box-sizing: border-box; }\n+    body {\n+      margin: 0;\n+      min-height: 100vh;\n+      background: radial-gradient(circle at top right, rgba(139,92,246,0.16), transparent 40%), var(--bg);\n+      color: var(--text);\n+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;\n+    }\n+    .ab-topbar {\n+      display: flex;\n... [736 more lines]"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/ADsWEB/index.html",
           "status": "modified",
           "additions": 9,
           "deletions": 1,
-          "patch": "@@ -1128,5 +1128,6 @@\n \n     function isGlobalPassActive() {\n-      return Number(state.passExpiresAtMs) > Date.now();\n+      const streakActive = Boolean(window.ADMxTVStreak && typeof window.ADMxTVStreak.isAdFreeActive === 'function' && window.ADMxTVStreak.isAdFreeActive());\n+      return Number(state.passExpiresAtMs) > Date.now() || streakActive;\n     }\n \n@@ -1438,4 +1439,7 @@\n         }\n       }\n+      if (window.ADMxTVStreak && typeof window.ADMxTVStreak.syncAdsWebUnlockExpiry === 'function') {\n+        window.ADMxTVStreak.syncAdsWebUnlockExpiry(expiresAtMs);\n+      }\n       attachFirestoreListener(ymid);\n       renderAllUi();\n@@ -3931,7 +3935,11 @@\n     refreshSdkHealth();\n     addConsoleLog('BOOT', 'ADsWEB Sandbox ready with Strict 3rd-Party Privacy Guard (no 3P cookies, no referrers, no Client Hints, no auto 3P requests on boot).', 'success');\n+    window.addEventListener('admxtv:adfree-change', () => {\n+      renderAllUi();\n+    });\n     maybeStartVastOnChannel(getActiveChannel(), 'initial_channel_start');\n   })();\n </script>\n+<script src=\"../streak-client.js?v=1.0.0\"></script>\n </body>\n </html>\n"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/WEB/index.html",
           "status": "added",
           "additions": 1,
           "deletions": 0,
-          "patch": "@@ -904,4 +904,5 @@\n \n <script src=\"../app.js?v=1.1.42\"></script>\n+<script src=\"../streak-client.js?v=1.0.0\"></script>\n </body>\n </html>\n"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/data/stream-status.json",
           "status": "modified",
           "additions": 995,
           "deletions": 995,
-          "patch": "@@ -1,9 +1,9 @@\n {\n-  \"generatedAt\": \"2026-12-19T07:40:31.832Z\",\n+  \"generatedAt\": \"2026-12-19T01:56:56.442Z\",\n   \"summary\": {\n     \"total\": 420,\n-    \"live\": 232,\n-    \"offline\": 188,\n-    \"maintenance\": 0\n+    \"live\": 238,\n+    \"offline\": 181,\n+    \"maintenance\": 1\n   },\n   \"channels\": {\n@@ -11,60 +11,54 @@\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 516,\n-      \"checkedAt\": \"2026-12-19T07:40:13.914Z\"\n+      \"latencyMs\": 839,\n+      \"checkedAt\": \"2026-12-19T01:56:36.006Z\"\n     },\n     \"https://tencent-cdn.tapmad.com/v1/01a14ab8af8915fc600b1e3e9683f0/01a14ab953dd1ea540a81c2b41b75f/main.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 512,\n-      \"checkedAt\": \"2026-12-19T07:40:13.912Z\"\n+      \"latencyMs\": 840,\n+      \"checkedAt\": \"2026-12-19T01:56:36.005Z\"\n     },\n     \"https://multiregion-asia-cdn.tapmad.com/v1/01a1548c4faf15fc600b1e3e968408/01a1548c7fde1ea557841e1612cf76/main.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 305,\n-      \"checkedAt\": \"2026-12-19T07:40:13.923Z\"\n-    },\n-    \"https://multiregion-asia-cdn.tapmad.com/v1/01a154de56151ea540a81c2b41b77a/01a154de85c41567ee931e109fa5a5/main.m3u8\": {\n-      \"status\": \"live\",\n-      \"code\": 403,\n-      \"latencyMs\": 304,\n-      \"checkedAt\": \"2026-12-19T07:40:13.919Z\"\n+      \"latencyMs\": 713,\n... [3485 more lines]"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/index.html",
           "status": "added",
           "additions": 1,
           "deletions": 0,
-          "patch": "@@ -526,4 +526,5 @@\n   })();\n </script>\n+<script src=\"streak-client.js?v=1.0.0\"></script>\n </body>\n </html>\n"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/streak-client.js",
           "status": "added",
           "additions": 898,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,898 @@\n+/* ADMxTV / Livefy IPTV — Daily Watch Streak & Ad-Free Entitlement Client (Zero Mock Data) */\n+(function () {\n+  'use strict';\n+\n+  const FIRESTORE_DATABASE_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';\n+  const DEFAULT_API_BASE = 'https://asia-southeast1-gen-lang-client-0569752142.cloudfunctions.net/streakApi';\n+  const ADMIN_EMAIL = 'hotgirlbybbc@gmail.com';\n+  const STORAGE_LOCAL_KEY = 'admxtv_streak_guest_timer_v1';\n+  const STORAGE_AD_UNLOCK_KEY = 'admxtv_adsweb_unlock_exp_ms_v1';\n+\n+  const DEFAULT_CONFIG = {\n+    enabled: true,\n+    minSessionSeconds: 300,\n+    timezonePolicy: 'UTC',\n+    freezeEnabled: true,\n+    weeklyFreezeLimit: 1,\n+    defaultClaimMode: 'manual',\n+    maxStackedHours: 0,\n+    milestones: [\n+      { day: 1, bonusMinutes: 15, label: '15 Min Ad-Free', enabled: true },\n+      { day: 3, bonusMinutes: 60, label: '1 Hour Ad-Free', enabled: true },\n+      { day: 7, bonusMinutes: 360, label: '6 Hours Ad-Free', enabled: true },\n+      { day: 14, bonusMinutes: 720, label: '12 Hours Ad-Free', enabled: true },\n+      { day: 30, bonusMinutes: 1440, label: '24 Hours Ad-Free', enabled: true },\n+      { day: 60, bonusMinutes: 2880, label: '48 Hours Ad-Free', enabled: true },\n+      { day: 100, bonusMinutes: 4320, label: '72 Hours Ad-Free', enabled: true }\n+    ]\n+  };\n+\n+  function getRootPrefix() {\n+    const meta = document.querySelector('meta[name=\"admxtv-depth\"]');\n+    const depth = meta ? parseInt(meta.getAttribute('content') || '0', 10) : 0;\n+    return depth > 0 ? '../'.repeat(depth) : '';\n+  }\n+\n+  function detectPlatform() {\n+    const ua = navigator.userAgent || '';\n+    if (/Electron/i.test(ua)) {\n+      if (/Win/i.test(ua)) return 'windows';\n+      if (/Mac/i.test(ua)) return 'macos';\n+      return 'linux';\n... [858 more lines]"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/streak-ui.css",
           "status": "added",
           "additions": 464,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,464 @@\n+/* ADMxTV Daily Watch Streak & Ad-Free Pass — Sci-Fi Dark Theme */\n+:root {\n+  --stk-bg: #050816;\n+  --stk-surface: #0b112b;\n+  --stk-card: #121a3d;\n+  --stk-border: #28376e;\n+  --stk-violet: #8b5cf6;\n+  --stk-cyan: #22d3ee;\n+  --stk-emerald: #16c784;\n+  --stk-amber: #f59e0b;\n+  --stk-gold: #ffd700;\n+  --stk-crimson: #ef4444;\n+  --stk-text: #f8fafc;\n+  --stk-muted: #94a3b8;\n+  --stk-dim: #64748b;\n+}\n+\n+.stk-fab {\n+  position: fixed;\n+  right: 16px;\n+  bottom: 18px;\n+  z-index: 9400;\n+  display: inline-flex;\n+  align-items: center;\n+  gap: 8px;\n+  min-height: 48px;\n+  padding: 8px 16px;\n+  border-radius: 999px;\n+  border: 1px solid rgba(245, 158, 11, 0.48);\n+  background: linear-gradient(135deg, rgba(18, 26, 61, 0.96), rgba(11, 17, 43, 0.96));\n+  color: var(--stk-text);\n+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;\n+  font-size: 13px;\n+  font-weight: 700;\n+  cursor: pointer;\n+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), 0 0 18px rgba(245, 158, 11, 0.16);\n+  backdrop-filter: blur(12px);\n+  transition: transform 0.18s ease, border-color 0.18s ease;\n+}\n+.stk-fab:hover {\n+  transform: translateY(-2px);\n... [424 more lines]"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/sw.js",
           "status": "modified",
           "additions": 4,
           "deletions": 1,
-          "patch": "@@ -1,5 +1,5 @@\n 'use strict';\n \n-const CACHE_VERSION = 'v1.1.55-admxtv';\n+const CACHE_VERSION = 'v1.1.56-admxtv';\n const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;\n const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;\n@@ -19,4 +19,7 @@ const CORE_ASSETS = [\n   toScopedUrl('portal.css'),\n   toScopedUrl('portal.js'),\n+  toScopedUrl('streak-ui.css'),\n+  toScopedUrl('streak-client.js'),\n+  toScopedUrl('AB/'),\n   toScopedUrl('APPs/'),\n   toScopedUrl('APPs/V/'),\n"
+          "patch": ""
         },
         {
           "path": "app/src/main/java/com/example/MainActivity.kt",
           "status": "modified",
           "additions": 144,
           "deletions": 2,
-          "patch": "@@ -37,4 +37,5 @@ import androidx.compose.material.icons.Icons\n import androidx.compose.material.icons.filled.AddCircleOutline\n import androidx.compose.material.icons.filled.Bedtime\n+import androidx.compose.material.icons.filled.LocalFireDepartment\n import androidx.compose.material.icons.filled.Public\n import androidx.compose.material.icons.filled.Tv\n@@ -122,9 +123,16 @@ import com.example.ui.theme.ObsidianBg\n import com.example.ui.theme.TextMuted\n import com.example.ui.theme.ADMxTVTheme\n+import com.example.data.WatchStreakRepository\n+import com.example.ui.components.AdminConsoleDialog\n+import com.example.ui.components.GuestStreakPromptDialog\n+import com.example.ui.components.WatchStreakModal\n+import com.example.ui.theme.AmberGold\n import com.google.firebase.Firebase\n import com.google.firebase.FirebaseApp\n import com.google.firebase.auth.FirebaseUser\n import com.google.firebase.auth.auth\n+import kotlinx.coroutines.delay\n import kotlinx.coroutines.flow.flowOf\n+import kotlinx.coroutines.launch\n \n class MainActivity : ComponentActivity() {\n@@ -321,8 +329,43 @@ private fun ADMxTVMainScreen(\n     val context = LocalContext.current\n     val lifecycleOwner = LocalLifecycleOwner.current\n+    val scope = rememberCoroutineScope()\n     val snackbarHostState = remember { SnackbarHostState() }\n     var pendingReminderPair by remember { mutableStateOf<Pair<Channel, EpgProgram>?>(null) }\n     var pendingNotifyToggleChannel by remember { mutableStateOf<Channel?>(null) }\n \n+    val streakRepo = remember(context) { WatchStreakRepository(context) }\n+    val streakUiState by streakRepo.state.collectAsStateWithLifecycle()\n+    var isStreakModalOpen by remember { mutableStateOf(false) }\n+    var isAdminConsoleOpen by remember { mutableStateOf(false) }\n+    var isGuestPromptOpen by remember { mutableStateOf(false) }\n+    var isAppForeground by remember { mutableStateOf(true) }\n+\n+    val activeFirebaseUser = remember(isSignedIn, userEmail) {\n+        if (FirebaseApp.getApps(context).isNotEmpty()) Firebase.auth.currentUser else null\n+    }\n+\n... [156 more lines]"
+          "patch": ""
         },
         {
           "path": "app/src/main/java/com/example/data/WatchStreakRepository.kt",
           "status": "added",
           "additions": 509,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,509 @@\n+package com.example.data\n+\n+import android.content.Context\n+import com.example.model.AdFreeEntitlementState\n+import com.example.model.AdminNotificationItem\n+import com.example.model.AdminStreakUserSummary\n+import com.example.model.RewardHistoryItem\n+import com.example.model.StreakConfig\n+import com.example.model.StreakHistoryItem\n+import com.example.model.StreakMilestone\n+import com.example.model.StreakNotificationItem\n+import com.example.model.StreakUiState\n+import com.example.model.UserStreakState\n+import com.google.firebase.FirebaseApp\n+import com.google.firebase.auth.FirebaseUser\n+import com.google.firebase.firestore.FieldValue\n+import com.google.firebase.firestore.FirebaseFirestore\n+import com.google.firebase.firestore.ListenerRegistration\n+import com.google.firebase.firestore.Query\n+import kotlinx.coroutines.CancellationException\n+import kotlinx.coroutines.Dispatchers\n+import kotlinx.coroutines.flow.MutableStateFlow\n+import kotlinx.coroutines.flow.StateFlow\n+import kotlinx.coroutines.flow.asStateFlow\n+import kotlinx.coroutines.flow.update\n+import kotlinx.coroutines.tasks.await\n+import kotlinx.coroutines.withContext\n+import okhttp3.MediaType.Companion.toMediaType\n+import okhttp3.OkHttpClient\n+import okhttp3.Request\n+import okhttp3.RequestBody.Companion.toRequestBody\n+import org.json.JSONArray\n+import org.json.JSONObject\n+import java.text.SimpleDateFormat\n+import java.util.Date\n+import java.util.Locale\n+import java.util.TimeZone\n+import java.util.concurrent.TimeUnit\n+\n+private const val ADMIN_EMAIL = \"hotgirlbybbc@gmail.com\"\n+private const val DEFAULT_STREAK_API = \"https://asia-southeast1-gen-lang-client-0569752142.cloudfunctions.net/streakApi\"\n... [469 more lines]"
+          "patch": ""
         },
         {
           "path": "app/src/main/java/com/example/model/StreakModels.kt",
           "status": "added",
           "additions": 117,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,117 @@\n+package com.example.model\n+\n+data class StreakMilestone(\n+    val day: Int = 1,\n+    val bonusMinutes: Int = 15,\n+    val label: String = \"15 Min Ad-Free\",\n+    val enabled: Boolean = true\n+)\n+\n+data class StreakConfig(\n+    val enabled: Boolean = true,\n+    val minSessionSeconds: Int = 300,\n+    val timezonePolicy: String = \"UTC\",\n+    val freezeEnabled: Boolean = true,\n+    val weeklyFreezeLimit: Int = 1,\n+    val defaultClaimMode: String = \"manual\",\n+    val maxStackedHours: Int = 0,\n+    val milestones: List<StreakMilestone> = DEFAULT_MILESTONES\n+) {\n+    companion object {\n+        val DEFAULT_MILESTONES = listOf(\n+            StreakMilestone(1, 15, \"15 Min Ad-Free\", true),\n+            StreakMilestone(3, 60, \"1 Hour Ad-Free\", true),\n+            StreakMilestone(7, 360, \"6 Hours Ad-Free\", true),\n+            StreakMilestone(14, 720, \"12 Hours Ad-Free\", true),\n+            StreakMilestone(30, 1440, \"24 Hours Ad-Free\", true),\n+            StreakMilestone(60, 2880, \"48 Hours Ad-Free\", true),\n+            StreakMilestone(100, 4320, \"72 Hours Ad-Free\", true)\n+        )\n+    }\n+}\n+\n+data class UserStreakState(\n+    val currentStreak: Int = 0,\n+    val longestStreak: Int = 0,\n+    val totalActiveDays: Int = 0,\n+    val lastCheckInDate: String = \"\",\n+    val freezeAvailable: Int = 1,\n+    val freezeWeekKey: String = \"\",\n+    val freezesUsedThisWeek: Int = 0,\n+    val lastFreezeDate: String = \"\",\n... [77 more lines]"
+          "patch": ""
         },
         {
           "path": "app/src/main/java/com/example/ui/components/AdminConsoleDialog.kt",
           "status": "added",
           "additions": 237,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,237 @@\n+package com.example.ui.components\n+\n+import androidx.compose.foundation.BorderStroke\n+import androidx.compose.foundation.background\n+import androidx.compose.foundation.layout.Arrangement\n+import androidx.compose.foundation.layout.Column\n+import androidx.compose.foundation.layout.Row\n+import androidx.compose.foundation.layout.Spacer\n+import androidx.compose.foundation.layout.fillMaxWidth\n+import androidx.compose.foundation.layout.height\n+import androidx.compose.foundation.layout.heightIn\n+import androidx.compose.foundation.layout.padding\n+import androidx.compose.foundation.layout.width\n+import androidx.compose.foundation.rememberScrollState\n+import androidx.compose.foundation.shape.RoundedCornerShape\n+import androidx.compose.foundation.verticalScroll\n+import androidx.compose.material.icons.Icons\n+import androidx.compose.material.icons.filled.AdminPanelSettings\n+import androidx.compose.material.icons.filled.Close\n+import androidx.compose.material.icons.filled.Refresh\n+import androidx.compose.material3.Button\n+import androidx.compose.material3.ButtonDefaults\n+import androidx.compose.material3.Icon\n+import androidx.compose.material3.IconButton\n+import androidx.compose.material3.MaterialTheme\n+import androidx.compose.material3.OutlinedButton\n+import androidx.compose.material3.OutlinedTextField\n+import androidx.compose.material3.Surface\n+import androidx.compose.material3.Switch\n+import androidx.compose.material3.Text\n+import androidx.compose.runtime.Composable\n+import androidx.compose.runtime.getValue\n+import androidx.compose.runtime.mutableStateOf\n+import androidx.compose.runtime.remember\n+import androidx.compose.runtime.setValue\n+import androidx.compose.ui.Alignment\n+import androidx.compose.ui.Modifier\n+import androidx.compose.ui.graphics.Color\n+import androidx.compose.ui.platform.testTag\n+import androidx.compose.ui.text.font.FontWeight\n+import androidx.compose.ui.unit.dp\n... [197 more lines]"
+          "patch": ""
         },
         {
           "path": "app/src/main/java/com/example/ui/components/WatchStreakModal.kt",
           "status": "added",
           "additions": 500,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,500 @@\n+package com.example.ui.components\n+\n+import androidx.compose.foundation.BorderStroke\n+import androidx.compose.foundation.background\n+import androidx.compose.foundation.layout.Arrangement\n+import androidx.compose.foundation.layout.Box\n+import androidx.compose.foundation.layout.Column\n+import androidx.compose.foundation.layout.Row\n+import androidx.compose.foundation.layout.Spacer\n+import androidx.compose.foundation.layout.fillMaxWidth\n+import androidx.compose.foundation.layout.height\n+import androidx.compose.foundation.layout.heightIn\n+import androidx.compose.foundation.layout.padding\n+import androidx.compose.foundation.layout.size\n+import androidx.compose.foundation.layout.width\n+import androidx.compose.foundation.rememberScrollState\n+import androidx.compose.foundation.shape.CircleShape\n+import androidx.compose.foundation.shape.RoundedCornerShape\n+import androidx.compose.foundation.verticalScroll\n+import androidx.compose.material.icons.Icons\n+import androidx.compose.material.icons.filled.AdminPanelSettings\n+import androidx.compose.material.icons.filled.Close\n+import androidx.compose.material.icons.filled.LocalFireDepartment\n+import androidx.compose.material.icons.filled.Shield\n+import androidx.compose.material3.Button\n+import androidx.compose.material3.ButtonDefaults\n+import androidx.compose.material3.Icon\n+import androidx.compose.material3.IconButton\n+import androidx.compose.material3.LinearProgressIndicator\n+import androidx.compose.material3.MaterialTheme\n+import androidx.compose.material3.OutlinedButton\n+import androidx.compose.material3.Surface\n+import androidx.compose.material3.Text\n+import androidx.compose.runtime.Composable\n+import androidx.compose.ui.Alignment\n+import androidx.compose.ui.Modifier\n+import androidx.compose.ui.draw.clip\n+import androidx.compose.ui.graphics.Color\n+import androidx.compose.ui.platform.testTag\n+import androidx.compose.ui.text.font.FontWeight\n+import androidx.compose.ui.text.style.TextAlign\n... [460 more lines]"
+          "patch": ""
         },
         {
           "path": "desktop/main.js",
           "status": "modified",
           "additions": 34,
           "deletions": 1,
-          "patch": "@@ -318,4 +318,9 @@ function createMenu() {\n           click: () => checkGitHubReleaseUpdate(true)\n         },\n+        {\n+          label: 'Developer Admin Console (/AB)',\n+          accelerator: 'CmdOrCtrl+Shift+A',\n+          click: () => openAdminWindow()\n+        },\n         { type: 'separator' },\n         isMac ? { role: 'close' } : { role: 'quit' }\n@@ -420,5 +425,9 @@ async function createWindow() {\n   });\n \n-  await mainWindow.loadURL(`http://localhost:${port}/WEB/index.html`);\n+  const startAdminMode = process.argv.includes('--admin');\n+  const startUrl = startAdminMode\n+    ? `http://localhost:${port}/AB/index.html`\n+    : `http://localhost:${port}/WEB/index.html`;\n+  await mainWindow.loadURL(startUrl);\n \n   mainWindow.on('closed', () => {\n@@ -431,4 +440,28 @@ async function createWindow() {\n }\n \n+function openAdminWindow() {\n+  if (!staticServer) return;\n+  const addr = staticServer.address();\n+  const port = addr && typeof addr === 'object' ? addr.port : null;\n+  if (!port) return;\n+  const adminWin = new BrowserWindow({\n+    width: 1240,\n+    height: 820,\n+    minWidth: 420,\n+    minHeight: 560,\n+    title: 'ADMxTV /AB Admin Control Center',\n+    backgroundColor: '#050816',\n+    autoHideMenuBar: true,\n+    icon: path.join(__dirname, 'assets', 'icon.png'),\n+    webPreferences: {\n+      preload: path.join(__dirname, 'preload.js'),\n+      contextIsolation: true,\n+      nodeIntegration: false,\n... [9 more lines]"
+          "patch": ""
         },
         {
           "path": "docs/STREAK_DEPLOYMENT.md",
           "status": "added",
           "additions": 38,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,38 @@\n+# Daily Watch Streak & Ad-Free Reward System — Deployment & Rollback Runbook\n+\n+## 1. Required GitHub Actions / Firebase Secrets\n+Set these strictly in **GitHub Repository → Settings → Secrets and variables → Actions** and/or **Firebase Functions Secrets** (never commit values to git):\n+\n+- `FIREBASE_SERVICE_ACCOUNT` — Service account JSON with Firestore Rules, Hosting, and Cloud Functions deploy permissions.\n+- `FIREBASE_WEB_API_KEY` — Firebase Web API key (for Hosting runtime injection).\n+- `TELEGRAM_BOT_TOKEN` — Bot token from `@BotFather` for server-side admin alerts.\n+- `TELEGRAM_CHAT_ID` — Developer Telegram chat/channel ID receiving alerts.\n+\n+## 2. Deploy Cloud Functions\n+```bash\n+cd functions\n+npm install\n+npm test\n+firebase functions:secrets:set TELEGRAM_BOT_TOKEN\n+firebase functions:secrets:set TELEGRAM_CHAT_ID\n+firebase deploy --project gen-lang-client-0569752142 --only functions:streakApi\n+```\n+\n+After deploying, note the HTTPS function URL printed by Firebase CLI (typically `https://asia-southeast1-gen-lang-client-0569752142.cloudfunctions.net/streakApi`). Clients automatically target this URL and can also override it via runtime config `streakApiUrl`.\n+\n+## 3. Deploy Firestore Security Rules & Hosting\n+```bash\n+firebase deploy --project gen-lang-client-0569752142 --only firestore:rules,hosting\n+```\n+Note: Admin Dashboard is hosted at `/AB` (`https://admshub.github.io/IPTV/AB` on GitHub Pages and `https://livefyiptv.web.app/AB` on Firebase Hosting).\n+\n+## 4. Bootstrap Additional Admins (Optional)\n+The verified email `hotgirlbybbc@gmail.com` (`email_verified == true`) is bootstrapped as owner admin. To authorize additional developer UIDs, create `/admins/{uid}` in Firestore Console with:\n+```json\n+{ \"userId\": \"<uid>\", \"email\": \"<email>\", \"role\": \"admin\", \"createdAt\": \"<server timestamp>\" }\n+```\n+\n+## 5. Emergency Kill-Switch & Rollback\n+1. **Instant Pause (Zero Data Loss):** Open `/AB` → Rules & Milestones → toggle **Enable Watch Streak System** OFF. This immediately blocks new check-ins and rewards while leaving all existing accounts, Favorites, `/WEB/`, and ADsWEB intact.\n+2. **Rules Rollback:** Re-deploy previous `firestore.rules` release from Firebase Console → Firestore → Rules → History.\n+3. **Functions Rollback:** Re-deploy the previous git tag with `firebase deploy --only functions:streakApi`.\n"
+          "patch": ""
         },
         {
           "path": "firebase-blueprint.json",
           "status": "added",
           "additions": 247,
           "deletions": 0,
-          "patch": "@@ -406,4 +406,191 @@\n         \"updatedAt\"\n       ]\n+    },\n+    \"AdminRecord\": {\n+      \"title\": \"AdminRecord\",\n+      \"description\": \"Allowlist record granting Developer Admin access to /AB and Android/PC Admin Console.\",\n+      \"type\": \"object\",\n+      \"properties\": {\n+        \"userId\": { \"type\": \"string\", \"description\": \"Firebase Auth UID of the administrator.\" },\n+        \"email\": { \"type\": \"string\", \"description\": \"Verified email address of the administrator.\" },\n+        \"role\": { \"type\": \"string\", \"enum\": [\"owner\", \"admin\"], \"description\": \"Administrator role tier.\" },\n+        \"createdAt\": { \"type\": \"string\", \"format\": \"date-time\", \"description\": \"Server timestamp when granted.\" }\n+      },\n+      \"required\": [\"userId\", \"email\", \"role\", \"createdAt\"]\n+    },\n+    \"StreakSystemConfig\": {\n+      \"title\": \"StreakSystemConfig\",\n+      \"description\": \"Remote configuration governing the Daily Watch Streak & Ad-Free Reward System.\",\n+      \"type\": \"object\",\n+      \"properties\": {\n+        \"enabled\": { \"type\": \"boolean\", \"description\": \"Master kill-switch for check-ins and rewards.\" },\n+        \"minSessionSeconds\": { \"type\": \"integer\", \"description\": \"Required foreground active seconds per UTC day (default 300).\" },\n+        \"timezonePolicy\": { \"type\": \"string\", \"enum\": [\"UTC\"], \"description\": \"Calendar day evaluation policy.\" },\n+        \"freezeEnabled\": { \"type\": \"boolean\", \"description\": \"Whether weekly streak freezes are active.\" },\n+        \"weeklyFreezeLimit\": { \"type\": \"integer\", \"description\": \"Maximum streak freezes granted per ISO UTC week.\" },\n+        \"defaultClaimMode\": { \"type\": \"string\", \"enum\": [\"auto\", \"manual\"], \"description\": \"Default milestone reward claim mode.\" },\n+        \"maxStackedHours\": { \"type\": \"integer\", \"description\": \"Optional maximum cap for stacked ad-free hours (0 = uncapped).\" },\n+        \"milestones\": { \"type\": \"array\", \"description\": \"Ordered array of milestone tier objects { day, bonusMinutes, label, enabled }.\" },\n+        \"updatedBy\": { \"type\": \"string\", \"description\": \"Admin UID or email that last edited config.\" },\n+        \"updatedAt\": { \"type\": \"string\", \"format\": \"date-time\", \"description\": \"Server timestamp of latest config change.\" }\n+      },\n+      \"required\": [\n+        \"enabled\",\n+        \"minSessionSeconds\",\n+        \"timezonePolicy\",\n+        \"freezeEnabled\",\n+        \"weeklyFreezeLimit\",\n+        \"defaul\n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "firebase.json",
           "status": "added",
           "additions": 25,
           "deletions": 0,
-          "patch": "@@ -134,4 +134,16 @@\n         \"destination\": \"/DMCA/index.html\"\n       },\n+      {\n+        \"source\": \"/AB\",\n+        \"destination\": \"/AB/index.html\"\n+      },\n+      {\n+        \"source\": \"/AB/**\",\n+        \"destination\": \"/AB/index.html\"\n+      },\n+      {\n+        \"source\": \"/ab\",\n+        \"destination\": \"/AB/index.html\"\n+      },\n       {\n         \"source\": \"**\",\n@@ -140,4 +152,17 @@\n     ]\n   },\n+  \"functions\": [\n+    {\n+      \"source\": \"functions\",\n+      \"codebase\": \"default\",\n+      \"ignore\": [\n+        \"node_modules\",\n+        \".git\",\n+        \"firebase-debug.log\",\n+        \"firebase-debug.*.log\",\n+        \"*.local\"\n+      ]\n+    }\n+  ],\n   \"emulators\": {\n     \"firestore\": {\n"
+          "patch": ""
         },
         {
           "path": "firestore.rules",
           "status": "added",
           "additions": 153,
           "deletions": 0,
-          "patch": "@@ -565,4 +565,157 @@ service cloud.firestore {\n       allow delete: if false;\n     }\n+\n+    // --- Watch Streak, Ad-Free Entitlement & /AB Admin Rules ---\n+\n+    function isAdmin() {\n+      return isSignedIn() && (\n+        (request.auth.token.email == 'hotgirlbybbc@gmail.com' &&\n+          request.auth.token.email_verified == true) ||\n+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))\n+      );\n+    }\n+\n+    function isValidUtcDateId(id) {\n+      return id is string && id.size() == 10 && id.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');\n+    }\n+\n+    function isValidStreakConfig(data) {\n+      return data.keys().hasAll([\n+               'enabled', 'minSessionSeconds', 'timezonePolicy',\n+               'freezeEnabled', 'weeklyFreezeLimit', 'defaultClaimMode',\n+               'maxStackedHours', 'milestones', 'updatedBy', 'updatedAt'\n+             ]) &&\n+             data.keys().hasOnly([\n+               'enabled', 'minSessionSeconds', 'timezonePolicy',\n+               'freezeEnabled', 'weeklyFreezeLimit', 'defaultClaimMode',\n+               'maxStackedHours', 'milestones', 'updatedBy', 'updatedAt'\n+             ]) &&\n+             data.enabled is bool &&\n+             data.minSessionSeconds is int &&\n+             data.minSessionSeconds >= 30 &&\n+             data.minSessionSeconds <= 3600 &&\n+             data.timezonePolicy is string &&\n+             data.timezonePolicy == 'UTC' &&\n+             data.freezeEnabled is bool &&\n+             data.weeklyFreezeLimit is int &&\n+             data.weeklyFreezeLimit >= 0 &&\n+             data.weeklyFreezeLimit <= 3 &&\n+             data.defaultClaimMode is string &&\n+             data.defaultClaimMode in ['auto', 'manual'] &&\n+             data.maxStackedHours is int &&\n... [117 more lines]"
+          "patch": ""
         },
         {
           "path": "firestore.test.js",
           "status": "added",
           "additions": 103,
           "deletions": 0,
-          "patch": "@@ -783,2 +783,105 @@ test(\"Ad unlocks enforce ymid document ID format, non-listing, immutable unlocke\n });\n \n+test(\"Watch Streak: owner can read own streak/history/rewards/entitlement and toggle claim mode only; cannot manipulate counters or forge rewards\", async () => {\n+  const past = new Date(Date.now() - 5000);\n+  await testEnv.withSecurityRulesDisabled(async (ctx) => {\n+    const adminFs = ctx.firestore();\n+    await adminFs.collection(\"users\").doc(ALICE_UID).collection(\"engagement\").doc(\"streak\").set({\n+      currentStreak: 3,\n+      longestStreak: 5,\n+      totalActiveDays: 7,\n+      lastCheckInDate: \"2026-12-18\",\n+      freezeAvailable: 1,\n+      freezeWeekKey: \"2026-W51\",\n+      freezesUsedThisWeek: 0,\n+      lastFreezeDate: \"\",\n+      preferredClaimMode: \"manual\",\n+      timezonePolicy: \"UTC\",\n+      status: \"active\",\n+      createdAt: past,\n+      updatedAt: past,\n+    });\n+    await adminFs.collection(\"users\").doc(ALICE_UID).collection(\"entitlements\").doc(\"adFree\").set({\n+      isActive: true,\n+      expiresAtMs: Date.now() + 3600000,\n+      totalBonusMinutesGranted: 60,\n+      lastRewardId: \"rw_20261218_d3\",\n+      source: \"watch_streak\",\n+      updatedAt: past,\n+    });\n+    await adminFs.collection(\"users\").doc(ALICE_UID).collection(\"notifications\").doc(\"n_1\").set({\n+      type: \"check_in\",\n+      title: \"Day 3 Verified\",\n+      message: \"Verified UTC check-in\",\n+      read: false,\n+      createdAt: past,\n+    });\n+  });\n+\n+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();\n+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();\n+  const aliceStreakRef = aliceDb.collection(\"users\").doc(ALICE_UID).collection(\"engagement\").doc(\"streak\");\n... [65 more lines]"
+          "patch": ""
         },
         {
           "path": "functions/index.js",
           "status": "added",
           "additions": 780,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,780 @@\n+'use strict';\n+\n+const crypto = require('node:crypto');\n+const admin = require('firebase-admin');\n+const { getFirestore, FieldValue } = require('firebase-admin/firestore');\n+const { onRequest } = require('firebase-functions/v2/https');\n+const {\n+  DEFAULT_STREAK_CONFIG,\n+  toUtcDateKey,\n+  normalizeConfig,\n+  validateConfigInput,\n+  calculateStackedExpiration,\n+  calculateRevokedExpiration,\n+  evaluateCheckInTransition,\n+  sanitizePlatform\n+} = require('./streakLogic');\n+const { sendTelegramAlert } = require('./telegram');\n+\n+const FIRESTORE_DB_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';\n+const BOOTSTRAP_ADMIN_EMAIL = 'hotgirlbybbc@gmail.com';\n+const MAX_HEARTBEAT_STEP_SECONDS = 90;\n+const RATE_LIMIT_WINDOW_MS = 60000;\n+const MAX_SESSIONS_PER_MINUTE = 6;\n+\n+const ALLOWED_ORIGINS = [\n+  'https://admshub.github.io',\n+  'https://livefyiptv.web.app',\n+  'https://livefyiptv.firebaseapp.com',\n+  'http://localhost',\n+  'http://127.0.0.1'\n+];\n+\n+if (!admin.apps.length) {\n+  admin.initializeApp();\n+}\n+\n+const db = getFirestore(admin.app(), FIRESTORE_DB_ID);\n+\n+function applyCors(req, res) {\n+  const origin = String(req.headers.origin || '');\n+  const isAllowed = ALLOWED_ORIGINS.some((prefix) => origin === prefix || origin.startsWith(`${prefix}:`));\n... [740 more lines]"
+          "patch": ""
         },
         {
           "path": "functions/package.json",
           "status": "added",
           "additions": 17,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,17 @@\n+{\n+  \"name\": \"livefy-iptv-streak-functions\",\n+  \"version\": \"1.0.0\",\n+  \"description\": \"Trusted Firebase Cloud Functions for Daily Watch Streak, Ad-Free Entitlement stacking, /AB Admin Controls, and Telegram Alerts.\",\n+  \"main\": \"index.js\",\n+  \"engines\": {\n+    \"node\": \"20\"\n+  },\n+  \"scripts\": {\n+    \"test\": \"node --test streakLogic.test.js\",\n+    \"lint\": \"node --check index.js && node --check streakLogic.js && node --check telegram.js\"\n+  },\n+  \"dependencies\": {\n+    \"firebase-admin\": \"^12.6.0\",\n+    \"firebase-functions\": \"^6.0.1\"\n+  }\n+}\n"
+          "patch": ""
         },
         {
           "path": "functions/streakLogic.js",
           "status": "added",
           "additions": 309,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,309 @@\n+'use strict';\n+\n+const DEFAULT_MILESTONES = [\n+  { day: 1, bonusMinutes: 15, label: '15 Min Ad-Free', enabled: true },\n+  { day: 3, bonusMinutes: 60, label: '1 Hour Ad-Free', enabled: true },\n+  { day: 7, bonusMinutes: 360, label: '6 Hours Ad-Free', enabled: true },\n+  { day: 14, bonusMinutes: 720, label: '12 Hours Ad-Free', enabled: true },\n+  { day: 30, bonusMinutes: 1440, label: '24 Hours Ad-Free', enabled: true },\n+  { day: 60, bonusMinutes: 2880, label: '48 Hours Ad-Free', enabled: true },\n+  { day: 100, bonusMinutes: 4320, label: '72 Hours Ad-Free', enabled: true }\n+];\n+\n+const DEFAULT_STREAK_CONFIG = {\n+  enabled: true,\n+  minSessionSeconds: 300,\n+  timezonePolicy: 'UTC',\n+  freezeEnabled: true,\n+  weeklyFreezeLimit: 1,\n+  defaultClaimMode: 'manual',\n+  maxStackedHours: 0,\n+  milestones: DEFAULT_MILESTONES\n+};\n+\n+const VALID_PLATFORMS = new Set(['web', 'android', 'windows', 'macos', 'linux', 'ios', 'system']);\n+\n+function toUtcDateKey(ms = Date.now()) {\n+  const d = new Date(ms);\n+  const y = d.getUTCFullYear();\n+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');\n+  const day = String(d.getUTCDate()).padStart(2, '0');\n+  return `${y}-${m}-${day}`;\n+}\n+\n+function parseUtcDateToMs(dateKey) {\n+  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(String(dateKey || ''));\n+  if (!match) return null;\n+  const y = Number(match[1]);\n+  const m = Number(match[2]);\n+  const d = Number(match[3]);\n+  const ms = Date.UTC(y, m - 1, d);\n+  if (toUtcDateKey(ms) !== dateKey) return null;\n... [269 more lines]"
+          "patch": ""
         },
         {
           "path": "functions/streakLogic.test.js",
           "status": "added",
           "additions": 172,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,172 @@\n+'use strict';\n+\n+const { test } = require('node:test');\n+const assert = require('node:assert/strict');\n+const {\n+  toUtcDateKey,\n+  diffUtcDays,\n+  isoUtcWeekKey,\n+  calculateStackedExpiration,\n+  calculateRevokedExpiration,\n+  evaluateCheckInTransition,\n+  validateConfigInput,\n+  DEFAULT_STREAK_CONFIG\n+} = require('./streakLogic');\n+\n+test('UTC date key and day diff handle boundaries accurately', () => {\n+  const day1 = Date.UTC(2026, 11, 18, 23, 59, 59);\n+  const day2 = Date.UTC(2026, 11, 19, 0, 0, 1);\n+  assert.equal(toUtcDateKey(day1), '2026-12-18');\n+  assert.equal(toUtcDateKey(day2), '2026-12-19');\n+  assert.equal(diffUtcDays('2026-12-18', '2026-12-19'), 1);\n+  assert.equal(diffUtcDays('2026-12-17', '2026-12-19'), 2);\n+});\n+\n+test('Rejects check-in shorter than 5 minutes (300s)', () => {\n+  const res = evaluateCheckInTransition({\n+    currentState: null,\n+    nowMs: Date.UTC(2026, 11, 19, 12, 0, 0),\n+    config: DEFAULT_STREAK_CONFIG,\n+    activeSeconds: 299\n+  });\n+  assert.equal(res.ok, false);\n+  assert.equal(res.code, 'SESSION_TOO_SHORT');\n+});\n+\n+test('First check-in starts Day 1 and matches Day 1 milestone (15m)', () => {\n+  const res = evaluateCheckInTransition({\n+    currentState: null,\n+    nowMs: Date.UTC(2026, 11, 19, 12, 0, 0),\n+    config: DEFAULT_STREAK_CONFIG,\n+    activeSeconds: 300\n... [132 more lines]"
+          "patch": ""
         }
       ]
     },
@@ -1402,173 +1524,247 @@
           "patch": ""
         }
       ]
-    },
-    {
-      "sha": "920e6448a7c6687d4a8e8035e0721ea1cb228bf4",
-      "shortSha": "920e644",
-      "author": "GIRLsAB",
-      "date": "2026-12-18T13:24:42+06:00",
-      "message": "fix: enhance privacy and security for fetch requests and webview",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/920e6448a7c6687d4a8e8035e0721ea1cb228bf4",
-      "filesCount": 9,
-      "totalAdditions": 369,
-      "totalDeletions": 308,
-      "files": [
-        {
-          "path": "app/src/main/assets/web/ADsWEB/index.html",
-          "status": "modified",
-          "additions": 162,
-          "deletions": 146,
-          "patch": ""
-        },
-        {
-          "path": "app/src/main/assets/web/app.js",
-          "status": "modified",
-          "additions": 6,
-          "deletions": 6,
-          "patch": ""
-        },
-        {
-          "path": "app/src/main/assets/web/portal.js",
-          "status": "added",
-          "additions": 8,
-          "deletions": 0,
-          "patch": ""
-        },
-        {
-          "path": "app/src/main/assets/web/sw.js",
-          "status": "modified",
-          "additions": 1,
-          "deletions": 1,
-          "patch": ""
-        },
-        {
-          "path": "app/src/main/java/com/example/ui/components/WebSuiteView.kt",
-          "status": "modified",
-          "additions": 15,
-          "deletions": 2,
-          "patch": ""
-        },
-        {
-          "path": "public/ADsWEB/index.html",
-          "status": "modified",
-          "additions": 162,
-          "deletions": 146,
-          "patch": ""
-        },
-        {
-          "path": "public/app.js",
-          "status": "modified",
-          "additions": 6,
-          "deletions": 6,
-          "patch": ""
-        },
-        {
-          "path": "public/portal.js",
-          "status": "added",
-          "additions": 8,
-          "deletions": 0,
-          "patch": ""
-        },
-        {
-          "path": "public/sw.js",
-          "status": "modified",
-          "additions": 1,
-          "deletions": 1,
-          "patch": ""
-        }
-      ]
-    },
-    {
-      "sha": "21f18c9e915682c4166f172573ab302502cf053a",
-      "shortSha": "21f18c9",
-      "author": "ABsUP",
-      "date": "2026-12-18T07:00:27Z",
-      "message": "chore(stream-status): update live/offline/maintenance channel badges",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/21f18c9e915682c4166f172573ab302502cf053a",
-      "filesCount": 2,
-      "totalAdditions": 2320,
-      "totalDeletions": 2320,
-      "files": [
-        {
-          "path": "app/src/main/assets/web/data/stream-status.json",
-          "status": "modified",
-          "additions": 1160,
-          "deletions": 1160,
-          "patch": ""
-        },
-        {
-          "path": "public/data/stream-status.json",
-          "status": "modified",
-          "additions": 1160,
-          "deletions": 1160,
-          "patch": ""
-        }
-      ]
-    },
-    {
-      "sha": "80d6a590d6b585da270bdd3dc830ee3f7116a589",
-      "shortSha": "80d6a59",
-      "author": "ABsUP",
-      "date": "2026-12-18T03:47:42Z",
-      "message": "chore(status): sync live traffic analytics, change logs & uptime (@ABsUP)",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/80d6a590d6b585da270bdd3dc830ee3f7116a589",
-      "filesCount": 4,
-      "totalAdditions": 666,
-      "totalDeletions": 670,
-      "files": [
-        {
-          "path": "app/src/main/assets/web/data/change-logs.json",
-          "status": "modified",
-          "additions": 267,
-          "deletions": 287,
-          "patch": ""
-        },
-        {
-          "path": "app/src/main/assets/web/data/status.json",
-          "status": "modified",
-          "additions": 66,
-          "deletions": 48,
-          "patch": ""
-        },
-        {
-          "path": "public/data/change-logs.json",
-          "status": "modified",
-          "additions": 267,
-          "deletions": 287,
-          "patch": ""
-        },
-        {
-          "path": "public/data/status.json",
-          "status": "modified",
-          "additions": 66,
-          "deletions": 48,
-          "patch": ""
-        }
-      ]
-    },
-    {
-      "sha": "b6f31a17fc1858ef016d444c36de40cc0983e39b",
-      "shortSha": "b6f31a1",
-      "author": "ABsUP",
-      "date": "2026-12-18T03:34:16Z",
-      "message": "chore(contributors): credit @ABsUP as primary author [skip ci]",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/b6f31a17fc1858ef016d444c36de40cc0983e39b",
-      "filesCount": 1,
-      "totalAdditions": 1,
-      "totalDeletions": 1,
-      "files": [
-        {
-          "path": "AUTHORS.md",
-          "status": "modified",
-          "additions": 1,
-          "deletions": 1,
-          "patch": ""
-        }
-      ]
     }
   ],
   "workflowRuns": [
+    {
+      "id": 50517864622,
+      "name": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
+      "displayTitle": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "ca6bf93",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-19T17:32:48Z",
+      "updatedAt": "2026-12-19T17:33:28Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50517864622"
+    },
+    {
+      "id": 50517864590,
+      "name": "📺 ADMxTV STREAM PULSE • AB",
+      "displayTitle": "📺 ADMxTV STREAM PULSE • AB",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "ca6bf93",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-19T17:32:48Z",
+      "updatedAt": "2026-12-19T17:33:37Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50517864590"
+    },
+    {
+      "id": 50517864556,
+      "name": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
+      "displayTitle": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "ca6bf93",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-19T17:32:48Z",
+      "updatedAt": "2026-12-19T17:33:09Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50517864556"
+    },
+    {
+      "id": 50517863587,
+      "name": ".github/workflows/firebase-hosting.yml",
+      "displayTitle": "chore(status): sync live traffic analytics, change logs & uptime (@AB…",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "branch": "AB",
+      "headSha": "ca6bf93",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-19T17:32:48Z",
+      "updatedAt": "2026-12-19T17:32:48Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50517863587"
+    },
+    {
+      "id": 50517862642,
+      "name": ".github/workflows/cloudflare-worker-deploy.yml",
+      "displayTitle": "chore(status): sync live traffic analytics, change logs & uptime (@AB…",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "branch": "AB",
+      "headSha": "ca6bf93",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-19T17:32:47Z",
+      "updatedAt": "2026-12-19T17:32:47Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50517862642"
+    },
+    {
+      "id": 50517861657,
+      "name": ".github/workflows/firebase-hosting-preview.yml",
+      "displayTitle": "chore(status): sync live traffic analytics, change logs & uptime (@AB…",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "branch": "AB",
+      "headSha": "ca6bf93",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-19T17:32:46Z",
+      "updatedAt": "2026-12-19T17:32:46Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50517861657"
+    },
+    {
+      "id": 50517860529,
+      "name": ".github/workflows/firebase-deploy.yml",
+      "displayTitle": "chore(status): sync live traffic analytics, change logs & uptime (@AB…",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "branch": "AB",
+      "headSha": "ca6bf93",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-19T17:32:46Z",
+      "updatedAt": "2026-12-19T17:32:46Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50517860529"
+    },
+    {
+      "id": 50517551535,
+      "name": ".github/workflows/cloudflare-worker-deploy.yml",
+      "displayTitle": "⚡ ADMxTV // Cloudflare Worker Streak API Deploy",
+      "event": "workflow_dispatch",
+      "status": "completed",
+      "conclusion": "startup_failure",
+      "branch": "AB",
+      "headSha": "096ae50",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-19T17:30:02Z",
+      "updatedAt": "2026-12-19T17:30:03Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50517551535"
+    },
+    {
+      "id": 50517435791,
+      "name": "📺 ADMxTV STREAM PULSE • AB",
+      "displayTitle": "📺 ADMxTV STREAM PULSE • AB",
+      "event": "schedule",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "884b2d9",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-19T17:28:50Z",
+      "updatedAt": "2026-12-19T17:29:35Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50517435791"
+    },
+    {
+      "id": 50515846089,
+      "name": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
+      "displayTitle": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "6ef0ce6",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-19T17:13:32Z",
+      "updatedAt": "2026-12-19T17:14:37Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50515846089"
+    },
+    {
+      "id": 50515846063,
+      "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
+      "displayTitle": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "6ef0ce6",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-19T17:13:32Z",
+      "updatedAt": "2026-12-19T17:14:03Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50515846063"
+    },
+    {
+      "id": 50515846059,
+      "name": "📺 ADMxTV STREAM PULSE • AB",
+      "displayTitle": "📺 ADMxTV STREAM PULSE • AB",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "6ef0ce6",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-19T17:13:32Z",
+      "updatedAt": "2026-12-19T17:14:18Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50515846059"
+    },
+    {
+      "id": 50515846048,
+      "name": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
+      "displayTitle": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "6ef0ce6",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-19T17:13:32Z",
+      "updatedAt": "2026-12-19T17:14:14Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50515846048"
+    },
+    {
+      "id": 50515845210,
+      "name": ".github/workflows/firebase-hosting.yml",
+      "displayTitle": "chore(stream-status): update live/offline/maintenance channel badges",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "branch": "AB",
+      "headSha": "6ef0ce6",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-19T17:13:31Z",
+      "updatedAt": "2026-12-19T17:13:31Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50515845210"
+    },
+    {
+      "id": 50515844326,
+      "name": ".github/workflows/cloudflare-worker-deploy.yml",
+      "displayTitle": "chore(stream-status): update live/offline/maintenance channel badges",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "branch": "AB",
+      "headSha": "6ef0ce6",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-19T17:13:31Z",
+      "updatedAt": "2026-12-19T17:13:31Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50515844326"
+    },
+    {
+      "id": 50515843426,
+      "name": ".github/workflows/firebase-hosting-preview.yml",
+      "displayTitle": "chore(stream-status): update live/offline/maintenance channel badges",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "branch": "AB",
+      "headSha": "6ef0ce6",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-19T17:13:30Z",
+      "updatedAt": "2026-12-19T17:13:30Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50515843426"
+    },
+    {
+      "id": 50515842238,
+      "name": ".github/workflows/firebase-deploy.yml",
+      "displayTitle": "chore(stream-status): update live/offline/maintenance channel badges",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "branch": "AB",
+      "headSha": "6ef0ce6",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-19T17:13:29Z",
+      "updatedAt": "2026-12-19T17:13:29Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50515842238"
+    },
     {
       "id": 50513317126,
       "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
@@ -1610,244 +1806,6 @@
       "createdAt": "2026-12-19T16:49:28Z",
       "updatedAt": "2026-12-19T16:49:48Z",
       "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50513316937"
-    },
-    {
-      "id": 50513316926,
-      "name": "📺 ADMxTV STREAM PULSE • AB",
-      "displayTitle": "📺 ADMxTV STREAM PULSE • AB",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "f2b6a38",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-19T16:49:28Z",
-      "updatedAt": "2026-12-19T16:50:14Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50513316926"
-    },
-    {
-      "id": 50513315655,
-      "name": ".github/workflows/firebase-hosting-preview.yml",
-      "displayTitle": "chore(status): sync live traffic analytics, change logs & uptime (@AB…",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "failure",
-      "branch": "AB",
-      "headSha": "f2b6a38",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-19T16:49:27Z",
-      "updatedAt": "2026-12-19T16:49:27Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50513315655"
-    },
-    {
-      "id": 50513314545,
-      "name": ".github/workflows/firebase-hosting.yml",
-      "displayTitle": "chore(status): sync live traffic analytics, change logs & uptime (@AB…",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "failure",
-      "branch": "AB",
-      "headSha": "f2b6a38",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-19T16:49:27Z",
-      "updatedAt": "2026-12-19T16:49:27Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50513314545"
-    },
-    {
-      "id": 50513313257,
-      "name": ".github/workflows/firebase-deploy.yml",
-      "displayTitle": "chore(status): sync live traffic analytics, change logs & uptime (@AB…",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "failure",
-      "branch": "AB",
-      "headSha": "f2b6a38",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-19T16:49:26Z",
-      "updatedAt": "2026-12-19T16:49:26Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50513313257"
-    },
-    {
-      "id": 50512694738,
-      "name": "🧠 ADMxTV AI KNOWLEDGE • AB",
-      "displayTitle": "🧠 ADMxTV AI KNOWLEDGE • AB",
-      "event": "schedule",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "9852b60",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-19T16:43:19Z",
-      "updatedAt": "2026-12-19T16:43:41Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50512694738"
-    },
-    {
-      "id": 50512125263,
-      "name": ".github/workflows/firebase-deploy.yml",
-      "displayTitle": ".github/workflows/firebase-deploy.yml",
-      "event": "workflow_dispatch",
-      "status": "completed",
-      "conclusion": "startup_failure",
-      "branch": "AB",
-      "headSha": "9852b60",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-19T16:37:42Z",
-      "updatedAt": "2026-12-19T16:37:44Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50512125263"
-    },
-    {
-      "id": 50510476888,
-      "name": ".github/workflows/firebase-hosting.yml",
-      "displayTitle": ".github/workflows/firebase-hosting.yml",
-      "event": "workflow_dispatch",
-      "status": "completed",
-      "conclusion": "startup_failure",
-      "branch": "AB",
-      "headSha": "9852b60",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-19T16:21:44Z",
-      "updatedAt": "2026-12-19T16:21:46Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50510476888"
-    },
-    {
-      "id": 50510436285,
-      "name": ".github/workflows/firebase-hosting.yml",
-      "displayTitle": ".github/workflows/firebase-hosting.yml",
-      "event": "workflow_dispatch",
-      "status": "completed",
-      "conclusion": "startup_failure",
-      "branch": "AB",
-      "headSha": "9852b60",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-19T16:21:21Z",
-      "updatedAt": "2026-12-19T16:21:22Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50510436285"
-    },
-    {
-      "id": 50510270446,
-      "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
-      "displayTitle": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
-      "event": "schedule",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "e8a1957",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-19T16:19:51Z",
-      "updatedAt": "2026-12-19T16:20:19Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50510270446"
-    },
-    {
-      "id": 50510219141,
-      "name": ".github/workflows/firebase-deploy.yml",
-      "displayTitle": ".github/workflows/firebase-deploy.yml",
-      "event": "workflow_dispatch",
-      "status": "completed",
-      "conclusion": "startup_failure",
-      "branch": "AB",
-      "headSha": "e8a1957",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-19T16:19:21Z",
-      "updatedAt": "2026-12-19T16:19:23Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50510219141"
-    },
-    {
-      "id": 50506892756,
-      "name": "📺 ADMxTV STREAM PULSE • AB",
-      "displayTitle": "📺 ADMxTV STREAM PULSE • AB",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "ec07020",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-19T15:47:09Z",
-      "updatedAt": "2026-12-19T15:48:05Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50506892756"
-    },
-    {
-      "id": 50506892729,
-      "name": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "displayTitle": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "ec07020",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-19T15:47:09Z",
-      "updatedAt": "2026-12-19T15:48:04Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50506892729"
-    },
-    {
-      "id": 50506892694,
-      "name": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
-      "displayTitle": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "ec07020",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-19T15:47:09Z",
-      "updatedAt": "2026-12-19T15:48:04Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50506892694"
-    },
-    {
-      "id": 50506892674,
-      "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
-      "displayTitle": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "ec07020",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-19T15:47:09Z",
-      "updatedAt": "2026-12-19T15:47:43Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50506892674"
-    },
-    {
-      "id": 50506891296,
-      "name": ".github/workflows/firebase-hosting.yml",
-      "displayTitle": "chore(status): sync live traffic analytics, change logs & uptime (@AB…",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "failure",
-      "branch": "AB",
-      "headSha": "ec07020",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-19T15:47:08Z",
-      "updatedAt": "2026-12-19T15:47:08Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50506891296"
-    },
-    {
-      "id": 50506890041,
-      "name": ".github/workflows/firebase-hosting-preview.yml",
-      "displayTitle": "chore(status): sync live traffic analytics, change logs & uptime (@AB…",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "failure",
-      "branch": "AB",
-      "headSha": "ec07020",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-19T15:47:08Z",
-      "updatedAt": "2026-12-19T15:47:08Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50506890041"
-    },
-    {
-      "id": 50506888876,
-      "name": ".github/workflows/firebase-deploy.yml",
-      "displayTitle": "chore(status): sync live traffic analytics, change logs & uptime (@AB…",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "failure",
-      "branch": "AB",
-      "headSha": "ec07020",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-19T15:47:07Z",
-      "updatedAt": "2026-12-19T15:47:07Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50506888876"
     }
   ],
   "probeTransitions": [
@@ -2154,55 +2112,63 @@
       "target": "Playlist Health Probe",
       "detail": "Live: 233 (was 237), Maintenance: 0, Offline: 187",
       "timestamp": "2026-12-19T16:46:56.198Z"
+    },
+    {
+      "id": "stream_sum_1797701913533",
+      "kind": "stream_health",
+      "severity": "info",
+      "target": "Playlist Health Probe",
+      "detail": "Live: 239 (was 233), Maintenance: 0, Offline: 181",
+      "timestamp": "2026-12-19T17:13:05.547Z"
     }
   ],
   "snapshotBaseline": {
     "endpoints": {
       "gh_home": {
         "status": "up",
-        "latencyMs": 170,
+        "latencyMs": 161,
         "httpCode": 200
       },
       "gh_web": {
         "status": "up",
-        "latencyMs": 149,
+        "latencyMs": 106,
         "httpCode": 200
       },
       "gh_apps": {
         "status": "up",
-        "latencyMs": 145,
+        "latencyMs": 128,
         "httpCode": 200
       },
       "gh_roadmap": {
         "status": "up",
-        "latencyMs": 148,
+        "latencyMs": 107,
         "httpCode": 200
       },
       "gh_status": {
         "status": "up",
-        "latencyMs": 144,
+        "latencyMs": 122,
         "httpCode": 200
       },
       "fb_home": {
         "status": "up",
-        "latencyMs": 75,
+        "latencyMs": 142,
         "httpCode": 404
       },
       "gh_api": {
         "status": "up",
-        "latencyMs": 200,
+        "latencyMs": 216,
         "httpCode": 200
       },
       "hls_proxy": {
         "status": "up",
-        "latencyMs": 85,
+        "latencyMs": 103,
         "httpCode": 400
       }
     },
     "streamSummary": {
       "total": 420,
-      "live": 233,
-      "offline": 187,
+      "live": 239,
+      "offline": 181,
       "maintenance": 0
     }
   },
