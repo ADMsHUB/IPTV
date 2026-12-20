@@ -255,7 +255,62 @@
     pingOne('st-ipstv', 'https://ipstv.xup.workers.dev/__edge-health');
   }
 
-  function showVerifiedUser(user) {
+  const API_BASE = 'https://ipxtv.xup.workers.dev';
+  let firebaseAuthPromise = null;
+
+  async function signIntoFirebaseWithCustomToken(customToken, user) {
+    if (!customToken) return false;
+    try {
+      if (!firebaseAuthPromise) {
+        firebaseAuthPromise = (async () => {
+          let fbConfig = null;
+          for (const url of ['../firebase-config.json', `${API_BASE}/web-config`]) {
+            try {
+              const r = await fetch(url, { cache: 'no-store' });
+              if (!r.ok) continue;
+              const j = await r.json();
+              if (j && typeof j.apiKey === 'string' && /^AIza[0-9A-Za-z_-]{20,}$/.test(j.apiKey.trim())) {
+                fbConfig = {
+                  authDomain: 'livefyiptv.firebaseapp.com',
+                  projectId: 'gen-lang-client-0569752142',
+                  storageBucket: 'gen-lang-client-0569752142.firebasestorage.app',
+                  messagingSenderId: '393236362373',
+                  appId: '1:393236362373:web:bd930b5b9c1ff63bf725ec',
+                  ...j,
+                  apiKey: j.apiKey.trim(),
+                };
+                break;
+              }
+            } catch (_) {}
+          }
+          if (!fbConfig) return null;
+          const [appMod, authMod] = await Promise.all([
+            import('https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js'),
+            import('https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js'),
+          ]);
+          const fbApp = appMod.getApps().length > 0 ? appMod.getApp() : appMod.initializeApp(fbConfig);
+          const fbAuth = authMod.getAuth(fbApp);
+          await authMod.setPersistence(fbAuth, authMod.browserLocalPersistence).catch(() => {});
+          return { fbAuth, authMod };
+        })();
+      }
+      const ctx = await firebaseAuthPromise;
+      if (!ctx) return false;
+      const cred = await ctx.authMod.signInWithCustomToken(ctx.fbAuth, customToken);
+      const fullName = [user && user.firstName, user && user.lastName].filter(Boolean).join(' ').trim();
+      if (fullName && cred.user) {
+        await ctx.authMod.updateProfile(cred.user, {
+          displayName: fullName.slice(0, 60),
+          photoURL: (user && user.photoUrl) || undefined,
+        }).catch(() => {});
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function showVerifiedUser(user, modeLabel = 'VERIFIED') {
     const lbl = document.getElementById('auth-status-label');
     const pill = document.getElementById('auth-status-pill');
     const greeting = document.getElementById('user-greeting');
@@ -264,33 +319,36 @@
     const display = user.firstName || (user.username ? `@${user.username}` : user.uid || 'User');
     if (lbl) lbl.textContent = user.username ? `${display} (@${user.username})` : display;
     if (pill) {
-      pill.textContent = 'VERIFIED';
+      pill.textContent = modeLabel;
       pill.className = 'edge-pill ok';
     }
     if (greeting) greeting.textContent = `Signed in: ${String(display).slice(0, 24)}`;
     if (btn) btn.textContent = 'Re-verify Telegram Session';
   }
 
-  async function signInWithTelegramMiniApp() {
-    haptic();
+  async function signInWithTelegramMiniApp({ silent = false } = {}) {
+    if (!silent) haptic();
     const lbl = document.getElementById('auth-status-label');
     const pill = document.getElementById('auth-status-pill');
     const btn = document.getElementById('btn-tg-login');
     if (!tg || !tg.initData) {
-      if (lbl) lbl.textContent = 'Open inside Telegram to use 1-tap login (or use Email / Google below).';
-      if (pill) {
-        pill.textContent = 'BROWSER';
-        pill.className = 'edge-pill warn';
+      if (!silent) {
+        if (lbl) lbl.textContent = 'Open inside Telegram for auto-login (or use Email / Google below).';
+        if (pill) {
+          pill.textContent = 'BROWSER';
+          pill.className = 'edge-pill warn';
+        }
       }
       return;
     }
     if (btn) btn.disabled = true;
     if (pill) {
-      pill.textContent = 'VERIFYING';
+      pill.textContent = silent ? 'AUTO-LOGIN' : 'VERIFYING';
       pill.className = 'edge-pill';
     }
+    if (lbl && silent) lbl.textContent = 'Auto-signing in with Telegram…';
     try {
-      const res = await fetch('https://ipxtv.xup.workers.dev/auth/telegram', {
+      const res = await fetch(`${API_BASE}/auth/telegram`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode: 'webapp', initData: tg.initData }),
@@ -299,14 +357,15 @@
       if (!res.ok || !data.ok || !data.user) {
         throw new Error(data.error || `HTTP ${res.status}`);
       }
+      const fbSynced = await signIntoFirebaseWithCustomToken(data.customToken, data.user);
       try {
         sessionStorage.setItem('admxtv_tg_user', JSON.stringify(data.user));
       } catch (_) {}
-      showVerifiedUser(data.user);
+      showVerifiedUser(data.user, fbSynced ? 'SYNCED' : (silent ? 'AUTO-LOGGED IN' : 'VERIFIED'));
     } catch (err) {
-      if (lbl) lbl.textContent = (err && err.message) || 'Verification failed.';
+      if (lbl) lbl.textContent = (err && err.message) || 'Auto-login failed. Tap Sign In to retry.';
       if (pill) {
-        pill.textContent = 'FAILED';
+        pill.textContent = 'RETRY';
         pill.className = 'edge-pill err';
       }
     } finally {
@@ -317,11 +376,11 @@
   document.addEventListener('DOMContentLoaded', () => {
     try {
       const cached = sessionStorage.getItem('admxtv_tg_user');
-      if (cached) showVerifiedUser(JSON.parse(cached));
+      if (cached) showVerifiedUser(JSON.parse(cached), 'VERIFIED');
     } catch (_) {}
 
     const tgLoginBtn = document.getElementById('btn-tg-login');
-    if (tgLoginBtn) tgLoginBtn.addEventListener('click', signInWithTelegramMiniApp);
+    if (tgLoginBtn) tgLoginBtn.addEventListener('click', () => signInWithTelegramMiniApp({ silent: false }));
 
     document.querySelectorAll('.nav-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -360,5 +419,10 @@
     const initialTab = params.get('tab') || 'tv';
     switchTab(initialTab);
     loadPlaylist('main');
+
+    // Auto-login immediately when opened inside Telegram Mini App
+    if (tg && typeof tg.initData === 'string' && tg.initData.length > 0) {
+      signInWithTelegramMiniApp({ silent: true });
+    }
   });
 })();

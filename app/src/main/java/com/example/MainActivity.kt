@@ -82,6 +82,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.ai.ADMxTVAiRepository
+import com.example.auth.TelegramOidcAuth
+import com.example.auth.UnifiedAuthDialog
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.authStateFlow
 import com.example.auth.onGoogleSignInClicked
@@ -169,7 +171,9 @@ class MainActivity : ComponentActivity() {
                 )
 
                 var isSigningIn by remember { mutableStateOf(false) }
+                var isAuthDialogOpen by remember { mutableStateOf(false) }
                 var authErrorMessage by remember { mutableStateOf<String?>(null) }
+                var pendingWebAuthDeliver by remember { mutableStateOf<((String?, String?) -> Unit)?>(null) }
 
                 LaunchedEffect(isFirebaseReady) {
                     if (isFirebaseReady && Firebase.auth.currentUser == null) {
@@ -183,29 +187,63 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                // Handle Telegram OIDC PKCE callback deep link (admxtv://auth/telegram)
+                val rootIntent by latestIntentState
+                LaunchedEffect(rootIntent) {
+                    val uri = rootIntent?.data ?: return@LaunchedEffect
+                    if (TelegramOidcAuth.isTelegramCallbackUri(uri)) {
+                        rootIntent?.data = null
+                        isSigningIn = true
+                        authErrorMessage = null
+                        TelegramOidcAuth.handleCallback(
+                            context = context,
+                            uri = uri,
+                            scope = scope,
+                            onSuccess = {
+                                isSigningIn = false
+                                isAuthDialogOpen = false
+                                pendingWebAuthDeliver?.invoke(null, null)
+                                pendingWebAuthDeliver = null
+                            },
+                            onError = { msg ->
+                                isSigningIn = false
+                                authErrorMessage = msg
+                                pendingWebAuthDeliver?.invoke(null, msg)
+                                pendingWebAuthDeliver = null
+                            }
+                        )
+                    }
+                }
+
                 val signedInUser = currentUser
                 val userKey = signedInUser?.uid ?: "guest"
 
                 val triggerSignIn = {
                     if (!isSigningIn) {
                         authErrorMessage = null
-                        isSigningIn = true
-                        onGoogleSignInClicked(
-                            context = context,
-                            credentialManager = credentialManager,
-                            onAuthSuccess = {
-                                isSigningIn = false
-                            },
-                            onAuthError = { msg ->
-                                isSigningIn = false
-                                authErrorMessage = msg
-                            },
-                            scope = scope,
-                            onAuthCancelled = {
-                                isSigningIn = false
-                            }
-                        )
+                        isAuthDialogOpen = true
                     }
+                }
+
+                if (isAuthDialogOpen) {
+                    UnifiedAuthDialog(
+                        credentialManager = credentialManager,
+                        onDismiss = {
+                            isAuthDialogOpen = false
+                            pendingWebAuthDeliver?.invoke(null, null)
+                            pendingWebAuthDeliver = null
+                        },
+                        onAuthSuccess = {
+                            isAuthDialogOpen = false
+                            authErrorMessage = null
+                            pendingWebAuthDeliver?.invoke(null, null)
+                            pendingWebAuthDeliver = null
+                        },
+                        onGoogleIdTokenReceived = { idToken ->
+                            pendingWebAuthDeliver?.invoke(idToken, null)
+                            pendingWebAuthDeliver = null
+                        }
+                    )
                 }
 
                 key(userKey) {
@@ -259,40 +297,20 @@ class MainActivity : ComponentActivity() {
                             i.removeExtra(EpgReminderScheduler.EXTRA_TUNE_CHANNEL_NAME)
                         }
                     }
+                    val accountLabel = signedInUser?.email?.takeIf { it.isNotBlank() }
+                        ?: signedInUser?.displayName?.takeIf { it.isNotBlank() }
+                        ?: signedInUser?.uid?.takeIf { it.startsWith("tg_") }?.let { "Telegram ($it)" }
                     ADMxTVMainScreen(
                         viewModel = viewModel,
                         isSignedIn = signedInUser != null,
                         isSigningIn = isSigningIn,
                         authErrorMessage = authErrorMessage,
-                        userEmail = signedInUser?.email,
+                        userEmail = accountLabel,
                         onSignIn = triggerSignIn,
                         onWebSignInRequested = { deliverResult ->
-                            if (isSigningIn) {
-                                deliverResult(null, null)
-                            } else {
-                                authErrorMessage = null
-                                isSigningIn = true
-                                onGoogleSignInClicked(
-                                    context = context,
-                                    credentialManager = credentialManager,
-                                    onAuthSuccess = {
-                                        isSigningIn = false
-                                    },
-                                    onAuthError = { msg ->
-                                        isSigningIn = false
-                                        authErrorMessage = msg
-                                        deliverResult(null, msg)
-                                    },
-                                    scope = scope,
-                                    onAuthCancelled = {
-                                        isSigningIn = false
-                                        deliverResult(null, null)
-                                    },
-                                    onIdTokenReceived = { token ->
-                                        deliverResult(token, null)
-                                    }
-                                )
-                            }
+                            authErrorMessage = null
+                            pendingWebAuthDeliver = deliverResult
+                            isAuthDialogOpen = true
                         },
                         onSignOut = {
                             authErrorMessage = null

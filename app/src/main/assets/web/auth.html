@@ -291,6 +291,41 @@
       if (msg) errorMsg.textContent = '';
     }
 
+    // Immediate deep-link bounce for Android / Desktop / iOS Telegram OIDC callbacks
+    // Uses strictly hardcoded admxtv://auth/telegram scheme (zero open-redirect risk)
+    {
+      const earlyParams = new URLSearchParams(location.search);
+      const earlyState = earlyParams.get('state') || '';
+      const earlyCode = earlyParams.get('code') || '';
+      const earlyErr = earlyParams.get('error') || '';
+      if (earlyState.startsWith('admxtv_app_') && (earlyCode || earlyErr)) {
+        const deepUrl = new URL('admxtv://auth/telegram');
+        if (earlyCode) deepUrl.searchParams.set('code', earlyCode);
+        if (earlyErr) deepUrl.searchParams.set('error', earlyErr);
+        deepUrl.searchParams.set('state', earlyState);
+        const deepHref = deepUrl.toString();
+
+        statusTitle.textContent = earlyErr ? 'Sign-In Cancelled' : 'Returning to ADMxTV…';
+        statusDesc.textContent = 'Tap the button below if the ADMxTV app does not open automatically.';
+        const tabsEl = document.querySelector('.auth-tabs');
+        if (tabsEl) tabsEl.classList.add('hidden');
+        document.querySelectorAll('.tab-pane').forEach((p) => p.classList.remove('active'));
+        const openBtn = document.createElement('a');
+        openBtn.href = deepHref;
+        openBtn.className = 'btn btn-tg';
+        openBtn.textContent = 'Open ADMxTV App';
+        statusDesc.insertAdjacentElement('afterend', openBtn);
+        setTimeout(() => {
+          window.location.href = deepHref;
+        }, 120);
+        throw new Error('Handed off Telegram OIDC callback to ADMxTV native app');
+      }
+      const nextParam = earlyParams.get('next');
+      if (nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')) {
+        try { sessionStorage.setItem('admxtv_auth_next', nextParam); } catch (_) {}
+      }
+    }
+
     // Tab switching (works immediately even before config loads)
     document.querySelectorAll('.auth-tab').forEach((tab) => {
       tab.addEventListener('click', () => {
@@ -498,7 +533,12 @@
           new Promise((resolve) => setTimeout(resolve, 1200)),
         ]);
         const params = new URLSearchParams(location.search);
-        const nextUrl = params.get('next');
+        let storedNext = '';
+        try {
+          storedNext = sessionStorage.getItem('admxtv_auth_next') || '';
+          sessionStorage.removeItem('admxtv_auth_next');
+        } catch (_) {}
+        const nextUrl = params.get('next') || storedNext;
         const safeNext = nextUrl && nextUrl.startsWith('/') && !nextUrl.startsWith('//') ? nextUrl : '/';
         window.location.replace(safeNext);
       }
@@ -702,14 +742,37 @@
       completeTelegramExchange({ mode: 'widget', data: userPayload });
     };
 
-    // Detect Telegram Mini App WebView
+    // Native app callback hook (forwarded from Electron Desktop / iOS WKWebView deep link)
+    window.__admxtvOnTelegramCallback = (code, state, error) => {
+      switchToTab('telegram');
+      const savedState = sessionStorage.getItem(TG_OIDC_STATE_KEY);
+      const codeVerifier = sessionStorage.getItem(TG_OIDC_VERIFIER_KEY);
+      const redirectUri = sessionStorage.getItem(TG_OIDC_REDIRECT_KEY) || 'https://axtv.xup.workers.dev/auth.html';
+      clearOidcSession();
+      tgOidcBtn.disabled = false;
+      if (error) {
+        setError('Telegram login was cancelled or denied.');
+      } else if (!savedState || savedState !== state) {
+        setError('Invalid OAuth state. Please try again.');
+      } else if (!codeVerifier || !code) {
+        setError('Missing Telegram OAuth code or verifier.');
+      } else {
+        completeTelegramExchange({ mode: 'oidc', code, codeVerifier, redirectUri });
+      }
+    };
+
+    // Detect Telegram Mini App WebView and auto-login silently
     const tgWebApp = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
     if (tgWebApp && typeof tgWebApp.initData === 'string' && tgWebApp.initData.length > 0) {
       tgWebApp.ready();
+      switchToTab('telegram');
       tgWebAppBtn.classList.remove('hidden');
       tgWebAppBtn.addEventListener('click', () => {
         completeTelegramExchange({ mode: 'webapp', initData: tgWebApp.initData });
       });
+      if (!oidcError && !(oidcCode && oidcState) && !auth.currentUser) {
+        completeTelegramExchange({ mode: 'webapp', initData: tgWebApp.initData });
+      }
     }
 
     // Load Telegram Login configuration from ipxtv Worker
@@ -730,10 +793,14 @@
             setError('');
             tgOidcBtn.disabled = true;
             try {
+              const host = (location.hostname || '').toLowerCase();
+              const isLocalApp = host === 'localhost' || host === '127.0.0.1';
               const codeVerifier = generateRandomString(48);
               const codeChallenge = await sha256Base64Url(codeVerifier);
-              const state = generateRandomString(24);
-              const redirectUri = `${location.origin}/auth.html`;
+              const state = (isLocalApp ? 'admxtv_app_' : '') + generateRandomString(24);
+              const redirectUri = isLocalApp
+                ? 'https://axtv.xup.workers.dev/auth.html'
+                : `${location.origin}/auth.html`;
               sessionStorage.setItem(TG_OIDC_STATE_KEY, state);
               sessionStorage.setItem(TG_OIDC_VERIFIER_KEY, codeVerifier);
               sessionStorage.setItem(TG_OIDC_REDIRECT_KEY, redirectUri);
@@ -746,7 +813,13 @@
               authUrl.searchParams.set('state', state);
               authUrl.searchParams.set('code_challenge', codeChallenge);
               authUrl.searchParams.set('code_challenge_method', 'S256');
-              window.location.assign(authUrl.toString());
+              if (isLocalApp) {
+                window.open(authUrl.toString(), '_blank', 'noopener');
+                setInfo('Complete Telegram sign-in in your browser to return here automatically.');
+                tgOidcBtn.disabled = false;
+              } else {
+                window.location.assign(authUrl.toString());
+              }
             } catch (err) {
               clearOidcSession();
               tgOidcBtn.disabled = false;

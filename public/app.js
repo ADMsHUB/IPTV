@@ -1645,21 +1645,25 @@ function updateCloudSyncUi() {
 
   if (headerBtn && headerLabel) {
     headerBtn.classList.toggle('synced', fbSyncState === 'synced' || fbSyncState === 'syncing');
-    headerLabel.textContent = fbUser ? 'Synced' : 'Sync';
+    const accountLabel = fbUser
+      ? (fbUser.email || fbUser.displayName || (String(fbUser.uid || '').startsWith('tg_') ? 'Telegram User' : 'ADMxTV User'))
+      : '';
+    headerLabel.textContent = fbUser ? 'Synced' : 'Sign In';
     headerBtn.title = fbUser
-      ? `Synced as ${fbUser.email || 'Google User'} (Click to Sign Out)`
-      : 'Sign in with Google to sync Favorites across devices';
+      ? `Synced as ${accountLabel} (Click to Sign Out)`
+      : 'Sign in with Google, Email, or Telegram to sync Favorites';
   }
 
   updateFavoritesCountUi();
 
   if (settingsLabel && settingsBadge) {
     if (fbUser) {
-      settingsLabel.textContent = `Cloud Sync: ${fbUser.email || 'Google Account'}`;
+      const accountLabel = fbUser.email || fbUser.displayName || (String(fbUser.uid || '').startsWith('tg_') ? 'Telegram Account' : 'ADMxTV Account');
+      settingsLabel.textContent = `Cloud Sync: ${accountLabel}`;
       settingsBadge.textContent = 'SIGN OUT';
       settingsBadge.classList.add('on');
     } else {
-      settingsLabel.textContent = 'Cloud Favorites Sync (Google)';
+      settingsLabel.textContent = 'Cloud Sync (Google / Email / Telegram)';
       settingsBadge.textContent = 'SIGN IN';
       settingsBadge.classList.remove('on');
     }
@@ -1675,8 +1679,9 @@ function updateCloudSyncUi() {
     banner.style.display = 'flex';
     banner.className = 'favorites-sync-banner' + (fbSyncState === 'synced' ? ' synced' : fbSyncState === 'error' ? ' error' : '');
     if (fbSyncState === 'synced' && fbUser) {
+      const accountLabel = fbUser.email || fbUser.displayName || (String(fbUser.uid || '').startsWith('tg_') ? 'Telegram' : 'ADMxTV');
       banner.innerHTML = `
-        <span><i class="fas fa-check-circle" style="color:#16c784;margin-right:6px"></i>Synced across devices (${escapeHtml(fbUser.email || 'Google')})</span>
+        <span><i class="fas fa-check-circle" style="color:#16c784;margin-right:6px"></i>Synced across devices (${escapeHtml(accountLabel)})</span>
         <button class="favorites-sync-action" type="button" id="bannerCloudActionBtn">Sign Out</button>`;
       document.getElementById('bannerCloudActionBtn').onclick = () => handleCloudSyncButton();
     } else if (fbSyncState === 'syncing') {
@@ -2850,8 +2855,9 @@ async function handleCloudSyncButton(skipConfirm = false) {
       showToast('Cloud Sync unavailable offline');
       return;
     }
+    const accountLabel = fbUser.email || fbUser.displayName || (String(fbUser.uid || '').startsWith('tg_') ? 'Telegram User' : 'ADMxTV User');
     const shouldSignOut = skipConfirm || (typeof window.confirm === 'function'
-      ? window.confirm(`Signed in as ${fbUser.email || 'Google User'}. Sign out of Cloud Sync?`)
+      ? window.confirm(`Signed in as ${accountLabel}. Sign out of Cloud Sync?`)
       : true);
     if (shouldSignOut) {
       const signedOutUid = fbUser.uid;
@@ -2878,6 +2884,12 @@ async function handleCloudSyncButton(skipConfirm = false) {
       isWebSigningIn = false;
       updateCloudSyncUi();
     }
+    return;
+  }
+
+  // Unified Sign-In across Website, WebApp, Desktop (Electron), and iOS (WKWebView)
+  if (typeof window !== 'undefined' && window.location) {
+    window.location.href = '../auth.html?next=/WEB/';
     return;
   }
 

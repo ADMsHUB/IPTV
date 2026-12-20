@@ -13,7 +13,7 @@ struct ADMxTVApp: App {
                     .ignoresSafeArea()
 
                 if let url = holder.entryURL {
-                    ADMxTVWebView(url: url)
+                    ADMxTVWebView(url: url, holder: holder)
                         .ignoresSafeArea(.container, edges: .bottom)
                 } else {
                     VStack(spacing: 12) {
@@ -26,6 +26,9 @@ struct ADMxTVApp: App {
                 }
             }
             .preferredColorScheme(.dark)
+            .onOpenURL { incomingURL in
+                holder.handleDeepLink(incomingURL)
+            }
         }
     }
 }
@@ -33,6 +36,7 @@ struct ADMxTVApp: App {
 final class WebServerHolder: ObservableObject {
     @Published var entryURL: URL?
     private var server: LocalWebServer?
+    weak var webView: WKWebView?
 
     init() {
         if let wwwURL = Bundle.main.url(forResource: "www", withExtension: nil) {
@@ -47,6 +51,27 @@ final class WebServerHolder: ObservableObject {
         }
     }
 
+    func handleDeepLink(_ url: URL) {
+        guard url.scheme?.lowercased() == "admxtv",
+              url.host?.lowercased() == "auth",
+              url.path.hasPrefix("/telegram"),
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return
+        }
+        let items = components.queryItems ?? []
+        let code = items.first(where: { $0.name == "code" })?.value ?? ""
+        let state = items.first(where: { $0.name == "state" })?.value ?? ""
+        let err = items.first(where: { $0.name == "error" })?.value ?? ""
+        guard let data = try? JSONSerialization.data(withJSONObject: [code, state, err]),
+              let jsonArgs = String(data: data, encoding: .utf8) else {
+            return
+        }
+        let js = "(function(a){if(window.__admxtvOnTelegramCallback){window.__admxtvOnTelegramCallback(a[0],a[1],a[2]);}})(\(jsonArgs));"
+        DispatchQueue.main.async { [weak self] in
+            self?.webView?.evaluateJavaScript(js, completionHandler: nil)
+        }
+    }
+
     deinit {
         server?.stop()
     }
@@ -54,6 +79,7 @@ final class WebServerHolder: ObservableObject {
 
 struct ADMxTVWebView: UIViewRepresentable {
     let url: URL
+    let holder: WebServerHolder
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -72,11 +98,14 @@ struct ADMxTVWebView: UIViewRepresentable {
         webView.backgroundColor = UIColor(red: 5.0 / 255.0, green: 8.0 / 255.0, blue: 22.0 / 255.0, alpha: 1.0)
         webView.scrollView.backgroundColor = webView.backgroundColor
         webView.scrollView.bounces = false
+        holder.webView = webView
         webView.load(URLRequest(url: url))
         return webView
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        holder.webView = uiView
+    }
 
     final class Coordinator: NSObject, WKNavigationDelegate {
         func webView(

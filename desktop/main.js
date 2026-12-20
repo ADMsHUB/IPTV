@@ -39,6 +39,27 @@ function sendUpdaterStatus(payload) {
   }
 }
 
+function handleAuthDeepLink(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || ''));
+    if (parsed.protocol !== 'admxtv:' || parsed.host.toLowerCase() !== 'auth' || !parsed.pathname.startsWith('/telegram')) {
+      return false;
+    }
+    const code = parsed.searchParams.get('code') || '';
+    const state = parsed.searchParams.get('state') || '';
+    const err = parsed.searchParams.get('error') || '';
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+      const js = `window.__admxtvOnTelegramCallback && window.__admxtvOnTelegramCallback(${JSON.stringify(code)}, ${JSON.stringify(state)}, ${JSON.stringify(err)});`;
+      mainWindow.webContents.executeJavaScript(js, true).catch(() => {});
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 function canUseNativeAutoUpdater() {
   if (!autoUpdater || !app.isPackaged) return false;
   if (process.platform === 'win32') {
@@ -380,7 +401,9 @@ async function createWindow() {
         host === 'livefyiptv.web.app' ||
         host.endsWith('.firebaseapp.com') ||
         host.endsWith('.web.app') ||
-        host === 'apis.google.com';
+        host === 'apis.google.com' ||
+        host === 'axtv.xup.workers.dev' ||
+        host === 'axtv.pages.dev';
       return { isLocal, isAuthPopup };
     } catch (_) {
       return { isLocal: false, isAuthPopup: false };
@@ -489,10 +512,40 @@ ipcMain.handle('updater:install', async () => {
   return { mode: 'external', url: targetUrl };
 });
 
+if (process.defaultApp && process.argv.length >= 2) {
+  app.setAsDefaultProtocolClient('admxtv', process.execPath, [path.resolve(process.argv[1])]);
+} else {
+  app.setAsDefaultProtocolClient('admxtv');
+}
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, argv) => {
+    const deepUrl = (argv || []).find((a) => typeof a === 'string' && a.startsWith('admxtv://'));
+    if (deepUrl) handleAuthDeepLink(deepUrl);
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+}
+
+app.on('open-url', (event, url) => {
+  event.preventDefault();
+  handleAuthDeepLink(url);
+});
+
 app.whenReady().then(() => {
   setupAutoUpdater();
   createMenu();
   createWindow();
+
+  const initialDeepUrl = process.argv.find((a) => typeof a === 'string' && a.startsWith('admxtv://'));
+  if (initialDeepUrl) {
+    setTimeout(() => handleAuthDeepLink(initialDeepUrl), 1200);
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
