@@ -72,3 +72,64 @@ test('allows Telegram WebApp iframe framing on /TG/ Mini App paths', async () =>
   assert.ok(csp.includes('https://*.telegram.org'));
 });
 
+test('returns empty 404 with noindex on /Status/Log and all subpaths', async () => {
+  const mockAssets = {
+    fetch: async () => new Response('<h1>SHOULD NOT SERVE</h1>', { status: 200 })
+  };
+  for (const path of ['/Status/Log', '/Status/Log/', '/status/log/', '/Status/Log/index.html', '/Status/Log/extra']) {
+    const res = await handleHomepageRequest(
+      new Request(`https://axtv.xup.workers.dev${path}`),
+      { ASSETS: mockAssets }
+    );
+    assert.equal(res.status, 404, path);
+    assert.equal(await res.text(), '', path);
+    assert.ok(String(res.headers.get('x-robots-tag') || '').includes('noindex'), path);
+    assert.equal(res.headers.get('cache-control'), 'no-store, max-age=0', path);
+  }
+});
+
+test('keeps /Status/ forwarded to ASSETS as-is', async () => {
+  const mockAssets = {
+    fetch: async () => new Response('<h1>Status Page</h1>', { status: 200, headers: { 'Content-Type': 'text/html' } })
+  };
+  const res = await handleHomepageRequest(
+    new Request('https://axtv.xup.workers.dev/Status/'),
+    { ASSETS: mockAssets }
+  );
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), '<h1>Status Page</h1>');
+});
+
+test('allows CORS from ipstv.xup.workers.dev on /data/*.json and OPTIONS preflight while blocking untrusted origins', async () => {
+  const mockAssets = {
+    fetch: async () => new Response('{"ok":true}', { status: 200, headers: { 'Content-Type': 'application/json' } })
+  };
+
+  const allowedGet = await handleHomepageRequest(
+    new Request('https://axtv.xup.workers.dev/data/change-logs.json', {
+      headers: { Origin: 'https://ipstv.xup.workers.dev' }
+    }),
+    { ASSETS: mockAssets }
+  );
+  assert.equal(allowedGet.status, 200);
+  assert.equal(allowedGet.headers.get('access-control-allow-origin'), 'https://ipstv.xup.workers.dev');
+
+  const allowedPreflight = await handleHomepageRequest(
+    new Request('https://axtv.xup.workers.dev/data/status.json', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://ipstv.xup.workers.dev' }
+    }),
+    { ASSETS: mockAssets }
+  );
+  assert.equal(allowedPreflight.status, 204);
+  assert.equal(allowedPreflight.headers.get('access-control-allow-origin'), 'https://ipstv.xup.workers.dev');
+
+  const blockedGet = await handleHomepageRequest(
+    new Request('https://axtv.xup.workers.dev/data/change-logs.json', {
+      headers: { Origin: 'https://evil.example' }
+    }),
+    { ASSETS: mockAssets }
+  );
+  assert.equal(blockedGet.status, 200);
+  assert.equal(blockedGet.headers.get('access-control-allow-origin'), null);
+});

@@ -2,6 +2,34 @@ const DEFAULT_ADMIN_URL = 'https://ipstv.xup.workers.dev';
 const DEFAULT_API_URL = 'https://ipxtv.xup.workers.dev';
 const DEFAULT_PROJECT_ID = 'gen-lang-client-0569752142';
 
+const ADMIN_CORS_PATHS = new Set([
+  '/',
+  '/index.html',
+  '/portal.js',
+  '/portal.css',
+  '/web/',
+  '/web/index.html',
+  '/app.js',
+  '/status/',
+  '/status/index.html'
+]);
+
+function isAllowedAdminCorsOrigin(origin, adminUrl) {
+  if (!origin) return false;
+  return (
+    origin === adminUrl ||
+    origin === DEFAULT_ADMIN_URL ||
+    origin === 'https://axtv.pages.dev' ||
+    /^https:\/\/ais-(dev|pre)-[a-z0-9-]+\.asia-southeast1\.run\.app$/i.test(origin)
+  );
+}
+
+function shouldAllowAdminCors(lowerPath) {
+  return (
+    lowerPath.startsWith('/data/') && lowerPath.endsWith('.json')
+  ) || ADMIN_CORS_PATHS.has(lowerPath);
+}
+
 function applyPublicHeaders(headers, pathname) {
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -22,6 +50,20 @@ export async function handleHomepageRequest(request, env = {}) {
   const path = url.pathname || '/';
   const lower = path.toLowerCase();
   const adminUrl = String(env.ADMIN_PORTAL_URL || DEFAULT_ADMIN_URL).replace(/\/+$/, '');
+  const reqOrigin = request.headers.get('origin') || '';
+
+  // /Status/Log/ has been fully migrated into IPSTV CORE (ipstv.xup.workers.dev)
+  if (lower === '/status/log' || lower.startsWith('/status/log/')) {
+    return new Response('', {
+      status: 404,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-store, max-age=0',
+        'X-Robots-Tag': 'noindex, nofollow, noarchive',
+        'X-Content-Type-Options': 'nosniff'
+      }
+    });
+  }
 
   // Redirect legacy /AB admin paths cleanly to the dedicated Admin Portal
   if (lower === '/ab' || lower.startsWith('/ab/')) {
@@ -64,7 +106,6 @@ export async function handleHomepageRequest(request, env = {}) {
 
   // Lightweight edge health check (CORS-enabled for IPSTV Core live probe)
   if (path === '/__edge-health') {
-    const reqOrigin = request.headers.get('origin') || '';
     const healthHeaders = {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
@@ -72,12 +113,7 @@ export async function handleHomepageRequest(request, env = {}) {
       'Access-Control-Allow-Methods': 'GET,OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type'
     };
-    if (
-      reqOrigin === adminUrl ||
-      reqOrigin === 'https://ipstv.xup.workers.dev' ||
-      reqOrigin === 'https://axtv.pages.dev' ||
-      /^https:\/\/ais-(dev|pre)-[a-z0-9-]+\.asia-southeast1\.run\.app$/i.test(reqOrigin)
-    ) {
+    if (isAllowedAdminCorsOrigin(reqOrigin, adminUrl)) {
       healthHeaders['Access-Control-Allow-Origin'] = reqOrigin;
       healthHeaders['Vary'] = 'Origin';
     }
@@ -95,6 +131,20 @@ export async function handleHomepageRequest(request, env = {}) {
     );
   }
 
+  // CORS preflight for telemetry JSON & SHA-256 site watch files requested by IPSTV Core
+  if (request.method === 'OPTIONS' && shouldAllowAdminCors(lower) && isAllowedAdminCorsOrigin(reqOrigin, adminUrl)) {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Access-Control-Allow-Origin': reqOrigin,
+        'Access-Control-Allow-Methods': 'GET,HEAD,OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type',
+        'Vary': 'Origin',
+        'Cache-Control': 'no-store'
+      }
+    });
+  }
+
   if (!env.ASSETS || typeof env.ASSETS.fetch !== 'function') {
     return new Response('Static assets binding not configured.', { status: 503 });
   }
@@ -102,6 +152,13 @@ export async function handleHomepageRequest(request, env = {}) {
   const assetRes = await env.ASSETS.fetch(request);
   const headers = new Headers(assetRes.headers);
   applyPublicHeaders(headers, path);
+  if (shouldAllowAdminCors(lower) && isAllowedAdminCorsOrigin(reqOrigin, adminUrl)) {
+    headers.set('Access-Control-Allow-Origin', reqOrigin);
+    headers.set('Vary', 'Origin');
+    if (lower.startsWith('/data/')) {
+      headers.set('Cache-Control', 'no-cache');
+    }
+  }
   return new Response(assetRes.body, {
     status: assetRes.status,
     statusText: assetRes.statusText,

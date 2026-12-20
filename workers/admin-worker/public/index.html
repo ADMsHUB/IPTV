@@ -10,7 +10,7 @@
   <link rel="icon" type="image/png" href="https://axtv.xup.workers.dev/assets/icon-512.png">
   <link rel="preconnect" href="https://fonts.googleapis.com" referrerpolicy="no-referrer">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin referrerpolicy="no-referrer">
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet" referrerpolicy="no-referrer">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet" referrerpolicy="no-referrer">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -99,6 +99,7 @@
       <div class="label">SYSTEM</div>
       <nav class="nav" aria-label="System navigation">
         <button type="button" data-page="monitor"><span class="ico">◉</span>System Monitor</button>
+        <button type="button" data-page="statuslogs"><span class="ico">⌘</span>StatUS &amp; LogS</button>
         <button type="button" data-page="security"><span class="ico">⬡</span>Security Center</button>
         <button type="button" data-page="settings"><span class="ico">⚙</span>Configuration</button>
         <button type="button" data-page="admins"><span class="ico">♧</span>Admin &amp; Roles</button>
@@ -557,6 +558,453 @@
             </table>
           </div>
           <div class="notice">Only the Owner can add, modify, or remove staff roles. Telegram admins must be added using their exact UID format: <b>tg_&lt;telegram_user_id&gt;</b>.</div>
+        </div>
+      </section>
+
+      <!-- 10. StatUS & LogS (Full /Status design + migrated /Status/Log/ console) -->
+      <section class="page" id="statuslogs">
+        <div class="heading">
+          <div>
+            <div class="eyebrow">OBSERVABILITY / STATUS &amp; LOGS</div>
+            <h1>StatUS &amp; LogS</h1>
+            <p>Live ADMxTV /Status design mirror combined with the migrated real-time /Status/Log/ audit console.</p>
+          </div>
+          <div class="heading-actions">
+            <div class="sl-mode-tabs" role="tablist" aria-label="StatUS and LogS view mode">
+              <button type="button" class="sl-mode-tab active" data-sl-view="both">Status + Logs</button>
+              <button type="button" class="sl-mode-tab" data-sl-view="status">Status Only</button>
+              <button type="button" class="sl-mode-tab" data-sl-view="logs">Logs Only</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PART A: /Status Design Mirror -->
+        <div class="sl-pane" id="slStatusPane">
+          <div class="sl-banner" id="slOverallBanner">
+            <div>
+              <div class="sl-eyebrow-live" id="slOverallEyebrow">
+                <span class="sl-pulse-dot"></span> Live System Command Center
+              </div>
+              <h2 class="sl-banner-title" id="slOverallHeading">All Systems Operational</h2>
+              <div class="sl-banner-sub" id="slLastChecked">
+                Combining Cloud Firestore telemetry, GitHub Releases API, CI probes &amp; live stream status.
+              </div>
+            </div>
+            <div class="sl-banner-right">
+              <div style="text-align:right">
+                <div class="sl-uptime-label">Recorded Uptime</div>
+                <div class="sl-uptime-pct" id="slUptimePct">--</div>
+              </div>
+              <button type="button" class="btn" id="slJumpLogsBtn">⌘ View Live Logs</button>
+              <button type="button" class="btn primary" id="slReprobeBtn">↻ Re-check Now</button>
+            </div>
+          </div>
+
+          <!-- Real-Time Traffic & Event Analytics -->
+          <div class="sl-block">
+            <div class="sl-section-head">
+              <div>
+                <h3>Real-Time Traffic &amp; Event Analytics</h3>
+                <p>Live user interactions (PageView, StreamPlay, Download, Sign-In) synced via Firestore &amp; hourly GitHub Actions.</p>
+              </div>
+              <span class="sl-sync-pill" id="slRtSyncPill"><span class="sl-pulse-dot pink"></span><span id="slRtSyncText">Live Sync Ready</span></span>
+            </div>
+
+            <div class="sl-kpi-grid">
+              <article class="sl-kpi sl-kpi-highlight">
+                <div class="sl-kpi-top"><span>Real-Time Visitors</span><span class="sl-kpi-ico cyan">⚡</span></div>
+                <div class="sl-kpi-body">
+                  <div>
+                    <div class="sl-kpi-val" id="slRtVisitors">--</div>
+                    <div class="sl-kpi-sub" id="slRtVisitorsSub">Active 5m window</div>
+                  </div>
+                  <svg class="sl-spark-lg" id="slSparkVisitors" viewBox="0 0 112 44" aria-hidden="true"></svg>
+                </div>
+              </article>
+              <article class="sl-kpi">
+                <div class="sl-kpi-top"><span>Unique Users</span><span class="sl-kpi-ico purple">♙</span></div>
+                <div class="sl-kpi-val" id="slRtUnique">--</div>
+                <div class="sl-kpi-sub" id="slRtUniqueSub">Loading sessions…</div>
+              </article>
+              <article class="sl-kpi">
+                <div class="sl-kpi-top"><span>Page Views</span><span class="sl-kpi-ico blue">▣</span></div>
+                <div class="sl-kpi-val" id="slRtPageViews">--</div>
+                <div class="sl-kpi-sub" id="slRtPageViewsSub">Loading route views…</div>
+              </article>
+              <article class="sl-kpi">
+                <div class="sl-kpi-top"><span>Bounce Rate</span><span class="sl-kpi-ico green">⌁</span></div>
+                <div class="sl-kpi-val" id="slRtBounce">--</div>
+                <div class="sl-kpi-sub" id="slRtBounceSub">Single-page sessions</div>
+              </article>
+            </div>
+
+            <div class="sl-two-grid">
+              <article class="sl-panel">
+                <div class="sl-panel-head">
+                  <div>
+                    <h4>Real-Time Event Activity <span class="sl-muted-sm" id="slRtWinLabel">(Past Hour)</span></h4>
+                  </div>
+                  <div class="sl-inline-controls">
+                    <select class="ib sl-select" id="slRtSeriesMode" aria-label="Event series filter">
+                      <option value="all" selected>Active chart</option>
+                      <option value="events">Events Breakdown</option>
+                      <option value="streams">PageView &amp; StreamPlay</option>
+                    </select>
+                    <select class="ib sl-select" id="slRtTimeframe" aria-label="Event timeframe">
+                      <option value="1h" selected>Past Hour</option>
+                      <option value="24h">Last 24h</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="sl-legend-row" id="slRtLegend">
+                  <button type="button" class="sl-legend-btn" data-sl-series="totalEvents" aria-pressed="true"><i style="background:#ec4899"></i>Incoming Events</button>
+                  <button type="button" class="sl-legend-btn" data-sl-series="pageViews" aria-pressed="true"><i style="background:#22d3ee"></i>PageView</button>
+                  <button type="button" class="sl-legend-btn" data-sl-series="streamPlays" aria-pressed="true"><i style="background:#10b981"></i>StreamPlay</button>
+                  <button type="button" class="sl-legend-btn" data-sl-series="downloads" aria-pressed="true"><i style="background:#a855f7"></i>Download</button>
+                  <button type="button" class="sl-legend-btn" data-sl-series="signIns" aria-pressed="true"><i style="background:#f59e0b"></i>Sign-In</button>
+                </div>
+                <div class="sl-chart-box" id="slRtChartWrap">
+                  <canvas id="slRtCanvas"></canvas>
+                  <div class="sl-chart-tip" id="slRtTooltip" role="status"></div>
+                </div>
+              </article>
+
+              <article class="sl-panel">
+                <div class="sl-panel-head">
+                  <div>
+                    <h4>Top Pages</h4>
+                    <p>Route breakdown</p>
+                  </div>
+                  <select class="ib sl-select" id="slTopPagesMode" aria-label="Top pages mode">
+                    <option value="views" selected>By Views</option>
+                    <option value="share">By Share</option>
+                  </select>
+                </div>
+                <div class="sl-pages-list" id="slTopPagesList">
+                  <div class="sl-empty-sm">Loading route breakdown…</div>
+                </div>
+                <div class="sl-panel-foot">
+                  <span id="slTotalEventsMeta">-- total tracked events</span>
+                  <span>Hourly Sync: <a href="https://github.com/ABsUP" target="_blank" rel="noopener noreferrer" style="color:var(--cyan);font-weight:700">@ABsUP</a></span>
+                </div>
+              </article>
+            </div>
+          </div>
+
+          <!-- Live Telemetry & Analytics 4 Sparkline KPIs -->
+          <div class="sl-block">
+            <div class="sl-section-head">
+              <div>
+                <h3>Live Telemetry &amp; Analytics</h3>
+                <p>Metrics from Cloud Firestore, GitHub Releases API, CI status checks &amp; stream probes.</p>
+              </div>
+            </div>
+            <div class="sl-kpi-grid">
+              <article class="sl-kpi" style="--sl-accent:#22d3ee">
+                <div class="sl-kpi-top"><span>Total Users</span><span class="sl-kpi-ico cyan">👥</span></div>
+                <div class="sl-kpi-val" id="slStatUsers">--</div>
+                <div class="sl-kpi-bottom">
+                  <div class="sl-kpi-sub"><span id="slStatGuests">--</span> Guest · <span id="slStatCloud">--</span> Cloud</div>
+                  <svg class="sl-spark" id="slSparkUsers" viewBox="0 0 110 34" aria-hidden="true"></svg>
+                </div>
+              </article>
+              <article class="sl-kpi" style="--sl-accent:#8b5cf6">
+                <div class="sl-kpi-top"><span>Live Probed Streams</span><span class="sl-kpi-ico purple">◉</span></div>
+                <div class="sl-kpi-val" id="slStatStreams">--</div>
+                <div class="sl-kpi-bottom">
+                  <div class="sl-kpi-sub" id="slStatStreamsSub">Loading stream probes…</div>
+                  <svg class="sl-spark" id="slSparkStreams" viewBox="0 0 110 34" aria-hidden="true"></svg>
+                </div>
+              </article>
+              <article class="sl-kpi" style="--sl-accent:#ec4899">
+                <div class="sl-kpi-top"><span>Total App Downloads</span><span class="sl-kpi-ico pink">↓</span></div>
+                <div class="sl-kpi-val" id="slStatDownloads">--</div>
+                <div class="sl-kpi-bottom">
+                  <div class="sl-kpi-sub"><span id="slStatGhDl">--</span> GitHub + <span id="slStatPortalDl">--</span> Clicks</div>
+                  <svg class="sl-spark" id="slSparkDownloads" viewBox="0 0 110 34" aria-hidden="true"></svg>
+                </div>
+              </article>
+              <article class="sl-kpi" style="--sl-accent:#10b981">
+                <div class="sl-kpi-top"><span>Network Uptime</span><span class="sl-kpi-ico green">♥</span></div>
+                <div class="sl-kpi-val" id="slStatUptime">--</div>
+                <div class="sl-kpi-bottom">
+                  <div class="sl-kpi-sub" id="slStatLatencySub">Latest avg latency: --</div>
+                  <svg class="sl-spark" id="slSparkLatency" viewBox="0 0 110 34" aria-hidden="true"></svg>
+                </div>
+              </article>
+            </div>
+          </div>
+
+          <!-- Network Latency & Availability + 4 Conic System Health Rings -->
+          <div class="sl-two-grid sl-block">
+            <article class="sl-panel">
+              <div class="sl-panel-head">
+                <div>
+                  <h4>Network Latency &amp; Availability</h4>
+                  <p>Historical CI latency &amp; endpoint availability from recorded probes.</p>
+                </div>
+                <select class="ib sl-select" id="slTelRange" aria-label="Telemetry range">
+                  <option value="24">Last 24 Checks</option>
+                  <option value="7d">Last 7 Days</option>
+                  <option value="all" selected>All Recorded</option>
+                </select>
+              </div>
+              <div class="sl-chart-box" id="slTelWrap">
+                <canvas id="slTelCanvas"></canvas>
+                <div class="sl-chart-tip" id="slTelTooltip" role="status"></div>
+              </div>
+              <div class="sl-legend-static">
+                <span><i style="background:#22d3ee"></i>Avg Latency (ms)</span>
+                <span><i style="background:#10b981"></i>Endpoints Up (%)</span>
+                <span style="margin-left:auto" id="slTelPointsMeta">-- checks plotted</span>
+              </div>
+            </article>
+
+            <article class="sl-panel">
+              <div class="sl-panel-head">
+                <div>
+                  <h4>System Health</h4>
+                  <p>Live composite scores</p>
+                </div>
+                <span class="sl-tag up" id="slHealthPill">HEALTHY</span>
+              </div>
+              <div class="sl-rings-grid">
+                <div class="sl-ring-box">
+                  <div class="sl-ring-title">Endpoint Health</div>
+                  <div class="sl-ring" id="slRingEp" style="--pct:0%;--ring-c:#22d3ee"><strong id="slRingEpPct">--</strong></div>
+                  <div class="sl-ring-sub" id="slRingEpSub">Probing…</div>
+                </div>
+                <div class="sl-ring-box">
+                  <div class="sl-ring-title">Live Stream Ratio</div>
+                  <div class="sl-ring" id="slRingSt" style="--pct:0%;--ring-c:#8b5cf6"><strong id="slRingStPct">--</strong></div>
+                  <div class="sl-ring-sub" id="slRingStSub">Loading catalog…</div>
+                </div>
+                <div class="sl-ring-box">
+                  <div class="sl-ring-title">Recorded Uptime</div>
+                  <div class="sl-ring" id="slRingUp" style="--pct:0%;--ring-c:#10b981"><strong id="slRingUpPct">--</strong></div>
+                  <div class="sl-ring-sub" id="slRingUpSub">From CI logs</div>
+                </div>
+                <div class="sl-ring-box">
+                  <div class="sl-ring-title">Response Speed</div>
+                  <div class="sl-ring" id="slRingSp" style="--pct:0%;--ring-c:#ec4899"><strong id="slRingSpPct">--</strong></div>
+                  <div class="sl-ring-sub" id="slRingSpSub">Measuring ms…</div>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <!-- 8 Monitored Services + Uptime Timeline -->
+          <div class="sl-lower-grid sl-block">
+            <article class="sl-panel">
+              <div class="sl-panel-head">
+                <div>
+                  <h4>Service Availability</h4>
+                  <p>Live browser latency combined with CI HTTP checks across all 8 ADMxTV endpoints.</p>
+                </div>
+                <span class="pill cyan" id="slServicesChip">8 endpoints monitored</span>
+              </div>
+              <div class="sl-service-grid" id="slServiceGrid"></div>
+            </article>
+
+            <article class="sl-panel">
+              <div class="sl-panel-head">
+                <div>
+                  <h4>Uptime Timeline</h4>
+                  <p id="slTimelineSub">Latest 45 automated CI health checks.</p>
+                </div>
+                <span class="sl-tag up" id="slIncidentsBadge">0 Incidents</span>
+              </div>
+              <div class="sl-uptime-bars" id="slUptimeBars"></div>
+              <div class="sl-timeline-labels">
+                <span id="slTimeStart">Oldest check</span>
+                <span id="slTimeEnd">Latest check</span>
+              </div>
+              <div class="sl-timeline-stats">
+                <div>
+                  <strong id="slChecksCount">--</strong>
+                  <small>Recorded Checks</small>
+                </div>
+                <div style="text-align:right">
+                  <strong id="slOutageCount" style="color:#10b981">--</strong>
+                  <small>Degraded / Outages</small>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <!-- GLOBAL NETWORK Topology Map + Recent Incidents -->
+          <div class="sl-two-grid sl-block">
+            <article class="sl-panel" id="slNetCard">
+              <div class="sl-panel-head">
+                <div>
+                  <h4 style="font-family:'Orbitron',sans-serif;letter-spacing:0.6px">GLOBAL NETWORK</h4>
+                  <p>ADMxTV live architecture: clients, proxies, Firestore sync &amp; CI pipeline. Click any node to inspect.</p>
+                </div>
+                <div class="sl-inline-controls">
+                  <select class="ib sl-select" id="slNetFilter" aria-label="Network view filter">
+                    <option value="all" selected>LOGIC STRUCTURE</option>
+                    <option value="edge">CLIENTS &amp; EDGE</option>
+                    <option value="telemetry">FIRESTORE &amp; CI</option>
+                  </select>
+                </div>
+              </div>
+              <div class="sl-map-stage" id="slMapStage">
+                <div class="sl-node-popup hidden" id="slNodePopup">
+                  <div class="sl-node-popup-head">
+                    <div>
+                      <b id="slPopupTitle">Node</b>
+                      <small id="slPopupTier">Tier</small>
+                    </div>
+                    <button type="button" class="btn sm" id="slPopupCloseBtn" aria-label="Close node popup">✕</button>
+                  </div>
+                  <p id="slPopupDesc"></p>
+                  <div class="sl-popup-stats">
+                    <div><span>Live Probe</span><strong id="slPopupLive">--</strong></div>
+                    <div><span>CI / Source</span><strong id="slPopupCi">--</strong></div>
+                  </div>
+                </div>
+                <canvas id="slNetCanvas"></canvas>
+              </div>
+              <div class="sl-hud-row">
+                <div class="sl-hud-pill"><small>Endpoints Up</small><strong id="slHudUp">--</strong></div>
+                <div class="sl-hud-pill"><small>Avg Node RTT</small><strong id="slHudRtt">--</strong></div>
+                <div class="sl-hud-pill"><small>Live TV Feeds</small><strong id="slHudFeeds">--</strong></div>
+                <div class="sl-hud-pill"><small>Latest Build</small><strong id="slHudTag">--</strong></div>
+              </div>
+            </article>
+
+            <article class="sl-panel">
+              <div class="sl-panel-head">
+                <div>
+                  <h4>Recent Incidents &amp; Events</h4>
+                  <p>Live anomalies, latency spikes &amp; verified release events.</p>
+                </div>
+              </div>
+              <div class="sl-incidents-list" id="slIncidentsList">
+                <div class="sl-empty-sm">Loading telemetry history…</div>
+              </div>
+            </article>
+          </div>
+
+          <!-- Per-Device Donut + Catalog & Platform Health -->
+          <div class="sl-equal-grid sl-block">
+            <article class="sl-panel">
+              <div class="sl-panel-head">
+                <div>
+                  <h4>Per-Device Download Breakdown</h4>
+                  <p>Combined GitHub Releases &amp; portal click distribution.</p>
+                </div>
+                <a href="https://axtv.xup.workers.dev/APPs/" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;color:var(--cyan);font-weight:700">Open /APPs →</a>
+              </div>
+              <div class="sl-donut-wrap">
+                <div class="sl-donut" id="slDeviceDonut">
+                  <div class="sl-donut-center">
+                    <strong id="slDonutTotal">--</strong>
+                    <small>Downloads</small>
+                  </div>
+                </div>
+                <div class="sl-donut-legend" id="slDeviceLegend">
+                  <div class="sl-empty-sm">Loading platform distribution…</div>
+                </div>
+              </div>
+            </article>
+
+            <article class="sl-panel">
+              <div class="sl-panel-head">
+                <div>
+                  <h4>Catalog &amp; Platform Health</h4>
+                  <p>Live ratios derived directly from catalog probes &amp; Firestore.</p>
+                </div>
+                <span class="pill cyan" id="slCatalogChip">Live Sync</span>
+              </div>
+              <div class="sl-bars-list" id="slCatalogBars">
+                <div class="sl-empty-sm">Loading catalog ratios…</div>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <!-- PART B: Migrated /Status/Log/ Real-Time Audit & Diff Console -->
+        <div class="sl-pane sl-logs-pane" id="slLogsPane">
+          <div class="sl-banner sl-log-banner">
+            <div>
+              <div class="sl-log-live-badge" id="slLogBadge">
+                <span class="sl-pulse-dot"></span>
+                <span id="slLogBadgeText">LIVE STREAMING · AUTO 30s</span>
+              </div>
+              <h2 class="sl-banner-title" style="margin-top:8px">Live System &amp; Site Change Logs</h2>
+              <p class="sl-banner-sub">
+                Migrated real-time audit console: live code &amp; file diffs, SHA-256 site drift watch, GitHub Actions runs, endpoint/stream flips, Firestore interactions &amp; admin audit logs.
+              </p>
+            </div>
+            <div class="sl-banner-right">
+              <button type="button" class="btn" id="slLogPauseBtn">⏸ Pause Live</button>
+              <button type="button" class="btn primary" id="slLogSyncBtn">↻ Sync Now</button>
+              <button type="button" class="btn" id="slLogExportBtn">↓ Export JSON</button>
+            </div>
+          </div>
+
+          <div class="sl-kpi-grid sl-block">
+            <article class="sl-kpi sl-kpi-highlight">
+              <div class="sl-kpi-top"><span>Total Merged Logs</span><span class="sl-kpi-ico cyan">⌘</span></div>
+              <div class="sl-kpi-val" id="slLogKpiTotal">--</div>
+              <div class="sl-kpi-sub" id="slLogKpiTotalSub">Hydrating feeds…</div>
+            </article>
+            <article class="sl-kpi">
+              <div class="sl-kpi-top"><span>Latest Code / Site Edit</span><span class="sl-kpi-ico purple">⌥</span></div>
+              <div class="sl-kpi-val sl-kpi-val-sm" id="slLogKpiCommit">--</div>
+              <div class="sl-kpi-sub" id="slLogKpiCommitSub">Scanning commits &amp; hashes…</div>
+            </article>
+            <article class="sl-kpi">
+              <div class="sl-kpi-top"><span>GitHub Actions CI</span><span class="sl-kpi-ico blue">⚙</span></div>
+              <div class="sl-kpi-val" id="slLogKpiCi">--</div>
+              <div class="sl-kpi-sub" id="slLogKpiCiSub">Loading workflow runs…</div>
+            </article>
+            <article class="sl-kpi">
+              <div class="sl-kpi-top"><span>Live Firestore Feed</span><span class="sl-kpi-ico green">⚡</span></div>
+              <div class="sl-kpi-val" id="slLogKpiEvents">--</div>
+              <div class="sl-kpi-sub" id="slLogKpiEventsSub">Synced via ipxtv admin API</div>
+            </article>
+          </div>
+
+          <div class="sl-log-toolbar sl-block">
+            <div class="sl-toolbar-top">
+              <input type="search" id="slLogSearch" class="sl-log-search" placeholder="Search commit SHA, changed file path, workflow, channel, route, or message…" autocomplete="off">
+              <div class="sl-inline-controls">
+                <select id="slLogSeverity" class="ib sl-select" aria-label="Filter logs by severity">
+                  <option value="all">Severity: All</option>
+                  <option value="success">Success / Added</option>
+                  <option value="info">Info / Activity</option>
+                  <option value="warning">Warning / Drift</option>
+                  <option value="critical">Critical / Down</option>
+                </select>
+                <span class="sl-mono-chip" id="slLogCountdown">Next sweep: 30s</span>
+              </div>
+            </div>
+            <div class="sl-cat-pills" id="slLogCatPills" role="tablist" aria-label="Log categories">
+              <button type="button" class="sl-cat-pill active" data-sl-cat="all">All Logs <span id="slCatAll">0</span></button>
+              <button type="button" class="sl-cat-pill" data-sl-cat="code">Site &amp; Code Changes <span id="slCatCode">0</span></button>
+              <button type="button" class="sl-cat-pill" data-sl-cat="ci">GitHub Actions <span id="slCatCi">0</span></button>
+              <button type="button" class="sl-cat-pill" data-sl-cat="event">User &amp; Audit Events <span id="slCatEvent">0</span></button>
+              <button type="button" class="sl-cat-pill" data-sl-cat="probe">Endpoints &amp; Streams <span id="slCatProbe">0</span></button>
+            </div>
+          </div>
+
+          <div class="sl-stream-shell sl-block">
+            <div class="sl-stream-head">
+              <div>
+                <strong style="color:#fff">Unified Chronological Feed</strong>
+                <span style="margin-left:10px" id="slLogVisibleCount">0 visible entries</span>
+              </div>
+              <div class="sl-inline-controls">
+                <span id="slLogLastSync">Last synced: --</span>
+                <span id="slSiteWatchLabel" style="color:var(--cyan)">Site hash watch: Initializing…</span>
+              </div>
+            </div>
+            <div class="sl-stream-list" id="slLogList">
+              <div class="sl-empty-state">Connecting to CI change log snapshot, GitHub commits, site hash watch &amp; Firestore events…</div>
+            </div>
+          </div>
         </div>
       </section>
 

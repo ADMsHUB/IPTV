@@ -31,6 +31,11 @@ import {
   renderAdminsTable,
   renderNotifBadge
 } from './views.js';
+import {
+  initStatusLogs,
+  onStatusLogsShown,
+  syncStatusLogsFromAdminData
+} from './statusLogs.js';
 
 const DEFAULT_API_URL = 'https://ipxtv.xup.workers.dev';
 const ROLE_LEVEL = { analyst: 1, moderator: 2, admin: 3, owner: 4 };
@@ -111,6 +116,7 @@ function showPage(id) {
   $('side').classList.remove('open');
   $('backdrop').classList.remove('open');
   if (id === 'overview' && state.data) renderActivityChart(state.data.buckets || [], $('chartRange').value);
+  if (id === 'statuslogs') onStatusLogsShown();
 }
 
 function openModal(title, htmlContent) {
@@ -196,6 +202,7 @@ function renderAll() {
   renderPlatformSettings(state.draftPlatform);
   renderAdminsTable(d.admins, d.caller?.uid, isOwner);
   renderNotifBadge(d.notifications);
+  syncStatusLogsFromAdminData(d);
 }
 
 async function browserProbeEndpoint(probe) {
@@ -753,6 +760,7 @@ async function handleOidcCallbackIfPresent() {
 
 async function bootstrap() {
   bindEvents();
+  initStatusLogs({ toast });
   const cfg = await loadFirebaseConfig();
   if (!cfg) {
     setGateError('Firebase web config unavailable. Ensure FIREBASE_WEB_API_KEY is configured.');
