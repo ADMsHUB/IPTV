@@ -881,6 +881,13 @@
     window.addEventListener('offline', () => {
       renderAll();
     });
+    window.addEventListener('admxtv:config-updated', (ev) => {
+      const nextStreak = ev && ev.detail && ev.detail.streak;
+      if (nextStreak && typeof nextStreak === 'object') {
+        state.config = { ...DEFAULT_CONFIG, ...nextStreak };
+        renderAll();
+      }
+    });
   }
 
   window.ADMxTVStreak = {

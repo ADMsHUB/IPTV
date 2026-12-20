@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +48,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.window.Dialog
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
@@ -124,6 +126,7 @@ import com.example.ui.theme.NeonViolet
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.ADMxTVTheme
+import com.example.data.LivePlatformConfigRepository
 import com.example.data.WatchStreakRepository
 import com.example.ui.components.AdminConsoleDialog
 import com.example.ui.components.GuestStreakPromptDialog
@@ -353,6 +356,7 @@ private fun ADMxTVMainScreen(
 
     val streakRepo = remember(context) { WatchStreakRepository(context) }
     val streakUiState by streakRepo.state.collectAsStateWithLifecycle()
+    val livePlatformCfg by LivePlatformConfigRepository.platformConfig.collectAsStateWithLifecycle()
     var isStreakModalOpen by remember { mutableStateOf(false) }
     var isAdminConsoleOpen by remember { mutableStateOf(false) }
     var isGuestPromptOpen by remember { mutableStateOf(false) }
@@ -360,6 +364,11 @@ private fun ADMxTVMainScreen(
 
     val activeFirebaseUser = remember(isSignedIn, userEmail) {
         if (FirebaseApp.getApps(context).isNotEmpty()) Firebase.auth.currentUser else null
+    }
+
+    LaunchedEffect(Unit) {
+        LivePlatformConfigRepository.start(context)
+        LivePlatformConfigRepository.refreshFromWorker()
     }
 
     LaunchedEffect(activeFirebaseUser?.uid) {
@@ -1047,6 +1056,58 @@ private fun ADMxTVMainScreen(
             },
             onDismiss = { isAdminConsoleOpen = false }
         )
+    }
+
+    if (livePlatformCfg.maintenanceMode && !streakUiState.isAdmin) {
+        Dialog(
+            onDismissRequest = {},
+            properties = DialogProperties(
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false,
+                usePlatformDefaultWidth = false
+            )
+        ) {
+            Surface(
+                color = ElevatedSlate,
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, CardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(24.dp)
+                ) {
+                    Text(
+                        text = "MAINTENANCE MODE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AmberGold
+                    )
+                    Text(
+                        text = "ADMxTV is temporarily offline",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White
+                    )
+                    Text(
+                        text = livePlatformCfg.maintenanceMessage.ifBlank {
+                            "Scheduled updates are in progress. Please check back shortly."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted
+                    )
+                    Button(
+                        onClick = { scope.launch { LivePlatformConfigRepository.refreshFromWorker() } },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("maintenance_retry_button")
+                    ) {
+                        Text("Check Again")
+                    }
+                }
+            }
+        }
     }
 }
 

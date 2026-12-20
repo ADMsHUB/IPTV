@@ -608,6 +608,12 @@
       emailSubmitBtn.disabled = true;
       try {
         if (emailMode === 'signup') {
+          const rtCfg = window.ADMxTVRuntimeConfig && window.ADMxTVRuntimeConfig.getSnapshot();
+          if (rtCfg && rtCfg.platform && rtCfg.platform.registrationEnabled === false) {
+            setError('New account registration is currently paused by the administrator.');
+            emailSubmitBtn.disabled = false;
+            return;
+          }
           const cred = await createUserWithEmailAndPassword(auth, email, password);
           if (displayName) {
             await updateProfile(cred.user, { displayName: displayName.slice(0, 60) }).catch(() => {});
@@ -852,5 +858,6 @@
       }
     })();
   </script>
+  <script src="/runtime-config.js?v=1.0.0" defer></script>
 </body>
 </html>

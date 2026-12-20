@@ -30,7 +30,8 @@ import {
   buildStreakMessage,
   isValidTelegramSecretToken,
   registerTelegramCommands,
-  registerTelegramWebhook
+  registerTelegramWebhook,
+  handleTelegramUpdate
 } from './src/telegramBot.js';
 import {
   verifyTelegramLoginWidget,
@@ -46,6 +47,7 @@ import {
   parseVastXmlSummary,
   validateAdsControlInput,
   validatePlatformConfigInput,
+  sanitizePublicAdsConfig,
   handleAdminRoute
 } from './src/adminRoutes.js';
 
@@ -809,4 +811,70 @@ test('handleAdminRoute blocks unauthorized users and enforces role limits on mut
     uid: 'owner_uid'
   });
   assert.equal(ownerDeniedOnSelfRemove.status, 400);
+});
+
+test('sanitizePublicAdsConfig exposes only enabled public HTTPS VAST providers sorted by priority', () => {
+  const pub = sanitizePublicAdsConfig({
+    vastEnabled: true,
+    waterfallEnabled: true,
+    rewardedEnabled: false,
+    frequencyCapPerHour: 120,
+    cooldownMinutes: 5,
+    adFreeRewardMinutes: 20,
+    providers: [
+      { id: 'disabled', name: 'Paused', url: 'https://paused.example.com/v.xml', priority: 1, enabled: false },
+      { id: 'ssrf', name: 'Bad', url: 'http://127.0.0.1/v.xml', priority: 2, enabled: true },
+      { id: 'p2', name: 'Second', url: 'https://b.example.com/v.xml', priority: 4, timeoutMs: 6000, enabled: true },
+      { id: 'p1', name: 'First', url: 'https://a.example.com/v.xml', priority: 2, timeoutMs: 3000, enabled: true }
+    ]
+  });
+  assert.equal(pub.frequencyCapPerHour, 60);
+  assert.equal(pub.providers.length, 2);
+  assert.equal(pub.providers[0].id, 'p1');
+  assert.equal(pub.providers[1].id, 'p2');
+});
+
+test('Telegram Bot enforces live maintenanceMode and publicStatusEnabled flags from Firestore', async () => {
+  const sent = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    sent.push({ method: String(url).split('/').pop(), body: JSON.parse(init.body) });
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 99 } }), { status: 200 });
+  };
+  const fsMock = {
+    configured: true,
+    async getDocument(path) {
+      if (path === 'systemConfig/platform') {
+        return {
+          exists: true,
+          data: () => ({
+            maintenanceMode: true,
+            maintenanceMessage: 'Upgrade in progress',
+            publicStatusEnabled: false
+          })
+        };
+      }
+      return { exists: false, data: () => null };
+    }
+  };
+  try {
+    await handleTelegramUpdate(
+      { message: { chat: { id: 123, type: 'private' }, from: { first_name: 'Arif' }, text: '/start' } },
+      { TELEGRAM_BOT_TOKEN: '123:dummy' },
+      fsMock
+    );
+    const startMsg = sent.find((c) => c.method === 'sendMessage' && String(c.body.text).includes('Upgrade in progress'));
+    assert.ok(startMsg);
+
+    sent.length = 0;
+    await handleTelegramUpdate(
+      { message: { chat: { id: 123, type: 'private' }, from: { first_name: 'Arif' }, text: '/status' } },
+      { TELEGRAM_BOT_TOKEN: '123:dummy' },
+      fsMock
+    );
+    const statusMsg = sent.find((c) => c.method === 'sendMessage');
+    assert.ok(statusMsg && statusMsg.body.text.includes('সাময়িকভাবে বন্ধ'));
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });

@@ -202,6 +202,43 @@ export async function resolveAdminRole(decoded, fs, bootstrapEmail) {
   };
 }
 
+export async function loadPlatformConfig(fs) {
+  if (!fs || !fs.configured) return { ...DEFAULT_PLATFORM_CONFIG };
+  const snap = await safeSettled(fs.getDocument('systemConfig/platform'), null);
+  if (!snap || !snap.exists) return { ...DEFAULT_PLATFORM_CONFIG };
+  return { ...DEFAULT_PLATFORM_CONFIG, ...(snap.data() || {}) };
+}
+
+export async function loadAdsControl(fs) {
+  if (!fs || !fs.configured) return { ...DEFAULT_ADS_CONTROL };
+  const snap = await safeSettled(fs.getDocument('systemConfig/adsControl'), null);
+  if (!snap || !snap.exists) return { ...DEFAULT_ADS_CONTROL };
+  return { ...DEFAULT_ADS_CONTROL, ...(snap.data() || {}) };
+}
+
+export function sanitizePublicAdsConfig(adsConfig) {
+  const cfg = { ...DEFAULT_ADS_CONTROL, ...(adsConfig || {}) };
+  const providers = (Array.isArray(cfg.providers) ? cfg.providers : [])
+    .filter((p) => p && p.enabled && isSafeHttpsVastUrl(p.url))
+    .map((p) => ({
+      id: String(p.id || '').slice(0, 40),
+      name: String(p.name || '').slice(0, 64),
+      url: String(p.url || '').trim(),
+      priority: Number(p.priority || 1),
+      timeoutMs: clampInt(p.timeoutMs, 1000, 30000, 5000)
+    }))
+    .sort((a, b) => a.priority - b.priority);
+  return {
+    vastEnabled: Boolean(cfg.vastEnabled),
+    waterfallEnabled: Boolean(cfg.waterfallEnabled),
+    rewardedEnabled: Boolean(cfg.rewardedEnabled),
+    frequencyCapPerHour: clampInt(cfg.frequencyCapPerHour, 0, 60, 4),
+    cooldownMinutes: clampInt(cfg.cooldownMinutes, 0, 1440, 10),
+    adFreeRewardMinutes: clampInt(cfg.adFreeRewardMinutes, 1, 1440, 15),
+    providers
+  };
+}
+
 async function probeUrl(label, url) {
   const started = Date.now();
   const controller = new AbortController();

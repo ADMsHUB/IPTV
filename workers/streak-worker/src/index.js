@@ -26,7 +26,12 @@ import {
   getAllowedOidcRedirectUris,
   TELEGRAM_OIDC_AUTH_URL
 } from './telegramAuth.js';
-import { handleAdminRoute } from './adminRoutes.js';
+import {
+  handleAdminRoute,
+  loadPlatformConfig,
+  loadAdsControl,
+  sanitizePublicAdsConfig
+} from './adminRoutes.js';
 
 const DEFAULT_DB_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';
 const DEFAULT_PROJECT_ID = 'gen-lang-client-0569752142';
@@ -135,8 +140,11 @@ async function loadStreakConfig(fs) {
 async function emitAdminAlert(fs, env, { severity = 'info', type = 'system', title, message, targetUid = '', notifyTelegram = false }) {
   let telegramSent = false;
   if (notifyTelegram) {
-    const tg = await sendTelegramAlert(env, { severity, title, message, targetUid });
-    telegramSent = tg.sent === true;
+    const platform = await loadPlatformConfig(fs).catch(() => ({ telegramAlertsEnabled: true }));
+    if (platform.telegramAlertsEnabled !== false) {
+      const tg = await sendTelegramAlert(env, { severity, title, message, targetUid });
+      telegramSent = tg.sent === true;
+    }
   }
   const id = `an_${Date.now()}_${randomHex(3)}`;
   await fs.setDocument(
@@ -354,6 +362,24 @@ export async function handleRequest(request, env = {}) {
     }
 
     try {
+      // Enforce admin registrationEnabled switch on brand-new Telegram accounts (admins & existing users still allowed)
+      const [platformCfg, existingProfile, adminDoc] = await Promise.all([
+        loadPlatformConfig(fs),
+        fs.getDocument(`users/${verified.user.uid}/profile/telegram`).catch(() => ({ exists: false })),
+        fs.getDocument(`admins/${verified.user.uid}`).catch(() => ({ exists: false }))
+      ]);
+      if (platformCfg.registrationEnabled === false && !existingProfile.exists && !adminDoc.exists) {
+        return jsonResponse(
+          {
+            ok: false,
+            code: 'REGISTRATION_DISABLED',
+            error: 'New registrations are currently paused by the administrator.'
+          },
+          403,
+          corsHeaders
+        );
+      }
+
       const customToken = await mintFirebaseCustomToken(env.FIREBASE_SERVICE_ACCOUNT, {
         uid: verified.user.uid,
         claims: {
@@ -442,16 +468,48 @@ export async function handleRequest(request, env = {}) {
   }
 
   try {
-    // Public read-only config endpoint
-    if (request.method === 'GET' && route === '/config') {
-      const config = await loadStreakConfig(fs);
+    // Public unified runtime config (platform switches, sanitized ADsWEB policy, streak policy)
+    if (request.method === 'GET' && route === '/public-config') {
+      const [platform, adsRaw, streak] = await Promise.all([
+        loadPlatformConfig(fs),
+        loadAdsControl(fs),
+        loadStreakConfig(fs)
+      ]);
+      const publicHeaders = {
+        ...corsHeaders,
+        'Cache-Control': 'public, max-age=15, stale-while-revalidate=30'
+      };
       return jsonResponse(
         {
           ok: true,
           runtime: 'cloudflare-worker',
           serverTimeMs: Date.now(),
           utcDate: toUtcDateKey(Date.now()),
-          config
+          platform,
+          ads: sanitizePublicAdsConfig(adsRaw),
+          streak
+        },
+        200,
+        publicHeaders
+      );
+    }
+
+    // Public read-only config endpoint (backwards-compatible + includes platform & ads)
+    if (request.method === 'GET' && route === '/config') {
+      const [config, platform, adsRaw] = await Promise.all([
+        loadStreakConfig(fs),
+        loadPlatformConfig(fs),
+        loadAdsControl(fs)
+      ]);
+      return jsonResponse(
+        {
+          ok: true,
+          runtime: 'cloudflare-worker',
+          serverTimeMs: Date.now(),
+          utcDate: toUtcDateKey(Date.now()),
+          config,
+          platform,
+          ads: sanitizePublicAdsConfig(adsRaw)
         },
         200,
         corsHeaders
@@ -476,7 +534,22 @@ export async function handleRequest(request, env = {}) {
 
     // POST /session/start — Issue a server-side foreground session nonce with O(1) rate limiting
     if (request.method === 'POST' && route === '/session/start') {
-      const config = await loadStreakConfig(fs);
+      const [config, platformCfg, callerIsAdmin] = await Promise.all([
+        loadStreakConfig(fs),
+        loadPlatformConfig(fs),
+        isAdminDecoded(decoded, fs, bootstrapAdminEmail).catch(() => false)
+      ]);
+      if (platformCfg.maintenanceMode && !callerIsAdmin) {
+        return jsonResponse(
+          {
+            ok: false,
+            code: 'MAINTENANCE_MODE',
+            error: platformCfg.maintenanceMessage || 'ADMxTV is currently under scheduled maintenance.'
+          },
+          503,
+          corsHeaders
+        );
+      }
       if (!config.enabled) {
         return jsonResponse(
           { ok: false, code: 'SYSTEM_DISABLED', error: 'Watch Streak is currently disabled.' },

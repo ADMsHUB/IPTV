@@ -512,10 +512,37 @@ function resolveReplyButton(rawText) {
   return null;
 }
 
+async function loadBotPlatformFlags(fs) {
+  const defaults = { maintenanceMode: false, maintenanceMessage: '', publicStatusEnabled: true };
+  if (!fs || !fs.configured) return defaults;
+  try {
+    const snap = await fs.getDocument('systemConfig/platform');
+    if (!snap || !snap.exists) return defaults;
+    const d = snap.data() || {};
+    return {
+      maintenanceMode: Boolean(d.maintenanceMode),
+      maintenanceMessage: String(d.maintenanceMessage || '').trim().slice(0, 240),
+      publicStatusEnabled: d.publicStatusEnabled !== false
+    };
+  } catch (_) {
+    return defaults;
+  }
+}
+
+function withMaintenanceBanner(text, flags, lang) {
+  if (!flags || !flags.maintenanceMode) return text;
+  const msg = flags.maintenanceMessage
+    ? escHtml(flags.maintenanceMessage)
+    : (lang === 'en' ? 'Scheduled maintenance is in progress.' : 'সিস্টেমে রক্ষণাবেক্ষণের কাজ চলছে।');
+  const head = lang === 'en' ? '🛠 <b>Maintenance Mode Active</b>' : '🛠 <b>মেইনটেন্যান্স মোড চালু আছে</b>';
+  return `${head}\n${msg}\n\n${text}`;
+}
+
 export async function handleTelegramUpdate(update, env, fs) {
   if (!update || typeof update !== 'object') {
     return { ok: true, ignored: true };
   }
+  const platformFlags = await loadBotPlatformFlags(fs);
 
   // Handle inline keyboard button taps
   if (update.callback_query) {
@@ -538,12 +565,18 @@ export async function handleTelegramUpdate(update, env, fs) {
     let text = '';
     let markup = buildBackToMenuKeyboard(lang);
     if (action === 'cmd:home' || action === 'cmd:lang') {
-      text = buildWelcomeMessage(firstName, lang);
+      text = withMaintenanceBanner(buildWelcomeMessage(firstName, lang), platformFlags, lang);
       markup = buildMainMenuKeyboard(lang);
     } else if (action === 'cmd:status') {
-      text = await buildLiveStatusMessage(lang);
+      if (!platformFlags.publicStatusEnabled && !isAdminChat(chatId, env)) {
+        text = lang === 'en'
+          ? 'ℹ️ Public status page is temporarily hidden by the administrator.'
+          : 'ℹ️ পাবলিক সার্ভার স্ট্যাটাস বর্তমানে অ্যাডমিন কর্তৃক সাময়িকভাবে বন্ধ আছে।';
+      } else {
+        text = withMaintenanceBanner(await buildLiveStatusMessage(lang), platformFlags, lang);
+      }
     } else if (action === 'cmd:streak') {
-      text = buildStreakMessage(lang);
+      text = withMaintenanceBanner(buildStreakMessage(lang), platformFlags, lang);
     } else if (action === 'cmd:help') {
       text = buildHelpMessage(isAdminChat(chatId, env), lang);
       markup = buildMainMenuKeyboard(lang);
@@ -589,10 +622,10 @@ export async function handleTelegramUpdate(update, env, fs) {
   let attachPersistentBar = false;
 
   if (rawCmd === '/start' || rawCmd === '/menu') {
-    text = buildWelcomeMessage(firstName, lang);
+    text = withMaintenanceBanner(buildWelcomeMessage(firstName, lang), platformFlags, lang);
     attachPersistentBar = isPrivateChat;
   } else if (rawCmd === '/app' || rawCmd === '/miniapp') {
-    text = buildMiniAppMessage(lang);
+    text = withMaintenanceBanner(buildMiniAppMessage(lang), platformFlags, lang);
     replyMarkup = buildMiniAppActionKeyboard(
       lang === 'en' ? '🚀 Open ADMxTV Mini App' : '🚀 ADMxTV মিনি অ্যাপ খুলুন',
       MINI_APP_URL,
@@ -613,7 +646,7 @@ export async function handleTelegramUpdate(update, env, fs) {
   } else if (rawCmd === '/help') {
     text = buildHelpMessage(admin, lang);
   } else if (rawCmd === '/watch' || rawCmd === '/live') {
-    text = buildWatchMessage(lang);
+    text = withMaintenanceBanner(buildWatchMessage(lang), platformFlags, lang);
     replyMarkup = buildMiniAppActionKeyboard(
       lang === 'en' ? '📺 Watch Live TV (Mini App)' : '📺 লাইভ টিভি দেখুন (মিনি অ্যাপ)',
       MINI_APP_TV_URL,
@@ -622,7 +655,7 @@ export async function handleTelegramUpdate(update, env, fs) {
       lang
     );
   } else if (rawCmd === '/apps' || rawCmd === '/download') {
-    text = buildAppsMessage(lang);
+    text = withMaintenanceBanner(buildAppsMessage(lang), platformFlags, lang);
     replyMarkup = buildMiniAppActionKeyboard(
       lang === 'en' ? '📱 View Apps (Mini App)' : '📱 অ্যাপস দেখুন (মিনি অ্যাপ)',
       MINI_APP_APPS_URL,
@@ -631,10 +664,16 @@ export async function handleTelegramUpdate(update, env, fs) {
       lang
     );
   } else if (rawCmd === '/streak') {
-    text = buildStreakMessage(lang);
+    text = withMaintenanceBanner(buildStreakMessage(lang), platformFlags, lang);
     replyMarkup = buildBackToMenuKeyboard(lang);
   } else if (rawCmd === '/status') {
-    text = await buildLiveStatusMessage(lang);
+    if (!platformFlags.publicStatusEnabled && !admin) {
+      text = lang === 'en'
+        ? 'ℹ️ Public status page is temporarily hidden by the administrator.'
+        : 'ℹ️ পাবলিক সার্ভার স্ট্যাটাস বর্তমানে অ্যাডমিন কর্তৃক সাময়িকভাবে বন্ধ আছে।';
+    } else {
+      text = withMaintenanceBanner(await buildLiveStatusMessage(lang), platformFlags, lang);
+    }
     replyMarkup = buildBackToMenuKeyboard(lang);
   } else if (rawCmd === '/id') {
     text = `🆔 <b>আপনার Telegram Chat ID:</b> <code>${escHtml(String(chatId))}</code>`;

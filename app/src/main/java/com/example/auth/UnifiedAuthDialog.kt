@@ -62,7 +62,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.LivePlatformConfigRepository
 import com.example.ui.theme.BroadcastCrimson
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardSlate
@@ -327,6 +329,8 @@ fun UnifiedAuthDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val livePlatform by LivePlatformConfigRepository.platformConfig.collectAsStateWithLifecycle()
+    val registrationEnabled = livePlatform.registrationEnabled
     var activeTab by remember { mutableStateOf(AuthTab.GOOGLE) }
     var isSignUp by remember { mutableStateOf(false) }
     var displayName by remember { mutableStateOf("") }
@@ -520,16 +524,34 @@ fun UnifiedAuthDialog(
                                 Text("Sign In", color = if (!isSignUp) ElectricCyan else TextMuted)
                             }
                             OutlinedButton(
-                                onClick = { isSignUp = true; errorMsg = null; infoMsg = null },
-                                border = BorderStroke(1.dp, if (isSignUp) ElectricCyan else CardBorder),
+                                onClick = {
+                                    if (!registrationEnabled) {
+                                        errorMsg = "New registrations are currently paused by the administrator."
+                                        return@OutlinedButton
+                                    }
+                                    isSignUp = true
+                                    errorMsg = null
+                                    infoMsg = null
+                                },
+                                enabled = registrationEnabled,
+                                border = BorderStroke(1.dp, if (isSignUp && registrationEnabled) ElectricCyan else CardBorder),
                                 shape = RoundedCornerShape(999.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
                                     .testTag("email_mode_signup")
                             ) {
-                                Text("Create Account", color = if (isSignUp) ElectricCyan else TextMuted)
+                                Text("Create Account", color = if (isSignUp && registrationEnabled) ElectricCyan else TextMuted)
                             }
+                        }
+                        if (!registrationEnabled) {
+                            Text(
+                                text = "New account registration is paused by admin. Existing accounts can still sign in.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextMuted,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
 
                         val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -629,6 +651,9 @@ fun UnifiedAuthDialog(
                                 scope.launch {
                                     runCatching {
                                         if (isSignUp) {
+                                            if (!registrationEnabled) {
+                                                throw IllegalStateException("New registrations are currently paused by the administrator.")
+                                            }
                                             val cred = Firebase.auth.createUserWithEmailAndPassword(cleanEmail, password).await()
                                             val cleanName = displayName.trim()
                                             if (cleanName.isNotBlank() && cred.user != null) {
