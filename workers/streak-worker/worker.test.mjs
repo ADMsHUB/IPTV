@@ -39,6 +39,15 @@ import {
   isAllowedTelegramRedirectUri,
   verifyTelegramOidcIdToken
 } from './src/telegramAuth.js';
+import {
+  normalizeRole,
+  hasRequiredRole,
+  isSafeHttpsVastUrl,
+  parseVastXmlSummary,
+  validateAdsControlInput,
+  validatePlatformConfigInput,
+  handleAdminRoute
+} from './src/adminRoutes.js';
 
 test('Firestore REST value codec round-trips primitives, arrays, and maps', () => {
   const input = {
@@ -647,4 +656,157 @@ test('/auth/telegram/config exposes public OIDC client id without leaking secret
   assert.equal(badRedirect.status, 401);
 });
 
+test('adminRoutes RBAC hierarchy enforces owner > admin > moderator > analyst', () => {
+  assert.equal(normalizeRole('OWNER'), 'owner');
+  assert.equal(normalizeRole('unknown'), '');
+  assert.equal(hasRequiredRole('owner', 'admin'), true);
+  assert.equal(hasRequiredRole('admin', 'admin'), true);
+  assert.equal(hasRequiredRole('moderator', 'admin'), false);
+  assert.equal(hasRequiredRole('analyst', 'moderator'), false);
+  assert.equal(hasRequiredRole('analyst', 'analyst'), true);
+  assert.equal(hasRequiredRole('guest', 'analyst'), false);
+});
 
+test('isSafeHttpsVastUrl blocks SSRF targets and non-HTTPS schemes', () => {
+  assert.equal(isSafeHttpsVastUrl('https://ads.example.com/vast.xml'), true);
+  assert.equal(isSafeHttpsVastUrl('http://ads.example.com/vast.xml'), false);
+  assert.equal(isSafeHttpsVastUrl('https://localhost/vast.xml'), false);
+  assert.equal(isSafeHttpsVastUrl('https://127.0.0.1/vast.xml'), false);
+  assert.equal(isSafeHttpsVastUrl('https://10.0.0.1/vast.xml'), false);
+  assert.equal(isSafeHttpsVastUrl('https://192.168.1.5/vast.xml'), false);
+  assert.equal(isSafeHttpsVastUrl('https://172.16.0.1/vast.xml'), false);
+  assert.equal(isSafeHttpsVastUrl('https://169.254.169.254/latest/meta-data'), false);
+  assert.equal(isSafeHttpsVastUrl('https://[::1]/vast.xml'), false);
+  assert.equal(isSafeHttpsVastUrl('https://internal.service.local/vast.xml'), false);
+});
+
+test('parseVastXmlSummary parses valid VAST metadata safely', () => {
+  const xml = `
+    <VAST version="4.2">
+      <Ad id="1">
+        <InLine>
+          <Impression><![CDATA[https://track.example.com/imp]]></Impression>
+          <Creatives>
+            <Creative>
+              <Linear>
+                <Duration>00:00:15</Duration>
+                <MediaFiles><MediaFile>https://cdn.example.com/ad.mp4</MediaFile></MediaFiles>
+              </Linear>
+            </Creative>
+          </Creatives>
+        </InLine>
+      </Ad>
+    </VAST>`;
+  const summary = parseVastXmlSummary(xml);
+  assert.equal(summary.isValidVast, true);
+  assert.equal(summary.version, '4.2');
+  assert.equal(summary.adCount, 1);
+  assert.equal(summary.linearCount, 1);
+  assert.equal(summary.mediaFileCount, 1);
+  assert.equal(summary.impressionCount, 1);
+  assert.equal(summary.duration, '00:00:15');
+  assert.equal(summary.hasErrorTag, false);
+});
+
+test('validateAdsControlInput sorts providers and rejects invalid URLs or >12 providers', () => {
+  const badUrl = validateAdsControlInput({
+    providers: [{ name: 'Bad', url: 'http://127.0.0.1/vast.xml', priority: 1, enabled: true }]
+  });
+  assert.equal(badUrl.ok, false);
+
+  const tooMany = validateAdsControlInput({
+    providers: Array.from({ length: 13 }, (_, i) => ({
+      name: `P${i}`,
+      url: `https://ads${i}.example.com/vast.xml`,
+      priority: i + 1,
+      enabled: true
+    }))
+  });
+  assert.equal(tooMany.ok, false);
+
+  const ok = validateAdsControlInput({
+    vastEnabled: true,
+    waterfallEnabled: true,
+    rewardedEnabled: false,
+    frequencyCapPerHour: 100,
+    cooldownMinutes: -5,
+    adFreeRewardMinutes: 30,
+    providers: [
+      { name: 'Second', url: 'https://b.example.com/vast.xml', priority: 5, timeoutMs: 4000, enabled: true },
+      { name: 'First', url: 'https://a.example.com/vast.xml', priority: 1, timeoutMs: 2500, enabled: true }
+    ]
+  });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.value.frequencyCapPerHour, 60);
+  assert.equal(ok.value.cooldownMinutes, 0);
+  assert.equal(ok.value.providers[0].name, 'First');
+  assert.equal(ok.value.providers[1].name, 'Second');
+});
+
+test('validatePlatformConfigInput coerces flags and caps maintenanceMessage', () => {
+  const ok = validatePlatformConfigInput({
+    maintenanceMode: 1,
+    maintenanceMessage: 'x'.repeat(300),
+    registrationEnabled: false,
+    publicStatusEnabled: true,
+    telegramAlertsEnabled: true,
+    aiAssistantEnabled: false
+  });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.value.maintenanceMode, true);
+  assert.equal(ok.value.maintenanceMessage.length, 240);
+  assert.equal(ok.value.registrationEnabled, false);
+});
+
+test('handleAdminRoute blocks unauthorized users and enforces role limits on mutations', async () => {
+  const jsonResponse = (body, status, headers) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+  const fsMock = {
+    async getDocument(path) {
+      if (path === 'admins/analyst_1') return { exists: true, data: () => ({ role: 'analyst' }) };
+      return { exists: false, data: () => null };
+    }
+  };
+  const common = {
+    env: {},
+    fs: fsMock,
+    corsHeaders: {},
+    jsonResponse,
+    bootstrapEmail: 'hotgirlbybbc@gmail.com',
+    telegramConfigured: false,
+    loadStreakConfig: async () => DEFAULT_STREAK_CONFIG,
+    emitAdminAlert: async () => {},
+    writeAuditLog: async () => {},
+    pushUserNotification: async () => {}
+  };
+
+  const denied403 = await handleAdminRoute({
+    ...common,
+    route: '/admin/overview',
+    request: new Request('https://ipxtv.xup.workers.dev/admin/overview', { method: 'GET' }),
+    body: {},
+    decoded: { uid: 'stranger', email: 'x@y.com', email_verified: true },
+    uid: 'stranger'
+  });
+  assert.equal(denied403.status, 403);
+
+  const roleDenied = await handleAdminRoute({
+    ...common,
+    route: '/admin/platform-config',
+    request: new Request('https://ipxtv.xup.workers.dev/admin/platform-config', { method: 'POST' }),
+    body: { maintenanceMode: true },
+    decoded: { uid: 'analyst_1', email: 'a@y.com', email_verified: true },
+    uid: 'analyst_1'
+  });
+  assert.equal(roleDenied.status, 403);
+
+  const ownerDeniedOnSelfRemove = await handleAdminRoute({
+    ...common,
+    route: '/admin/admins/remove',
+    request: new Request('https://ipxtv.xup.workers.dev/admin/admins/remove', { method: 'POST' }),
+    body: { targetUid: 'owner_uid' },
+    decoded: { uid: 'owner_uid', email: 'hotgirlbybbc@gmail.com', email_verified: true },
+    uid: 'owner_uid'
+  });
+  assert.equal(ownerDeniedOnSelfRemove.status, 400);
+});

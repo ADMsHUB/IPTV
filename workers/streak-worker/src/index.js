@@ -26,6 +26,7 @@ import {
   getAllowedOidcRedirectUris,
   TELEGRAM_OIDC_AUTH_URL
 } from './telegramAuth.js';
+import { handleAdminRoute } from './adminRoutes.js';
 
 const DEFAULT_DB_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';
 const DEFAULT_PROJECT_ID = 'gen-lang-client-0569752142';
@@ -954,206 +955,25 @@ export async function handleRequest(request, env = {}) {
       return jsonResponse({ ok: true }, 200, corsHeaders);
     }
 
-    // --- Admin Endpoints ---
+    // --- Admin Endpoints (delegated to modular RBAC adminRoutes.js) ---
     if (route.startsWith('/admin/')) {
-      const adminOk = await isAdminDecoded(decoded, fs, bootstrapAdminEmail);
-      if (!adminOk) {
-        return jsonResponse({ ok: false, error: 'Verified Admin access required.' }, 403, corsHeaders);
-      }
-
-      if (request.method === 'GET' && route === '/admin/overview') {
-        const [config, streakDocs, notifDocs, logDocs] = await Promise.all([
-          loadStreakConfig(fs),
-          fs.runQuery({
-            structuredQuery: {
-              from: [{ collectionId: 'engagement', allDescendants: true }],
-              limit: 100
-            }
-          }),
-          fs.runQuery({
-            structuredQuery: {
-              from: [{ collectionId: 'adminNotifications' }],
-              orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }],
-              limit: 30
-            }
-          }),
-          fs.runQuery({
-            structuredQuery: {
-              from: [{ collectionId: 'auditLogs' }],
-              orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }],
-              limit: 40
-            }
-          })
-        ]);
-
-        const todayUtc = toUtcDateKey(Date.now());
-        let activeStreaks = 0;
-        let checkInsToday = 0;
-        const users = [];
-        for (const docSnap of streakDocs) {
-          const d = docSnap.data();
-          const userId = extractUidFromEngagementName(docSnap.name);
-          if (Number(d.currentStreak || 0) > 0) activeStreaks += 1;
-          if (d.lastCheckInDate === todayUtc) checkInsToday += 1;
-          users.push({
-            uid: userId,
-            currentStreak: Number(d.currentStreak || 0),
-            longestStreak: Number(d.longestStreak || 0),
-            totalActiveDays: Number(d.totalActiveDays || 0),
-            lastCheckInDate: d.lastCheckInDate || '',
-            freezeAvailable: Number(d.freezeAvailable || 0),
-            status: d.status || 'new',
-            preferredClaimMode: d.preferredClaimMode || config.defaultClaimMode
-          });
-        }
-
-        return jsonResponse(
-          {
-            ok: true,
-            runtime: 'cloudflare-worker',
-            serverTimeMs: Date.now(),
-            utcDate: todayUtc,
-            telegramConfigured,
-            config,
-            stats: {
-              trackedUsers: users.length,
-              activeStreaks,
-              checkInsToday
-            },
-            users,
-            notifications: notifDocs.map((d) => ({ id: d.id, ...d.data() })),
-            auditLogs: logDocs.map((d) => ({ id: d.id, ...d.data() }))
-          },
-          200,
-          corsHeaders
-        );
-      }
-
-      if (request.method === 'POST' && route === '/admin/config') {
-        const validation = validateConfigInput(body);
-        if (!validation.ok) {
-          return jsonResponse({ ok: false, error: validation.error }, 400, corsHeaders);
-        }
-        await fs.setDocument(
-          'systemConfig/streakRewards',
-          {
-            ...validation.value,
-            updatedBy: decoded.email || uid
-          },
-          { serverTimestampFields: ['updatedAt'] }
-        );
-        await writeAuditLog(fs, {
-          actorUid: uid,
-          actorEmail: decoded.email || '',
-          action: 'config_updated',
-          detail: `enabled=${validation.value.enabled}, minSec=${validation.value.minSessionSeconds}, freeze=${validation.value.weeklyFreezeLimit}, defaultClaim=${validation.value.defaultClaimMode}`
-        }).catch(() => {});
-        await emitAdminAlert(fs, env, {
-          severity: 'info',
-          type: 'config_change',
-          title: 'Streak Config Updated',
-          message: `Updated by ${decoded.email || uid}: enabled=${validation.value.enabled}, minSession=${validation.value.minSessionSeconds}s, mode=${validation.value.defaultClaimMode}.`,
-          notifyTelegram: true
-        }).catch(() => {});
-        return jsonResponse({ ok: true, config: validation.value }, 200, corsHeaders);
-      }
-
-      if (request.method === 'POST' && route === '/admin/revoke-reward') {
-        const targetUid = String(body.targetUid || '').trim();
-        const rewardId = String(body.rewardId || '').trim();
-        const reason = String(body.reason || '').trim().slice(0, 240);
-        if (!/^[a-zA-Z0-9_\-]{1,128}$/.test(targetUid) || !/^[a-zA-Z0-9_\-]{1,128}$/.test(rewardId) || reason.length < 3) {
-          return jsonResponse(
-            { ok: false, error: 'Valid targetUid, rewardId, and reason (>= 3 chars) required.' },
-            400,
-            corsHeaders
-          );
-        }
-        const nowMs = Date.now();
-        const rewardPath = `users/${targetUid}/rewardHistory/${rewardId}`;
-        const entPath = `users/${targetUid}/entitlements/adFree`;
-
-        const txRes = await fs.runTransaction(async (tx) => {
-          const [rSnap, entSnap] = await Promise.all([tx.get(rewardPath), tx.get(entPath)]);
-          if (!rSnap.exists) return { ok: false, status: 404, error: 'Reward not found.' };
-          const r = rSnap.data();
-          if (r.status === 'revoked') return { ok: false, status: 409, error: 'Reward already revoked.' };
-
-          tx.update(
-            rewardPath,
-            {
-              status: 'revoked',
-              revokedReason: reason
-            },
-            { serverTimestampFields: ['revokedAt', 'updatedAt'] }
-          );
-
-          let nextExp = 0;
-          let isActive = false;
-          if (r.status === 'claimed' && entSnap.exists) {
-            const recalc = calculateRevokedExpiration({
-              currentExpiresAtMs: Number(entSnap.data().expiresAtMs || 0),
-              revokedBonusMinutes: Number(r.bonusMinutes || 0),
-              nowMs
-            });
-            nextExp = recalc.expiresAtMs;
-            isActive = recalc.isActive;
-            tx.update(
-              entPath,
-              {
-                isActive,
-                expiresAtMs: nextExp,
-                source: 'admin_adjustment'
-              },
-              { serverTimestampFields: ['updatedAt'] }
-            );
-          }
-
-          return { ok: true, bonusMinutes: Number(r.bonusMinutes || 0), expiresAtMs: nextExp, isActive };
-        });
-
-        if (!txRes.ok) {
-          return jsonResponse({ ok: false, error: txRes.error }, txRes.status || 400, corsHeaders);
-        }
-
-        await pushUserNotification(fs, targetUid, {
-          type: 'reward_revoked',
-          title: 'Reward Adjusted by Admin',
-          message: `A streak reward (${txRes.bonusMinutes}m) was revoked. Reason: ${reason}`
-        }).catch(() => {});
-        await writeAuditLog(fs, {
-          actorUid: uid,
-          actorEmail: decoded.email || '',
-          action: 'reward_revoked',
-          targetUid,
-          reason,
-          detail: `Revoked ${rewardId} (${txRes.bonusMinutes}m).`
-        }).catch(() => {});
-        await emitAdminAlert(fs, env, {
-          severity: 'warning',
-          type: 'reward_revoked',
-          title: 'Reward Revoked',
-          message: `Revoked ${rewardId} (${txRes.bonusMinutes}m). Reason: ${reason}`,
-          targetUid,
-          notifyTelegram: true
-        }).catch(() => {});
-        return jsonResponse({ ok: true, ...txRes }, 200, corsHeaders);
-      }
-
-      if (request.method === 'POST' && route === '/admin/test-telegram') {
-        const tg = await sendTelegramAlert(env, {
-          severity: 'info',
-          title: 'ADMxTV Admin Telegram Test',
-          message: `Test alert triggered by ${decoded.email || uid} via ipxtv.xup.workers.dev (Admin: ipstv.xup.workers.dev).`
-        });
-        return jsonResponse({ ok: tg.sent, ...tg }, tg.sent ? 200 : 400, corsHeaders);
-      }
-
-      if (request.method === 'POST' && route === '/admin/setup-telegram-webhook') {
-        const webhookUrl = String(env.TELEGRAM_WEBHOOK_URL || 'https://ipxtv.xup.workers.dev/telegram/webhook').trim();
-        const res = await registerTelegramWebhook(env, webhookUrl);
-        return jsonResponse({ ok: res.ok, webhookUrl, webhook: res.webhook, commands: res.commands }, res.ok ? 200 : 400, corsHeaders);
-      }
+      return handleAdminRoute({
+        route,
+        request,
+        body,
+        decoded,
+        uid,
+        env,
+        fs,
+        corsHeaders,
+        jsonResponse,
+        bootstrapEmail: bootstrapAdminEmail,
+        telegramConfigured,
+        loadStreakConfig,
+        emitAdminAlert,
+        writeAuditLog,
+        pushUserNotification
+      });
     }
 
     return jsonResponse({ ok: false, error: 'Route not found.' }, 404, corsHeaders);

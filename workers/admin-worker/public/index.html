@@ -1,782 +1,553 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="admxtv-depth" content="0">
-  <meta name="robots" content="noindex, nofollow, noarchive">
-  <meta name="theme-color" content="#050816">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow,noarchive">
   <meta name="referrer" content="no-referrer">
-  <title>ADMxTV Admin Control Center &mdash; ipstv</title>
-  <link rel="canonical" href="https://ipstv.xup.workers.dev">
+  <meta name="theme-color" content="#080d18">
+  <title>IPSTV CORE — ADMxTV Admin</title>
   <link rel="icon" type="image/png" href="https://axtv.xup.workers.dev/assets/icon-512.png">
   <link rel="preconnect" href="https://fonts.googleapis.com" referrerpolicy="no-referrer">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin referrerpolicy="no-referrer">
-  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet" referrerpolicy="no-referrer">
-  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet" referrerpolicy="no-referrer">
-  <style>
-    :root {
-      --bg: #050816;
-      --surface: #0b112b;
-      --card: #121a3d;
-      --border: #28376e;
-      --violet: #8b5cf6;
-      --cyan: #22d3ee;
-      --emerald: #16c784;
-      --amber: #f59e0b;
-      --gold: #ffd700;
-      --crimson: #ef4444;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      background: radial-gradient(circle at top right, rgba(139,92,246,0.16), transparent 40%), var(--bg);
-      color: var(--text);
-      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
-    }
-    .ab-topbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 14px 22px;
-      background: rgba(11,17,43,0.92);
-      border-bottom: 1px solid var(--border);
-      position: sticky;
-      top: 0;
-      z-index: 20;
-      backdrop-filter: blur(12px);
-      flex-wrap: wrap;
-    }
-    .ab-brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-    .ab-brand-badge {
-      padding: 5px 10px;
-      border-radius: 8px;
-      background: rgba(139,92,246,0.2);
-      border: 1px solid rgba(139,92,246,0.6);
-      font-family: 'Orbitron', sans-serif;
-      font-size: 13px;
-      font-weight: 700;
-      color: var(--cyan);
-    }
-    .ab-title { font-family: 'Orbitron', sans-serif; font-size: 16px; margin: 0; }
-    .ab-wrap { max-width: 1200px; margin: 0 auto; padding: 22px 16px 60px; }
-    .ab-gate {
-      max-width: 480px;
-      margin: 60px auto;
-      padding: 28px;
-      border-radius: 20px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      text-align: center;
-    }
-    .ab-tabs {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-bottom: 20px;
-    }
-    .ab-tab {
-      min-height: 44px;
-      padding: 10px 16px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--muted);
-      font-weight: 700;
-      font-size: 13px;
-      cursor: pointer;
-    }
-    .ab-tab.active {
-      background: linear-gradient(135deg, rgba(139,92,246,0.35), rgba(34,211,238,0.2));
-      border-color: var(--cyan);
-      color: #fff;
-    }
-    .ab-panel { display: none; }
-    .ab-panel.active { display: block; }
-    .ab-kpis {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-      gap: 14px;
-      margin-bottom: 18px;
-    }
-    .ab-kpi {
-      padding: 18px;
-      border-radius: 16px;
-      border: 1px solid var(--border);
-      background: var(--card);
-    }
-    .ab-kpi-val {
-      font-family: 'Orbitron', sans-serif;
-      font-size: 26px;
-      font-weight: 700;
-      color: var(--cyan);
-    }
-    .ab-kpi-lbl { font-size: 12px; color: var(--muted); margin-top: 4px; }
-    .ab-card {
-      padding: 20px;
-      border-radius: 18px;
-      border: 1px solid var(--border);
-      background: rgba(18,26,61,0.75);
-      margin-bottom: 16px;
-    }
-    .ab-card h3 { margin: 0 0 12px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--cyan); }
-    .ab-form-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 12px;
-      margin-bottom: 14px;
-    }
-    label.ab-lbl { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); font-weight: 600; }
-    input, select, textarea {
-      min-height: 42px;
-      padding: 8px 12px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text);
-      font-family: inherit;
-      font-size: 13px;
-    }
-    .ab-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      min-height: 44px;
-      padding: 10px 18px;
-      border-radius: 12px;
-      border: 1px solid transparent;
-      font-family: inherit;
-      font-weight: 700;
-      font-size: 13px;
-      cursor: pointer;
-      text-decoration: none;
-    }
-    .ab-btn-primary { background: linear-gradient(135deg, var(--violet), var(--cyan)); color: #050816; }
-    .ab-btn-danger { background: rgba(239,68,68,0.18); border-color: rgba(239,68,68,0.65); color: #fecaca; }
-    .ab-btn-ghost { background: var(--card); border-color: var(--border); color: var(--text); }
-    .ab-table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-    th, td { padding: 10px 12px; border-bottom: 1px solid rgba(40,55,110,0.6); text-align: left; }
-    th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
-    .ab-pill {
-      display: inline-block;
-      padding: 3px 9px;
-      border-radius: 999px;
-      font-size: 10px;
-      font-weight: 800;
-      text-transform: uppercase;
-    }
-    .ab-pill.ok { background: rgba(22,199,132,0.16); color: var(--emerald); }
-    .ab-pill.warn { background: rgba(245,158,11,0.18); color: var(--amber); }
-    .ab-pill.err { background: rgba(239,68,68,0.18); color: var(--crimson); }
-    .ab-banner {
-      padding: 12px 16px;
-      border-radius: 12px;
-      border: 1px solid rgba(34,211,238,0.4);
-      background: rgba(34,211,238,0.08);
-      font-size: 12.5px;
-      margin-bottom: 16px;
-    }
-    .ab-banner.warn { border-color: rgba(245,158,11,0.5); background: rgba(245,158,11,0.09); }
-    .ab-banner.err { border-color: rgba(239,68,68,0.5); background: rgba(239,68,68,0.1); }
-    .ab-empty { text-align: center; padding: 20px; color: var(--muted); font-size: 13px; }
-    .ab-ms-row {
-      display: grid;
-      grid-template-columns: 80px 110px 1fr 80px;
-      gap: 8px;
-      align-items: center;
-      margin-bottom: 8px;
-    }
-    @media (max-width: 600px) {
-      .ab-ms-row { grid-template-columns: 1fr 1fr; }
-    }
-  </style>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet" referrerpolicy="no-referrer">
+  <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
 
-<header class="ab-topbar">
-  <div class="ab-brand">
-    <span class="ab-brand-badge">IPSTV ADMIN</span>
-    <h1 class="ab-title">ADMxTV Control Center</h1>
-  </div>
-  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-    <span id="abAuthChip" class="ab-pill warn">Checking Auth</span>
-    <a href="https://axtv.xup.workers.dev/" target="_blank" rel="noopener noreferrer" class="ab-btn ab-btn-ghost" style="min-height:38px;padding:6px 12px;font-size:12px;">Portal (axtv)</a>
-    <a href="https://axtv.xup.workers.dev/ADsWEB/" target="_blank" rel="noopener noreferrer" class="ab-btn ab-btn-ghost" style="min-height:38px;padding:6px 12px;font-size:12px;">ADsWEB</a>
-    <button type="button" id="abSignOutBtn" class="ab-btn ab-btn-ghost" style="display:none;min-height:38px;padding:6px 12px;font-size:12px;">Sign Out</button>
-  </div>
-</header>
-
-<main class="ab-wrap">
-  <section id="abGate" class="ab-gate">
-    <div style="font-size:40px;color:var(--cyan);margin-bottom:10px;"><i class="fas fa-shield-alt"></i></div>
-    <h2 style="margin:0 0 8px;font-family:'Orbitron',sans-serif;font-size:18px;">Administrator Access Required</h2>
-    <p id="abGateMsg" style="font-size:13px;color:var(--muted);line-height:1.55;margin:0 0 20px;">
-      Sign in with your verified Google Admin account to manage Watch Streak rules, milestone rewards, fraud flags, notifications, and Telegram alerts.
-    </p>
-    <button type="button" id="abSignInBtn" class="ab-btn ab-btn-primary" style="width:100%;">
-      <i class="fab fa-google"></i> Sign in with Google
-    </button>
-  </section>
-
-  <section id="abApp" style="display:none;">
-    <div id="abStatusBanner" class="ab-banner" style="display:none;"></div>
-
-    <nav class="ab-tabs" aria-label="Admin Dashboard Sections">
-      <button type="button" class="ab-tab active" data-tab="overview"><i class="fas fa-chart-line"></i> Overview</button>
-      <button type="button" class="ab-tab" data-tab="config"><i class="fas fa-sliders-h"></i> Rules &amp; Milestones</button>
-      <button type="button" class="ab-tab" data-tab="users"><i class="fas fa-users"></i> Users &amp; Rewards</button>
-      <button type="button" class="ab-tab" data-tab="security"><i class="fas fa-shield-virus"></i> Security &amp; Flags</button>
-      <button type="button" class="ab-tab" data-tab="notifications"><i class="fas fa-bell"></i> Notifications <span id="abNotifCount" class="ab-pill warn" style="margin-left:4px;">0</span></button>
-      <button type="button" class="ab-tab" data-tab="audit"><i class="fas fa-file-alt"></i> Audit Logs &amp; Export</button>
-    </nav>
-
-    <!-- Overview -->
-    <div class="ab-panel active" id="panel-overview">
-      <div class="ab-kpis">
-        <div class="ab-kpi"><div class="ab-kpi-val" id="kpiTrackedUsers">0</div><div class="ab-kpi-lbl">Tracked Streak Users</div></div>
-        <div class="ab-kpi"><div class="ab-kpi-val" id="kpiActiveStreaks" style="color:var(--gold);">0</div><div class="ab-kpi-lbl">Active Streaks (&gt;0d)</div></div>
-        <div class="ab-kpi"><div class="ab-kpi-val" id="kpiCheckInsToday" style="color:var(--emerald);">0</div><div class="ab-kpi-lbl">Check-Ins Today (UTC)</div></div>
-        <div class="ab-kpi"><div class="ab-kpi-val" id="kpiSystemState">--</div><div class="ab-kpi-lbl">System Kill-Switch</div></div>
+  <!-- UNIFIED AUTH GATE (Google / Email / Telegram OIDC PKCE) -->
+  <div class="gate-wrap" id="authGate">
+    <div class="gate-card">
+      <div class="gate-brand">
+        <div class="logo">IP</div>
+        <div style="text-align:left">
+          <b style="letter-spacing:1.4px;font-size:16px">IPSTV <span style="color:var(--cyan)">CORE</span></b>
+          <small style="display:block;color:var(--muted);font-size:9px;letter-spacing:2px">ADMxTV ECOSYSTEM</small>
+        </div>
       </div>
-      <div class="ab-card">
-        <h3>Operational Status &amp; Telegram Integration</h3>
-        <div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
-          <div style="font-size:13px;color:var(--muted);">
-            UTC Date: <strong id="abUtcDate" style="color:#fff;">--</strong> &bull;
-            Telegram Secret Status: <strong id="abTgStatus" style="color:var(--amber);">Checking...</strong>
+      <h2 id="gateTitle" style="margin:2px 0 0;font-size:20px">Verified Admin Sign-In</h2>
+      <p id="gateSub" style="margin:0;color:var(--muted);font-size:12px">
+        Authorized staff only. All actions are verified server-side and audit-logged.
+      </p>
+
+      <div id="gateLoginControls">
+        <div class="gate-tabs" role="tablist" aria-label="Sign-in methods">
+          <button type="button" class="gate-tab active" data-gtab="google">Google</button>
+          <button type="button" class="gate-tab" data-gtab="email">Email</button>
+          <button type="button" class="gate-tab" data-gtab="telegram">Telegram</button>
+        </div>
+
+        <p class="gate-msg err" id="gateError" role="alert"></p>
+        <p class="gate-msg ok" id="gateInfo"></p>
+
+        <div class="gate-pane active" id="gpane-google">
+          <button type="button" class="btn primary" id="btnGoogleSignIn" style="width:100%;min-height:46px">Continue with Google</button>
+          <small style="color:var(--muted);font-size:11px">Recommended for Bootstrap Owner &amp; verified staff emails.</small>
+        </div>
+
+        <form class="gate-pane" id="emailLoginForm">
+          <div class="field">
+            <label for="adminEmailInput">Email Address</label>
+            <input type="email" id="adminEmailInput" placeholder="admin@example.com" required autocomplete="email">
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="ab-btn ab-btn-ghost" id="abRefreshBtn"><i class="fas fa-sync"></i> Refresh Live Data</button>
-            <button type="button" class="ab-btn ab-btn-primary" id="abTestTgBtn"><i class="fab fa-telegram-plane"></i> Send Test Telegram Alert</button>
+          <div class="field">
+            <label for="adminPassInput">Password</label>
+            <input type="password" id="adminPassInput" placeholder="Password" required minlength="6" autocomplete="current-password">
+          </div>
+          <button type="button" class="btn sm" id="btnForgotPass" style="align-self:flex-end">Forgot password?</button>
+          <button type="submit" class="btn primary" id="btnEmailSignIn" style="width:100%;min-height:46px">Sign In with Email</button>
+        </form>
+
+        <div class="gate-pane" id="gpane-telegram">
+          <button type="button" class="btn tg" id="btnTgOidc" style="width:100%;min-height:46px">Continue with Telegram (OIDC PKCE)</button>
+          <small id="tgGateHint" style="color:var(--muted);font-size:11px">
+            Telegram UID (tg_&lt;id&gt;) must be listed in Firestore admins/ to unlock access.
+          </small>
+        </div>
+      </div>
+
+      <div id="gateDeniedBox" class="hidden" style="display:flex;flex-direction:column;gap:10px">
+        <p class="gate-msg err" id="deniedReason">This account does not have admin access.</p>
+        <div class="uid-chip" id="deniedUid">UID: —</div>
+        <small style="color:var(--muted);font-size:11px">Share this UID with the Owner to request an Admin, Moderator, or Analyst role.</small>
+        <button type="button" class="btn danger" id="btnDeniedSignOut">Sign Out</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN ADMIN WORKSPACE -->
+  <div id="adminApp" class="hidden">
+    <div class="backdrop" id="backdrop"></div>
+    <aside class="side" id="side">
+      <div class="brand">
+        <div class="logo">IP</div>
+        <div>
+          <b>IPSTV <span style="color:var(--cyan)">CORE</span></b>
+          <small>ADMxTV ECOSYSTEM</small>
+        </div>
+      </div>
+
+      <div class="label">WORKSPACE</div>
+      <nav class="nav" aria-label="Workspace navigation">
+        <button type="button" class="active" data-page="overview"><span class="ico">◈</span>Overview</button>
+        <button type="button" data-page="users"><span class="ico">♙</span>User Management</button>
+        <button type="button" data-page="ads"><span class="ico">▣</span>ADsWEB Control</button>
+        <button type="button" data-page="rewards"><span class="ico">✧</span>Streak &amp; Rewards</button>
+        <button type="button" data-page="analytics"><span class="ico">⌁</span>Analytics</button>
+      </nav>
+
+      <div class="label">SYSTEM</div>
+      <nav class="nav" aria-label="System navigation">
+        <button type="button" data-page="monitor"><span class="ico">◉</span>System Monitor</button>
+        <button type="button" data-page="security"><span class="ico">⬡</span>Security Center</button>
+        <button type="button" data-page="settings"><span class="ico">⚙</span>Configuration</button>
+        <button type="button" data-page="admins"><span class="ico">♧</span>Admin &amp; Roles</button>
+      </nav>
+
+      <div class="admin-box">
+        <div class="admin-row">
+          <span class="avatar" id="sideAvatar">AD</span>
+          <div class="admin-meta">
+            <b id="sideName">Admin</b>
+            <small id="sideRole">Verified session</small>
           </div>
         </div>
+        <button type="button" class="btn sm danger" id="btnSignOut" style="width:100%">Sign Out</button>
       </div>
-    </div>
+    </aside>
 
-    <!-- Config -->
-    <div class="ab-panel" id="panel-config">
-      <div class="ab-card">
-        <h3>Global Watch Streak Rules</h3>
-        <div class="ab-form-grid">
-          <label class="ab-lbl">Master Kill-Switch
-            <select id="cfgEnabled">
-              <option value="true">Enabled (Active)</option>
-              <option value="false">Paused (Emergency Stop)</option>
-            </select>
-          </label>
-          <label class="ab-lbl">Min Foreground Session (Seconds)
-            <input type="number" id="cfgMinSec" min="30" max="3600" value="300">
-          </label>
-          <label class="ab-lbl">Weekly Streak Freeze Enabled
-            <select id="cfgFreezeEnabled">
-              <option value="true">Enabled</option>
-              <option value="false">Disabled</option>
-            </select>
-          </label>
-          <label class="ab-lbl">Weekly Freeze Quota (0–3)
-            <input type="number" id="cfgFreezeLimit" min="0" max="3" value="1">
-          </label>
-          <label class="ab-lbl">Default Claim Mode
-            <select id="cfgClaimMode">
-              <option value="manual">Manual Claim (User can toggle Auto)</option>
-              <option value="auto">Auto-Grant &amp; Stack (User can toggle Manual)</option>
-            </select>
-          </label>
-          <label class="ab-lbl">Max Stacked Hours (0 = Uncapped)
-            <input type="number" id="cfgMaxHours" min="0" max="8760" value="0">
-          </label>
+    <main class="main">
+      <header class="top">
+        <div style="display:flex;align-items:center;gap:8px">
+          <button type="button" class="ib menu" id="menuBtn" aria-label="Open menu">☰</button>
+          <span>IPSTV CORE / <b id="crumb">Overview</b></span>
         </div>
-        <h3 style="margin-top:16px;">Milestone Rewards Ladder (Minutes Ad-Free)</h3>
-        <div id="abMilestonesEditor"></div>
-        <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;">
-          <button type="button" class="ab-btn ab-btn-primary" id="abSaveConfigBtn"><i class="fas fa-save"></i> Save Rules to Firestore</button>
-          <button type="button" class="ab-btn ab-btn-ghost" id="abAddMilestoneBtn">+ Add Milestone Tier</button>
+        <div class="topright">
+          <span class="live" id="globalLivePill">Checking live health…</span>
+          <button type="button" class="ib" id="refreshBtn" title="Refresh live data" aria-label="Refresh">↻</button>
+          <button type="button" class="ib badge-btn" id="bellBtn" title="Admin notifications" aria-label="Notifications">
+            ♧<span class="notif-count hidden" id="notifCount">0</span>
+          </button>
+          <span class="avatar" id="topAvatar">AD</span>
         </div>
-      </div>
-    </div>
+      </header>
 
-    <!-- Users & Rewards -->
-    <div class="ab-panel" id="panel-users">
-      <div class="ab-card">
-        <h3>Tracked Users (Real Firestore Data)</h3>
-        <div style="margin-bottom:12px;">
-          <input type="search" id="abUserSearch" placeholder="Search by UID..." style="width:100%;max-width:340px;">
-        </div>
-        <div class="ab-table-wrap">
-          <table>
-            <thead>
-              <tr><th>UID</th><th>Streak</th><th>Longest</th><th>Total Days</th><th>Last UTC</th><th>Freeze</th><th>Mode</th><th>Status</th></tr>
-            </thead>
-            <tbody id="abUsersBody"><tr><td colspan="8" class="ab-empty">No user streak records found yet.</td></tr></tbody>
-          </table>
-        </div>
-      </div>
-      <div class="ab-card">
-        <h3>Revoke Fraudulent Reward (Requires Cloud Function)</h3>
-        <div class="ab-form-grid">
-          <label class="ab-lbl">Target User UID <input type="text" id="revUid" placeholder="Firebase UID"></label>
-          <label class="ab-lbl">Reward ID <input type="text" id="revRewardId" placeholder="rw_YYYYMMDD_d7"></label>
-          <label class="ab-lbl">Mandatory Reason <input type="text" id="revReason" placeholder="e.g. Verified abuse or duplicate grant"></label>
-        </div>
-        <button type="button" class="ab-btn ab-btn-danger" id="abRevokeBtn"><i class="fas fa-ban"></i> Revoke Reward &amp; Recalculate Pass</button>
-      </div>
-    </div>
-
-    <!-- Security -->
-    <div class="ab-panel" id="panel-security">
-      <div class="ab-card">
-        <h3>Suspicious Activity &amp; Check-In Errors</h3>
-        <div id="abSecurityList" class="ab-empty">No security flags recorded.</div>
-      </div>
-    </div>
-
-    <!-- Notifications -->
-    <div class="ab-panel" id="panel-notifications">
-      <div class="ab-card">
-        <h3>Admin Notifications Center (Synced with Telegram Alerts)</h3>
-        <div id="abNotifsList" class="ab-empty">No admin notifications yet.</div>
-      </div>
-    </div>
-
-    <!-- Audit Logs -->
-    <div class="ab-panel" id="panel-audit">
-      <div class="ab-card">
-        <h3>Immutable Audit Logs &amp; Live Export</h3>
-        <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
-          <button type="button" class="ab-btn ab-btn-ghost" id="abExportJsonBtn"><i class="fas fa-download"></i> Export JSON</button>
-          <button type="button" class="ab-btn ab-btn-ghost" id="abExportCsvBtn"><i class="fas fa-file-csv"></i> Export CSV</button>
-        </div>
-        <div class="ab-table-wrap">
-          <table>
-            <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>Reason / Detail</th></tr></thead>
-            <tbody id="abAuditBody"><tr><td colspan="5" class="ab-empty">No audit logs recorded yet.</td></tr></tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  </section>
-</main>
-
-<script>
-(function () {
-  'use strict';
-
-  const FIRESTORE_DATABASE_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';
-  const ADMIN_EMAIL = 'hotgirlbybbc@gmail.com';
-  let API_BASE = 'https://ipxtv.xup.workers.dev';
-
-  const DEFAULT_MILESTONES = [
-    { day: 1, bonusMinutes: 15, label: '15 Min Ad-Free', enabled: true },
-    { day: 3, bonusMinutes: 60, label: '1 Hour Ad-Free', enabled: true },
-    { day: 7, bonusMinutes: 360, label: '6 Hours Ad-Free', enabled: true },
-    { day: 14, bonusMinutes: 720, label: '12 Hours Ad-Free', enabled: true },
-    { day: 30, bonusMinutes: 1440, label: '24 Hours Ad-Free', enabled: true },
-    { day: 60, bonusMinutes: 2880, label: '48 Hours Ad-Free', enabled: true },
-    { day: 100, bonusMinutes: 4320, label: '72 Hours Ad-Free', enabled: true }
-  ];
-
-  const state = {
-    auth: null, db: null, authMod: null, fsMod: null,
-    user: null, isAdmin: false,
-    config: { enabled: true, minSessionSeconds: 300, timezonePolicy: 'UTC', freezeEnabled: true, weeklyFreezeLimit: 1, defaultClaimMode: 'manual', maxStackedHours: 0, milestones: DEFAULT_MILESTONES },
-    users: [], notifications: [], auditLogs: []
-  };
-
-  const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-
-  function setBanner(msg, type = '') {
-    const el = document.getElementById('abStatusBanner');
-    if (!el) return;
-    if (!msg) { el.style.display = 'none'; return; }
-    el.className = `ab-banner ${type}`;
-    el.textContent = msg;
-    el.style.display = 'block';
-  }
-
-  async function loadConfigJson() {
-    // 3-way fallback: (1) local/runtime Worker env config, (2) ipxtv /web-config endpoint, (3) GitHub Pages fallback
-    const candidates = [
-      './firebase-config.json',
-      'https://ipxtv.xup.workers.dev/web-config',
-      'https://axtv.xup.workers.dev/firebase-config.json',
-      'https://admshub.github.io/IPTV/firebase-config.json'
-    ];
-    for (const url of candidates) {
-      try {
-        const res = await fetch(url, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
-        if (!res.ok) continue;
-        const cfg = await res.json();
-        if (cfg && cfg.apiKey && cfg.projectId) {
-          if (typeof cfg.streakApiUrl === 'string' && cfg.streakApiUrl.startsWith('https://')) {
-            API_BASE = cfg.streakApiUrl.replace(/\/+$/, '');
-          }
-          return cfg;
-        }
-      } catch (_) {}
-    }
-    return null;
-  }
-
-  async function apiCall(path, method = 'GET', body = null) {
-    const headers = { 'Content-Type': 'application/json' };
-    if (state.user) {
-      headers.Authorization = `Bearer ${await state.user.getIdToken()}`;
-    }
-    const res = await fetch(`${API_BASE}${path}`, {
-      method,
-      headers,
-      body: body ? JSON.stringify(body) : undefined,
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer'
-    });
-    return await res.json();
-  }
-
-  function renderMilestonesEditor() {
-    const wrap = document.getElementById('abMilestonesEditor');
-    wrap.innerHTML = (state.config.milestones || []).map((m, idx) => `
-      <div class="ab-ms-row" data-ms-idx="${idx}">
-        <input type="number" class="ms-day" min="1" max="3650" value="${Number(m.day)}" placeholder="Day">
-        <input type="number" class="ms-min" min="1" max="43200" value="${Number(m.bonusMinutes)}" placeholder="Minutes">
-        <input type="text" class="ms-lbl" maxlength="60" value="${esc(m.label || '')}" placeholder="Label">
-        <select class="ms-en">
-          <option value="true" ${m.enabled !== false ? 'selected' : ''}>On</option>
-          <option value="false" ${m.enabled === false ? 'selected' : ''}>Off</option>
-        </select>
-      </div>
-    `).join('');
-  }
-
-  function fillConfigForm() {
-    document.getElementById('cfgEnabled').value = String(state.config.enabled !== false);
-    document.getElementById('cfgMinSec').value = Number(state.config.minSessionSeconds || 300);
-    document.getElementById('cfgFreezeEnabled').value = String(state.config.freezeEnabled !== false);
-    document.getElementById('cfgFreezeLimit').value = Number(state.config.weeklyFreezeLimit ?? 1);
-    document.getElementById('cfgClaimMode').value = state.config.defaultClaimMode === 'auto' ? 'auto' : 'manual';
-    document.getElementById('cfgMaxHours').value = Number(state.config.maxStackedHours || 0);
-    renderMilestonesEditor();
-  }
-
-  function renderUsers() {
-    const q = String(document.getElementById('abUserSearch').value || '').trim().toLowerCase();
-    const list = state.users.filter((u) => !q || String(u.uid || '').toLowerCase().includes(q));
-    const tbody = document.getElementById('abUsersBody');
-    if (list.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="8" class="ab-empty">No user streak records found.</td></tr>';
-      return;
-    }
-    tbody.innerHTML = list.map((u) => `
-      <tr>
-        <td style="font-family:monospace;font-size:11.5px;">${esc(u.uid)}</td>
-        <td><strong>${Number(u.currentStreak || 0)}</strong></td>
-        <td>${Number(u.longestStreak || 0)}</td>
-        <td>${Number(u.totalActiveDays || 0)}</td>
-        <td>${esc(u.lastCheckInDate || '--')}</td>
-        <td>${Number(u.freezeAvailable || 0)}</td>
-        <td>${esc(u.preferredClaimMode || 'manual')}</td>
-        <td><span class="ab-pill ${u.status === 'broken' ? 'err' : u.status === 'frozen' ? 'warn' : 'ok'}">${esc(u.status || 'new')}</span></td>
-      </tr>
-    `).join('');
-  }
-
-  function renderNotificationsAndSecurity() {
-    const unread = state.notifications.filter((n) => !n.read).length;
-    document.getElementById('abNotifCount').textContent = String(unread);
-
-    const nWrap = document.getElementById('abNotifsList');
-    if (state.notifications.length === 0) {
-      nWrap.innerHTML = '<div class="ab-empty">No admin notifications yet.</div>';
-    } else {
-      nWrap.innerHTML = state.notifications.map((n) => `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px;border-bottom:1px solid rgba(40,55,110,0.6);">
+      <!-- 1. OVERVIEW -->
+      <section class="page active" id="overview">
+        <div class="heading">
           <div>
-            <span class="ab-pill ${n.severity === 'critical' ? 'err' : n.severity === 'warning' ? 'warn' : 'ok'}">${esc(n.severity || 'info')}</span>
-            <strong style="margin-left:8px;">${esc(n.title)}</strong>
-            ${n.telegramSent ? '<span class="ab-pill ok" style="margin-left:6px;">TG Sent</span>' : ''}
-            <div style="font-size:12px;color:#94a3b8;margin-top:4px;">${esc(n.message)} ${n.targetUid ? `• UID: ${esc(n.targetUid)}` : ''}</div>
+            <div class="eyebrow">COMMAND / OVERVIEW</div>
+            <h1 id="greetingTitle">Welcome, Admin<span style="color:var(--cyan)">.</span></h1>
+            <p>Real-time platform metrics from Firestore &amp; ipxtv.xup.workers.dev.</p>
           </div>
-          ${!n.read ? `<button type="button" class="ab-btn ab-btn-ghost" data-read-an="${esc(n.id)}" style="min-height:36px;padding:6px 10px;font-size:11px;">Mark Read</button>` : '<span class="ab-pill ok">Read</span>'}
+          <div class="heading-actions">
+            <button type="button" class="btn primary" id="exportOverviewBtn">↓ Export overview</button>
+          </div>
         </div>
-      `).join('');
-      nWrap.querySelectorAll('[data-read-an]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          await state.fsMod.updateDoc(state.fsMod.doc(state.db, 'adminNotifications', btn.getAttribute('data-read-an')), { read: true });
-          await loadAdminData();
-        });
-      });
-    }
 
-    const secFlags = state.notifications.filter((n) => n.type === 'fraud_flag' || n.type === 'check_in_error' || n.severity === 'critical');
-    const secWrap = document.getElementById('abSecurityList');
-    secWrap.innerHTML = secFlags.length === 0
-      ? '<div class="ab-empty">No suspicious activity or error flags detected.</div>'
-      : secFlags.map((s) => `<div style="padding:10px;border-bottom:1px solid rgba(40,55,110,0.6);"><span class="ab-pill err">${esc(s.type)}</span> <strong>${esc(s.title)}</strong> — <span style="color:#94a3b8;">${esc(s.message)}</span></div>`).join('');
-  }
+        <div class="grid stats">
+          <div class="card">
+            <div class="stathead">Total Users <span class="symbol">♙</span></div>
+            <div class="value" id="kpiTotalUsers">0</div>
+            <div class="meta-line muted" id="kpiTotalUsersSub">Tracked streaks: 0</div>
+          </div>
+          <div class="card">
+            <div class="stathead">Active Sessions <span class="symbol">◉</span></div>
+            <div class="value" id="kpiOnline">0</div>
+            <div class="meta-line muted" id="kpiOnlineSub">Latest 5-min bucket</div>
+          </div>
+          <div class="card">
+            <div class="stathead">Ad-Free Members <span class="symbol">✧</span></div>
+            <div class="value" id="kpiAdFree">0</div>
+            <div class="meta-line muted" id="kpiAdFreeSub">Active entitlements</div>
+          </div>
+          <div class="card">
+            <div class="stathead">Recorded Unlock Value <span class="symbol">$</span></div>
+            <div class="value" id="kpiRevenue">$0.00</div>
+            <div class="meta-line muted" id="kpiRevenueSub">From ad_unlocks records</div>
+          </div>
+        </div>
 
-  function renderAuditLogs() {
-    const tbody = document.getElementById('abAuditBody');
-    if (state.auditLogs.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" class="ab-empty">No audit logs recorded yet.</td></tr>';
-      return;
-    }
-    tbody.innerHTML = state.auditLogs.map((l) => {
-      const ts = l.createdAt && typeof l.createdAt.toDate === 'function' ? l.createdAt.toDate().toISOString() : (l.createdAt || '--');
-      return `<tr><td style="font-size:11px;">${esc(ts)}</td><td>${esc(l.actorEmail || l.actorUid)}</td><td><strong>${esc(l.action)}</strong></td><td style="font-family:monospace;font-size:11px;">${esc(l.targetUid || '--')}</td><td>${esc(l.reason || '')} ${esc(l.detail || '')}</td></tr>`;
-    }).join('');
-  }
+        <div class="grid two">
+          <div class="card">
+            <div class="head">
+              <div>
+                <h3>Platform Activity</h3>
+                <p>Real traffic events from activity_buckets</p>
+              </div>
+              <select class="ib" id="chartRange" aria-label="Chart time range">
+                <option value="7">Last 7 days</option>
+                <option value="30">Last 30 days</option>
+                <option value="1">Today</option>
+              </select>
+            </div>
+            <div class="chart" id="activityChart"></div>
+          </div>
+          <div class="card">
+            <div class="head">
+              <div>
+                <h3>System Health</h3>
+                <p>Live multi-endpoint probe score</p>
+              </div>
+              <span class="pill" id="healthBadge">PROBING</span>
+            </div>
+            <div class="health">
+              <div class="ring" id="healthRing" style="--pct:0%">
+                <b><span id="healthScore">—</span><small>HEALTH SCORE</small></b>
+              </div>
+              <div class="services" id="overviewServices"></div>
+            </div>
+          </div>
+        </div>
 
-  async function loadAdminData() {
-    if (!state.isAdmin) return;
-    document.getElementById('abUtcDate').textContent = new Date().toISOString().slice(0, 10);
+        <div class="grid lower">
+          <div class="card">
+            <div class="head">
+              <div><h3>Recent Users</h3><p>Latest accounts synced to Firestore</p></div>
+              <button type="button" class="btn sm" data-goto="users">View all →</button>
+            </div>
+            <div class="tablewrap">
+              <table>
+                <thead><tr><th>USER</th><th>PROVIDER</th><th>STREAK</th><th>PLAN</th></tr></thead>
+                <tbody id="recentUsersBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <div class="head">
+              <div><h3>Live Activity Feed</h3><p>Latest recorded platform events</p></div>
+              <span class="pill">LIVE</span>
+            </div>
+            <div class="events" id="liveFeedList"></div>
+          </div>
+        </div>
+      </section>
 
-    // Primary: trusted Cloud Function overview
-    try {
-      const data = await apiCall('/admin/overview', 'GET');
-      if (data && data.ok) {
-        state.config = data.config || state.config;
-        state.users = data.users || [];
-        state.notifications = data.notifications || [];
-        state.auditLogs = data.auditLogs || [];
-        document.getElementById('abTgStatus').textContent = data.telegramConfigured ? 'CONFIGURED' : 'NOT SET IN SECRETS';
-        document.getElementById('abTgStatus').style.color = data.telegramConfigured ? 'var(--emerald)' : 'var(--amber)';
-        setBanner('');
-        updateOverviewKpis();
-        fillConfigForm();
-        renderUsers();
-        renderNotificationsAndSecurity();
-        renderAuditLogs();
-        return;
-      }
-      setBanner(`Serverless API (ipxtv.xup.workers.dev) responded with an error (${(data && data.error) || 'unavailable'}) — showing live Firestore data.`, 'warn');
-    } catch (_) {
-      setBanner('Serverless Worker (ipxtv.xup.workers.dev) is not deployed or reachable yet — showing live Firestore data. Run the GitHub Actions "Cloudflare Multi-Domain Deploy" workflow (with CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, FIREBASE_SERVICE_ACCOUNT & Telegram secrets).', 'warn');
-    }
+      <!-- 2. USER MANAGEMENT -->
+      <section class="page" id="users">
+        <div class="heading">
+          <div>
+            <div class="eyebrow">MANAGEMENT / USERS</div>
+            <h1>User Management</h1>
+            <p>Inspect accounts, streaks, ad-free status, and grant/revoke rewards.</p>
+          </div>
+          <div class="heading-actions">
+            <button type="button" class="btn" id="exportUsersCsvBtn">↓ Export CSV</button>
+            <button type="button" class="btn primary" id="openGrantModalBtn" data-role="admin">＋ Grant Reward</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="toolbar">
+            <input type="search" id="userSearch" placeholder="Search UID or platform…">
+            <select id="userProviderFilter" aria-label="Filter by provider">
+              <option value="all">All providers</option>
+              <option value="firebase">Google / Email</option>
+              <option value="telegram">Telegram</option>
+            </select>
+          </div>
+          <div class="tablewrap">
+            <table>
+              <thead><tr><th>UID</th><th>PROVIDER</th><th>PLATFORM</th><th>STREAK</th><th>AD-FREE</th><th>LAST SEEN</th><th>ACTION</th></tr></thead>
+              <tbody id="usersTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
 
-    // Fallback: direct verified-admin Firestore reads (no fake data!)
-    const { doc, getDoc, collection, collectionGroup, query, orderBy, limit, getDocs } = state.fsMod;
-    try {
-      const cfgSnap = await getDoc(doc(state.db, 'systemConfig', 'streakRewards'));
-      if (cfgSnap.exists()) state.config = { ...state.config, ...cfgSnap.data() };
-    } catch (_) {}
-    try {
-      const sSnap = await getDocs(query(collectionGroup(state.db, 'engagement'), limit(100)));
-      state.users = sSnap.docs.map((d) => ({ uid: d.ref.parent.parent ? d.ref.parent.parent.id : '', ...d.data() }));
-    } catch (_) { state.users = []; }
-    try {
-      const nSnap = await getDocs(query(collection(state.db, 'adminNotifications'), orderBy('createdAt', 'desc'), limit(30)));
-      state.notifications = nSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    } catch (_) { state.notifications = []; }
-    try {
-      const aSnap = await getDocs(query(collection(state.db, 'auditLogs'), orderBy('createdAt', 'desc'), limit(40)));
-      state.auditLogs = aSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    } catch (_) { state.auditLogs = []; }
+      <!-- 3. ADSWEB CONTROL -->
+      <section class="page" id="ads">
+        <div class="heading">
+          <div>
+            <div class="eyebrow">MONETIZATION / AD CONTROL</div>
+            <h1>ADsWEB Control</h1>
+            <p>Real server-persisted VAST providers, waterfall priority, and capping policy.</p>
+          </div>
+          <div class="heading-actions">
+            <button type="button" class="btn" id="openVastInspectorBtn">⌁ VAST Inspector</button>
+            <button type="button" class="btn primary" id="saveAdsConfigBtn" data-role="admin">Save Ad Policy</button>
+          </div>
+        </div>
 
-    document.getElementById('abTgStatus').textContent = 'REQUIRES FUNCTIONS';
-    updateOverviewKpis();
-    fillConfigForm();
-    renderUsers();
-    renderNotificationsAndSecurity();
-    renderAuditLogs();
-  }
+        <div class="grid stats">
+          <div class="card"><div class="stathead">Total Ad Unlocks</div><div class="value" id="adUnlockTotal">0</div></div>
+          <div class="card"><div class="stathead">Valued Unlocks</div><div class="value" id="adUnlockValued">0</div></div>
+          <div class="card"><div class="stathead">Pending / Non-Valued</div><div class="value" id="adUnlockOther">0</div></div>
+          <div class="card"><div class="stathead">Active Providers</div><div class="value" id="adProviderCount">0</div></div>
+        </div>
 
-  function updateOverviewKpis() {
-    const today = new Date().toISOString().slice(0, 10);
-    document.getElementById('kpiTrackedUsers').textContent = String(state.users.length);
-    document.getElementById('kpiActiveStreaks').textContent = String(state.users.filter((u) => Number(u.currentStreak || 0) > 0).length);
-    document.getElementById('kpiCheckInsToday').textContent = String(state.users.filter((u) => u.lastCheckInDate === today).length);
-    const st = document.getElementById('kpiSystemState');
-    st.textContent = state.config.enabled !== false ? 'ACTIVE' : 'PAUSED';
-    st.style.color = state.config.enabled !== false ? 'var(--emerald)' : 'var(--crimson)';
-  }
+        <div class="grid two">
+          <div class="card">
+            <div class="head">
+              <div><h3>VAST Providers</h3><p>HTTPS video ad endpoints ordered by priority</p></div>
+              <button type="button" class="btn sm primary" id="addProviderBtn" data-role="admin">＋ Add Provider</button>
+            </div>
+            <div class="tablewrap">
+              <table>
+                <thead><tr><th>#</th><th>NAME</th><th>URL</th><th>TIMEOUT</th><th>ENABLED</th><th>ACTION</th></tr></thead>
+                <tbody id="providersBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <div class="head"><div><h3>Delivery Controls</h3><p>Stored in systemConfig/adsControl</p></div></div>
+            <div class="services" style="margin-bottom:14px">
+              <div class="service">VAST ad delivery <button type="button" class="toggle" id="togVast" aria-label="Toggle VAST delivery"></button></div>
+              <div class="service">Smart Waterfall fallback <button type="button" class="toggle" id="togWaterfall" aria-label="Toggle Waterfall"></button></div>
+              <div class="service">Rewarded ad unlock <button type="button" class="toggle" id="togRewarded" aria-label="Toggle Rewarded"></button></div>
+            </div>
+            <div class="form-grid">
+              <div class="field"><label for="capPerHour">Max Ads / Hour</label><input type="number" id="capPerHour" min="0" max="60"></div>
+              <div class="field"><label for="cooldownMin">Cooldown (min)</label><input type="number" id="cooldownMin" min="0" max="1440"></div>
+            </div>
+            <div class="field" style="margin-top:10px">
+              <label for="adRewardMins">Reward Unlock Duration (minutes)</label>
+              <input type="number" id="adRewardMins" min="1" max="1440">
+            </div>
+          </div>
+        </div>
+      </section>
 
-  function collectConfigFromForm() {
-    const milestones = [];
-    document.querySelectorAll('#abMilestonesEditor .ab-ms-row').forEach((row) => {
-      const day = Math.floor(Number(row.querySelector('.ms-day').value));
-      const bonusMinutes = Math.floor(Number(row.querySelector('.ms-min').value));
-      const label = String(row.querySelector('.ms-lbl').value || `${bonusMinutes} Min Ad-Free`).trim();
-      const enabled = row.querySelector('.ms-en').value === 'true';
-      if (day >= 1 && bonusMinutes >= 1) milestones.push({ day, bonusMinutes, label, enabled });
-    });
-    return {
-      enabled: document.getElementById('cfgEnabled').value === 'true',
-      minSessionSeconds: Math.floor(Number(document.getElementById('cfgMinSec').value) || 300),
-      timezonePolicy: 'UTC',
-      freezeEnabled: document.getElementById('cfgFreezeEnabled').value === 'true',
-      weeklyFreezeLimit: Math.floor(Number(document.getElementById('cfgFreezeLimit').value) || 0),
-      defaultClaimMode: document.getElementById('cfgClaimMode').value === 'auto' ? 'auto' : 'manual',
-      maxStackedHours: Math.floor(Number(document.getElementById('cfgMaxHours').value) || 0),
-      milestones
-    };
-  }
+      <!-- 4. STREAK & REWARDS -->
+      <section class="page" id="rewards">
+        <div class="heading">
+          <div>
+            <div class="eyebrow">ENGAGEMENT / LOYALTY</div>
+            <h1>Streak &amp; Rewards</h1>
+            <p>Manage real daily check-in rules, milestone unlocks, and reward history.</p>
+          </div>
+          <div class="heading-actions">
+            <button type="button" class="btn primary" id="openGrantModalBtn2" data-role="admin">＋ Grant Reward</button>
+          </div>
+        </div>
 
-  function downloadBlob(filename, content, type) {
-    const blob = new Blob([content], { type });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  }
+        <div class="grid stats">
+          <div class="card"><div class="stathead">Active Streaks</div><div class="value" id="rwActiveStreaks">0</div></div>
+          <div class="card"><div class="stathead">Rewards Issued</div><div class="value" id="rwIssued">0</div></div>
+          <div class="card"><div class="stathead">Ad-Free Hours</div><div class="value" id="rwHours">0</div></div>
+          <div class="card"><div class="stathead">Revoked Claims</div><div class="value" id="rwFlagged">0</div></div>
+        </div>
 
-  async function init() {
-    const cfg = await loadConfigJson();
-    if (!cfg) {
-      document.getElementById('abGateMsg').textContent = 'firebase-config.json not found. Configure Firebase Hosting or Secrets first.';
-      return;
-    }
-    const [appMod, authMod, fsMod] = await Promise.all([
-      import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js'),
-      import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js'),
-      import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js')
-    ]);
-    const app = appMod.getApps().length > 0 ? appMod.getApp() : appMod.initializeApp(cfg);
-    state.auth = authMod.getAuth(app);
-    state.db = fsMod.getFirestore(app, FIRESTORE_DATABASE_ID);
-    state.authMod = authMod;
-    state.fsMod = fsMod;
+        <div class="grid two">
+          <div class="card">
+            <div class="head">
+              <div><h3>Reward Policy</h3><p>Live config in systemConfig/streakRewards</p></div>
+              <button type="button" class="btn sm primary" id="saveStreakCfgBtn" data-role="admin">Save Policy</button>
+            </div>
+            <div class="form-grid">
+              <div class="field"><label for="stMinSec">Min Session (sec)</label><input type="number" id="stMinSec" min="30" max="3600"></div>
+              <div class="field"><label for="stFreezeLimit">Weekly Freezes</label><input type="number" id="stFreezeLimit" min="0" max="3"></div>
+              <div class="field"><label for="stMaxHours">Max Stacked Hours</label><input type="number" id="stMaxHours" min="0" max="8760"></div>
+              <div class="field">
+                <label for="stClaimMode">Default Claim Mode</label>
+                <select id="stClaimMode"><option value="auto">Auto</option><option value="manual">Manual</option></select>
+              </div>
+            </div>
+            <div class="services" style="margin-top:12px">
+              <div class="service">Streak system enabled <button type="button" class="toggle" id="togStreakEnabled"></button></div>
+              <div class="service">Weekly streak freeze enabled <button type="button" class="toggle" id="togFreezeEnabled"></button></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="head"><div><h3>Milestone Schedule</h3><p>Active UTC streak rewards</p></div></div>
+            <div class="tablewrap">
+              <table>
+                <thead><tr><th>DAY</th><th>BONUS</th><th>LABEL</th></tr></thead>
+                <tbody id="milestonesBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
 
-    authMod.onAuthStateChanged(state.auth, async (user) => {
-      state.user = user || null;
-      const chip = document.getElementById('abAuthChip');
-      const gate = document.getElementById('abGate');
-      const appEl = document.getElementById('abApp');
-      const outBtn = document.getElementById('abSignOutBtn');
+        <div class="card" style="margin-top:14px">
+          <div class="head"><div><h3>Reward History</h3><p>Recent streak &amp; admin-granted rewards</p></div></div>
+          <div class="tablewrap">
+            <table>
+              <thead><tr><th>USER UID</th><th>REWARD</th><th>SOURCE</th><th>STATUS</th><th>DATE</th><th>ACTION</th></tr></thead>
+              <tbody id="rewardsHistoryBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
 
-      if (!user) {
-        state.isAdmin = false;
-        chip.textContent = 'Signed Out';
-        chip.className = 'ab-pill warn';
-        gate.style.display = 'block';
-        appEl.style.display = 'none';
-        outBtn.style.display = 'none';
-        return;
-      }
+      <!-- 5. ANALYTICS -->
+      <section class="page" id="analytics">
+        <div class="heading">
+          <div>
+            <div class="eyebrow">INSIGHTS / REPORTING</div>
+            <h1>Analytics &amp; Reports</h1>
+            <p>Live traffic, top channels, platform downloads, and data exports.</p>
+          </div>
+          <div class="heading-actions">
+            <button type="button" class="btn" id="exportAnalyticsCsvBtn">↓ Export CSV</button>
+            <button type="button" class="btn primary" id="exportAnalyticsJsonBtn">↓ Export JSON</button>
+          </div>
+        </div>
 
-      let ok = user.email === ADMIN_EMAIL && user.emailVerified === true;
-      if (!ok) {
-        try {
-          const snap = await fsMod.getDoc(fsMod.doc(state.db, 'admins', user.uid));
-          ok = snap.exists();
-        } catch (_) { ok = false; }
-      }
-      state.isAdmin = ok;
-      outBtn.style.display = 'inline-flex';
+        <div class="grid stats">
+          <div class="card"><div class="stathead">Page Views</div><div class="value" id="anPageViews">0</div></div>
+          <div class="card"><div class="stathead">Stream Plays</div><div class="value" id="anStreamPlays">0</div></div>
+          <div class="card"><div class="stathead">Total Downloads</div><div class="value" id="anDownloads">0</div></div>
+          <div class="card"><div class="stathead">AI Knowledge Pool</div><div class="value" id="anAiPool">0</div></div>
+        </div>
 
-      if (!ok) {
-        chip.textContent = 'Access Denied';
-        chip.className = 'ab-pill err';
-        gate.style.display = 'block';
-        appEl.style.display = 'none';
-        document.getElementById('abGateMsg').textContent = `Signed in as ${user.email || user.uid}, which does not have verified Administrator privileges.`;
-        return;
-      }
+        <div class="grid two">
+          <div class="card">
+            <div class="head"><div><h3>Top Channels</h3><p>Real view totals from channel_stats</p></div></div>
+            <div class="tablewrap">
+              <table>
+                <thead><tr><th>CHANNEL</th><th>GROUP</th><th>ACTIVE</th><th>TOTAL VIEWS</th><th>PEAK</th></tr></thead>
+                <tbody id="topChannelsBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <div class="head"><div><h3>Downloads by Platform</h3><p>Real counts from public_metrics/live</p></div></div>
+            <div class="bar-row" id="downloadsBreakdown"></div>
+          </div>
+        </div>
+      </section>
 
-      chip.textContent = `ADMIN: ${user.email || user.uid.slice(0,8)}`;
-      chip.className = 'ab-pill ok';
-      gate.style.display = 'none';
-      appEl.style.display = 'block';
-      await loadAdminData();
-    });
+      <!-- 6. SYSTEM MONITOR -->
+      <section class="page" id="monitor">
+        <div class="heading">
+          <div>
+            <div class="eyebrow">INFRASTRUCTURE / HEALTH</div>
+            <h1>System Monitor</h1>
+            <p>Live HTTP probes across Workers, Pages, Firestore, and Telegram Webhook.</p>
+          </div>
+          <div class="heading-actions">
+            <button type="button" class="btn" id="testTgBtn" data-role="admin">Send Test Alert</button>
+            <button type="button" class="btn" id="syncTgWebhookBtn" data-role="admin">Sync Bot Webhook</button>
+            <button type="button" class="btn primary" id="runProbesBtn">↻ Run Live Probes</button>
+          </div>
+        </div>
+        <div class="grid modules" id="monitorCards"></div>
+        <div class="card" style="margin-top:14px">
+          <div class="head">
+            <div><h3>Live Event Logs</h3><p>Recent records from live_event_logs</p></div>
+            <select class="ib" id="eventTypeFilter" aria-label="Filter event type">
+              <option value="all">All types</option>
+              <option value="page_view">page_view</option>
+              <option value="stream_play">stream_play</option>
+              <option value="download">download</option>
+              <option value="sign_in">sign_in</option>
+              <option value="probe_change">probe_change</option>
+            </select>
+          </div>
+          <div class="tablewrap">
+            <table>
+              <thead><tr><th>TYPE</th><th>LABEL</th><th>ROUTE</th><th>PLATFORM</th><th>TIME</th></tr></thead>
+              <tbody id="eventLogsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
 
-    document.getElementById('abSignInBtn').addEventListener('click', async () => {
-      try {
-        const provider = new authMod.GoogleAuthProvider();
-        await authMod.signInWithPopup(state.auth, provider);
-      } catch (err) {
-        document.getElementById('abGateMsg').textContent = err.message || 'Sign-in failed.';
-      }
-    });
-    document.getElementById('abSignOutBtn').addEventListener('click', () => authMod.signOut(state.auth));
-    document.getElementById('abRefreshBtn').addEventListener('click', loadAdminData);
-    document.getElementById('abUserSearch').addEventListener('input', renderUsers);
-    document.getElementById('abAddMilestoneBtn').addEventListener('click', () => {
-      state.config.milestones.push({ day: 180, bonusMinutes: 5760, label: '96 Hours Ad-Free', enabled: true });
-      renderMilestonesEditor();
-    });
+      <!-- 7. SECURITY CENTER -->
+      <section class="page" id="security">
+        <div class="heading">
+          <div>
+            <div class="eyebrow">PROTECTION / ACCESS</div>
+            <h1>Security Center</h1>
+            <p>Edge protection status, RBAC matrix, risk alerts, and immutable audit trail.</p>
+          </div>
+        </div>
+        <div class="grid stats" id="securityCards"></div>
+        <div class="grid two">
+          <div class="card">
+            <div class="head"><div><h3>Immutable Audit Trail</h3><p>Every admin mutation recorded server-side</p></div></div>
+            <div class="toolbar"><input type="search" id="auditSearch" placeholder="Filter by action, actor, or target UID…"></div>
+            <div class="tablewrap">
+              <table>
+                <thead><tr><th>ACTION</th><th>ACTOR</th><th>TARGET / DETAIL</th><th>TIME</th></tr></thead>
+                <tbody id="auditLogsBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <div class="head"><div><h3>RBAC Permissions Matrix</h3><p>Enforced on ipxtv.xup.workers.dev</p></div></div>
+            <div class="tablewrap">
+              <table>
+                <thead><tr><th>ROLE</th><th>LEVEL</th><th>CAPABILITIES</th></tr></thead>
+                <tbody>
+                  <tr><td><span class="state purple">Owner</span></td><td>4</td><td>All modules + Admin &amp; Roles CRUD</td></tr>
+                  <tr><td><span class="state">Admin</span></td><td>3</td><td>Users, Ads, Streaks, Config, Telegram</td></tr>
+                  <tr><td><span class="state pending">Moderator</span></td><td>2</td><td>Read data + Manage notifications</td></tr>
+                  <tr><td><span class="state muted">Analyst</span></td><td>1</td><td>Read-only Overview, Analytics, Monitor</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
 
-    document.getElementById('abSaveConfigBtn').addEventListener('click', async () => {
-      const payload = collectConfigFromForm();
-      try {
-        const res = await apiCall('/admin/config', 'POST', payload);
-        if (res && res.ok) {
-          setBanner('Rules saved via trusted Cloud Function and audit-logged.', '');
-          await loadAdminData();
-          return;
-        }
-        throw new Error((res && res.error) || 'Function unavailable');
-      } catch (_) {
-        try {
-          await fsMod.setDoc(fsMod.doc(state.db, 'systemConfig', 'streakRewards'), {
-            ...payload,
-            updatedBy: state.user.email || state.user.uid,
-            updatedAt: fsMod.serverTimestamp()
-          });
-          setBanner('Rules saved directly to Firestore systemConfig/streakRewards.', '');
-          await loadAdminData();
-        } catch (err) {
-          setBanner(`Save failed: ${err.message}`, 'err');
-        }
-      }
-    });
+      <!-- 8. CONFIGURATION -->
+      <section class="page" id="settings">
+        <div class="heading">
+          <div>
+            <div class="eyebrow">PLATFORM / CONFIGURATION</div>
+            <h1>Configuration</h1>
+            <p>Server-side feature switches persisted in systemConfig/platform.</p>
+          </div>
+          <div class="heading-actions">
+            <button type="button" class="btn primary" id="savePlatformBtn" data-role="admin">Save Settings</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="services" style="gap:16px">
+            <div class="service">Maintenance mode <button type="button" class="toggle" id="togMaintenance"></button></div>
+            <div class="service">New user registration <button type="button" class="toggle" id="togRegistration"></button></div>
+            <div class="service">Public status page <button type="button" class="toggle" id="togPublicStatus"></button></div>
+            <div class="service">Telegram operational alerts <button type="button" class="toggle" id="togTgAlerts"></button></div>
+            <div class="service">AI Admin Assistant flag <button type="button" class="toggle" id="togAiAssistant"></button></div>
+          </div>
+          <div class="field" style="margin-top:16px">
+            <label for="maintenanceMsg">Maintenance Notice Message</label>
+            <input type="text" id="maintenanceMsg" maxlength="240" placeholder="Optional message shown during maintenance window">
+          </div>
+          <div class="notice info">All configuration changes require Role &ge; Admin, are persisted in Firestore via ipxtv.xup.workers.dev, and append an entry to auditLogs.</div>
+        </div>
+      </section>
 
-    document.getElementById('abRevokeBtn').addEventListener('click', async () => {
-      const targetUid = document.getElementById('revUid').value.trim();
-      const rewardId = document.getElementById('revRewardId').value.trim();
-      const reason = document.getElementById('revReason').value.trim();
-      try {
-        const res = await apiCall('/admin/revoke-reward', 'POST', { targetUid, rewardId, reason });
-        if (res && res.ok) {
-          setBanner(`Revoked ${rewardId} (${res.bonusMinutes}m). Pass recalculated.`, '');
-          await loadAdminData();
-        } else {
-          setBanner((res && res.error) || 'Revocation failed.', 'err');
-        }
-      } catch (_) {
-        setBanner('Serverless Worker (ipxtv.xup.workers.dev) is required to revoke rewards safely.', 'warn');
-      }
-    });
+      <!-- 9. ADMIN & ROLES -->
+      <section class="page" id="admins">
+        <div class="heading">
+          <div>
+            <div class="eyebrow">ACCESS / TEAM</div>
+            <h1>Admin &amp; Roles</h1>
+            <p>Assign least-privilege roles to Firebase UIDs or Telegram IDs (tg_&lt;id&gt;).</p>
+          </div>
+          <div class="heading-actions">
+            <button type="button" class="btn primary" id="openAdminModalBtn" data-role="owner">＋ Assign Admin</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="tablewrap">
+            <table>
+              <thead><tr><th>ADMIN / LABEL</th><th>UID</th><th>ROLE</th><th>SOURCE</th><th>ACTION</th></tr></thead>
+              <tbody id="adminsTableBody"></tbody>
+            </table>
+          </div>
+          <div class="notice">Only the Owner can add, modify, or remove staff roles. Telegram admins must be added using their exact UID format: <b>tg_&lt;telegram_user_id&gt;</b>.</div>
+        </div>
+      </section>
 
-    document.getElementById('abTestTgBtn').addEventListener('click', async () => {
-      try {
-        const res = await apiCall('/admin/test-telegram', 'POST', {});
-        setBanner(res && res.ok ? 'Telegram test alert sent successfully!' : `Telegram not sent: ${(res && res.reason) || 'not configured in secrets'}`, res && res.ok ? '' : 'warn');
-      } catch (_) {
-        setBanner('Deploy ipxtv.xup.workers.dev with TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID secrets to test alerts.', 'warn');
-      }
-    });
+      <footer>IPSTV CORE · ADMxTV ECOSYSTEM · Live Data Console · Hardened noindex Edge Portal</footer>
+    </main>
+  </div>
 
-    document.getElementById('abExportJsonBtn').addEventListener('click', () => {
-      downloadBlob(`admxtv-streak-report-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify({ exportedAt: new Date().toISOString(), config: state.config, users: state.users, notifications: state.notifications, auditLogs: state.auditLogs }, null, 2), 'application/json');
-    });
-    document.getElementById('abExportCsvBtn').addEventListener('click', () => {
-      const rows = ['uid,currentStreak,longestStreak,totalActiveDays,lastCheckInDate,freezeAvailable,status'];
-      state.users.forEach((u) => rows.push(`${u.uid},${u.currentStreak || 0},${u.longestStreak || 0},${u.totalActiveDays || 0},${u.lastCheckInDate || ''},${u.freezeAvailable || 0},${u.status || 'new'}`));
-      downloadBlob(`admxtv-streak-users-${new Date().toISOString().slice(0,10)}.csv`, rows.join('\n'), 'text/csv');
-    });
+  <!-- MODALS -->
+  <div class="modal-bg" id="modalBg">
+    <div class="modal" id="modalCard" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h3 id="modalTitle">Action</h3>
+        <button type="button" class="btn sm" id="modalCloseBtn">✕</button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
 
-    document.querySelectorAll('.ab-tab').forEach((tab) => {
-      tab.addEventListener('click', () => {
-        document.querySelectorAll('.ab-tab').forEach((t) => t.classList.remove('active'));
-        document.querySelectorAll('.ab-panel').forEach((p) => p.classList.remove('active'));
-        tab.classList.add('active');
-        document.getElementById(`panel-${tab.getAttribute('data-tab')}`).classList.add('active');
-      });
-    });
-  }
-
-  init();
-})();
-</script>
+  <div class="toast" id="toast"></div>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>
