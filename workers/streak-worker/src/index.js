@@ -16,6 +16,16 @@ import {
   registerTelegramWebhook,
   verifyWebhookSecret
 } from './telegramBot.js';
+import {
+  verifyTelegramLoginWidget,
+  verifyTelegramWebAppInitData,
+  mintFirebaseCustomToken,
+  resolveTelegramBotUsername,
+  verifyTelegramOidcIdToken,
+  exchangeTelegramOidcCode,
+  getAllowedOidcRedirectUris,
+  TELEGRAM_OIDC_AUTH_URL
+} from './telegramAuth.js';
 
 const DEFAULT_DB_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';
 const DEFAULT_PROJECT_ID = 'gen-lang-client-0569752142';
@@ -237,11 +247,149 @@ export async function handleRequest(request, env = {}) {
         messagingSenderId: String(env.FIREBASE_MESSAGING_SENDER_ID || '393236362373').trim(),
         appId: String(env.FIREBASE_APP_ID || '1:393236362373:web:bd930b5b9c1ff63bf725ec').trim(),
         streakApiUrl: String(env.STREAK_API_URL || 'https://ipxtv.xup.workers.dev').trim(),
-        adminPortalUrl: String(env.ADMIN_PORTAL_URL || 'https://ipstv.xup.workers.dev').trim()
+        adminPortalUrl: String(env.ADMIN_PORTAL_URL || 'https://ipstv.xup.workers.dev').trim(),
+        telegramBotUsername: String(env.TELEGRAM_BOT_USERNAME || '').trim().replace(/^@/, '')
       },
       200,
       corsHeaders
     );
+  }
+
+  // Public Telegram Sign-In configuration (never exposes TELEGRAM_BOT_TOKEN or TELEGRAM_OIDC_CLIENT_SECRET)
+  if (request.method === 'GET' && route === '/auth/telegram/config') {
+    const botTokenPresent = Boolean(String(env.TELEGRAM_BOT_TOKEN || '').trim());
+    const oidcClientId = String(env.TELEGRAM_OIDC_CLIENT_ID || '').trim();
+    const oidcSecretPresent = Boolean(String(env.TELEGRAM_OIDC_CLIENT_SECRET || '').trim());
+    const oidcEnabled = Boolean(oidcClientId && oidcSecretPresent && fs.configured);
+    const botUsername = botTokenPresent || env.TELEGRAM_BOT_USERNAME
+      ? await resolveTelegramBotUsername(env)
+      : '';
+    const enabled = Boolean((botTokenPresent || oidcEnabled) && fs.configured);
+    return jsonResponse(
+      {
+        ok: true,
+        enabled,
+        oidcEnabled,
+        oidcClientId,
+        oidcAuthEndpoint: TELEGRAM_OIDC_AUTH_URL,
+        oidcRedirectUris: getAllowedOidcRedirectUris(env),
+        signingAlgorithm: 'RS256',
+        botUsername,
+        customTokenReady: fs.configured,
+        telegramConfigured: botTokenPresent,
+        mode: oidcEnabled ? 'oidc-pkce-and-webapp' : 'webapp-and-widget'
+      },
+      200,
+      corsHeaders
+    );
+  }
+
+  // POST /auth/telegram — Verify Telegram OIDC (PKCE code / RS256 ID token), Mini App initData, OR Login Widget payload and mint Firebase Custom Token
+  if (request.method === 'POST' && route === '/auth/telegram') {
+    if (!fs.configured) {
+      return jsonResponse(
+        { ok: false, code: 'BACKEND_NOT_CONFIGURED', error: 'FIREBASE_SERVICE_ACCOUNT is not configured on ipxtv Worker.' },
+        503,
+        corsHeaders
+      );
+    }
+
+    const parsedBody = await readJsonBody(request);
+    if (parsedBody.error) {
+      return jsonResponse({ ok: false, error: parsedBody.error }, parsedBody.status, corsHeaders);
+    }
+    const payload = parsedBody.value || {};
+    const mode = String(payload.mode || '').toLowerCase();
+
+    let verified;
+    let authMethodLabel = 'telegram';
+
+    if (mode === 'oidc') {
+      const clientId = String(env.TELEGRAM_OIDC_CLIENT_ID || '').trim();
+      const clientSecret = String(env.TELEGRAM_OIDC_CLIENT_SECRET || '').trim();
+      if (!clientId || !clientSecret) {
+        return jsonResponse(
+          { ok: false, code: 'TELEGRAM_OIDC_NOT_CONFIGURED', error: 'TELEGRAM_OIDC_CLIENT_SECRET is not configured on ipxtv Worker.' },
+          503,
+          corsHeaders
+        );
+      }
+      verified = await exchangeTelegramOidcCode({
+        code: payload.code,
+        codeVerifier: payload.codeVerifier,
+        redirectUri: payload.redirectUri,
+        clientId,
+        clientSecret,
+        env
+      });
+      authMethodLabel = 'telegram_oidc';
+    } else if (mode === 'oidc_id_token') {
+      const clientId = String(env.TELEGRAM_OIDC_CLIENT_ID || '').trim();
+      if (!clientId) {
+        return jsonResponse(
+          { ok: false, code: 'TELEGRAM_OIDC_NOT_CONFIGURED', error: 'TELEGRAM_OIDC_CLIENT_ID is not configured.' },
+          503,
+          corsHeaders
+        );
+      }
+      verified = await verifyTelegramOidcIdToken(payload.idToken, clientId);
+      authMethodLabel = 'telegram_oidc_native';
+    } else {
+      const botToken = String(env.TELEGRAM_BOT_TOKEN || '').trim();
+      if (!botToken) {
+        return jsonResponse(
+          { ok: false, code: 'TELEGRAM_NOT_CONFIGURED', error: 'TELEGRAM_BOT_TOKEN is not configured on ipxtv Worker.' },
+          503,
+          corsHeaders
+        );
+      }
+      verified = mode === 'webapp' || (typeof payload.initData === 'string' && payload.initData.length > 0)
+        ? await verifyTelegramWebAppInitData(payload.initData, botToken)
+        : await verifyTelegramLoginWidget(payload.data || payload, botToken);
+    }
+
+    if (!verified.ok) {
+      return jsonResponse({ ok: false, code: 'TELEGRAM_AUTH_FAILED', error: verified.error }, 401, corsHeaders);
+    }
+
+    try {
+      const customToken = await mintFirebaseCustomToken(env.FIREBASE_SERVICE_ACCOUNT, {
+        uid: verified.user.uid,
+        claims: {
+          authProvider: 'telegram',
+          authMethod: authMethodLabel,
+          telegramId: verified.user.telegramId,
+          telegramUsername: verified.user.username || ''
+        }
+      });
+
+      // Best-effort profile upsert without blocking sign-in
+      await fs.setDocument(
+        `users/${verified.user.uid}/profile/telegram`,
+        {
+          telegramId: verified.user.telegramId,
+          firstName: verified.user.firstName,
+          lastName: verified.user.lastName,
+          username: verified.user.username,
+          photoUrl: verified.user.photoUrl,
+          authProvider: 'telegram'
+        },
+        { merge: true, serverTimestampFields: ['lastLoginAt'] }
+      ).catch(() => {});
+
+      return jsonResponse(
+        {
+          ok: true,
+          customToken,
+          user: verified.user
+        },
+        200,
+        corsHeaders
+      );
+    } catch (err) {
+      console.error('telegram custom token error:', err && err.message ? err.message : err);
+      return jsonResponse({ ok: false, error: 'Failed to create Firebase session token.' }, 500, corsHeaders);
+    }
   }
 
   // Telegram Bot Webhook — placed before fs.configured so /start, /watch, /apps, /status, /streak, /help, /id always respond

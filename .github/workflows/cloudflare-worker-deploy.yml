@@ -54,6 +54,7 @@ jobs:
           node --check workers/streak-worker/src/firestoreRest.js
           node --check workers/streak-worker/src/telegram.js
           node --check workers/streak-worker/src/telegramBot.js
+          node --check workers/streak-worker/src/telegramAuth.js
           node --check workers/streak-worker/src/index.js
           node --check workers/homepage-worker/src/index.js
           node --check workers/admin-worker/src/index.js
@@ -129,6 +130,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+          TELEGRAM_OIDC_CLIENT_SECRET: ${{ secrets.TELEGRAM_OIDC_CLIENT_SECRET }}
         run: |
           if [ -n "$FIREBASE_SERVICE_ACCOUNT" ]; then
             printf '%s' "$FIREBASE_SERVICE_ACCOUNT" | npx --yes wrangler@3 secret put FIREBASE_SERVICE_ACCOUNT
@@ -146,6 +148,9 @@ jobs:
           fi
           if [ -n "$TELEGRAM_WEBHOOK_SECRET" ]; then
             printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | npx --yes wrangler@3 secret put TELEGRAM_WEBHOOK_SECRET
+          fi
+          if [ -n "$TELEGRAM_OIDC_CLIENT_SECRET" ]; then
+            printf '%s' "$TELEGRAM_OIDC_CLIENT_SECRET" | npx --yes wrangler@3 secret put TELEGRAM_OIDC_CLIENT_SECRET
           fi
 
       - name: 🤖 Register Telegram Bot Webhook & Menu Commands

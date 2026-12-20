@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#050816">
+  <title>ADMxTV — Telegram Mini App</title>
+  <meta name="description" content="Official ADMxTV Telegram Mini App for Live TV, Sports, Movies, Multi-Platform Apps, and Live Status.">
+  <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="../assets/tg-bot-avatar.jpg" alt="ADMxTV" class="brand-logo" onerror="this.style.display='none'">
+        <div class="brand-meta">
+          <div class="brand-title">ADMx<span>TV</span></div>
+          <div class="brand-sub" id="user-greeting">Live TV Mini App</div>
+        </div>
+      </div>
+      <a href="../WEB/" target="_blank" rel="noopener noreferrer" class="pill-btn" id="open-full-web">Full Web</a>
+    </header>
+
+    <main class="content">
+      <!-- TAB: LIVE TV -->
+      <section class="tab-panel active" id="panel-tv" data-tab="tv">
+        <div class="player-card">
+          <div class="player-stage" id="player-stage">
+            <video id="video-player" playsinline controls preload="none"></video>
+            <div class="player-overlay" id="player-overlay">
+              <div class="overlay-badge">LIVE</div>
+              <p class="overlay-text" id="overlay-text">Select a channel below to start watching</p>
+            </div>
+          </div>
+          <div class="now-playing">
+            <div class="np-info">
+              <div class="np-name" id="np-name">No channel selected</div>
+              <div class="np-meta" id="np-meta">Choose a playlist &amp; channel below</div>
+            </div>
+            <button type="button" class="icon-btn" id="btn-fullscreen" aria-label="Fullscreen">⛶</button>
+          </div>
+        </div>
+
+        <div class="playlist-bar" id="playlist-bar">
+          <button type="button" class="chip active" data-playlist="main">All Channels</button>
+          <button type="button" class="chip" data-playlist="sports">Live Sports</button>
+          <button type="button" class="chip" data-playlist="movies">Movies &amp; TV</button>
+        </div>
+
+        <div class="search-row">
+          <input type="search" id="channel-search" placeholder="Search channels..." autocomplete="off" aria-label="Search channels">
+          <button type="button" class="mini-action" id="btn-refresh-channels" aria-label="Reload channels">↻</button>
+        </div>
+
+        <div class="status-line" id="channel-status">Loading live channels...</div>
+        <div class="channel-list" id="channel-list"></div>
+      </section>
+
+      <!-- TAB: APPS -->
+      <section class="tab-panel" id="panel-apps" data-tab="apps">
+        <div class="section-head">
+          <h2>ADMxTV Apps</h2>
+          <p>Download the latest version for your device.</p>
+        </div>
+        <div class="cards-grid">
+          <a class="info-card" href="../APPs/" target="_blank" rel="noopener noreferrer">
+            <div class="card-icon">🤖</div>
+            <div class="card-body">
+              <div class="card-title">Android &amp; Android TV</div>
+              <div class="card-desc">APK / XAPK installer with TV D-Pad &amp; Watch Streak sync.</div>
+            </div>
+            <span class="card-arrow">↗</span>
+          </a>
+          <a class="info-card" href="../APPs/" target="_blank" rel="noopener noreferrer">
+            <div class="card-icon">💻</div>
+            <div class="card-body">
+              <div class="card-title">Windows / macOS / Linux</div>
+              <div class="card-desc">Native desktop builds for big-screen viewing.</div>
+            </div>
+            <span class="card-arrow">↗</span>
+          </a>
+          <a class="info-card" href="../APPs/" target="_blank" rel="noopener noreferrer">
+            <div class="card-icon">📱</div>
+            <div class="card-body">
+              <div class="card-title">iOS &amp; iPadOS</div>
+              <div class="card-desc">Lightweight web-app &amp; mobile player setup.</div>
+            </div>
+            <span class="card-arrow">↗</span>
+          </a>
+          <a class="info-card" href="../WEB/" target="_blank" rel="noopener noreferrer">
+            <div class="card-icon">🌐</div>
+            <div class="card-body">
+              <div class="card-title">Full Web Player</div>
+              <div class="card-desc">Favorites, custom M3U playlists &amp; Google Sign-In.</div>
+            </div>
+            <span class="card-arrow">↗</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- TAB: STREAK & STATUS -->
+      <section class="tab-panel" id="panel-streak" data-tab="streak">
+        <div class="section-head">
+          <h2>Account &amp; Sync</h2>
+          <p>Sign in with Telegram, Email, or Google to sync your account.</p>
+        </div>
+        <div class="status-card">
+          <div class="edge-row">
+            <span id="auth-status-label">Not signed in</span>
+            <span class="edge-pill" id="auth-status-pill">GUEST</span>
+          </div>
+        </div>
+        <button type="button" class="primary-btn" id="btn-tg-login" style="margin-bottom:8px;">Sign In with Telegram</button>
+        <a class="secondary-btn" href="../auth.html" target="_blank" rel="noopener noreferrer" style="margin-bottom:16px;">Sign In with Email / Google</a>
+
+        <div class="section-head">
+          <h2>Live Server Status</h2>
+          <p>Real-time health checks across ADMxTV infrastructure.</p>
+        </div>
+        <div class="status-card" id="edge-status-list">
+          <div class="edge-row"><span>axtv Portal</span><span class="edge-pill" id="st-axtv">Checking…</span></div>
+          <div class="edge-row"><span>ipxtv API</span><span class="edge-pill" id="st-ipxtv">Checking…</span></div>
+          <div class="edge-row"><span>ipstv Admin</span><span class="edge-pill" id="st-ipstv">Checking…</span></div>
+        </div>
+        <button type="button" class="primary-btn" id="btn-ping-servers">Refresh Live Status</button>
+
+        <div class="section-head spaced">
+          <h2>Daily Watch Streak Rewards</h2>
+          <p>Watch actively for 5 minutes daily (UTC) to stack Ad-Free time. Includes 1 weekly Streak Freeze.</p>
+        </div>
+        <div class="milestone-card">
+          <div class="ms-row"><span>Day 1</span><strong>+15 Min Ad-Free</strong></div>
+          <div class="ms-row"><span>Day 3</span><strong>+30 Min Ad-Free</strong></div>
+          <div class="ms-row"><span>Day 7</span><strong>+1 Hour Ad-Free</strong></div>
+          <div class="ms-row"><span>Day 14</span><strong>+3 Hours Ad-Free</strong></div>
+          <div class="ms-row"><span>Day 30</span><strong>+6 Hours Ad-Free</strong></div>
+        </div>
+        <a class="secondary-btn" href="../" target="_blank" rel="noopener noreferrer">Open Main Portal</a>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Mini App navigation">
+      <button type="button" class="nav-btn active" data-target="tv">
+        <span class="nav-ico">📺</span>
+        <span class="nav-lbl">Live TV</span>
+      </button>
+      <button type="button" class="nav-btn" data-target="apps">
+        <span class="nav-ico">📱</span>
+        <span class="nav-lbl">Apps</span>
+      </button>
+      <button type="button" class="nav-btn" data-target="streak">
+        <span class="nav-ico">🔥</span>
+        <span class="nav-lbl">Status</span>
+      </button>
+    </nav>
+  </div>
+  <script src="./app.js" defer></script>
+</body>
+</html>

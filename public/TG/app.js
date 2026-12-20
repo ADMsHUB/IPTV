@@ -255,7 +255,74 @@
     pingOne('st-ipstv', 'https://ipstv.xup.workers.dev/__edge-health');
   }
 
+  function showVerifiedUser(user) {
+    const lbl = document.getElementById('auth-status-label');
+    const pill = document.getElementById('auth-status-pill');
+    const greeting = document.getElementById('user-greeting');
+    const btn = document.getElementById('btn-tg-login');
+    if (!user) return;
+    const display = user.firstName || (user.username ? `@${user.username}` : user.uid || 'User');
+    if (lbl) lbl.textContent = user.username ? `${display} (@${user.username})` : display;
+    if (pill) {
+      pill.textContent = 'VERIFIED';
+      pill.className = 'edge-pill ok';
+    }
+    if (greeting) greeting.textContent = `Signed in: ${String(display).slice(0, 24)}`;
+    if (btn) btn.textContent = 'Re-verify Telegram Session';
+  }
+
+  async function signInWithTelegramMiniApp() {
+    haptic();
+    const lbl = document.getElementById('auth-status-label');
+    const pill = document.getElementById('auth-status-pill');
+    const btn = document.getElementById('btn-tg-login');
+    if (!tg || !tg.initData) {
+      if (lbl) lbl.textContent = 'Open inside Telegram to use 1-tap login (or use Email / Google below).';
+      if (pill) {
+        pill.textContent = 'BROWSER';
+        pill.className = 'edge-pill warn';
+      }
+      return;
+    }
+    if (btn) btn.disabled = true;
+    if (pill) {
+      pill.textContent = 'VERIFYING';
+      pill.className = 'edge-pill';
+    }
+    try {
+      const res = await fetch('https://ipxtv.xup.workers.dev/auth/telegram', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'webapp', initData: tg.initData }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok || !data.user) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      try {
+        sessionStorage.setItem('admxtv_tg_user', JSON.stringify(data.user));
+      } catch (_) {}
+      showVerifiedUser(data.user);
+    } catch (err) {
+      if (lbl) lbl.textContent = (err && err.message) || 'Verification failed.';
+      if (pill) {
+        pill.textContent = 'FAILED';
+        pill.className = 'edge-pill err';
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
+    try {
+      const cached = sessionStorage.getItem('admxtv_tg_user');
+      if (cached) showVerifiedUser(JSON.parse(cached));
+    } catch (_) {}
+
+    const tgLoginBtn = document.getElementById('btn-tg-login');
+    if (tgLoginBtn) tgLoginBtn.addEventListener('click', signInWithTelegramMiniApp);
+
     document.querySelectorAll('.nav-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         haptic();

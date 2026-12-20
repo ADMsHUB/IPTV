@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
   <style>
     :root {
       --bg: #080c14;
@@ -18,6 +19,9 @@
       --crimson: #ff0000;
       --crimson-hover: #d90000;
       --cyan: #00e5ff;
+      --tg: #229ed9;
+      --tg-hover: #1b8cc2;
+      --ok: #22c55e;
       --text: #ffffff;
       --muted: #8b9bb4;
     }
@@ -37,27 +41,90 @@
     }
     .auth-shell {
       width: 100%;
-      max-width: 420px;
-      background: rgba(18, 26, 40, 0.94);
+      max-width: 440px;
+      background: rgba(18, 26, 40, 0.95);
       border: 1px solid var(--border);
       border-radius: 20px;
-      padding: 28px 24px;
+      padding: 26px 22px;
       box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
       display: flex;
       flex-direction: column;
       align-items: center;
       text-align: center;
-      gap: 16px;
+      gap: 14px;
     }
     .brand-row { display: flex; align-items: center; gap: 12px; }
-    .brand-logo { height: 48px; width: auto; aspect-ratio: 3 / 2; object-fit: contain; background: #000935; border-radius: 10px; border: 1px solid rgba(0, 229, 255, 0.35); }
+    .brand-logo { height: 46px; width: auto; aspect-ratio: 3 / 2; object-fit: contain; background: #000935; border-radius: 10px; border: 1px solid rgba(0, 229, 255, 0.35); }
     .brand-title { font-family: 'Orbitron', sans-serif; font-size: 20px; font-weight: 700; }
     .brand-title span { color: var(--crimson); }
     .status-title { font-size: 20px; font-weight: 800; }
-    .status-desc { font-size: 14px; color: var(--muted); line-height: 1.5; }
+    .status-desc { font-size: 13px; color: var(--muted); line-height: 1.45; }
+    .auth-tabs {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: var(--elevated);
+      border: 1px solid var(--border);
+      padding: 4px;
+      border-radius: 12px;
+    }
+    .auth-tab {
+      min-height: 40px;
+      border: none;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .auth-tab.active { background: #1a263d; color: #fff; }
+    .tab-pane { width: 100%; display: none; flex-direction: column; gap: 10px; }
+    .tab-pane.active { display: flex; }
+    .email-mode-row {
+      display: flex;
+      gap: 8px;
+      width: 100%;
+    }
+    .mode-pill {
+      flex: 1;
+      min-height: 36px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mode-pill.active { background: rgba(0, 229, 255, 0.14); color: var(--cyan); border-color: rgba(0, 229, 255, 0.45); }
+    .field {
+      width: 100%;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .field label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .field input {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--elevated);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      outline: none;
+    }
+    .field input:focus { border-color: var(--cyan); }
     .btn {
       width: 100%;
-      min-height: 48px;
+      min-height: 46px;
       border-radius: 12px;
       border: 1px solid transparent;
       font-family: inherit;
@@ -68,11 +135,39 @@
       align-items: center;
       justify-content: center;
       text-decoration: none;
+      gap: 8px;
     }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .btn-primary { background: var(--crimson); color: #fff; }
-    .btn-primary:hover { background: var(--crimson-hover); }
+    .btn-primary:hover:not(:disabled) { background: var(--crimson-hover); }
+    .btn-tg { background: var(--tg); color: #fff; }
+    .btn-tg:hover:not(:disabled) { background: var(--tg-hover); }
     .btn-secondary { background: var(--elevated); color: var(--text); border-color: var(--border); }
-    .error-msg { font-size: 13px; color: #ff8a8a; }
+    .link-btn {
+      background: none;
+      border: none;
+      color: var(--cyan);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      align-self: flex-end;
+      padding: 4px 2px;
+    }
+    .tg-widget-wrap {
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px;
+      border-radius: 12px;
+      background: var(--elevated);
+      border: 1px dashed var(--border);
+    }
+    .error-msg { font-size: 12.5px; color: #ff8a8a; min-height: 16px; line-height: 1.4; }
+    .info-msg { font-size: 12.5px; color: #86efac; min-height: 16px; line-height: 1.4; }
+    .hint { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
@@ -81,12 +176,62 @@
       <img src="/assets/admxtv-logo-sm.webp" alt="ADMxTV" class="brand-logo">
       <div class="brand-title">ADM<span>x</span>TV</div>
     </div>
-    <h1 class="status-title" id="statusTitle">Sign in with Google</h1>
+    <h1 class="status-title" id="statusTitle">Sign in to ADMxTV</h1>
     <p class="status-desc" id="statusDesc">
-      Authenticating via Firebase Auth handler (livefyiptv.firebaseapp.com/__/auth/handler).
+      Use Google, Email &amp; Password, or Telegram to sync Favorites &amp; Watch Streak.
     </p>
-    <p class="error-msg" id="errorMsg"></p>
-    <button type="button" class="btn btn-primary" id="signInBtn">Continue with Google</button>
+
+    <div class="auth-tabs" role="tablist" aria-label="Sign-in methods">
+      <button type="button" class="auth-tab active" data-auth-tab="google" role="tab">Google</button>
+      <button type="button" class="auth-tab" data-auth-tab="email" role="tab">Email</button>
+      <button type="button" class="auth-tab" data-auth-tab="telegram" role="tab">Telegram</button>
+    </div>
+
+    <p class="error-msg" id="errorMsg" role="alert"></p>
+    <p class="info-msg" id="infoMsg"></p>
+
+    <!-- Google Sign-In -->
+    <section class="tab-pane active" id="pane-google">
+      <button type="button" class="btn btn-primary" id="signInBtn">Continue with Google</button>
+      <p class="hint">Fast one-tap OAuth sign-in via Firebase Authentication.</p>
+    </section>
+
+    <!-- Email & Password Sign-In / Sign-Up -->
+    <section class="tab-pane" id="pane-email">
+      <div class="email-mode-row">
+        <button type="button" class="mode-pill active" id="modeSignIn">Sign In</button>
+        <button type="button" class="mode-pill" id="modeSignUp">Create Account</button>
+      </div>
+      <form id="emailForm" style="display:flex;flex-direction:column;gap:10px;width:100%;">
+        <div class="field hidden" id="nameField">
+          <label for="displayNameInput">Display Name</label>
+          <input type="text" id="displayNameInput" placeholder="Your name" maxlength="60" autocomplete="name">
+        </div>
+        <div class="field">
+          <label for="emailInput">Email Address</label>
+          <input type="email" id="emailInput" placeholder="you@example.com" required autocomplete="email">
+        </div>
+        <div class="field">
+          <label for="passwordInput">Password</label>
+          <input type="password" id="passwordInput" placeholder="At least 6 characters" required minlength="6" autocomplete="current-password">
+        </div>
+        <button type="button" class="link-btn" id="forgotPasswordBtn">Forgot password?</button>
+        <button type="submit" class="btn btn-primary" id="emailSubmitBtn">Sign In with Email</button>
+      </form>
+    </section>
+
+    <!-- Telegram Sign-In -->
+    <section class="tab-pane" id="pane-telegram">
+      <button type="button" class="btn btn-tg hidden" id="tgWebAppBtn">Continue with Telegram Mini App</button>
+      <button type="button" class="btn btn-tg hidden" id="tgOidcBtn">Continue with Telegram (OAuth / PKCE)</button>
+      <div class="tg-widget-wrap" id="tgWidgetWrap">
+        <span class="hint" id="tgWidgetHint">Loading Telegram Login…</span>
+      </div>
+      <p class="hint" id="tgFootnote">
+        Verified via Telegram OIDC (RS256 + PKCE) on ipxtv.xup.workers.dev.
+      </p>
+    </section>
+
     <a href="/" class="btn btn-secondary">Return to ADMxTV</a>
   </main>
 
@@ -101,6 +246,12 @@
       signInWithPopup,
       signInWithRedirect,
       getRedirectResult,
+      signInWithEmailAndPassword,
+      createUserWithEmailAndPassword,
+      sendPasswordResetEmail,
+      sendEmailVerification,
+      updateProfile,
+      signInWithCustomToken,
       onAuthStateChanged,
     } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
     import {
@@ -111,6 +262,7 @@
       serverTimestamp,
     } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 
+    const DEFAULT_API_BASE = 'https://ipxtv.xup.workers.dev';
     const FIREBASE_BASE_CONFIG = {
       authDomain: 'livefyiptv.firebaseapp.com',
       projectId: 'gen-lang-client-0569752142',
@@ -124,15 +276,45 @@
       'https://www.googleapis.com/auth/userinfo.profile',
     ];
 
+    const statusTitle = document.getElementById('statusTitle');
+    const statusDesc = document.getElementById('statusDesc');
+    const errorMsg = document.getElementById('errorMsg');
+    const infoMsg = document.getElementById('infoMsg');
+    const signInBtn = document.getElementById('signInBtn');
+
+    function setError(msg) {
+      errorMsg.textContent = msg || '';
+      if (msg) infoMsg.textContent = '';
+    }
+    function setInfo(msg) {
+      infoMsg.textContent = msg || '';
+      if (msg) errorMsg.textContent = '';
+    }
+
+    // Tab switching (works immediately even before config loads)
+    document.querySelectorAll('.auth-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const target = tab.dataset.authTab;
+        document.querySelectorAll('.auth-tab').forEach((t) => t.classList.toggle('active', t === tab));
+        document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('active', p.id === `pane-${target}`));
+        setError('');
+        setInfo('');
+      });
+    });
+
     function isValidFirebaseApiKey(key) {
       return /^AIza[0-9A-Za-z_-]{20,}$/.test(String(key || '').trim());
     }
 
     let invalidKeyDiagnosis = '';
+    let streakApiUrl = DEFAULT_API_BASE;
 
     async function loadFirebaseWebConfig() {
       const host = (location.hostname || '').toLowerCase();
-      const candidates = ['./firebase-config.json'];
+      const candidates = [
+        './firebase-config.json',
+        `${DEFAULT_API_BASE}/web-config`,
+      ];
       if (host.endsWith('.web.app') || host.endsWith('.firebaseapp.com')) {
         candidates.unshift('/__/firebase/init.json');
       } else {
@@ -144,12 +326,13 @@
           if (!res.ok) continue;
           const json = await res.json();
           const rawKey = json && typeof json.apiKey === 'string' ? json.apiKey.trim() : '';
+          if (json && json.streakApiUrl) streakApiUrl = String(json.streakApiUrl).replace(/\/+$/, '');
           if (isValidFirebaseApiKey(rawKey)) {
             return { ...FIREBASE_BASE_CONFIG, ...json, apiKey: rawKey, authDomain: 'livefyiptv.firebaseapp.com' };
           }
           if (rawKey && !invalidKeyDiagnosis) {
             invalidKeyDiagnosis = rawKey.startsWith('GOCSPX-')
-              ? 'Invalid FIREBASE_WEB_API_KEY (OAuth Client Secret GOCSPX-... found instead of AIza... Firebase Web API Key).'
+              ? 'Invalid FIREBASE_WEB_API_KEY (OAuth Client Secret found instead of AIza... Web API Key).'
               : 'Invalid FIREBASE_WEB_API_KEY (expected key starting with AIza...).';
           }
         } catch (_) {}
@@ -159,8 +342,9 @@
 
     const fbConfig = await loadFirebaseWebConfig();
     if (!fbConfig) {
-      document.getElementById('errorMsg').textContent = invalidKeyDiagnosis || 'Firebase Web configuration missing. Set GitHub Secret FIREBASE_WEB_API_KEY to your AIza... Firebase Web API Key.';
-      document.getElementById('signInBtn').disabled = true;
+      setError(invalidKeyDiagnosis || 'Firebase Web configuration missing. Configure FIREBASE_WEB_API_KEY on Cloudflare or GitHub Secrets.');
+      signInBtn.disabled = true;
+      document.getElementById('emailSubmitBtn').disabled = true;
       throw new Error('Firebase Web config unavailable');
     }
 
@@ -175,12 +359,9 @@
     GOOGLE_OAUTH_SCOPES.forEach((scope) => provider.addScope(scope));
     provider.setCustomParameters({ prompt: 'select_account' });
 
-    const statusTitle = document.getElementById('statusTitle');
-    const statusDesc = document.getElementById('statusDesc');
-    const errorMsg = document.getElementById('errorMsg');
-    const signInBtn = document.getElementById('signInBtn');
     let signInRecorded = false;
     let redirectScheduled = false;
+    let lastProviderLabel = 'Google';
 
     function getUtcBucketInfo(d = new Date()) {
       const year = d.getUTCFullYear();
@@ -222,13 +403,7 @@
                 downloads: 0,
                 signIns: 1,
                 totalEvents: 1,
-                pageHome: 0,
-                pageWeb: 0,
-                pageApps: 0,
-                pageVersions: 0,
-                pageRoadmap: 0,
-                pageStatus: 0,
-                pageLegal: 0,
+                pageHome: 0, pageWeb: 0, pageApps: 0, pageVersions: 0, pageRoadmap: 0, pageStatus: 0, pageLegal: 0,
                 updatedAt: serverTimestamp(),
               });
             } else {
@@ -250,10 +425,7 @@
               tx.set(ref, {
                 bucketKey: bucketInfo.bucketKey,
                 bucketIso: bucketInfo.bucketIso,
-                totalEvents: 1,
-                pageViews: 0,
-                streamPlays: 0,
-                downloads: 0,
+                totalEvents: 1, pageViews: 0, streamPlays: 0, downloads: 0,
                 signIns: 1,
                 activeSessions: needsBucket ? 1 : 0,
                 updatedAt: serverTimestamp(),
@@ -274,8 +446,8 @@
             {
               eventType: 'sign_in',
               route: 'auth',
-              label: 'Google Sign-In Completed',
-              detail: 'Authenticated via OAuth handoff',
+              label: `${lastProviderLabel} Sign-In Completed`,
+              detail: `Authenticated via ${lastProviderLabel}`,
               platform: /Android/i.test(navigator.userAgent || '') ? 'android' : 'web',
               createdAt: serverTimestamp(),
             }
@@ -295,27 +467,53 @@
       }
     }
 
+    function formatAuthError(err) {
+      const code = (err && err.code) || '';
+      if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+        return 'Incorrect email or password.';
+      }
+      if (code === 'auth/email-already-in-use') {
+        return 'An account already exists with this email. Switch to Sign In.';
+      }
+      if (code === 'auth/weak-password') {
+        return 'Password must be at least 6 characters.';
+      }
+      if (code === 'auth/operation-not-allowed') {
+        return 'Email/Password sign-in is disabled. Enable it in Firebase Console → Authentication → Sign-in method.';
+      }
+      if (code === 'auth/invalid-email') {
+        return 'Please enter a valid email address.';
+      }
+      return (err && err.message) || 'Authentication failed. Please try again.';
+    }
+
     onAuthStateChanged(auth, async (user) => {
       if (user && !redirectScheduled) {
         redirectScheduled = true;
+        const label = user.email || user.displayName || (user.uid && user.uid.startsWith('tg_') ? `Telegram (${user.uid})` : 'ADMxTV User');
         statusTitle.textContent = 'Signed In!';
-        statusDesc.textContent = `Connected as ${user.email || 'Google User'}. Redirecting to ADMxTV...`;
+        statusDesc.textContent = `Connected as ${label}. Redirecting to ADMxTV...`;
         await Promise.race([
           recordAuthSignInEvent(user),
           new Promise((resolve) => setTimeout(resolve, 1200)),
         ]);
-        window.location.replace('/');
+        const params = new URLSearchParams(location.search);
+        const nextUrl = params.get('next');
+        const safeNext = nextUrl && nextUrl.startsWith('/') && !nextUrl.startsWith('//') ? nextUrl : '/';
+        window.location.replace(safeNext);
       }
     });
 
     getRedirectResult(auth).catch((err) => {
       if (err && err.code !== 'auth/no-current-user') {
-        errorMsg.textContent = err.message || 'Sign-in failed';
+        setError(formatAuthError(err));
       }
     });
 
+    // --- 1. Google Sign-In ---
     signInBtn.addEventListener('click', async () => {
-      errorMsg.textContent = '';
+      setError('');
+      lastProviderLabel = 'Google';
       try {
         await signInWithPopup(auth, provider);
       } catch (err) {
@@ -325,10 +523,261 @@
           return;
         }
         if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
-          errorMsg.textContent = (err && err.message) || 'Google Sign-In failed';
+          setError(formatAuthError(err));
         }
       }
     });
+
+    // --- 2. Email & Password Sign-In / Sign-Up ---
+    let emailMode = 'signin';
+    const modeSignIn = document.getElementById('modeSignIn');
+    const modeSignUp = document.getElementById('modeSignUp');
+    const nameField = document.getElementById('nameField');
+    const emailSubmitBtn = document.getElementById('emailSubmitBtn');
+    const forgotPasswordBtn = document.getElementById('forgotPasswordBtn');
+    const passwordInput = document.getElementById('passwordInput');
+
+    function setEmailMode(mode) {
+      emailMode = mode;
+      const isUp = mode === 'signup';
+      modeSignIn.classList.toggle('active', !isUp);
+      modeSignUp.classList.toggle('active', isUp);
+      nameField.classList.toggle('hidden', !isUp);
+      forgotPasswordBtn.classList.toggle('hidden', isUp);
+      emailSubmitBtn.textContent = isUp ? 'Create Account with Email' : 'Sign In with Email';
+      passwordInput.autocomplete = isUp ? 'new-password' : 'current-password';
+      setError('');
+      setInfo('');
+    }
+    modeSignIn.addEventListener('click', () => setEmailMode('signin'));
+    modeSignUp.addEventListener('click', () => setEmailMode('signup'));
+
+    document.getElementById('emailForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      setError('');
+      setInfo('');
+      const email = document.getElementById('emailInput').value.trim();
+      const password = passwordInput.value;
+      const displayName = document.getElementById('displayNameInput').value.trim();
+      if (!email || password.length < 6) {
+        setError('Enter a valid email and a password of at least 6 characters.');
+        return;
+      }
+
+      lastProviderLabel = 'Email';
+      emailSubmitBtn.disabled = true;
+      try {
+        if (emailMode === 'signup') {
+          const cred = await createUserWithEmailAndPassword(auth, email, password);
+          if (displayName) {
+            await updateProfile(cred.user, { displayName: displayName.slice(0, 60) }).catch(() => {});
+          }
+          await sendEmailVerification(cred.user).catch(() => {});
+          setInfo('Account created! Verification email sent.');
+        } else {
+          await signInWithEmailAndPassword(auth, email, password);
+        }
+      } catch (err) {
+        setError(formatAuthError(err));
+      } finally {
+        emailSubmitBtn.disabled = false;
+      }
+    });
+
+    forgotPasswordBtn.addEventListener('click', async () => {
+      const email = document.getElementById('emailInput').value.trim();
+      if (!email) {
+        setError('Enter your email address first to receive a password reset link.');
+        return;
+      }
+      try {
+        await sendPasswordResetEmail(auth, email);
+        setInfo('Password reset link sent to your email.');
+      } catch (err) {
+        setError(formatAuthError(err));
+      }
+    });
+
+    // --- 3. Telegram Sign-In (OIDC PKCE + Mini App initData + Browser Widget fallback) ---
+    const tgWebAppBtn = document.getElementById('tgWebAppBtn');
+    const tgOidcBtn = document.getElementById('tgOidcBtn');
+    const tgWidgetWrap = document.getElementById('tgWidgetWrap');
+    const tgWidgetHint = document.getElementById('tgWidgetHint');
+
+    const TG_OIDC_STATE_KEY = 'admxtv_tg_oidc_state';
+    const TG_OIDC_VERIFIER_KEY = 'admxtv_tg_oidc_verifier';
+    const TG_OIDC_REDIRECT_KEY = 'admxtv_tg_oidc_redirect';
+
+    function switchToTab(target) {
+      document.querySelectorAll('.auth-tab').forEach((t) => t.classList.toggle('active', t.dataset.authTab === target));
+      document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('active', p.id === `pane-${target}`));
+    }
+
+    function toBase64Url(bytes) {
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function generateRandomString(byteLen = 48) {
+      const buf = new Uint8Array(byteLen);
+      crypto.getRandomValues(buf);
+      return toBase64Url(buf);
+    }
+
+    async function sha256Base64Url(input) {
+      const data = new TextEncoder().encode(input);
+      const digest = await crypto.subtle.digest('SHA-256', data);
+      return toBase64Url(new Uint8Array(digest));
+    }
+
+    function clearOidcSession() {
+      try {
+        sessionStorage.removeItem(TG_OIDC_STATE_KEY);
+        sessionStorage.removeItem(TG_OIDC_VERIFIER_KEY);
+        sessionStorage.removeItem(TG_OIDC_REDIRECT_KEY);
+      } catch (_) {}
+    }
+
+    async function completeTelegramExchange(bodyPayload) {
+      setError('');
+      setInfo('Verifying Telegram account…');
+      lastProviderLabel = 'Telegram';
+      try {
+        const res = await fetch(`${streakApiUrl}/auth/telegram`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(bodyPayload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok || !data.customToken) {
+          throw new Error(data.error || `Telegram login failed (HTTP ${res.status})`);
+        }
+        const cred = await signInWithCustomToken(auth, data.customToken);
+        const fullName = [data.user && data.user.firstName, data.user && data.user.lastName].filter(Boolean).join(' ').trim();
+        if (fullName && cred.user) {
+          await updateProfile(cred.user, {
+            displayName: fullName.slice(0, 60),
+            photoURL: (data.user && data.user.photoUrl) || undefined,
+          }).catch(() => {});
+        }
+      } catch (err) {
+        setError((err && err.message) || 'Telegram Sign-In failed.');
+      }
+    }
+
+    // Handle Telegram OIDC redirect callback (?code=...&state=... or ?error=...)
+    const initParams = new URLSearchParams(location.search);
+    const oidcError = initParams.get('error');
+    const oidcCode = initParams.get('code');
+    const oidcState = initParams.get('state');
+    if (oidcError || (oidcCode && oidcState)) {
+      switchToTab('telegram');
+      const savedState = sessionStorage.getItem(TG_OIDC_STATE_KEY);
+      const codeVerifier = sessionStorage.getItem(TG_OIDC_VERIFIER_KEY);
+      const redirectUri = sessionStorage.getItem(TG_OIDC_REDIRECT_KEY) || `${location.origin}/auth.html`;
+      clearOidcSession();
+      try {
+        const cleanUrl = new URL(location.href);
+        cleanUrl.searchParams.delete('code');
+        cleanUrl.searchParams.delete('state');
+        cleanUrl.searchParams.delete('error');
+        cleanUrl.searchParams.delete('error_description');
+        history.replaceState({}, document.title, cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+      } catch (_) {}
+
+      if (oidcError) {
+        setError(initParams.get('error_description') || 'Telegram login was cancelled or denied.');
+      } else if (!savedState || savedState !== oidcState) {
+        setError('Invalid OAuth state. Please try again.');
+      } else if (!codeVerifier) {
+        setError('Missing PKCE session verifier. Please try again.');
+      } else {
+        completeTelegramExchange({ mode: 'oidc', code: oidcCode, codeVerifier, redirectUri });
+      }
+    }
+
+    // Expose callback required by legacy Telegram Login Widget fallback
+    window.onTelegramAuth = (userPayload) => {
+      completeTelegramExchange({ mode: 'widget', data: userPayload });
+    };
+
+    // Detect Telegram Mini App WebView
+    const tgWebApp = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tgWebApp && typeof tgWebApp.initData === 'string' && tgWebApp.initData.length > 0) {
+      tgWebApp.ready();
+      tgWebAppBtn.classList.remove('hidden');
+      tgWebAppBtn.addEventListener('click', () => {
+        completeTelegramExchange({ mode: 'webapp', initData: tgWebApp.initData });
+      });
+    }
+
+    // Load Telegram Login configuration from ipxtv Worker
+    (async () => {
+      try {
+        const res = await fetch(`${streakApiUrl}/auth/telegram/config`, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const cfg = await res.json();
+        if (!cfg || !cfg.ok) {
+          tgWidgetHint.textContent = 'Telegram Login is temporarily unavailable.';
+          return;
+        }
+
+        if (cfg.oidcEnabled && cfg.oidcClientId && cfg.oidcAuthEndpoint) {
+          tgOidcBtn.classList.remove('hidden');
+          tgWidgetWrap.classList.add('hidden');
+          tgOidcBtn.addEventListener('click', async () => {
+            setError('');
+            tgOidcBtn.disabled = true;
+            try {
+              const codeVerifier = generateRandomString(48);
+              const codeChallenge = await sha256Base64Url(codeVerifier);
+              const state = generateRandomString(24);
+              const redirectUri = `${location.origin}/auth.html`;
+              sessionStorage.setItem(TG_OIDC_STATE_KEY, state);
+              sessionStorage.setItem(TG_OIDC_VERIFIER_KEY, codeVerifier);
+              sessionStorage.setItem(TG_OIDC_REDIRECT_KEY, redirectUri);
+
+              const authUrl = new URL(cfg.oidcAuthEndpoint);
+              authUrl.searchParams.set('client_id', String(cfg.oidcClientId));
+              authUrl.searchParams.set('redirect_uri', redirectUri);
+              authUrl.searchParams.set('response_type', 'code');
+              authUrl.searchParams.set('scope', 'openid profile');
+              authUrl.searchParams.set('state', state);
+              authUrl.searchParams.set('code_challenge', codeChallenge);
+              authUrl.searchParams.set('code_challenge_method', 'S256');
+              window.location.assign(authUrl.toString());
+            } catch (err) {
+              clearOidcSession();
+              tgOidcBtn.disabled = false;
+              setError((err && err.message) || 'Could not start Telegram OAuth flow.');
+            }
+          });
+          return;
+        }
+
+        if (!cfg.botUsername) {
+          tgWidgetHint.textContent = 'Configure TELEGRAM_OIDC_CLIENT_SECRET (or TELEGRAM_BOT_USERNAME) on ipxtv Worker to enable browser Telegram Login.';
+          return;
+        }
+        if (!cfg.enabled) {
+          tgWidgetHint.textContent = 'Configure FIREBASE_SERVICE_ACCOUNT & TELEGRAM_OIDC_CLIENT_SECRET (or TELEGRAM_BOT_TOKEN) on ipxtv Worker to finish Telegram Login setup.';
+          return;
+        }
+        tgWidgetWrap.textContent = '';
+        const script = document.createElement('script');
+        script.async = true;
+        script.src = 'https://telegram.org/js/telegram-widget.js?22';
+        script.setAttribute('data-telegram-login', String(cfg.botUsername).replace(/[^A-Za-z0-9_]/g, ''));
+        script.setAttribute('data-size', 'large');
+        script.setAttribute('data-radius', '12');
+        script.setAttribute('data-onauth', 'onTelegramAuth(user)');
+        script.setAttribute('data-request-access', 'write');
+        tgWidgetWrap.appendChild(script);
+      } catch (_) {
+        tgWidgetHint.textContent = 'Could not reach ipxtv Worker for Telegram Login. Ensure Cloudflare Access is disabled on ipxtv.xup.workers.dev.';
+      }
+    })();
   </script>
 </body>
 </html>

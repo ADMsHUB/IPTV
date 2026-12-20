@@ -32,6 +32,13 @@ import {
   registerTelegramCommands,
   registerTelegramWebhook
 } from './src/telegramBot.js';
+import {
+  verifyTelegramLoginWidget,
+  verifyTelegramWebAppInitData,
+  mintFirebaseCustomToken,
+  isAllowedTelegramRedirectUri,
+  verifyTelegramOidcIdToken
+} from './src/telegramAuth.js';
 
 test('Firestore REST value codec round-trips primitives, arrays, and maps', () => {
   const input = {
@@ -387,3 +394,257 @@ test('Every reply button routes strictly to its matching command and cmd:lang re
     globalThis.fetch = origFetch;
   }
 });
+
+async function hmacHex(keyBytes, message) {
+  const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(message));
+  return Array.from(new Uint8Array(sig), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+test('verifyTelegramLoginWidget accepts valid HMAC-SHA256 and blocks tampering or expiry', async () => {
+  const botToken = '123456:TEST_BOT_TOKEN';
+  const nowSec = 1797710000;
+  const fields = {
+    auth_date: String(nowSec - 60),
+    first_name: 'Arif',
+    id: '987654321',
+    username: 'arif_dev'
+  };
+  const checkStr = Object.keys(fields).sort().map((k) => `${k}=${fields[k]}`).join('\n');
+  const secretKey = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(botToken)));
+  const hash = await hmacHex(secretKey, checkStr);
+
+  const ok = await verifyTelegramLoginWidget({ ...fields, hash }, botToken, nowSec);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.user.uid, 'tg_987654321');
+  assert.equal(ok.user.username, 'arif_dev');
+
+  const tampered = await verifyTelegramLoginWidget({ ...fields, id: '111111', hash }, botToken, nowSec);
+  assert.equal(tampered.ok, false);
+
+  const expired = await verifyTelegramLoginWidget({ ...fields, hash }, botToken, nowSec + 90000);
+  assert.equal(expired.ok, false);
+});
+
+test('verifyTelegramWebAppInitData verifies WebAppData HMAC-SHA256 signature and rejects tampering', async () => {
+  const botToken = '123456:TEST_BOT_TOKEN';
+  const nowSec = 1797710000;
+  const userJson = JSON.stringify({ id: 555666, first_name: 'Nadia', username: 'nadia' });
+  const params = new URLSearchParams({ auth_date: String(nowSec - 30), query_id: 'AAH123', user: userJson });
+  const sorted = Array.from(params.entries()).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  const checkStr = sorted.map(([k, v]) => `${k}=${v}`).join('\n');
+  const webAppKey = new Uint8Array(
+    await crypto.subtle.sign(
+      'HMAC',
+      await crypto.subtle.importKey('raw', new TextEncoder().encode('WebAppData'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']),
+      new TextEncoder().encode(botToken)
+    )
+  );
+  const hash = await hmacHex(webAppKey, checkStr);
+  params.set('hash', hash);
+
+  const ok = await verifyTelegramWebAppInitData(params.toString(), botToken, nowSec);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.user.uid, 'tg_555666');
+
+  params.set('user', JSON.stringify({ id: 999999, first_name: 'Hacker' }));
+  const bad = await verifyTelegramWebAppInitData(params.toString(), botToken, nowSec);
+  assert.equal(bad.ok, false);
+});
+
+test('mintFirebaseCustomToken signs verifiable RS256 JWT and strips privileged claims', async () => {
+  const pair = await crypto.subtle.generateKey(
+    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+    true,
+    ['sign', 'verify']
+  );
+  const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
+  const b64 = btoa(String.fromCharCode(...pkcs8)).match(/.{1,64}/g).join('\n');
+  const pem = `-----BEGIN PRIVATE KEY-----\n${b64}\n-----END PRIVATE KEY-----`;
+  const sa = { project_id: 'p', client_email: 'svc@p.iam.gserviceaccount.com', private_key: pem };
+
+  const token = await mintFirebaseCustomToken(sa, {
+    uid: 'tg_555666',
+    claims: { authProvider: 'telegram', admin: true, email_verified: true, email: 'fake@evil.com' }
+  });
+  const [h, p, s] = token.split('.');
+  const b64UrlToBytes = (str) => {
+    const padded = str.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (str.length % 4)) % 4);
+    const bin = atob(padded);
+    return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  };
+  const validSig = await crypto.subtle.verify(
+    { name: 'RSASSA-PKCS1-v1_5' },
+    pair.publicKey,
+    b64UrlToBytes(s),
+    new TextEncoder().encode(`${h}.${p}`)
+  );
+  assert.equal(validSig, true);
+  const payload = JSON.parse(new TextDecoder().decode(b64UrlToBytes(p)));
+  assert.equal(payload.uid, 'tg_555666');
+  assert.equal(payload.claims.authProvider, 'telegram');
+  assert.equal(payload.claims.admin, undefined);
+  assert.equal(payload.claims.email_verified, undefined);
+  assert.equal(payload.claims.email, undefined);
+});
+
+test('/auth/telegram/config hides tokens and POST /auth/telegram guards missing secrets', async () => {
+  const cfgRes = await handleRequest(
+    new Request('https://ipxtv.xup.workers.dev/auth/telegram/config'),
+    { TELEGRAM_BOT_USERNAME: '@ADMxTVBot' }
+  );
+  assert.equal(cfgRes.status, 200);
+  const cfg = await cfgRes.json();
+  assert.equal(cfg.botUsername, 'ADMxTVBot');
+  assert.equal(cfg.enabled, false);
+
+  const missingToken = await handleRequest(
+    new Request('https://ipxtv.xup.workers.dev/auth/telegram', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'webapp', initData: 'hash=0' })
+    }),
+    {}
+  );
+  assert.equal(missingToken.status, 503);
+});
+
+test('isAllowedTelegramRedirectUri enforces exact allowlist matching', () => {
+  const env = {};
+  assert.equal(isAllowedTelegramRedirectUri('https://axtv.xup.workers.dev/auth.html', env), true);
+  assert.equal(isAllowedTelegramRedirectUri('https://axtv.pages.dev/auth.html', env), true);
+  assert.equal(isAllowedTelegramRedirectUri('https://ipstv.xup.workers.dev/', env), true);
+  assert.equal(isAllowedTelegramRedirectUri('https://evil.example/auth.html', env), false);
+  assert.equal(isAllowedTelegramRedirectUri('https://axtv.xup.workers.dev/auth.html?extra=1', env), false);
+  assert.equal(
+    isAllowedTelegramRedirectUri('https://custom.example/cb', {
+      TELEGRAM_OIDC_REDIRECT_URIS: 'https://custom.example/cb'
+    }),
+    true
+  );
+});
+
+test('verifyTelegramOidcIdToken validates RS256 signature, issuer, audience, exp, and rejects tampering', async () => {
+  const pair = await crypto.subtle.generateKey(
+    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+    true,
+    ['sign', 'verify']
+  );
+  const pubJwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+  pubJwk.kid = 'tg-test-kid-1';
+  pubJwk.use = 'sig';
+  pubJwk.alg = 'RS256';
+  const jwksOverride = { keys: [pubJwk] };
+
+  const b64u = (obj) =>
+    btoa(JSON.stringify(obj)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  const bytesToB64u = (bytes) =>
+    btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+
+  const signJwt = async (header, payload) => {
+    const unsigned = `${b64u(header)}.${b64u(payload)}`;
+    const sig = await crypto.subtle.sign(
+      { name: 'RSASSA-PKCS1-v1_5' },
+      pair.privateKey,
+      new TextEncoder().encode(unsigned)
+    );
+    return `${unsigned}.${bytesToB64u(new Uint8Array(sig))}`;
+  };
+
+  const nowSec = 1797710000;
+  const header = { alg: 'RS256', typ: 'JWT', kid: 'tg-test-kid-1' };
+  const validPayload = {
+    iss: 'https://oauth.telegram.org',
+    aud: '7638585142',
+    sub: '777888999',
+    name: 'Tariq Hassan',
+    preferred_username: 'tariq_dev',
+    picture: 'https://t.me/i/userpic/320/tariq.jpg',
+    iat: nowSec - 30,
+    exp: nowSec + 600
+  };
+
+  const validJwt = await signJwt(header, validPayload);
+  const ok = await verifyTelegramOidcIdToken(validJwt, '7638585142', { jwksOverride, nowSec });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.user.uid, 'tg_777888999');
+  assert.equal(ok.user.firstName, 'Tariq');
+  assert.equal(ok.user.lastName, 'Hassan');
+  assert.equal(ok.user.username, 'tariq_dev');
+
+  const wrongAud = await signJwt(header, { ...validPayload, aud: '1111111111' });
+  assert.equal((await verifyTelegramOidcIdToken(wrongAud, '7638585142', { jwksOverride, nowSec })).ok, false);
+
+  const wrongIss = await signJwt(header, { ...validPayload, iss: 'https://evil.example' });
+  assert.equal((await verifyTelegramOidcIdToken(wrongIss, '7638585142', { jwksOverride, nowSec })).ok, false);
+
+  const expired = await signJwt(header, { ...validPayload, exp: nowSec - 60 });
+  assert.equal((await verifyTelegramOidcIdToken(expired, '7638585142', { jwksOverride, nowSec })).ok, false);
+
+  const parts = validJwt.split('.');
+  const tampered = `${parts[0]}.${b64u({ ...validPayload, sub: '100000001' })}.${parts[2]}`;
+  assert.equal((await verifyTelegramOidcIdToken(tampered, '7638585142', { jwksOverride, nowSec })).ok, false);
+});
+
+test('/auth/telegram/config exposes public OIDC client id without leaking secret and guards mode=oidc', async () => {
+  const fakeSa = JSON.stringify({
+    project_id: 'p',
+    client_email: 'svc@p.iam.gserviceaccount.com',
+    private_key: '-----BEGIN PRIVATE KEY-----\nABC\n-----END PRIVATE KEY-----'
+  });
+
+  const cfgRes = await handleRequest(
+    new Request('https://ipxtv.xup.workers.dev/auth/telegram/config'),
+    {
+      TELEGRAM_OIDC_CLIENT_ID: '7638585142',
+      TELEGRAM_OIDC_CLIENT_SECRET: 'SUPER_SECRET_OIDC_VALUE',
+      FIREBASE_SERVICE_ACCOUNT: fakeSa
+    }
+  );
+  assert.equal(cfgRes.status, 200);
+  const rawCfg = await cfgRes.text();
+  assert.equal(rawCfg.includes('SUPER_SECRET_OIDC_VALUE'), false);
+  const cfg = JSON.parse(rawCfg);
+  assert.equal(cfg.oidcClientId, '7638585142');
+  assert.equal(cfg.oidcEnabled, true);
+  assert.equal(cfg.signingAlgorithm, 'RS256');
+
+  const missingSecret = await handleRequest(
+    new Request('https://ipxtv.xup.workers.dev/auth/telegram', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'oidc',
+        code: 'abc',
+        codeVerifier: 'a'.repeat(48),
+        redirectUri: 'https://axtv.xup.workers.dev/auth.html'
+      })
+    }),
+    {
+      TELEGRAM_OIDC_CLIENT_ID: '7638585142',
+      FIREBASE_SERVICE_ACCOUNT: fakeSa
+    }
+  );
+  assert.equal(missingSecret.status, 503);
+
+  const badRedirect = await handleRequest(
+    new Request('https://ipxtv.xup.workers.dev/auth/telegram', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'oidc',
+        code: 'abc',
+        codeVerifier: 'a'.repeat(48),
+        redirectUri: 'https://evil.example/auth.html'
+      })
+    }),
+    {
+      TELEGRAM_OIDC_CLIENT_ID: '7638585142',
+      TELEGRAM_OIDC_CLIENT_SECRET: 'SUPER_SECRET_OIDC_VALUE',
+      FIREBASE_SERVICE_ACCOUNT: fakeSa
+    }
+  );
+  assert.equal(badRedirect.status, 401);
+});
+
+
