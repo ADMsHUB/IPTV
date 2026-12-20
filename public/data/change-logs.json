@@ -1,16 +1,201 @@
 {
-  "generatedAt": "2026-12-20T19:24:12.077Z",
+  "generatedAt": "2026-12-20T20:12:01.498Z",
   "repo": "ADMsHUB/IPTV",
   "branch": "AB",
   "syncedBy": "@ABsUP",
   "commits": [
     {
-      "sha": "65fdf9b31b075e1ffae24e2679b9bbedfe46842c",
-      "shortSha": "65fdf9b",
+      "sha": "3d25f5c1fda311051fa744fea39c5146881fa78b",
+      "shortSha": "3d25f5c",
       "author": "GIRLsAB",
+      "date": "2026-12-21T02:11:38+06:00",
+      "message": "feat(admin): add status and logs module and update cache headers",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/3d25f5c1fda311051fa744fea39c5146881fa78b",
+      "filesCount": 12,
+      "totalAdditions": 2460,
+      "totalDeletions": 18,
+      "files": [
+        {
+          "path": "app/src/main/assets/web/404.html",
+          "status": "removed",
+          "additions": 0,
+          "deletions": 2,
+          "patch": "@@ -36,6 +36,4 @@\n         'status': 'Status/',\n         'status/index.html': 'Status/',\n-        'status/log': 'Status/Log/',\n-        'status/log/index.html': 'Status/Log/',\n         'web': 'WEB/',\n         'web/index.html': 'WEB/',\n"
+        },
+        {
+          "path": "app/src/main/assets/web/_headers",
+          "status": "modified",
+          "additions": 5,
+          "deletions": 1,
+          "patch": "@@ -17,5 +17,9 @@\n   Cache-Control: public, max-age=60, must-revalidate\n \n-/data/status.json\n+/data/*\n   Access-Control-Allow-Origin: https://ipstv.xup.workers.dev\n   Cache-Control: no-cache\n+\n+/Status/Log/*\n+  X-Robots-Tag: noindex, nofollow, noarchive\n+  Cache-Control: no-store, max-age=0\n"
+        },
+        {
+          "path": "app/src/main/assets/web/sw.js",
+          "status": "modified",
+          "additions": 1,
+          "deletions": 2,
+          "patch": "@@ -1,5 +1,5 @@\n 'use strict';\n \n-const CACHE_VERSION = 'v1.1.59-admxtv';\n+const CACHE_VERSION = 'v1.1.60-admxtv';\n const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;\n const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;\n@@ -26,5 +26,4 @@ const CORE_ASSETS = [\n   toScopedUrl('RoadMap/'),\n   toScopedUrl('Status/'),\n-  toScopedUrl('Status/Log/'),\n   toScopedUrl('WEB/'),\n   toScopedUrl('ADsWEB/'),\n"
+        },
+        {
+          "path": "public/404.html",
+          "status": "removed",
+          "additions": 0,
+          "deletions": 2,
+          "patch": "@@ -36,6 +36,4 @@\n         'status': 'Status/',\n         'status/index.html': 'Status/',\n-        'status/log': 'Status/Log/',\n-        'status/log/index.html': 'Status/Log/',\n         'web': 'WEB/',\n         'web/index.html': 'WEB/',\n"
+        },
+        {
+          "path": "public/_headers",
+          "status": "modified",
+          "additions": 5,
+          "deletions": 1,
+          "patch": "@@ -17,5 +17,9 @@\n   Cache-Control: public, max-age=60, must-revalidate\n \n-/data/status.json\n+/data/*\n   Access-Control-Allow-Origin: https://ipstv.xup.workers.dev\n   Cache-Control: no-cache\n+\n+/Status/Log/*\n+  X-Robots-Tag: noindex, nofollow, noarchive\n+  Cache-Control: no-store, max-age=0\n"
+        },
+        {
+          "path": "public/sw.js",
+          "status": "modified",
+          "additions": 1,
+          "deletions": 2,
+          "patch": "@@ -1,5 +1,5 @@\n 'use strict';\n \n-const CACHE_VERSION = 'v1.1.59-admxtv';\n+const CACHE_VERSION = 'v1.1.60-admxtv';\n const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;\n const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;\n@@ -26,5 +26,4 @@ const CORE_ASSETS = [\n   toScopedUrl('RoadMap/'),\n   toScopedUrl('Status/'),\n-  toScopedUrl('Status/Log/'),\n   toScopedUrl('WEB/'),\n   toScopedUrl('ADsWEB/'),\n"
+        },
+        {
+          "path": "workers/admin-worker/public/app.js",
+          "status": "added",
+          "additions": 8,
+          "deletions": 0,
+          "patch": "@@ -32,4 +32,9 @@ import {\n   renderNotifBadge\n } from './views.js';\n+import {\n+  initStatusLogs,\n+  onStatusLogsShown,\n+  syncStatusLogsFromAdminData\n+} from './statusLogs.js';\n \n const DEFAULT_API_URL = 'https://ipxtv.xup.workers.dev';\n@@ -112,4 +117,5 @@ function showPage(id) {\n   $('backdrop').classList.remove('open');\n   if (id === 'overview' && state.data) renderActivityChart(state.data.buckets || [], $('chartRange').value);\n+  if (id === 'statuslogs') onStatusLogsShown();\n }\n \n@@ -197,4 +203,5 @@ function renderAll() {\n   renderAdminsTable(d.admins, d.caller?.uid, isOwner);\n   renderNotifBadge(d.notifications);\n+  syncStatusLogsFromAdminData(d);\n }\n \n@@ -754,4 +761,5 @@ async function handleOidcCallbackIfPresent() {\n async function bootstrap() {\n   bindEvents();\n+  initStatusLogs({ toast });\n   const cfg = await loadFirebaseConfig();\n   if (!cfg) {\n"
+        },
+        {
+          "path": "workers/admin-worker/public/index.html",
+          "status": "modified",
+          "additions": 449,
+          "deletions": 1,
+          "patch": "@@ -11,5 +11,5 @@\n   <link rel=\"preconnect\" href=\"https://fonts.googleapis.com\" referrerpolicy=\"no-referrer\">\n   <link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin referrerpolicy=\"no-referrer\">\n-  <link href=\"https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap\" rel=\"stylesheet\" referrerpolicy=\"no-referrer\">\n+  <link href=\"https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap\" rel=\"stylesheet\" referrerpolicy=\"no-referrer\">\n   <link rel=\"stylesheet\" href=\"./styles.css\">\n </head>\n@@ -100,4 +100,5 @@\n       <nav class=\"nav\" aria-label=\"System navigation\">\n         <button type=\"button\" data-page=\"monitor\"><span class=\"ico\">◉</span>System Monitor</button>\n+        <button type=\"button\" data-page=\"statuslogs\"><span class=\"ico\">⌘</span>StatUS &amp; LogS</button>\n         <button type=\"button\" data-page=\"security\"><span class=\"ico\">⬡</span>Security Center</button>\n         <button type=\"button\" data-page=\"settings\"><span class=\"ico\">⚙</span>Configuration</button>\n@@ -561,4 +562,451 @@\n       </section>\n \n+      <!-- 10. StatUS & LogS (Full /Status design + migrated /Status/Log/ console) -->\n+      <section class=\"page\" id=\"statuslogs\">\n+        <div class=\"heading\">\n+          <div>\n+            <div class=\"eyebrow\">OBSERVABILITY / STATUS &amp; LOGS</div>\n+            <h1>StatUS &amp; LogS</h1>\n+            <p>Live ADMxTV /Status design mirror combined with the migrated real-time /Status/Log/ audit console.</p>\n+          </div>\n+          <div class=\"heading-actions\">\n+            <div class=\"sl-mode-tabs\" role=\"tablist\" aria-label=\"StatUS and LogS view mode\">\n+              <button type=\"button\" class=\"sl-mode-tab active\" data-sl-view=\"both\">Status + Logs</button>\n+              <button type=\"button\" class=\"sl-mode-tab\" data-sl-view=\"status\">Status Only</button>\n+              <button type=\"button\" class=\"sl-mode-tab\" data-sl-view=\"logs\">Logs Only</button>\n+            </div>\n+          </div>\n+        </div>\n+\n+        <!-- PART A: /Status Design Mirror -->\n+        <div class=\"sl-pane\" id=\"slStatusPane\">\n+          <div class=\"sl-banner\" id=\"slOverallBanner\">\n+            <div>\n+              <div class=\"sl-eyebrow-live\" id=\"slOverallEyebrow\">\n+                <span class=\"sl-pulse-dot\"></span> Live System Command Center\n+              </\n... [diff truncated]"
+        },
+        {
+          "path": "workers/admin-worker/public/statusLogs.js",
+          "status": "added",
+          "additions": 1372,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,1372 @@\n+// StatUS & LogS module for IPSTV CORE (ipstv.xup.workers.dev)\n+// Combines: (A) full live /Status dashboard design mirror, and\n+// (B) 100% of the migrated /Status/Log/ real-time audit, diff & site-watch console.\n+import { esc, safeHref, fmtNum } from './views.js';\n+\n+const DATA_ORIGINS = ['https://axtv.xup.workers.dev', 'https://axtv.pages.dev'];\n+const REPO_OWNER = 'ADMsHUB';\n+const REPO_NAME = 'IPTV';\n+const AUTO_SWEEP_SEC = 30;\n+\n+const MONITORED_ENDPOINTS = [\n+  { id: 'gh_home', name: 'Portal Home (/)', url: 'https://admshub.github.io/IPTV/' },\n+  { id: 'gh_web', name: 'WEB Player (/WEB)', url: 'https://admshub.github.io/IPTV/WEB/' },\n+  { id: 'gh_apps', name: 'App Downloads (/APPs)', url: 'https://admshub.github.io/IPTV/APPs/' },\n+  { id: 'gh_roadmap', name: 'RoadMap (/RoadMap)', url: 'https://admshub.github.io/IPTV/RoadMap/' },\n+  { id: 'gh_status', name: 'Status Hub (/Status)', url: 'https://admshub.github.io/IPTV/Status/' },\n+  { id: 'fb_home', name: 'Firebase Hosting', url: 'https://livefyiptv.web.app/' },\n+  { id: 'gh_api', name: 'GitHub Releases API', url: 'https://api.github.com/repos/ADMsHUB/IPTV/releases?per_page=1', cors: true },\n+  { id: 'hls_proxy', name: 'HLS Proxy Worker', url: 'https://white-meadow-5b0f.sksuruj345.workers.dev/' }\n+];\n+\n+const WATCH_SITE_PATHS = [\n+  { route: '/', path: '/index.html' },\n+  { route: '/portal.js', path: '/portal.js' },\n+  { route: '/portal.css', path: '/portal.css' },\n+  { route: '/WEB/', path: '/WEB/index.html' },\n+  { route: '/app.js', path: '/app.js' },\n+  { route: '/Status/', path: '/Status/index.html' },\n+  { route: '/data/status.json', path: '/data/status.json' },\n+  { route: '/data/stream-status.json', path: '/data/stream-status.json' }\n+];\n+\n+const DEVICE_META = [\n+  { key: 'android', label: 'Android / TV', color: '#10b981' },\n+  { key: 'windows', label: 'Windows', color: '#22d3ee' },\n+  { key: 'linux', label: 'Linux', color: '#8b5cf6' },\n+  { key: 'web', label: 'Web Suite', color: '#3b82f6' },\n+  { key: 'macos', label: 'macOS', color: '#ec4899' },\n+  { key: 'ios', label: 'iOS', color: '#f59e0b' }\n+];\n+\n... [1332 more lines]"
+        },
+        {
+          "path": "workers/admin-worker/public/styles.css",
+          "status": "added",
+          "additions": 494,
+          "deletions": 0,
+          "patch": "@@ -496,2 +496,496 @@ footer { text-align: center; color: #5e718d; font-size: 10px; padding: 24px 0 6p\n   .value { font-size: 23px; }\n }\n+\n+/* ==========================================================================\n+   StatUS & LogS — /Status Design Mirror & Migrated /Status/Log/ Console\n+   ========================================================================== */\n+.sl-mode-tabs {\n+  display: inline-flex;\n+  gap: 5px;\n+  padding: 4px;\n+  border-radius: 12px;\n+  background: #071022;\n+  border: 1px solid rgba(139, 92, 246, 0.3);\n+}\n+.sl-mode-tab {\n+  min-height: 36px;\n+  padding: 6px 13px;\n+  border: 0;\n+  border-radius: 8px;\n+  background: transparent;\n+  color: var(--muted);\n+  font-size: 11.5px;\n+  font-weight: 700;\n+  cursor: pointer;\n+}\n+.sl-mode-tab.active {\n+  background: linear-gradient(120deg, rgba(34, 211, 238, 0.2), rgba(139, 92, 246, 0.28));\n+  color: #fff;\n+  box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.45);\n+}\n+.sl-pane.hidden { display: none; }\n+.sl-logs-pane { margin-top: 22px; padding-top: 22px; border-top: 1px solid rgba(139, 92, 246, 0.26); }\n+.sl-block { margin-top: 14px; }\n+\n+.sl-banner {\n+  display: flex;\n+  justify-content: space-between;\n+  align-items: center;\n+  gap: 16px;\n+  flex-wrap: wrap;\n+  padding: 20px 22px;\n... [456 more lines]"
+        },
+        {
+          "path": "workers/homepage-worker/src/index.js",
+          "status": "modified",
+          "additions": 64,
+          "deletions": 7,
+          "patch": "@@ -3,4 +3,32 @@ const DEFAULT_API_URL = 'https://ipxtv.xup.workers.dev';\n const DEFAULT_PROJECT_ID = 'gen-lang-client-0569752142';\n \n+const ADMIN_CORS_PATHS = new Set([\n+  '/',\n+  '/index.html',\n+  '/portal.js',\n+  '/portal.css',\n+  '/web/',\n+  '/web/index.html',\n+  '/app.js',\n+  '/status/',\n+  '/status/index.html'\n+]);\n+\n+function isAllowedAdminCorsOrigin(origin, adminUrl) {\n+  if (!origin) return false;\n+  return (\n+    origin === adminUrl ||\n+    origin === DEFAULT_ADMIN_URL ||\n+    origin === 'https://axtv.pages.dev' ||\n+    /^https:\\/\\/ais-(dev|pre)-[a-z0-9-]+\\.asia-southeast1\\.run\\.app$/i.test(origin)\n+  );\n+}\n+\n+function shouldAllowAdminCors(lowerPath) {\n+  return (\n+    lowerPath.startsWith('/data/') && lowerPath.endsWith('.json')\n+  ) || ADMIN_CORS_PATHS.has(lowerPath);\n+}\n+\n function applyPublicHeaders(headers, pathname) {\n   headers.set('X-Content-Type-Options', 'nosniff');\n@@ -23,4 +51,18 @@ export async function handleHomepageRequest(request, env = {}) {\n   const lower = path.toLowerCase();\n   const adminUrl = String(env.ADMIN_PORTAL_URL || DEFAULT_ADMIN_URL).replace(/\\/+$/, '');\n+  const reqOrigin = request.headers.get('origin') || '';\n+\n+  // /Status/Log/ has been fully migrated into IPSTV CORE (ipstv.xup.workers.dev)\n+  if (lower === '/status/log' || lower.startsWith('/status/log/')) {\n+    return new Response('', {\n+      status: 404,\n... [60 more lines]"
+        },
+        {
+          "path": "workers/homepage-worker/worker.test.mjs",
+          "status": "added",
+          "additions": 61,
+          "deletions": 0,
+          "patch": "@@ -73,2 +73,63 @@ test('allows Telegram WebApp iframe framing on /TG/ Mini App paths', async () =>\n });\n \n+test('returns empty 404 with noindex on /Status/Log and all subpaths', async () => {\n+  const mockAssets = {\n+    fetch: async () => new Response('<h1>SHOULD NOT SERVE</h1>', { status: 200 })\n+  };\n+  for (const path of ['/Status/Log', '/Status/Log/', '/status/log/', '/Status/Log/index.html', '/Status/Log/extra']) {\n+    const res = await handleHomepageRequest(\n+      new Request(`https://axtv.xup.workers.dev${path}`),\n+      { ASSETS: mockAssets }\n+    );\n+    assert.equal(res.status, 404, path);\n+    assert.equal(await res.text(), '', path);\n+    assert.ok(String(res.headers.get('x-robots-tag') || '').includes('noindex'), path);\n+    assert.equal(res.headers.get('cache-control'), 'no-store, max-age=0', path);\n+  }\n+});\n+\n+test('keeps /Status/ forwarded to ASSETS as-is', async () => {\n+  const mockAssets = {\n+    fetch: async () => new Response('<h1>Status Page</h1>', { status: 200, headers: { 'Content-Type': 'text/html' } })\n+  };\n+  const res = await handleHomepageRequest(\n+    new Request('https://axtv.xup.workers.dev/Status/'),\n+    { ASSETS: mockAssets }\n+  );\n+  assert.equal(res.status, 200);\n+  assert.equal(await res.text(), '<h1>Status Page</h1>');\n+});\n+\n+test('allows CORS from ipstv.xup.workers.dev on /data/*.json and OPTIONS preflight while blocking untrusted origins', async () => {\n+  const mockAssets = {\n+    fetch: async () => new Response('{\"ok\":true}', { status: 200, headers: { 'Content-Type': 'application/json' } })\n+  };\n+\n+  const allowedGet = await handleHomepageRequest(\n+    new Request('https://axtv.xup.workers.dev/data/change-logs.json', {\n+      headers: { Origin: 'https://ipstv.xup.workers.dev' }\n+    }),\n+    { ASSETS: mockAssets }\n+  );\n... [23 more lines]"
+        }
+      ]
+    },
+    {
+      "sha": "ecec2b37e8bf0c589a9059ba23ad8807ab8bd86e",
+      "shortSha": "ecec2b3",
+      "author": "ABsUP",
+      "date": "2026-12-20T19:24:16Z",
+      "message": "chore(stream-status): update live/offline/maintenance channel badges",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/ecec2b37e8bf0c589a9059ba23ad8807ab8bd86e",
+      "filesCount": 2,
+      "totalAdditions": 1694,
+      "totalDeletions": 1694,
+      "files": [
+        {
+          "path": "app/src/main/assets/web/data/stream-status.json",
+          "status": "modified",
+          "additions": 847,
+          "deletions": 847,
+          "patch": "@@ -1,8 +1,8 @@\n {\n-  \"generatedAt\": \"2026-12-20T19:02:46.545Z\",\n+  \"generatedAt\": \"2026-12-20T19:24:10.099Z\",\n   \"summary\": {\n     \"total\": 420,\n-    \"live\": 240,\n-    \"offline\": 179,\n+    \"live\": 237,\n+    \"offline\": 182,\n     \"maintenance\": 1\n   },\n@@ -11,630 +11,630 @@\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 1029,\n-      \"checkedAt\": \"2026-12-20T19:02:25.390Z\"\n+      \"latencyMs\": 802,\n+      \"checkedAt\": \"2026-12-20T19:23:50.288Z\"\n     },\n     \"https://tencent-cdn.tapmad.com/v1/01a145b15ce115fc600b1e3e9683db/01a145b24db11ea557841e1612cf4c/main.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 1032,\n-      \"checkedAt\": \"2026-12-20T19:02:25.394Z\"\n+      \"latencyMs\": 798,\n+      \"checkedAt\": \"2026-12-20T19:23:50.287Z\"\n     },\n     \"https://playztv.pages.dev/promo/master.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 200,\n-      \"latencyMs\": 741,\n-      \"checkedAt\": \"2026-12-20T19:02:24.396Z\"\n+      \"latencyMs\": 576,\n+      \"checkedAt\": \"2026-12-20T19:23:49.579Z\"\n     },\n     \"https://sonyeventsglobal.akamaized.net/hls/live/2120306/Footlive2012/ENG/std_lrh-800300010.m3u8?hdnea=exp=1797825545~acl=/*~id=95973440889463716823551833607951~hmac=f7f306874cb461a5ca78df5d7b2187ef03366e8f15c6ab7d4efe9ece5eab9e11\": {\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 946,\n-      \"checkedAt\": \"2026-12-20T19:02:25.349Z\"\n+      \"latencyMs\": 732,\n... [3336 more lines]"
+        },
+        {
+          "path": "public/data/stream-status.json",
+          "status": "modified",
+          "additions": 847,
+          "deletions": 847,
+          "patch": "@@ -1,8 +1,8 @@\n {\n-  \"generatedAt\": \"2026-12-20T19:02:46.545Z\",\n+  \"generatedAt\": \"2026-12-20T19:24:10.099Z\",\n   \"summary\": {\n     \"total\": 420,\n-    \"live\": 240,\n-    \"offline\": 179,\n+    \"live\": 237,\n+    \"offline\": 182,\n     \"maintenance\": 1\n   },\n@@ -11,630 +11,630 @@\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 1029,\n-      \"checkedAt\": \"2026-12-20T19:02:25.390Z\"\n+      \"latencyMs\": 802,\n+      \"checkedAt\": \"2026-12-20T19:23:50.288Z\"\n     },\n     \"https://tencent-cdn.tapmad.com/v1/01a145b15ce115fc600b1e3e9683db/01a145b24db11ea557841e1612cf4c/main.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 1032,\n-      \"checkedAt\": \"2026-12-20T19:02:25.394Z\"\n+      \"latencyMs\": 798,\n+      \"checkedAt\": \"2026-12-20T19:23:50.287Z\"\n     },\n     \"https://playztv.pages.dev/promo/master.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 200,\n-      \"latencyMs\": 741,\n-      \"checkedAt\": \"2026-12-20T19:02:24.396Z\"\n+      \"latencyMs\": 576,\n+      \"checkedAt\": \"2026-12-20T19:23:49.579Z\"\n     },\n     \"https://sonyeventsglobal.akamaized.net/hls/live/2120306/Footlive2012/ENG/std_lrh-800300010.m3u8?hdnea=exp=1797825545~acl=/*~id=95973440889463716823551833607951~hmac=f7f306874cb461a5ca78df5d7b2187ef03366e8f15c6ab7d4efe9ece5eab9e11\": {\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 946,\n-      \"checkedAt\": \"2026-12-20T19:02:25.349Z\"\n+      \"latencyMs\": 732,\n... [3336 more lines]"
+        }
+      ]
+    },
+    {
+      "sha": "a8776b9bd37806ede74319288723095ebab7e4db",
+      "shortSha": "a8776b9",
+      "author": "ABsUP",
+      "date": "2026-12-20T19:24:12Z",
+      "message": "chore(status): sync live traffic analytics, change logs & uptime (@ABsUP)",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/a8776b9bd37806ede74319288723095ebab7e4db",
+      "filesCount": 4,
+      "totalAdditions": 890,
+      "totalDeletions": 750,
+      "files": [
+        {
+          "path": "app/src/main/assets/web/data/change-logs.json",
+          "status": "modified",
+          "additions": 380,
+          "deletions": 310,
+          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-20T19:02:57.769Z\",\n+  \"generatedAt\": \"2026-12-20T19:24:12.077Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n@@ -6,10 +6,223 @@\n   \"commits\": [\n     {\n-      \"sha\": \"e2f80e04a041fbfe2ffa9f2b7f26200ec0a1a630\",\n-      \"shortSha\": \"e2f80e0\",\n+      \"sha\": \"65fdf9b31b075e1ffae24e2679b9bbedfe46842c\",\n+      \"shortSha\": \"65fdf9b\",\n       \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-21T01:23:31+06:00\",\n+      \"message\": \"feat: add scheduled maintenance timer and config support\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/65fdf9b31b075e1ffae24e2679b9bbedfe46842c\",\n+      \"filesCount\": 16,\n+      \"totalAdditions\": 699,\n+      \"totalDeletions\": 39,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/_headers\",\n+          \"status\": \"added\",\n+          \"additions\": 8,\n+          \"deletions\": 0,\n+          \"patch\": \"@@ -12,2 +12,10 @@\\n /AB/*\\n   X-Robots-Tag: noindex, nofollow\\n+\\n+/TG/*\\n+  Content-Security-Policy: frame-ancestors 'self' https://web.telegram.org https://*.telegram.org https://t.me;\\n+  Cache-Control: public, max-age=60, must-revalidate\\n+\\n+/data/status.json\\n+  Access-Control-Allow-Origin: https://ipstv.xup.workers.dev\\n+  Cache-Control: no-cache\\n\"\n+        },\n+        {\n+          \"path\": \"app/src/main/assets/web/runtime-config.js\",\n+          \"status\": \"modified\",\n+          \"additions\": 111,\n+          \"deletions\": 5,\n+          \"patch\": \"@@ -16,4 +16,6 @@\\n       maintenanceMode: false,\\n       maintenanceMessage: '',\\n+      maintenanceStartMs: 0,\\n+      maintenanceUntilMs: 0,\\n       registrationEnabled: true,\\n       publicStatusEnabled: true,\\n@@ -33,4 +35,31 @@\\n   };\\n \\n+  let maintTickTimer = null;\\n+\\n+  function toMs(val) {\\n+    const n = Number(val);\\n+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;\\n+  }\\n+\\n+  function isMaintenanceActiveNow(p, nowMs) {\\n+    if (!p || !p.maintenanceMode) return false;\\n+    const now = Number.isFinite(nowMs) ? nowMs : Date.now();\\n+    const start = toMs(p.maintenanceStartMs);\\n+    const until = toMs(p.maintenanceUntilMs);\\n+    if (start > 0 && now < start) return false;\\n+    if (until > 0 && now >= until) return false;\\n+    return true;\\n+  }\\n+\\n+  function fmtCountdown(ms) {\\n+    const totalSec = Math.max(0, Math.ceil(ms / 1000));\\n+    const d = Math.floor(totalSec / 86400);\\n+    const h = Math.fl\n... [diff truncated]"
+        },
+        {
+          "path": "app/src/main/assets/web/data/status.json",
+          "status": "modified",
+          "additions": 65,
+          "deletions": 65,
+          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-20T19:02:57.078Z\",\n+  \"generatedAt\": \"2026-12-20T19:24:11.329Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 164\n+      \"latencyMs\": 191\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 135\n+      \"latencyMs\": 122\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 136\n+      \"latencyMs\": 152\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 139\n+      \"latencyMs\": 165\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 144\n+      \"latencyMs\": 150\n     },\n     {\n@@ -50,5 +50,5 @@\n... [171 more lines]"
+        },
+        {
+          "path": "public/data/change-logs.json",
+          "status": "modified",
+          "additions": 380,
+          "deletions": 310,
+          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-20T19:02:57.769Z\",\n+  \"generatedAt\": \"2026-12-20T19:24:12.077Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n@@ -6,10 +6,223 @@\n   \"commits\": [\n     {\n-      \"sha\": \"e2f80e04a041fbfe2ffa9f2b7f26200ec0a1a630\",\n-      \"shortSha\": \"e2f80e0\",\n+      \"sha\": \"65fdf9b31b075e1ffae24e2679b9bbedfe46842c\",\n+      \"shortSha\": \"65fdf9b\",\n       \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-21T01:23:31+06:00\",\n+      \"message\": \"feat: add scheduled maintenance timer and config support\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/65fdf9b31b075e1ffae24e2679b9bbedfe46842c\",\n+      \"filesCount\": 16,\n+      \"totalAdditions\": 699,\n+      \"totalDeletions\": 39,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/_headers\",\n+          \"status\": \"added\",\n+          \"additions\": 8,\n+          \"deletions\": 0,\n+          \"patch\": \"@@ -12,2 +12,10 @@\\n /AB/*\\n   X-Robots-Tag: noindex, nofollow\\n+\\n+/TG/*\\n+  Content-Security-Policy: frame-ancestors 'self' https://web.telegram.org https://*.telegram.org https://t.me;\\n+  Cache-Control: public, max-age=60, must-revalidate\\n+\\n+/data/status.json\\n+  Access-Control-Allow-Origin: https://ipstv.xup.workers.dev\\n+  Cache-Control: no-cache\\n\"\n+        },\n+        {\n+          \"path\": \"app/src/main/assets/web/runtime-config.js\",\n+          \"status\": \"modified\",\n+          \"additions\": 111,\n+          \"deletions\": 5,\n+          \"patch\": \"@@ -16,4 +16,6 @@\\n       maintenanceMode: false,\\n       maintenanceMessage: '',\\n+      maintenanceStartMs: 0,\\n+      maintenanceUntilMs: 0,\\n       registrationEnabled: true,\\n       publicStatusEnabled: true,\\n@@ -33,4 +35,31 @@\\n   };\\n \\n+  let maintTickTimer = null;\\n+\\n+  function toMs(val) {\\n+    const n = Number(val);\\n+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;\\n+  }\\n+\\n+  function isMaintenanceActiveNow(p, nowMs) {\\n+    if (!p || !p.maintenanceMode) return false;\\n+    const now = Number.isFinite(nowMs) ? nowMs : Date.now();\\n+    const start = toMs(p.maintenanceStartMs);\\n+    const until = toMs(p.maintenanceUntilMs);\\n+    if (start > 0 && now < start) return false;\\n+    if (until > 0 && now >= until) return false;\\n+    return true;\\n+  }\\n+\\n+  function fmtCountdown(ms) {\\n+    const totalSec = Math.max(0, Math.ceil(ms / 1000));\\n+    const d = Math.floor(totalSec / 86400);\\n+    const h = Math.fl\n... [diff truncated]"
+        },
+        {
+          "path": "public/data/status.json",
+          "status": "modified",
+          "additions": 65,
+          "deletions": 65,
+          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-20T19:02:57.078Z\",\n+  \"generatedAt\": \"2026-12-20T19:24:11.329Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 164\n+      \"latencyMs\": 191\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 135\n+      \"latencyMs\": 122\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 136\n+      \"latencyMs\": 152\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 139\n+      \"latencyMs\": 165\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 144\n+      \"latencyMs\": 150\n     },\n     {\n@@ -50,5 +50,5 @@\n... [171 more lines]"
+        }
+      ]
+    },
+    {
+      "sha": "3086092403608741a4b8e9fd4e2af2340c942868",
+      "shortSha": "3086092",
+      "author": "ABsUP",
+      "date": "2026-12-20T19:23:49Z",
+      "message": "chore(contributors): credit @ABsUP as primary author [skip ci]",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/3086092403608741a4b8e9fd4e2af2340c942868",
+      "filesCount": 1,
+      "totalAdditions": 1,
+      "totalDeletions": 1,
+      "files": [
+        {
+          "path": "AUTHORS.md",
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1,
+          "patch": "@@ -5,4 +5,4 @@\n - **Upstream Origin:** [ADMsHUB/IPTV](https://github.com/ADMsHUB/IPTV)\n - **Default Branch:** `AB`\n-- **Last Attributed Commit:** `c1fb26200ddb56a67f9de0b2ccb10806fc270e47`\n+- **Last Attributed Commit:** `9523a9d3c26577f83109f5ea2a502fd8d774e724`\n - **Community Channel:** [💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️](https://t.me/s/ABWEBS)\n"
+        }
+      ]
+    },
+    {
+      "sha": "9523a9d3c26577f83109f5ea2a502fd8d774e724",
+      "shortSha": "9523a9d",
+      "author": "ABsUP",
       "date": "2026-12-21T01:23:31+06:00",
       "message": "feat: add scheduled maintenance timer and config support",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/65fdf9b31b075e1ffae24e2679b9bbedfe46842c",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/9523a9d3c26577f83109f5ea2a502fd8d774e724",
       "filesCount": 16,
       "totalAdditions": 699,
       "totalDeletions": 39,
@@ -734,14 +919,14 @@
           "status": "modified",
           "additions": 38,
           "deletions": 18,
-          "patch": "@@ -1,6 +1,6 @@\n {\n   \"version\": 1,\n-  \"generatedAt\": \"2026-12-20T02:50:25.701Z\",\n-  \"catalogCount\": 6764,\n+  \"generatedAt\": \"2026-12-20T11:23:45.297Z\",\n+  \"catalogCount\": 6775,\n   \"learnedCount\": 0,\n   \"synonyms\": {\n@@ -753,5 +753,6 @@\n       \"panathinaikos fc vs brighton & hove albion - 18 dec 2026 [eng] - uefa conference league 2026-27\",\n       \"1st odi - 18 dec 2026 [eng] - bangladesh women's tour of new zealand 2026\",\n-      \"india vs bangladesh - semi-final - 18 dec 2026 [eng] - dp world women's u19 asia cup 2026\"\n+      \"india vs bangladesh - semi-final - 18 dec 2026 [eng] - dp world women's u19 asia cup 2026\",\n+      \"sri lanka vs india - final - 20 dec 2026 [eng] - dp world women's u19 asia cup 2026\"\n     ],\n     \"mma\": [\n@@ -801,15 +802,25 @@\n     \"equestrian\": [\n       \"world championship endurance race - match - fei endurance world championships 2026\"\n+    ],\n+    \"racing\": [\n+      \"race - grand prix of sharjah - main race - uim f1h2o world championship 2026\"\n     ]\n   },\n   \"groupKeywords\": {\n     \"cricket\": [\n-      \"Australia vs New Zealand - 2nd Test - New Zealand Tour of Australia 2026/27 - Server 1\",\n-      \"Australia vs New Zealand - 2nd Test - New Zealand Tour of Australia 2026/27 - Server 2\",\n-      \"MSL - Match Day 7 - Group Stage - Melbourne Super League Premiers 2026\"\n+      \"South Africa vs England - 1st Test - England Tour of South Africa 2026/27\",\n+      \"Perth Scorchers vs Hobart Hurricanes - Group Stage - Big Bash League 2026/27\"\n+    ],\n+    \"racing\": [\n+      \"Race - Grand Prix of Sharjah - Main Race - UIM F1H2O World Championship 2026\"\n     ],\n     \"welcome to playz tv | new app\": [\n       \"Welcome to PlayZ TV\"\n     ],\n+    \"live event\": [\n+      \"Sri Lanka vs India - Final - 20 Dec 2026 [ENG] - DP World Women's U19 Asia Cup 2026\",\n+      \"Sporting Club Delhi vs Churchill Brothers FC - 20 Dec 2026 [ENG] - MG Indian Super League 2026-27\",\n... [54 more lines]"
+          "patch": ""
         },
         {
           "path": "public/data/ai-knowledge.json",
           "status": "modified",
           "additions": 38,
           "deletions": 18,
-          "patch": "@@ -1,6 +1,6 @@\n {\n   \"version\": 1,\n-  \"generatedAt\": \"2026-12-20T02:50:25.701Z\",\n-  \"catalogCount\": 6764,\n+  \"generatedAt\": \"2026-12-20T11:23:45.297Z\",\n+  \"catalogCount\": 6775,\n   \"learnedCount\": 0,\n   \"synonyms\": {\n@@ -753,5 +753,6 @@\n       \"panathinaikos fc vs brighton & hove albion - 18 dec 2026 [eng] - uefa conference league 2026-27\",\n       \"1st odi - 18 dec 2026 [eng] - bangladesh women's tour of new zealand 2026\",\n-      \"india vs bangladesh - semi-final - 18 dec 2026 [eng] - dp world women's u19 asia cup 2026\"\n+      \"india vs bangladesh - semi-final - 18 dec 2026 [eng] - dp world women's u19 asia cup 2026\",\n+      \"sri lanka vs india - final - 20 dec 2026 [eng] - dp world women's u19 asia cup 2026\"\n     ],\n     \"mma\": [\n@@ -801,15 +802,25 @@\n     \"equestrian\": [\n       \"world championship endurance race - match - fei endurance world championships 2026\"\n+    ],\n+    \"racing\": [\n+      \"race - grand prix of sharjah - main race - uim f1h2o world championship 2026\"\n     ]\n   },\n   \"groupKeywords\": {\n     \"cricket\": [\n-      \"Australia vs New Zealand - 2nd Test - New Zealand Tour of Australia 2026/27 - Server 1\",\n-      \"Australia vs New Zealand - 2nd Test - New Zealand Tour of Australia 2026/27 - Server 2\",\n-      \"MSL - Match Day 7 - Group Stage - Melbourne Super League Premiers 2026\"\n+      \"South Africa vs England - 1st Test - England Tour of South Africa 2026/27\",\n+      \"Perth Scorchers vs Hobart Hurricanes - Group Stage - Big Bash League 2026/27\"\n+    ],\n+    \"racing\": [\n+      \"Race - Grand Prix of Sharjah - Main Race - UIM F1H2O World Championship 2026\"\n     ],\n     \"welcome to playz tv | new app\": [\n       \"Welcome to PlayZ TV\"\n     ],\n+    \"live event\": [\n+      \"Sri Lanka vs India - Final - 20 Dec 2026 [ENG] - DP World Women's U19 Asia Cup 2026\",\n+      \"Sporting Club Delhi vs Churchill Brothers FC - 20 Dec 2026 [ENG] - MG Indian Super League 2026-27\",\n... [54 more lines]"
+          "patch": ""
         }
       ]
     },
@@ -761,14 +946,14 @@
           "status": "modified",
           "additions": 841,
           "deletions": 841,
-          "patch": "@@ -1,8 +1,8 @@\n {\n-  \"generatedAt\": \"2026-12-20T07:59:33.844Z\",\n+  \"generatedAt\": \"2026-12-20T08:38:14.158Z\",\n   \"summary\": {\n     \"total\": 420,\n-    \"live\": 234,\n-    \"offline\": 185,\n+    \"live\": 235,\n+    \"offline\": 184,\n     \"maintenance\": 1\n   },\n@@ -11,48 +11,60 @@\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 1202,\n-      \"checkedAt\": \"2026-12-20T07:59:12.845Z\"\n+      \"latencyMs\": 980,\n+      \"checkedAt\": \"2026-12-20T08:37:53.595Z\"\n     },\n     \"https://tencent-cdn.tapmad.com/v1/01a145abfb3a1ea540a81c2b41b751/01a145ae0ac115fc600b1e3e9683da/main.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 1065,\n-      \"checkedAt\": \"2026-12-20T07:59:12.705Z\"\n+      \"latencyMs\": 826,\n+      \"checkedAt\": \"2026-12-20T08:37:53.438Z\"\n+    },\n+    \"https://tencent-cdn.tapmad.com/v1/01a14ab8af8915fc600b1e3e9683f0/01a14ab953dd1ea540a81c2b41b75f/main.m3u8\": {\n+      \"status\": \"live\",\n+      \"code\": 403,\n+      \"latencyMs\": 1062,\n+      \"checkedAt\": \"2026-12-20T08:37:53.742Z\"\n+    },\n+    \"https://tencent-cdn.tapmad.com/v1/01a14a9fb90c15fc60e91e1786b061/01a14a9feb881ea540a81c2b41b75e/main.m3u8\": {\n+      \"status\": \"live\",\n+      \"code\": 403,\n+      \"latencyMs\": 1067,\n+      \"checkedAt\": \"2026-12-20T08:37:53.745Z\"\n     },\n     \"https://playztv.pages.dev/promo/master.m3u8\": {\n       \"status\": \"live\",\n... [3330 more lines]"
+          "patch": ""
         },
         {
           "path": "public/data/stream-status.json",
           "status": "modified",
           "additions": 841,
           "deletions": 841,
-          "patch": "@@ -1,8 +1,8 @@\n {\n-  \"generatedAt\": \"2026-12-20T07:59:33.844Z\",\n+  \"generatedAt\": \"2026-12-20T08:38:14.158Z\",\n   \"summary\": {\n     \"total\": 420,\n-    \"live\": 234,\n-    \"offline\": 185,\n+    \"live\": 235,\n+    \"offline\": 184,\n     \"maintenance\": 1\n   },\n@@ -11,48 +11,60 @@\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 1202,\n-      \"checkedAt\": \"2026-12-20T07:59:12.845Z\"\n+      \"latencyMs\": 980,\n+      \"checkedAt\": \"2026-12-20T08:37:53.595Z\"\n     },\n     \"https://tencent-cdn.tapmad.com/v1/01a145abfb3a1ea540a81c2b41b751/01a145ae0ac115fc600b1e3e9683da/main.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 1065,\n-      \"checkedAt\": \"2026-12-20T07:59:12.705Z\"\n+      \"latencyMs\": 826,\n+      \"checkedAt\": \"2026-12-20T08:37:53.438Z\"\n+    },\n+    \"https://tencent-cdn.tapmad.com/v1/01a14ab8af8915fc600b1e3e9683f0/01a14ab953dd1ea540a81c2b41b75f/main.m3u8\": {\n+      \"status\": \"live\",\n+      \"code\": 403,\n+      \"latencyMs\": 1062,\n+      \"checkedAt\": \"2026-12-20T08:37:53.742Z\"\n+    },\n+    \"https://tencent-cdn.tapmad.com/v1/01a14a9fb90c15fc60e91e1786b061/01a14a9feb881ea540a81c2b41b75e/main.m3u8\": {\n+      \"status\": \"live\",\n+      \"code\": 403,\n+      \"latencyMs\": 1067,\n+      \"checkedAt\": \"2026-12-20T08:37:53.745Z\"\n     },\n     \"https://playztv.pages.dev/promo/master.m3u8\": {\n       \"status\": \"live\",\n... [3330 more lines]"
+          "patch": ""
         }
       ]
     },
@@ -788,7 +973,7 @@
           "status": "modified",
           "additions": 1,
           "deletions": 1,
-          "patch": "@@ -5,4 +5,4 @@\n - **Upstream Origin:** [ADMsHUB/IPTV](https://github.com/ADMsHUB/IPTV)\n - **Default Branch:** `AB`\n-- **Last Attributed Commit:** `5e04bba983b333517b6aa226ebfacbc82d48e725`\n+- **Last Attributed Commit:** `366c8939f159c509c2ec70d059cfbb413c5ec961`\n - **Community Channel:** [💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️](https://t.me/s/ABWEBS)\n"
+          "patch": ""
         }
       ]
     },
@@ -808,28 +993,28 @@
           "status": "modified",
           "additions": 379,
           "deletions": 294,
-          "patch": "@@ -1,8 +1,221 @@\n {\n-  \"generatedAt\": \"2026-12-20T07:59:27.316Z\",\n+  \"generatedAt\": \"2026-12-20T08:37:56.533Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"3060f89b761eb13679666cb81dacc76eb8ea2ab8\",\n+      \"shortSha\": \"3060f89\",\n+      \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-20T14:37:33+06:00\",\n+      \"message\": \"feat(auth): add Telegram authentication and deep linking support\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/3060f89b761eb13679666cb81dacc76eb8ea2ab8\",\n+      \"filesCount\": 16,\n+      \"totalAdditions\": 1252,\n+      \"totalDeletions\": 106,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/AndroidManifest.xml\",\n+          \"status\": \"added\",\n+          \"additions\": 9,\n+          \"deletions\": 0,\n+          \"patch\": \"@@ -47,4 +47,13 @@\\n                     android:pathPrefix=\\\"/IPTV\\\" />\\n             </intent-filter>\\n+            <intent-filter>\\n+                <action android:name=\\\"android.intent.action.VIEW\\\" />\\n+                <category android:name=\\\"android.intent.category.DEFAULT\\\" />\\n+                <category android:name=\\\"android.intent.category.BROWSABLE\\\" />\\n+                <data\\n+                    android:scheme=\\\"admxtv\\\"\\n+                    android:host=\\\"auth\\\"\\n+                    android:pathPrefix=\\\"/telegram\\\" />\\n+            </intent-filter>\\n         </activity>\\n         <receiver\\n\"\n+        },\n+        {\n+          \"path\": \"app/src/main/assets/web/TG/app.js\",\n+          \"status\": \"modified\",\n+          \"additions\": 79,\n+          \"deletions\": 15,\n+          \"patch\": \"@@ -256,5 +256,60 @@\\n   }\\n \\n-  function showVerifiedUser(user) {\\n+  const API_BASE = 'https://ipxtv.xup.workers.dev';\\n+  let firebaseAuthPromise = null;\\n+\\n+  async function signIntoFirebaseWithCustomToken(customToken, user) {\\n+    if (!customToken) return false;\\n+    try {\\n+      if (!firebaseAuthPromise) {\\n+        firebaseAuthPromise = (async () => {\\n+          let fbConfig = null;\\n+          for (const url of ['../firebase-config.json', `${API_BASE}/web-config`]) {\\n+            try {\\n+              const r = await fetch(url, { cache: 'no-store' });\\n+              if (!r.ok) continue;\\n+              const j = await r.json();\\n+              if (j && typeof j.apiKey === 'string' && /^AIza[0-9A-Za-z_-]{20,}$/.test(j.apiKey.trim())) {\\n+    \n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/data/status.json",
           "status": "modified",
           "additions": 93,
           "deletions": 93,
-          "patch": "@@ -1,5 +1,5 @@\n {\n-  \"generatedAt\": \"2026-12-20T07:59:26.588Z\",\n-  \"overallStatus\": \"degraded\",\n+  \"generatedAt\": \"2026-12-20T08:37:55.798Z\",\n+  \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n   \"endpoints\": [\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 183\n+      \"latencyMs\": 168\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 142\n+      \"latencyMs\": 167\n     },\n     {\n@@ -24,7 +24,7 @@\n       \"name\": \"GitHub Pages APPs (/APPs)\",\n       \"url\": \"https://admshub.github.io/IPTV/APPs/\",\n-      \"status\": \"down\",\n-      \"httpCode\": 503,\n-      \"latencyMs\": 117\n+      \"status\": \"up\",\n+      \"httpCode\": 200,\n+      \"latencyMs\": 126\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 135\n+      \"latencyMs\": 163\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n... [275 more lines]"
+          "patch": ""
         },
         {
           "path": "public/data/change-logs.json",
           "status": "modified",
           "additions": 379,
           "deletions": 294,
-          "patch": "@@ -1,8 +1,221 @@\n {\n-  \"generatedAt\": \"2026-12-20T07:59:27.316Z\",\n+  \"generatedAt\": \"2026-12-20T08:37:56.533Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"3060f89b761eb13679666cb81dacc76eb8ea2ab8\",\n+      \"shortSha\": \"3060f89\",\n+      \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-20T14:37:33+06:00\",\n+      \"message\": \"feat(auth): add Telegram authentication and deep linking support\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/3060f89b761eb13679666cb81dacc76eb8ea2ab8\",\n+      \"filesCount\": 16,\n+      \"totalAdditions\": 1252,\n+      \"totalDeletions\": 106,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/AndroidManifest.xml\",\n+          \"status\": \"added\",\n+          \"additions\": 9,\n+          \"deletions\": 0,\n+          \"patch\": \"@@ -47,4 +47,13 @@\\n                     android:pathPrefix=\\\"/IPTV\\\" />\\n             </intent-filter>\\n+            <intent-filter>\\n+                <action android:name=\\\"android.intent.action.VIEW\\\" />\\n+                <category android:name=\\\"android.intent.category.DEFAULT\\\" />\\n+                <category android:name=\\\"android.intent.category.BROWSABLE\\\" />\\n+                <data\\n+                    android:scheme=\\\"admxtv\\\"\\n+                    android:host=\\\"auth\\\"\\n+                    android:pathPrefix=\\\"/telegram\\\" />\\n+            </intent-filter>\\n         </activity>\\n         <receiver\\n\"\n+        },\n+        {\n+          \"path\": \"app/src/main/assets/web/TG/app.js\",\n+          \"status\": \"modified\",\n+          \"additions\": 79,\n+          \"deletions\": 15,\n+          \"patch\": \"@@ -256,5 +256,60 @@\\n   }\\n \\n-  function showVerifiedUser(user) {\\n+  const API_BASE = 'https://ipxtv.xup.workers.dev';\\n+  let firebaseAuthPromise = null;\\n+\\n+  async function signIntoFirebaseWithCustomToken(customToken, user) {\\n+    if (!customToken) return false;\\n+    try {\\n+      if (!firebaseAuthPromise) {\\n+        firebaseAuthPromise = (async () => {\\n+          let fbConfig = null;\\n+          for (const url of ['../firebase-config.json', `${API_BASE}/web-config`]) {\\n+            try {\\n+              const r = await fetch(url, { cache: 'no-store' });\\n+              if (!r.ok) continue;\\n+              const j = await r.json();\\n+              if (j && typeof j.apiKey === 'string' && /^AIza[0-9A-Za-z_-]{20,}$/.test(j.apiKey.trim())) {\\n+    \n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "public/data/status.json",
           "status": "modified",
           "additions": 93,
           "deletions": 93,
-          "patch": "@@ -1,5 +1,5 @@\n {\n-  \"generatedAt\": \"2026-12-20T07:59:26.588Z\",\n-  \"overallStatus\": \"degraded\",\n+  \"generatedAt\": \"2026-12-20T08:37:55.798Z\",\n+  \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n   \"endpoints\": [\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 183\n+      \"latencyMs\": 168\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 142\n+      \"latencyMs\": 167\n     },\n     {\n@@ -24,7 +24,7 @@\n       \"name\": \"GitHub Pages APPs (/APPs)\",\n       \"url\": \"https://admshub.github.io/IPTV/APPs/\",\n-      \"status\": \"down\",\n-      \"httpCode\": 503,\n-      \"latencyMs\": 117\n+      \"status\": \"up\",\n+      \"httpCode\": 200,\n+      \"latencyMs\": 126\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 135\n+      \"latencyMs\": 163\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n... [275 more lines]"
+          "patch": ""
         }
       ]
     },
@@ -1654,145 +1839,135 @@
           "patch": ""
         }
       ]
-    },
-    {
-      "sha": "ebe8e4eeb108371aaebabed0fa22af0d65f96bb0",
-      "shortSha": "ebe8e4e",
-      "author": "ABsUP",
-      "date": "2026-12-19T20:07:14Z",
-      "message": "chore(stream-status): update live/offline/maintenance channel badges",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/ebe8e4eeb108371aaebabed0fa22af0d65f96bb0",
-      "filesCount": 2,
-      "totalAdditions": 1744,
-      "totalDeletions": 1744,
-      "files": [
-        {
-          "path": "app/src/main/assets/web/data/stream-status.json",
-          "status": "modified",
-          "additions": 872,
-          "deletions": 872,
-          "patch": ""
-        },
-        {
-          "path": "public/data/stream-status.json",
-          "status": "modified",
-          "additions": 872,
-          "deletions": 872,
-          "patch": ""
-        }
-      ]
-    },
-    {
-      "sha": "37c90f02518bc32a2672e482be0c4cf4260e75a1",
-      "shortSha": "37c90f0",
-      "author": "ABsUP",
-      "date": "2026-12-19T20:06:51Z",
-      "message": "chore(status): sync live traffic analytics, change logs & uptime (@ABsUP)",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/37c90f02518bc32a2672e482be0c4cf4260e75a1",
-      "filesCount": 4,
-      "totalAdditions": 780,
-      "totalDeletions": 1044,
-      "files": [
-        {
-          "path": "app/src/main/assets/web/data/change-logs.json",
-          "status": "modified",
-          "additions": 310,
-          "deletions": 442,
-          "patch": ""
-        },
-        {
-          "path": "app/src/main/assets/web/data/status.json",
-          "status": "modified",
-          "additions": 80,
-          "deletions": 80,
-          "patch": ""
-        },
-        {
-          "path": "public/data/change-logs.json",
-          "status": "modified",
-          "additions": 310,
-          "deletions": 442,
-          "patch": ""
-        },
-        {
-          "path": "public/data/status.json",
-          "status": "modified",
-          "additions": 80,
-          "deletions": 80,
-          "patch": ""
-        }
-      ]
-    },
-    {
-      "sha": "c88cf12b538232a7713a5bafd368af121fa0161e",
-      "shortSha": "c88cf12",
-      "author": "GIRLsAB",
-      "date": "2026-12-20T02:06:26+06:00",
-      "message": "feat(telegram): add language switching and persistent reply keyboard",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/c88cf12b538232a7713a5bafd368af121fa0161e",
-      "filesCount": 4,
-      "totalAdditions": 262,
-      "totalDeletions": 72,
-      "files": [
-        {
-          "path": ".github/scripts/abxag-cloudflare-progress.js",
-          "status": "modified",
-          "additions": 7,
-          "deletions": 7,
-          "patch": ""
-        },
-        {
-          "path": "public/assets/aistudio/image_f8f788b6.png",
-          "status": "modified",
-          "additions": 0,
-          "deletions": 0,
-          "patch": ""
-        },
-        {
-          "path": "workers/streak-worker/src/telegramBot.js",
-          "status": "modified",
-          "additions": 191,
-          "deletions": 64,
-          "patch": ""
-        },
-        {
-          "path": "workers/streak-worker/worker.test.mjs",
-          "status": "modified",
-          "additions": 64,
-          "deletions": 1,
-          "patch": ""
-        }
-      ]
-    },
-    {
-      "sha": "a1e596ca7dd89491355cdaf7bf3997dfbf071c3c",
-      "shortSha": "a1e596c",
-      "author": "ABsUP",
-      "date": "2026-12-19T19:42:35Z",
-      "message": "chore(stream-status): update live/offline/maintenance channel badges",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/a1e596ca7dd89491355cdaf7bf3997dfbf071c3c",
-      "filesCount": 2,
-      "totalAdditions": 1762,
-      "totalDeletions": 1762,
-      "files": [
-        {
-          "path": "app/src/main/assets/web/data/stream-status.json",
-          "status": "modified",
-          "additions": 881,
-          "deletions": 881,
-          "patch": ""
-        },
-        {
-          "path": "public/data/stream-status.json",
-          "status": "modified",
-          "additions": 881,
-          "deletions": 881,
-          "patch": ""
-        }
-      ]
     }
   ],
   "workflowRuns": [
+    {
+      "id": 50669565448,
+      "name": "📺 ADMxTV STREAM PULSE • AB",
+      "displayTitle": "📺 ADMxTV STREAM PULSE • AB",
+      "event": "schedule",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "de80470",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-20T19:27:14Z",
+      "updatedAt": "2026-12-20T19:27:59Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50669565448"
+    },
+    {
+      "id": 50669311092,
+      "name": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
+      "displayTitle": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "ecec2b3",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-20T19:24:49Z",
+      "updatedAt": "2026-12-20T19:25:32Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50669311092"
+    },
+    {
+      "id": 50669311054,
+      "name": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
+      "displayTitle": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "ecec2b3",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-20T19:24:49Z",
+      "updatedAt": "2026-12-20T19:25:34Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50669311054"
+    },
+    {
+      "id": 50669311028,
+      "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
+      "displayTitle": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "ecec2b3",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-20T19:24:49Z",
+      "updatedAt": "2026-12-20T19:25:12Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50669311028"
+    },
+    {
+      "id": 50669311026,
+      "name": "📺 ADMxTV STREAM PULSE • AB",
+      "displayTitle": "📺 ADMxTV STREAM PULSE • AB",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "ecec2b3",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-20T19:24:49Z",
+      "updatedAt": "2026-12-20T19:25:37Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50669311026"
+    },
+    {
+      "id": 50669311023,
+      "name": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
+      "displayTitle": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "ecec2b3",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-20T19:24:49Z",
+      "updatedAt": "2026-12-20T19:25:40Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50669311023"
+    },
+    {
+      "id": 50669311011,
+      "name": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
+      "displayTitle": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "ecec2b3",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-20T19:24:49Z",
+      "updatedAt": "2026-12-20T19:26:28Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50669311011"
+    },
+    {
+      "id": 50669309747,
+      "name": ".github/workflows/firebase-hosting.yml",
+      "displayTitle": "chore(stream-status): update live/offline/maintenance channel badges",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "branch": "AB",
+      "headSha": "ecec2b3",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-20T19:24:48Z",
+      "updatedAt": "2026-12-20T19:24:48Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50669309747"
+    },
+    {
+      "id": 50669308428,
+      "name": ".github/workflows/firebase-hosting-preview.yml",
+      "displayTitle": "chore(stream-status): update live/offline/maintenance channel badges",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "branch": "AB",
+      "headSha": "ecec2b3",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-20T19:24:47Z",
+      "updatedAt": "2026-12-20T19:24:47Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50669308428"
+    },
     {
       "id": 50667265704,
       "name": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
@@ -1946,143 +2121,9 @@
       "createdAt": "2026-12-20T18:29:13Z",
       "updatedAt": "2026-12-20T18:30:42Z",
       "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50663330694"
-    },
-    {
-      "id": 50663330686,
-      "name": "📺 ADMxTV STREAM PULSE • AB",
-      "displayTitle": "📺 ADMxTV STREAM PULSE • AB",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "956355f",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-20T18:29:13Z",
-      "updatedAt": "2026-12-20T18:30:05Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50663330686"
-    },
-    {
-      "id": 50663330650,
-      "name": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "displayTitle": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "956355f",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-20T18:29:13Z",
-      "updatedAt": "2026-12-20T18:30:14Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50663330650"
-    },
-    {
-      "id": 50663330617,
-      "name": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
-      "displayTitle": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "956355f",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-20T18:29:13Z",
-      "updatedAt": "2026-12-20T18:29:48Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50663330617"
-    },
-    {
-      "id": 50663330615,
-      "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
-      "displayTitle": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "956355f",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-20T18:29:13Z",
-      "updatedAt": "2026-12-20T18:29:38Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50663330615"
-    },
-    {
-      "id": 50663329196,
-      "name": ".github/workflows/firebase-hosting.yml",
-      "displayTitle": "feat(admin): redesign admin dashboard interface and views",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "failure",
-      "branch": "AB",
-      "headSha": "956355f",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-20T18:29:12Z",
-      "updatedAt": "2026-12-20T18:29:12Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50663329196"
-    },
-    {
-      "id": 50663327768,
-      "name": ".github/workflows/firebase-hosting-preview.yml",
-      "displayTitle": "feat(admin): redesign admin dashboard interface and views",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "failure",
-      "branch": "AB",
-      "headSha": "956355f",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-20T18:29:11Z",
-      "updatedAt": "2026-12-20T18:29:11Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50663327768"
-    },
-    {
-      "id": 50662824455,
-      "name": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "displayTitle": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "d02d935",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-20T18:24:22Z",
-      "updatedAt": "2026-12-20T18:25:07Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50662824455"
-    },
-    {
-      "id": 50662824431,
-      "name": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
-      "displayTitle": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "d02d935",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-20T18:24:22Z",
-      "updatedAt": "2026-12-20T18:25:05Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50662824431"
-    },
-    {
-      "id": 50662824391,
-      "name": "📺 ADMxTV STREAM PULSE • AB",
-      "displayTitle": "📺 ADMxTV STREAM PULSE • AB",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "d02d935",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-20T18:24:22Z",
-      "updatedAt": "2026-12-20T18:25:14Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50662824391"
     }
   ],
   "probeTransitions": [
-    {
-      "id": "probe_gh_home_1797194344136",
-      "kind": "endpoint_status",
-      "severity": "warning",
-      "target": "GitHub Pages Home (/)",
-      "detail": "Status switched UP -> DEGRADED (4164ms, HTTP 200)",
-      "timestamp": "2026-12-13T20:38:59.362Z"
-    },
     {
       "id": "probe_gh_apps_1797194344136",
       "kind": "endpoint_status",
@@ -2442,55 +2483,63 @@
       "target": "Playlist Health Probe",
       "detail": "Live: 240 (was 238), Maintenance: 1, Offline: 179",
       "timestamp": "2026-12-20T19:02:46.545Z"
+    },
+    {
+      "id": "stream_sum_1797797521498",
+      "kind": "stream_health",
+      "severity": "warning",
+      "target": "Playlist Health Probe",
+      "detail": "Live: 237 (was 240), Maintenance: 1, Offline: 182",
+      "timestamp": "2026-12-20T19:24:10.099Z"
     }
   ],
   "snapshotBaseline": {
     "endpoints": {
       "gh_home": {
         "status": "up",
-        "latencyMs": 191,
+        "latencyMs": 212,
         "httpCode": 200
       },
       "gh_web": {
         "status": "up",
-        "latencyMs": 122,
+        "latencyMs": 170,
         "httpCode": 200
       },
       "gh_apps": {
         "status": "up",
-        "latencyMs": 152,
+        "latencyMs": 171,
         "httpCode": 200
       },
       "gh_roadmap": {
         "status": "up",
-        "latencyMs": 165,
+        "latencyMs": 166,
         "httpCode": 200
       },
       "gh_status": {
         "status": "up",
-        "latencyMs": 150,
+        "latencyMs": 170,
         "httpCode": 200
       },
       "fb_home": {
         "status": "up",
-        "latencyMs": 194,
+        "latencyMs": 176,
         "httpCode": 200
       },
       "gh_api": {
         "status": "up",
-        "latencyMs": 172,
+        "latencyMs": 185,
         "httpCode": 200
       },
       "hls_proxy": {
         "status": "up",
-        "latencyMs": 138,
+        "latencyMs": 116,
         "httpCode": 400
       }
     },
     "streamSummary": {
       "total": 420,
-      "live": 240,
-      "offline": 179,
+      "live": 237,
+      "offline": 182,
       "maintenance": 1
     }
   },
