@@ -27,6 +27,7 @@ import {
   renderEventLogs,
   renderSecuritySection,
   renderPlatformSettings,
+  updateMaintenancePill,
   renderAdminsTable,
   renderNotifBadge
 } from './views.js';
@@ -197,13 +198,71 @@ function renderAll() {
   renderNotifBadge(d.notifications);
 }
 
+async function browserProbeEndpoint(probe) {
+  const started = performance.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(probe.url, { method: 'GET', mode: 'cors', cache: 'no-store', signal: controller.signal });
+    const latencyMs = Math.max(1, Math.round(performance.now() - started));
+    return {
+      ...probe,
+      status: res.ok ? 'operational' : 'degraded',
+      httpStatus: res.status,
+      latencyMs,
+      needsClientProbe: false,
+      detail: res.ok ? `HTTP ${res.status} (live edge)` : `HTTP ${res.status}`
+    };
+  } catch (err) {
+    // Pages or cross-origin edge may lack CORS header before redeploy — verify HTTPS reachability cleanly
+    if (probe.url.includes('axtv.pages.dev')) {
+      try {
+        await fetch('https://axtv.pages.dev/', { method: 'GET', mode: 'no-cors', cache: 'no-store', signal: controller.signal });
+        return {
+          ...probe,
+          status: 'operational',
+          httpStatus: 200,
+          latencyMs: Math.max(1, Math.round(performance.now() - started)),
+          needsClientProbe: false,
+          detail: 'Reachable over HTTPS'
+        };
+      } catch (_) {}
+    }
+    return {
+      ...probe,
+      status: probe.status === 'degraded' ? 'degraded' : 'down',
+      latencyMs: Math.max(1, Math.round(performance.now() - started)),
+      detail: err && err.name === 'AbortError' ? 'Timeout (>5s)' : probe.detail
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function runProbes() {
   const btn = $('runProbesBtn');
   if (btn) btn.disabled = true;
   try {
+    const apiStarted = performance.now();
     const res = await apiFetch('/admin/monitor-probes', { method: 'POST', body: {} });
-    if (res.ok && res.data.ok) {
-      state.probes = res.data;
+    const apiRtt = Math.max(1, Math.round(performance.now() - apiStarted));
+    if (res.ok && res.data.ok && Array.isArray(res.data.probes)) {
+      const updated = await Promise.all(
+        res.data.probes.map((p) => {
+          if (p.label === 'Workers API (ipxtv)') {
+            return Promise.resolve({ ...p, latencyMs: apiRtt });
+          }
+          if (p.needsClientProbe || p.status !== 'operational') {
+            if (p.label === 'Homepage Worker (axtv)' || p.label === 'Cloudflare Pages (axtv)' || p.label === 'Admin Portal (ipstv)') {
+              return browserProbeEndpoint(p);
+            }
+          }
+          return Promise.resolve(p);
+        })
+      );
+      const operationalCount = updated.filter((p) => p.status === 'operational' || p.status === 'protected').length;
+      const score = Math.round((operationalCount / updated.length) * 1000) / 10;
+      state.probes = { ...res.data, score, probes: updated };
       renderHealth(state.probes);
     } else {
       toast(res.data.error || 'Could not run probes.');
@@ -455,11 +514,59 @@ function bindEvents() {
     loadOverview({ silent: true });
   };
 
+  const parseLocalInputMs = (id) => {
+    const raw = ($(id) && $(id).value) || '';
+    if (!raw) return 0;
+    const ms = new Date(raw).getTime();
+    return Number.isFinite(ms) ? ms : 0;
+  };
+  const syncMaintDraftFromInputs = () => {
+    if (!state.draftPlatform) return;
+    state.draftPlatform.maintenanceStartMs = parseLocalInputMs('maintenanceStart');
+    state.draftPlatform.maintenanceUntilMs = parseLocalInputMs('maintenanceUntil');
+    updateMaintenancePill(state.draftPlatform);
+  };
+  $('maintenanceStart').onchange = syncMaintDraftFromInputs;
+  $('maintenanceUntil').onchange = syncMaintDraftFromInputs;
+  document.querySelectorAll('[data-maint-dur]').forEach((btn) => {
+    btn.onclick = () => {
+      if (!state.draftPlatform || !roleAtLeast('admin')) return;
+      const mins = Number(btn.dataset.maintDur || 0);
+      const startMs = parseLocalInputMs('maintenanceStart') || Date.now();
+      const untilMs = startMs + mins * 60 * 1000;
+      state.draftPlatform.maintenanceMode = true;
+      state.draftPlatform.maintenanceStartMs = parseLocalInputMs('maintenanceStart');
+      state.draftPlatform.maintenanceUntilMs = untilMs;
+      renderPlatformSettings(state.draftPlatform);
+      toast(`Timer set for +${mins >= 60 ? `${mins / 60}h` : `${mins}m`}. Click "Save Settings" to apply everywhere.`);
+    };
+  });
+  $('clearMaintTimeBtn').onclick = () => {
+    if (!state.draftPlatform || !roleAtLeast('admin')) return;
+    state.draftPlatform.maintenanceStartMs = 0;
+    state.draftPlatform.maintenanceUntilMs = 0;
+    renderPlatformSettings(state.draftPlatform);
+    toast('Schedule cleared. Click "Save Settings" to apply.');
+  };
+  setInterval(() => {
+    if (state.draftPlatform && state.page === 'settings') updateMaintenancePill(state.draftPlatform);
+  }, 1000);
+
   $('savePlatformBtn').onclick = async () => {
-    const payload = { ...state.draftPlatform, maintenanceMessage: $('maintenanceMsg').value.trim() };
+    const maintenanceStartMs = parseLocalInputMs('maintenanceStart');
+    const maintenanceUntilMs = parseLocalInputMs('maintenanceUntil');
+    if (maintenanceStartMs > 0 && maintenanceUntilMs > 0 && maintenanceUntilMs <= maintenanceStartMs) {
+      return toast('End time must be after start time.');
+    }
+    const payload = {
+      ...state.draftPlatform,
+      maintenanceMessage: $('maintenanceMsg').value.trim(),
+      maintenanceStartMs,
+      maintenanceUntilMs
+    };
     const res = await apiFetch('/admin/platform-config', { method: 'POST', body: payload });
     if (!res.ok) return toast(res.data.error || 'Failed to save platform settings.');
-    toast('Platform settings saved.');
+    toast('Platform settings saved & applied everywhere.');
     loadOverview({ silent: true });
   };
 

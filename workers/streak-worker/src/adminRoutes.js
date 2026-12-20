@@ -27,11 +27,22 @@ export const DEFAULT_ADS_CONTROL = {
 export const DEFAULT_PLATFORM_CONFIG = {
   maintenanceMode: false,
   maintenanceMessage: '',
+  maintenanceStartMs: 0,
+  maintenanceUntilMs: 0,
   registrationEnabled: true,
   publicStatusEnabled: true,
   telegramAlertsEnabled: true,
   aiAssistantEnabled: false
 };
+
+export function isMaintenanceActiveNow(platformCfg, nowMs = Date.now()) {
+  if (!platformCfg || !platformCfg.maintenanceMode) return false;
+  const startMs = Number(platformCfg.maintenanceStartMs || 0);
+  const untilMs = Number(platformCfg.maintenanceUntilMs || 0);
+  if (Number.isFinite(startMs) && startMs > 0 && nowMs < startMs) return false;
+  if (Number.isFinite(untilMs) && untilMs > 0 && nowMs >= untilMs) return false;
+  return true;
+}
 
 export function normalizeRole(raw) {
   const r = String(raw || '').trim().toLowerCase();
@@ -147,15 +158,33 @@ export function validateAdsControlInput(input) {
   };
 }
 
+function sanitizeEpochMs(val) {
+  if (val === null || val === undefined || val === '' || val === 0 || val === '0') return 0;
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  // Reasonable UTC window (2024 - 2100)
+  const minMs = Date.UTC(2024, 0, 1);
+  const maxMs = Date.UTC(2100, 0, 1);
+  if (n < minMs || n > maxMs) return 0;
+  return Math.floor(n);
+}
+
 export function validatePlatformConfigInput(input) {
   if (!input || typeof input !== 'object') {
     return { ok: false, error: 'Invalid platform configuration payload.' };
+  }
+  const maintenanceStartMs = sanitizeEpochMs(input.maintenanceStartMs);
+  const maintenanceUntilMs = sanitizeEpochMs(input.maintenanceUntilMs);
+  if (maintenanceStartMs > 0 && maintenanceUntilMs > 0 && maintenanceUntilMs <= maintenanceStartMs) {
+    return { ok: false, error: 'Maintenance end time must be after start time.' };
   }
   return {
     ok: true,
     value: {
       maintenanceMode: Boolean(input.maintenanceMode),
       maintenanceMessage: String(input.maintenanceMessage || '').trim().slice(0, 240),
+      maintenanceStartMs,
+      maintenanceUntilMs,
       registrationEnabled: Boolean(input.registrationEnabled),
       publicStatusEnabled: Boolean(input.publicStatusEnabled),
       telegramAlertsEnabled: Boolean(input.telegramAlertsEnabled),
@@ -203,10 +232,12 @@ export async function resolveAdminRole(decoded, fs, bootstrapEmail) {
 }
 
 export async function loadPlatformConfig(fs) {
-  if (!fs || !fs.configured) return { ...DEFAULT_PLATFORM_CONFIG };
+  if (!fs || !fs.configured) return { ...DEFAULT_PLATFORM_CONFIG, maintenanceActive: false };
   const snap = await safeSettled(fs.getDocument('systemConfig/platform'), null);
-  if (!snap || !snap.exists) return { ...DEFAULT_PLATFORM_CONFIG };
-  return { ...DEFAULT_PLATFORM_CONFIG, ...(snap.data() || {}) };
+  const merged = !snap || !snap.exists
+    ? { ...DEFAULT_PLATFORM_CONFIG }
+    : { ...DEFAULT_PLATFORM_CONFIG, ...(snap.data() || {}) };
+  return { ...merged, maintenanceActive: isMaintenanceActiveNow(merged) };
 }
 
 export async function loadAdsControl(fs) {
@@ -239,21 +270,34 @@ export function sanitizePublicAdsConfig(adsConfig) {
   };
 }
 
-async function probeUrl(label, url) {
+async function probeUrl(label, url, { followRedirects = true } = {}) {
   const started = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
   try {
-    const res = await fetch(url, { method: 'GET', redirect: 'manual', signal: controller.signal });
+    const res = await fetch(url, {
+      method: 'GET',
+      redirect: followRedirects ? 'follow' : 'manual',
+      headers: { 'User-Agent': 'IPSTV-Core-Monitor/1.0' },
+      signal: controller.signal
+    });
     const latencyMs = Date.now() - started;
-    const isAccessRedirect = res.status >= 300 && res.status < 400 && /cloudflareaccess\.com/i.test(res.headers.get('location') || '');
+    const finalUrl = String(res.url || '');
+    const loc = String(res.headers.get('location') || '');
+    const isAccessRedirect =
+      /cloudflareaccess\.com/i.test(loc) ||
+      /cloudflareaccess\.com/i.test(finalUrl);
+    const sameZoneBlocked = !res.ok && (res.status === 404 || res.status === 522 || res.status === 530 || res.status === 403);
     return {
       label,
       url,
       status: res.ok ? 'operational' : (isAccessRedirect ? 'protected' : 'degraded'),
       httpStatus: res.status,
       latencyMs,
-      detail: isAccessRedirect ? 'Protected by Cloudflare Access' : (res.ok ? `HTTP ${res.status}` : `HTTP ${res.status}`)
+      needsClientProbe: sameZoneBlocked && !isAccessRedirect,
+      detail: isAccessRedirect
+        ? 'Protected by Cloudflare Access'
+        : (res.ok ? `HTTP ${res.status}` : `HTTP ${res.status}${sameZoneBlocked ? ' (retrying from browser)' : ''}`)
     };
   } catch (err) {
     return {
@@ -262,6 +306,7 @@ async function probeUrl(label, url) {
       status: 'down',
       httpStatus: 0,
       latencyMs: Date.now() - started,
+      needsClientProbe: true,
       detail: err && err.name === 'AbortError' ? 'Timeout (>5s)' : 'Unreachable'
     };
   } finally {
@@ -856,7 +901,7 @@ export async function handleAdminRoute({
   if (request.method === 'POST' && route === '/admin/monitor-probes') {
     const [axtv, pages, ipstv] = await Promise.all([
       probeUrl('Homepage Worker (axtv)', 'https://axtv.xup.workers.dev/__edge-health'),
-      probeUrl('Cloudflare Pages (axtv)', 'https://axtv.pages.dev/'),
+      probeUrl('Cloudflare Pages (axtv)', 'https://axtv.pages.dev/data/status.json'),
       probeUrl('Admin Portal (ipstv)', 'https://ipstv.xup.workers.dev/__edge-health')
     ]);
     const ipxtvProbe = {

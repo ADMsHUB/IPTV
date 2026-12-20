@@ -15,6 +15,8 @@
     platform: {
       maintenanceMode: false,
       maintenanceMessage: '',
+      maintenanceStartMs: 0,
+      maintenanceUntilMs: 0,
       registrationEnabled: true,
       publicStatusEnabled: true,
       telegramAlertsEnabled: true,
@@ -31,6 +33,33 @@
     },
     streak: null
   };
+
+  let maintTickTimer = null;
+
+  function toMs(val) {
+    const n = Number(val);
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  }
+
+  function isMaintenanceActiveNow(p, nowMs) {
+    if (!p || !p.maintenanceMode) return false;
+    const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+    const start = toMs(p.maintenanceStartMs);
+    const until = toMs(p.maintenanceUntilMs);
+    if (start > 0 && now < start) return false;
+    if (until > 0 && now >= until) return false;
+    return true;
+  }
+
+  function fmtCountdown(ms) {
+    const totalSec = Math.max(0, Math.ceil(ms / 1000));
+    const d = Math.floor(totalSec / 86400);
+    const h = Math.floor((totalSec % 86400) / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    const pad = (n) => String(n).padStart(2, '0');
+    return d > 0 ? d + 'd ' + pad(h) + ':' + pad(m) + ':' + pad(s) : pad(h) + ':' + pad(m) + ':' + pad(s);
+  }
 
   function isAuthPage() {
     return /\/auth\.html$/i.test(location.pathname || '');
@@ -72,6 +101,12 @@
       '}',
       '.admxtv-rt-card h2 { margin: 0; font-size: 22px; font-weight: 800; }',
       '.admxtv-rt-card p { margin: 0; font-size: 13.5px; color: #9db0c9; line-height: 1.5; }',
+      '.admxtv-rt-countdown {',
+      '  display: none; font-size: 14px; font-weight: 800; letter-spacing: 0.6px;',
+      '  color: #4de2f2; background: rgba(77, 226, 242, 0.1);',
+      '  border: 1px solid rgba(77, 226, 242, 0.3); border-radius: 10px;',
+      '  padding: 7px 14px; font-variant-numeric: tabular-nums;',
+      '}',
       '.admxtv-rt-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }',
       '.admxtv-rt-btn {',
       '  min-height: 42px; padding: 9px 18px; border-radius: 11px; cursor: pointer;',
@@ -88,7 +123,7 @@
     if (el) el.remove();
   }
 
-  function showOverlay(id, badgeText, titleText, bodyText, showAdminLink) {
+  function showOverlay(id, badgeText, titleText, bodyText, showAdminLink, countdownText) {
     ensureStyles();
     let wrap = document.getElementById(id);
     if (!wrap) {
@@ -109,6 +144,10 @@
 
       const p = document.createElement('p');
       p.dataset.role = 'msg';
+
+      const countdownEl = document.createElement('div');
+      countdownEl.className = 'admxtv-rt-countdown';
+      countdownEl.dataset.role = 'countdown';
 
       const actions = document.createElement('div');
       actions.className = 'admxtv-rt-actions';
@@ -134,6 +173,7 @@
       card.appendChild(badge);
       card.appendChild(h2);
       card.appendChild(p);
+      card.appendChild(countdownEl);
       card.appendChild(actions);
       wrap.appendChild(card);
       document.body.appendChild(wrap);
@@ -141,6 +181,16 @@
     wrap.querySelector('[data-role="badge"]').textContent = badgeText;
     wrap.querySelector('[data-role="title"]').textContent = titleText;
     wrap.querySelector('[data-role="msg"]').textContent = bodyText;
+    const cd = wrap.querySelector('[data-role="countdown"]');
+    if (cd) {
+      if (countdownText) {
+        cd.textContent = countdownText;
+        cd.style.display = 'inline-block';
+      } else {
+        cd.textContent = '';
+        cd.style.display = 'none';
+      }
+    }
   }
 
   function applyRegistrationSwitch() {
@@ -164,23 +214,77 @@
     }
   }
 
+  function syncMaintenanceTicker() {
+    const p = state.platform || {};
+    const start = toMs(p.maintenanceStartMs);
+    const until = toMs(p.maintenanceUntilMs);
+    const needsTick = Boolean(p.maintenanceMode && (start > Date.now() || until > Date.now()));
+    if (!needsTick) {
+      if (maintTickTimer) {
+        clearInterval(maintTickTimer);
+        maintTickTimer = null;
+      }
+      return;
+    }
+    if (maintTickTimer) return;
+    maintTickTimer = setInterval(function () {
+      const now = Date.now();
+      const s = toMs(state.platform.maintenanceStartMs);
+      const u = toMs(state.platform.maintenanceUntilMs);
+      const overlay = document.getElementById('admxtvMaintenanceOverlay');
+      const activeNow = isMaintenanceActiveNow(state.platform, now);
+
+      if (!state.platform.maintenanceMode || (u > 0 && now >= u)) {
+        clearInterval(maintTickTimer);
+        maintTickTimer = null;
+        applyConfig();
+        return;
+      }
+      if (activeNow && !overlay && !isAdminPortal() && !isAuthPage()) {
+        applyConfig();
+        return;
+      }
+      if (overlay) {
+        const cd = overlay.querySelector('[data-role="countdown"]');
+        if (cd) {
+          if (u > now) {
+            cd.textContent = 'Ends in ' + fmtCountdown(u - now);
+            cd.style.display = 'inline-block';
+          } else {
+            cd.textContent = '';
+            cd.style.display = 'none';
+          }
+        }
+      }
+      if (s > 0 && now >= s && !activeNow) {
+        applyConfig();
+      }
+    }, 1000);
+  }
+
   function applyConfig() {
     ensureStyles();
     const p = state.platform || {};
-    document.documentElement.dataset.maintenanceMode = p.maintenanceMode ? 'true' : 'false';
+    const now = Date.now();
+    const maintActive = isMaintenanceActiveNow(p, now);
+    const untilMs = toMs(p.maintenanceUntilMs);
+    const countdownText = maintActive && untilMs > now ? 'Ends in ' + fmtCountdown(untilMs - now) : '';
+
+    document.documentElement.dataset.maintenanceMode = maintActive ? 'true' : 'false';
     document.documentElement.dataset.publicStatusEnabled = p.publicStatusEnabled !== false ? 'true' : 'false';
     document.documentElement.dataset.aiEnabled = p.aiAssistantEnabled ? 'true' : 'false';
     document.documentElement.dataset.vastEnabled = state.ads && state.ads.vastEnabled ? 'true' : 'false';
 
     if (!isAdminPortal()) {
-      if (p.maintenanceMode && !isAuthPage()) {
+      if (maintActive && !isAuthPage()) {
         removeOverlay('admxtvStatusPausedOverlay');
         showOverlay(
           'admxtvMaintenanceOverlay',
           'Maintenance Mode',
           'ADMxTV is temporarily offline',
           p.maintenanceMessage || 'We are applying scheduled updates. Please check back shortly.',
-          true
+          true,
+          countdownText
         );
       } else {
         removeOverlay('admxtvMaintenanceOverlay');
@@ -190,7 +294,8 @@
             'Access Paused',
             'Public Status Unavailable',
             'The public status page has been temporarily hidden by the administrator.',
-            true
+            true,
+            ''
           );
         } else {
           removeOverlay('admxtvStatusPausedOverlay');
@@ -198,6 +303,7 @@
       }
     }
 
+    syncMaintenanceTicker();
     applyRegistrationSwitch();
 
     try {

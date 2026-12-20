@@ -163,8 +163,15 @@ export async function handleAdminRequest(request, env = {}) {
   }
 
   if (path === '/__edge-health') {
-    const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8' });
+    const headers = new Headers({
+      'Content-Type': 'application/json; charset=utf-8',
+      'Access-Control-Allow-Origin': 'https://ipstv.xup.workers.dev',
+      'Access-Control-Allow-Methods': 'GET,OPTIONS'
+    });
     applyAdminSecurityHeaders(headers);
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers });
+    }
     return new Response(
       JSON.stringify({
         ok: true,

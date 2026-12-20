@@ -513,7 +513,13 @@ function resolveReplyButton(rawText) {
 }
 
 async function loadBotPlatformFlags(fs) {
-  const defaults = { maintenanceMode: false, maintenanceMessage: '', publicStatusEnabled: true };
+  const defaults = {
+    maintenanceMode: false,
+    maintenanceMessage: '',
+    maintenanceStartMs: 0,
+    maintenanceUntilMs: 0,
+    publicStatusEnabled: true
+  };
   if (!fs || !fs.configured) return defaults;
   try {
     const snap = await fs.getDocument('systemConfig/platform');
@@ -522,6 +528,8 @@ async function loadBotPlatformFlags(fs) {
     return {
       maintenanceMode: Boolean(d.maintenanceMode),
       maintenanceMessage: String(d.maintenanceMessage || '').trim().slice(0, 240),
+      maintenanceStartMs: Number(d.maintenanceStartMs || 0),
+      maintenanceUntilMs: Number(d.maintenanceUntilMs || 0),
       publicStatusEnabled: d.publicStatusEnabled !== false
     };
   } catch (_) {
@@ -529,13 +537,28 @@ async function loadBotPlatformFlags(fs) {
   }
 }
 
-function withMaintenanceBanner(text, flags, lang) {
-  if (!flags || !flags.maintenanceMode) return text;
+function isBotMaintenanceActive(flags, nowMs = Date.now()) {
+  if (!flags || !flags.maintenanceMode) return false;
+  if (flags.maintenanceStartMs > 0 && nowMs < flags.maintenanceStartMs) return false;
+  if (flags.maintenanceUntilMs > 0 && nowMs >= flags.maintenanceUntilMs) return false;
+  return true;
+}
+
+function withMaintenanceBanner(text, flags, lang, nowMs = Date.now()) {
+  if (!isBotMaintenanceActive(flags, nowMs)) return text;
   const msg = flags.maintenanceMessage
     ? escHtml(flags.maintenanceMessage)
     : (lang === 'en' ? 'Scheduled maintenance is in progress.' : 'সিস্টেমে রক্ষণাবেক্ষণের কাজ চলছে।');
   const head = lang === 'en' ? '🛠 <b>Maintenance Mode Active</b>' : '🛠 <b>মেইনটেন্যান্স মোড চালু আছে</b>';
-  return `${head}\n${msg}\n\n${text}`;
+  let eta = '';
+  if (flags.maintenanceUntilMs > nowMs) {
+    const mins = Math.max(1, Math.ceil((flags.maintenanceUntilMs - nowMs) / 60000));
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    const span = h > 0 ? `${h}h ${m}m` : `${m}m`;
+    eta = lang === 'en' ? `\n⏳ Estimated return in: <b>${span}</b>` : `\n⏳ আনুমানিক সময় বাকি: <b>${span}</b>`;
+  }
+  return `${head}\n${msg}${eta}\n\n${text}`;
 }
 
 export async function handleTelegramUpdate(update, env, fs) {

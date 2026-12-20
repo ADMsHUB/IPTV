@@ -17,6 +17,8 @@ import java.net.URL
 data class LivePlatformConfig(
     val maintenanceMode: Boolean = false,
     val maintenanceMessage: String = "",
+    val maintenanceStartMs: Long = 0L,
+    val maintenanceUntilMs: Long = 0L,
     val registrationEnabled: Boolean = true,
     val publicStatusEnabled: Boolean = true,
     val telegramAlertsEnabled: Boolean = true,
@@ -71,6 +73,8 @@ object LivePlatformConfigRepository {
                             _platformConfig.value = LivePlatformConfig(
                                 maintenanceMode = d["maintenanceMode"] as? Boolean ?: false,
                                 maintenanceMessage = (d["maintenanceMessage"] as? String).orEmpty().take(240),
+                                maintenanceStartMs = (d["maintenanceStartMs"] as? Number)?.toLong() ?: 0L,
+                                maintenanceUntilMs = (d["maintenanceUntilMs"] as? Number)?.toLong() ?: 0L,
                                 registrationEnabled = d["registrationEnabled"] as? Boolean ?: true,
                                 publicStatusEnabled = d["publicStatusEnabled"] as? Boolean ?: true,
                                 telegramAlertsEnabled = d["telegramAlertsEnabled"] as? Boolean ?: true,
@@ -131,6 +135,8 @@ object LivePlatformConfigRepository {
                 _platformConfig.value = LivePlatformConfig(
                     maintenanceMode = p.optBoolean("maintenanceMode", false),
                     maintenanceMessage = p.optString("maintenanceMessage", "").take(240),
+                    maintenanceStartMs = p.optLong("maintenanceStartMs", 0L),
+                    maintenanceUntilMs = p.optLong("maintenanceUntilMs", 0L),
                     registrationEnabled = p.optBoolean("registrationEnabled", true),
                     publicStatusEnabled = p.optBoolean("publicStatusEnabled", true),
                     telegramAlertsEnabled = p.optBoolean("telegramAlertsEnabled", true),

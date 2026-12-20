@@ -539,11 +539,12 @@ export async function handleRequest(request, env = {}) {
         loadPlatformConfig(fs),
         isAdminDecoded(decoded, fs, bootstrapAdminEmail).catch(() => false)
       ]);
-      if (platformCfg.maintenanceMode && !callerIsAdmin) {
+      if (platformCfg.maintenanceActive && !callerIsAdmin) {
         return jsonResponse(
           {
             ok: false,
             code: 'MAINTENANCE_MODE',
+            maintenanceUntilMs: Number(platformCfg.maintenanceUntilMs || 0),
             error: platformCfg.maintenanceMessage || 'ADMxTV is currently under scheduled maintenance.'
           },
           503,

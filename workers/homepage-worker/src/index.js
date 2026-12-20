@@ -62,8 +62,28 @@ export async function handleHomepageRequest(request, env = {}) {
     }
   }
 
-  // Lightweight edge health check
+  // Lightweight edge health check (CORS-enabled for IPSTV Core live probe)
   if (path === '/__edge-health') {
+    const reqOrigin = request.headers.get('origin') || '';
+    const healthHeaders = {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Access-Control-Allow-Methods': 'GET,OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type'
+    };
+    if (
+      reqOrigin === adminUrl ||
+      reqOrigin === 'https://ipstv.xup.workers.dev' ||
+      reqOrigin === 'https://axtv.pages.dev' ||
+      /^https:\/\/ais-(dev|pre)-[a-z0-9-]+\.asia-southeast1\.run\.app$/i.test(reqOrigin)
+    ) {
+      healthHeaders['Access-Control-Allow-Origin'] = reqOrigin;
+      healthHeaders['Vary'] = 'Origin';
+    }
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: healthHeaders });
+    }
     return new Response(
       JSON.stringify({
         ok: true,
@@ -71,14 +91,7 @@ export async function handleHomepageRequest(request, env = {}) {
         apiOrigin: String(env.STREAK_API_URL || DEFAULT_API_URL),
         adminOrigin: adminUrl
       }),
-      {
-        status: 200,
-        headers: {
-          'Content-Type': 'application/json; charset=utf-8',
-          'Cache-Control': 'no-store',
-          'X-Content-Type-Options': 'nosniff'
-        }
-      }
+      { status: 200, headers: healthHeaders }
     );
   }
 

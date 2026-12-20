@@ -47,6 +47,7 @@ import {
   parseVastXmlSummary,
   validateAdsControlInput,
   validatePlatformConfigInput,
+  isMaintenanceActiveNow,
   sanitizePublicAdsConfig,
   handleAdminRoute
 } from './src/adminRoutes.js';
@@ -878,3 +879,105 @@ test('Telegram Bot enforces live maintenanceMode and publicStatusEnabled flags f
     globalThis.fetch = origFetch;
   }
 });
+
+test('isMaintenanceActiveNow handles off, immediate, future, active, and expired windows', () => {
+  const now = Date.UTC(2026, 11, 20, 12, 0, 0);
+  assert.equal(isMaintenanceActiveNow({ maintenanceMode: false }, now), false);
+  assert.equal(isMaintenanceActiveNow({ maintenanceMode: true, maintenanceStartMs: 0, maintenanceUntilMs: 0 }, now), true);
+  assert.equal(isMaintenanceActiveNow({ maintenanceMode: true, maintenanceStartMs: now + 60000, maintenanceUntilMs: now + 3600000 }, now), false);
+  assert.equal(isMaintenanceActiveNow({ maintenanceMode: true, maintenanceStartMs: now - 60000, maintenanceUntilMs: now + 3600000 }, now), true);
+  assert.equal(isMaintenanceActiveNow({ maintenanceMode: true, maintenanceStartMs: now - 3600000, maintenanceUntilMs: now - 1000 }, now), false);
+  assert.equal(isMaintenanceActiveNow({ maintenanceMode: true, maintenanceStartMs: now - 3600000, maintenanceUntilMs: now }, now), false);
+});
+
+test('validatePlatformConfigInput validates maintenanceStartMs and maintenanceUntilMs bounds', () => {
+  const start = Date.UTC(2026, 11, 20, 14, 0, 0);
+  const end = Date.UTC(2026, 11, 20, 16, 0, 0);
+
+  const valid = validatePlatformConfigInput({
+    maintenanceMode: true,
+    maintenanceStartMs: start,
+    maintenanceUntilMs: end
+  });
+  assert.equal(valid.ok, true);
+  assert.equal(valid.value.maintenanceStartMs, start);
+  assert.equal(valid.value.maintenanceUntilMs, end);
+
+  const invalidOrder = validatePlatformConfigInput({
+    maintenanceMode: true,
+    maintenanceStartMs: end,
+    maintenanceUntilMs: start
+  });
+  assert.equal(invalidOrder.ok, false);
+  assert.ok(String(invalidOrder.error).includes('after'));
+
+  const cleared = validatePlatformConfigInput({
+    maintenanceMode: true,
+    maintenanceStartMs: 0,
+    maintenanceUntilMs: 0
+  });
+  assert.equal(cleared.ok, true);
+  assert.equal(cleared.value.maintenanceStartMs, 0);
+  assert.equal(cleared.value.maintenanceUntilMs, 0);
+});
+
+test('Telegram Bot hides expired/future maintenance banner and includes ETA for active window', async () => {
+  const sent = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    sent.push({ method: String(url).split('/').pop(), body: JSON.parse(init.body) });
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 100 } }), { status: 200 });
+  };
+  const now = Date.now();
+  const makeFs = (platform) => ({
+    configured: true,
+    async getDocument(path) {
+      if (path === 'systemConfig/platform') return { exists: true, data: () => platform };
+      return { exists: false, data: () => null };
+    }
+  });
+  try {
+    await handleTelegramUpdate(
+      { message: { chat: { id: 123, type: 'private' }, from: { first_name: 'Arif' }, text: '/start' } },
+      { TELEGRAM_BOT_TOKEN: '123:dummy' },
+      makeFs({
+        maintenanceMode: true,
+        maintenanceMessage: 'Future update',
+        maintenanceStartMs: now + 3600000,
+        maintenanceUntilMs: now + 7200000
+      })
+    );
+    assert.equal(sent.some((c) => String(c.body.text || '').includes('Future update')), false);
+
+    sent.length = 0;
+    await handleTelegramUpdate(
+      { message: { chat: { id: 123, type: 'private' }, from: { first_name: 'Arif' }, text: '/start' } },
+      { TELEGRAM_BOT_TOKEN: '123:dummy' },
+      makeFs({
+        maintenanceMode: true,
+        maintenanceMessage: 'Old update',
+        maintenanceStartMs: now - 7200000,
+        maintenanceUntilMs: now - 1000
+      })
+    );
+    assert.equal(sent.some((c) => String(c.body.text || '').includes('Old update')), false);
+
+    sent.length = 0;
+    await handleTelegramUpdate(
+      { message: { chat: { id: 123, type: 'private' }, from: { first_name: 'Arif' }, text: '/start' } },
+      { TELEGRAM_BOT_TOKEN: '123:dummy' },
+      makeFs({
+        maintenanceMode: true,
+        maintenanceMessage: 'Active upgrade',
+        maintenanceStartMs: now - 60000,
+        maintenanceUntilMs: now + 5400000
+      })
+    );
+    const activeMsg = sent.find((c) => String(c.body.text || '').includes('Active upgrade'));
+    assert.ok(activeMsg);
+    assert.ok(activeMsg.body.text.includes('আনুমানিক সময় বাকি') || activeMsg.body.text.includes('Estimated return in'));
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+

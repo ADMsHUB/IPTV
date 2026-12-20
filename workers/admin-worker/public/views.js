@@ -470,6 +470,54 @@ export function renderSecuritySection(data, auditQuery) {
     : emptyRow(4, 'No audit log entries recorded yet.');
 }
 
+function toLocalDateTimeInput(ms) {
+  const n = Number(ms || 0);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  const d = new Date(n);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (x) => String(x).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function fmtCountdown(ms) {
+  const sec = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+export function updateMaintenancePill(draftPlatform) {
+  const pill = $('maintSchedulePill');
+  if (!pill || !draftPlatform) return;
+  const now = Date.now();
+  const on = Boolean(draftPlatform.maintenanceMode);
+  const startMs = Number(draftPlatform.maintenanceStartMs || 0);
+  const untilMs = Number(draftPlatform.maintenanceUntilMs || 0);
+  if (!on) {
+    pill.className = 'pill';
+    pill.textContent = 'OFF';
+    return;
+  }
+  if (startMs > 0 && now < startMs) {
+    pill.className = 'pill cyan';
+    pill.textContent = `SCHEDULED · starts in ${fmtCountdown(startMs - now)}`;
+    return;
+  }
+  if (untilMs > 0 && now >= untilMs) {
+    pill.className = 'pill';
+    pill.textContent = 'EXPIRED (auto-off)';
+    return;
+  }
+  if (untilMs > 0) {
+    pill.className = 'pill warn';
+    pill.textContent = `ACTIVE · ends in ${fmtCountdown(untilMs - now)}`;
+    return;
+  }
+  pill.className = 'pill err';
+  pill.textContent = 'ACTIVE (indefinite)';
+}
+
 export function renderPlatformSettings(draftPlatform) {
   $('togMaintenance').classList.toggle('on', Boolean(draftPlatform.maintenanceMode));
   $('togRegistration').classList.toggle('on', draftPlatform.registrationEnabled !== false);
@@ -477,6 +525,9 @@ export function renderPlatformSettings(draftPlatform) {
   $('togTgAlerts').classList.toggle('on', draftPlatform.telegramAlertsEnabled !== false);
   $('togAiAssistant').classList.toggle('on', Boolean(draftPlatform.aiAssistantEnabled));
   $('maintenanceMsg').value = draftPlatform.maintenanceMessage || '';
+  if ($('maintenanceStart')) $('maintenanceStart').value = toLocalDateTimeInput(draftPlatform.maintenanceStartMs);
+  if ($('maintenanceUntil')) $('maintenanceUntil').value = toLocalDateTimeInput(draftPlatform.maintenanceUntilMs);
+  updateMaintenancePill(draftPlatform);
 }
 
 export function renderAdminsTable(admins, callerUid, isOwner) {

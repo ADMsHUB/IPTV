@@ -48,7 +48,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.ui.window.Dialog
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
@@ -1058,7 +1057,45 @@ private fun ADMxTVMainScreen(
         )
     }
 
-    if (livePlatformCfg.maintenanceMode && !streakUiState.isAdmin) {
+    var maintNowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(
+        livePlatformCfg.maintenanceMode,
+        livePlatformCfg.maintenanceStartMs,
+        livePlatformCfg.maintenanceUntilMs
+    ) {
+        maintNowMs = System.currentTimeMillis()
+        if (livePlatformCfg.maintenanceMode &&
+            (livePlatformCfg.maintenanceStartMs > maintNowMs || livePlatformCfg.maintenanceUntilMs > maintNowMs)
+        ) {
+            while (livePlatformCfg.maintenanceMode) {
+                kotlinx.coroutines.delay(1000L)
+                maintNowMs = System.currentTimeMillis()
+                if (livePlatformCfg.maintenanceUntilMs > 0L && maintNowMs >= livePlatformCfg.maintenanceUntilMs) {
+                    break
+                }
+            }
+        }
+    }
+    val isMaintActive = livePlatformCfg.maintenanceMode &&
+        (livePlatformCfg.maintenanceStartMs <= 0L || maintNowMs >= livePlatformCfg.maintenanceStartMs) &&
+        (livePlatformCfg.maintenanceUntilMs <= 0L || maintNowMs < livePlatformCfg.maintenanceUntilMs)
+
+    if (isMaintActive && !streakUiState.isAdmin) {
+        val maintRemainingMs = (livePlatformCfg.maintenanceUntilMs - maintNowMs).coerceAtLeast(0L)
+        val maintCountdownText = if (livePlatformCfg.maintenanceUntilMs > maintNowMs) {
+            val totalSec = ((maintRemainingMs + 999L) / 1000L)
+            val days = totalSec / 86400L
+            val hrs = (totalSec % 86400L) / 3600L
+            val mins = (totalSec % 3600L) / 60L
+            val secs = totalSec % 60L
+            if (days > 0L) {
+                "Ends in %dd %02d:%02d:%02d".format(days, hrs, mins, secs)
+            } else {
+                "Ends in %02d:%02d:%02d".format(hrs, mins, secs)
+            }
+        } else {
+            ""
+        }
         Dialog(
             onDismissRequest = {},
             properties = DialogProperties(
@@ -1097,6 +1134,22 @@ private fun ADMxTVMainScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = TextMuted
                     )
+                    if (maintCountdownText.isNotEmpty()) {
+                        Surface(
+                            color = ElectricCyan.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.35f))
+                        ) {
+                            Text(
+                                text = maintCountdownText,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ElectricCyan,
+                                modifier = Modifier
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                                    .testTag("maintenance_countdown_text")
+                            )
+                        }
+                    }
                     Button(
                         onClick = { scope.launch { LivePlatformConfigRepository.refreshFromWorker() } },
                         modifier = Modifier
