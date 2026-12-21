@@ -5,6 +5,7 @@
  *   - API clients, /health, /api/health, and non-HTML requests always receive JSON.
  */
 import { toUtcDateKey } from './streakLogic.js';
+import { renderOffice3dClientScript } from './office3dScript.js';
 
 export function shouldServeHtmlStatus(request, urlObj, route) {
   if (request.method !== 'GET') return false;
@@ -99,17 +100,39 @@ export function renderIpxtvStatusHtml(request, env) {
 @media(max-width:520px){.wrap{padding:18px 13px 35px}.services{grid-template-columns:1fr}.pill{display:none}.value{font-size:22px}.footer{flex-direction:column}}
 
 .office-wrap{margin:22px 0 8px;border:1px solid #254663;border-radius:19px;overflow:hidden;background:linear-gradient(135deg,#0c1d30,#111b35);box-shadow:0 18px 55px #0003}
-.office-head{padding:18px 20px 10px;display:flex;justify-content:space-between;align-items:center;gap:12px}.office-head h3{margin:3px 0;font-size:17px}.office-head p{margin:0;color:var(--muted);font-size:11px}
-.office-live{font-size:10px;color:var(--green);letter-spacing:1px;font-weight:900;white-space:nowrap}.office-scene{position:relative;padding:0 12px 10px;overflow:hidden}
-.office-scene svg{display:block;width:100%;height:auto;min-height:220px}
-.office-floor{fill:#102a40;stroke:#2b4d69;stroke-width:2}.wall{fill:#0d2035;stroke:#28445e;stroke-width:2}.window{fill:#102d47;stroke:#2c6688;stroke-width:2}.desk{fill:#24445d;stroke:#3a6685;stroke-width:2}.screen{fill:#071521;stroke:#3c7898;stroke-width:2}
-.person{transform-box:fill-box;transform-origin:center bottom;animation:workerBob 2.8s ease-in-out infinite}.person.delay1{animation-delay:-.8s}.person.delay2{animation-delay:-1.4s}.person.delay3{animation-delay:-2s}
-.packet{stroke-dasharray:5 9;animation:flow 2s linear infinite}.float-tag{animation:float 3s ease-in-out infinite}.office-caption{padding:0 20px 16px;display:flex;justify-content:space-between;gap:12px;align-items:center;color:var(--muted);font-size:11px}.departments{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:0 18px 15px}.dept{border:1px solid #25445e;border-radius:11px;padding:10px;background:#0c1b2c;text-align:left;color:var(--text);min-width:0;display:block}.dept.active{border-color:var(--cyan);background:#10304a;box-shadow:inset 0 0 0 1px #55d8ff22}.dept b{display:block;font-size:11px}.dept small{color:var(--muted);font-size:10px}.dept-info{margin:0 18px 17px;padding:11px 13px;border-radius:10px;background:#0a1726;border:1px solid #1d3852;color:#b9cde0;font-size:11px;min-height:43px}
-@keyframes workerBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
-@keyframes flow{to{stroke-dashoffset:-28}}
-@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
-@media(max-width:700px){.departments{grid-template-columns:repeat(2,1fr)}.office-head{align-items:flex-start;flex-direction:column}.office-caption{align-items:flex-start;flex-direction:column}.office-scene svg{min-height:180px}}
-@media(prefers-reduced-motion:reduce){.person,.packet,.float-tag{animation:none!important}}
+.office-head{padding:18px 20px 12px;display:flex;justify-content:space-between;align-items:center;gap:12px}.office-head h3{margin:3px 0;font-size:17px}.office-head p{margin:0;color:var(--muted);font-size:11px}
+.office-live{font-size:10px;color:var(--green);letter-spacing:1px;font-weight:900;white-space:nowrap}
+.office-reset-btn{padding:6px 11px;font-size:11px;border-radius:999px;background:#0f253b;border:1px solid #2b4e6f;color:var(--cyan)}
+.office-viewport{position:relative;height:480px;width:100%;overflow:hidden;background:#081220;border-top:1px solid #1b3652;border-bottom:1px solid #1b3652;touch-action:none;cursor:grab;user-select:none}
+.office-viewport:active{cursor:grabbing}
+#office-gl,#office-fb{position:absolute;inset:0;width:100%;height:100%;display:block}
+#office-badges{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}
+.act-badge{position:absolute;top:0;left:0;display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;border:1px solid #35587a;background:rgba(9,19,34,.86);backdrop-filter:blur(8px);color:#eef6ff;font-size:11px;font-weight:750;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.45);transition:opacity .18s ease,border-color .2s ease;min-height:30px}
+.act-badge:hover{border-color:var(--cyan);color:var(--cyan)}
+.act-badge .ab-ico{width:8px;height:8px;border-radius:50%;background:var(--cyan);box-shadow:0 0 8px currentColor;flex:none}
+.act-badge.kind-server.st-ok{border-color:#2ea877;background:rgba(12,48,36,.9)}.act-badge.kind-server.st-ok .ab-ico{background:var(--green)}
+.act-badge.kind-server.st-warn{border-color:#d1983a;background:rgba(62,45,18,.9)}.act-badge.kind-server.st-warn .ab-ico{background:var(--yellow)}
+.act-badge.kind-server.st-down{border-color:#d94b63;background:rgba(66,22,32,.92)}.act-badge.kind-server.st-down .ab-ico{background:var(--red)}
+.act-badge.kind-coding .ab-ico{background:var(--purple)}.act-badge.kind-email .ab-ico{background:var(--green)}.act-badge.kind-calling .ab-ico{background:#34d399}.act-badge.kind-telegram .ab-ico{background:#38bdf8}.act-badge.kind-sync .ab-ico{background:var(--cyan)}
+.office-hud-top{position:absolute;top:12px;right:12px;z-index:3;display:flex;align-items:center;gap:9px;padding:7px 13px;border-radius:999px;background:rgba(8,18,32,.86);border:1px solid #2b4a69;backdrop-filter:blur(8px);font-size:11px;font-weight:700;color:#d9ecff;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+.hud-sep{color:#456787}
+.office-stats{position:absolute;left:12px;bottom:12px;z-index:3;width:192px;padding:10px 12px;border-radius:13px;background:rgba(8,18,32,.86);border:1px solid #2b4a69;backdrop-filter:blur(8px);font-size:11px;box-shadow:0 8px 26px rgba(0,0,0,.4)}
+.office-stats-title{font-weight:800;font-size:12px;margin-bottom:6px;color:#f1f7ff;display:flex;justify-content:space-between;align-items:center}
+.stat-row{display:flex;align-items:center;justify-content:space-between;width:100%;padding:4px 6px;border:none;background:transparent;color:#cfe2f5;font-size:11px;border-radius:7px;cursor:pointer;text-align:left}
+.stat-row:hover{background:#122a44;color:#fff}
+.st-lbl{display:inline-flex;align-items:center;gap:7px}.st-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.office-dock{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:999px;background:rgba(8,18,32,.88);border:1px solid #2d4e70;backdrop-filter:blur(10px);max-width:calc(100% - 24px);flex-wrap:wrap;justify-content:center;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.dock-btn{padding:6px 11px;font-size:11px;font-weight:750;border-radius:999px;border:1px solid #274866;background:#0e2136;color:#d6e9fb;min-height:34px}
+.dock-btn.active{border-color:var(--cyan);background:#154066;color:#fff;box-shadow:0 0 12px #55d8ff33}
+.dock-auto-wrap{display:inline-flex;align-items:center;gap:8px;padding:4px 10px;border-radius:999px;background:#12427a;border:1px solid #2c78c8;color:#fff;font-size:11px;font-weight:750;cursor:pointer;min-height:34px}
+.dock-auto-wrap input{position:absolute;opacity:0;width:1px;height:1px}
+.dock-switch{width:30px;height:17px;border-radius:999px;background:#1b2c40;position:relative;transition:background .2s ease;flex:none}
+.dock-switch:after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:transform .2s ease}
+.dock-auto-wrap input:checked+.dock-switch{background:#38bdf8}
+.dock-auto-wrap input:checked+.dock-switch:after{transform:translateX(13px)}
+.office-caption{padding:10px 20px 14px;display:flex;justify-content:space-between;gap:12px;align-items:center;color:var(--muted);font-size:11px}.departments{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:0 18px 15px}.dept{border:1px solid #25445e;border-radius:11px;padding:10px;background:#0c1b2c;text-align:left;color:var(--text);min-width:0;display:block}.dept.active{border-color:var(--cyan);background:#10304a;box-shadow:inset 0 0 0 1px #55d8ff22}.dept b{display:block;font-size:11px}.dept small{color:var(--muted);font-size:10px}.dept-info{margin:0 18px 17px;padding:11px 13px;border-radius:10px;background:#0a1726;border:1px solid #1d3852;color:#b9cde0;font-size:11px;min-height:43px}
+@media(max-width:900px){.office-viewport{height:390px}.office-stats{top:10px;left:10px;bottom:auto;width:154px;padding:8px 10px}}
+@media(max-width:700px){.departments{grid-template-columns:repeat(2,1fr)}.office-head{align-items:flex-start;flex-direction:column}.office-caption{align-items:flex-start;flex-direction:column}.office-viewport{height:360px}.office-hud-top{top:10px;right:10px;font-size:10px;padding:5px 9px;gap:6px}.dock-btn{padding:5px 8px;font-size:10px}.dock-auto-wrap{font-size:10px;padding:4px 8px}}
 </style>
 </head>
 <body><main class="wrap">
@@ -139,52 +162,57 @@ export function renderIpxtvStatusHtml(request, env) {
   </div>
 </section>
 
-<section class="office-wrap" aria-label="Animated IPXTV office">
+<section class="office-wrap" aria-label="Interactive 3D IPXTV office">
   <div class="office-head">
     <div>
       <div class="eyebrow">INSIDE THE IPXTV OFFICE</div>
-      <h3>Meet the teams behind the service</h3>
-      <p>একটি অ্যানিমেটেড অফিসের মাধ্যমে দেখুন—প্রতিটি বিভাগ কীভাবে IPXTV সচল রাখে।</p>
+      <h3>IPXTV’s Dynamic Tech Office (3D Live Workspace)</h3>
+      <p>১৮ জন কর্মী, Server Room, Coffee Corner, Coding, Email, Telegram এবং Call অ্যাক্টিভিটি রিয়েল-টাইম ৩ডি ভিউতে দেখুন।</p>
     </div>
-    <div class="office-live"><span class="live-dot"></span> WORKFLOW IN MOTION</div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <button type="button" id="office-reset-view" class="office-reset-btn">⟲ Wide View</button>
+      <div class="office-live"><span class="live-dot"></span> 3D LIVE WORKSPACE</div>
+    </div>
   </div>
-  <div class="office-scene">
-    <svg viewBox="0 0 1000 330" role="img" aria-label="2D animated illustration of teams operating IPXTV">
-      <defs><linearGradient id="glass" x2="0" y2="1"><stop stop-color="#16466a"/><stop offset="1" stop-color="#0b2034"/></linearGradient></defs>
-      <rect x="8" y="8" width="984" height="300" rx="18" class="wall"/>
-      <path d="M8 270H992V308H8Z" class="office-floor"/>
-      <rect x="35" y="28" width="220" height="100" rx="8" class="window"/><path d="M145 28V128M35 78H255" stroke="#2c6688" stroke-width="2"/>
-      <circle cx="80" cy="55" r="15" fill="#55d8ff" opacity=".13"/><circle cx="210" cy="98" r="22" fill="#a994ff" opacity=".12"/>
-      <text x="500" y="44" fill="#bfeeff" font-size="17" text-anchor="middle" font-weight="800" letter-spacing="4">IPXTV • TECHNOLOGY OPERATIONS</text>
-      <g class="float-tag"><rect x="755" y="25" width="190" height="34" rx="17" fill="#103d37" stroke="#2d8b70"/><circle cx="774" cy="42" r="4" fill="#43e0a0"/><text x="787" y="46" fill="#8ff2c8" font-size="11">SYSTEMS RUNNING</text></g>
-      <g><rect x="55" y="190" width="205" height="13" rx="4" class="desk"/><rect x="82" y="118" width="78" height="58" rx="5" class="screen"/><path d="M91 132h56M91 143h39M91 154h48" stroke="#55d8ff" stroke-width="3" class="packet"/><rect x="175" y="137" width="55" height="38" rx="4" class="screen"/><path d="M185 149h34M185 159h26" stroke="#43e0a0" stroke-width="3"/>
-        <g class="person"><circle cx="166" cy="151" r="13" fill="#e8b28a"/><path d="M151 147q4-22 25-12l5 12" fill="#263b5b"/><path d="M149 171q17-16 34 0l10 20h-56z" fill="#3b83bd"/><path d="M153 175l-8 17M178 174l9 12" stroke="#e8b28a" stroke-width="7" stroke-linecap="round"/></g>
-        <text x="155" y="225" fill="#c9e7f7" font-size="12" text-anchor="middle" font-weight="700">OPERATIONS</text><text x="155" y="241" fill="#789ab5" font-size="10" text-anchor="middle">Service monitoring</text>
-      </g>
-      <g><rect x="295" y="190" width="205" height="13" rx="4" class="desk"/><rect x="330" y="116" width="94" height="61" rx="5" class="screen"/><path d="M341 130h53M341 141h38M341 152h58M341 163h30" stroke="#a994ff" stroke-width="3"/><rect x="438" y="137" width="42" height="40" rx="4" class="screen"/><path d="M446 148h25M446 158h20" stroke="#55d8ff" stroke-width="2"/>
-        <g class="person delay1"><circle cx="418" cy="151" r="13" fill="#c98e68"/><path d="M405 147q2-20 25-13l4 13" fill="#202b47"/><path d="M400 171q18-17 36 0l11 20h-58z" fill="#7864c9"/><path d="M404 175l-8 16M432 174l10 13" stroke="#c98e68" stroke-width="7" stroke-linecap="round"/></g>
-        <text x="397" y="225" fill="#c9e7f7" font-size="12" text-anchor="middle" font-weight="700">DEVELOPMENT</text><text x="397" y="241" fill="#789ab5" font-size="10" text-anchor="middle">Code &amp; API updates</text>
-      </g>
-      <g><rect x="535" y="190" width="205" height="13" rx="4" class="desk"/><rect x="565" y="117" width="86" height="60" rx="5" class="screen"/><path d="M608 127l19 7v15q-2 14-19 20q-17-6-19-20v-15z" fill="#153d3b" stroke="#43e0a0" stroke-width="2"/><path d="M599 149l7 7 13-15" fill="none" stroke="#43e0a0" stroke-width="3"/><rect x="666" y="135" width="55" height="42" rx="4" class="screen"/><path d="M675 147h36M675 158h25" stroke="#43e0a0" stroke-width="2"/>
-        <g class="person delay2"><circle cx="653" cy="151" r="13" fill="#e0aa82"/><path d="M640 147q3-20 24-12l4 12" fill="#39425a"/><path d="M635 171q18-17 36 0l10 20h-57z" fill="#258c81"/><path d="M640 175l-8 16M667 174l9 13" stroke="#e0aa82" stroke-width="7" stroke-linecap="round"/></g>
-        <text x="637" y="225" fill="#c9e7f7" font-size="12" text-anchor="middle" font-weight="700">SECURITY</text><text x="637" y="241" fill="#789ab5" font-size="10" text-anchor="middle">Threat &amp; access checks</text>
-      </g>
-      <g><rect x="775" y="190" width="180" height="13" rx="4" class="desk"/><rect x="793" y="125" width="70" height="52" rx="5" class="screen"/><path d="M803 139h50M803 150h39M803 161h44" stroke="#55d8ff" stroke-width="3"/><circle cx="902" cy="145" r="25" fill="#123b54" stroke="#55d8ff"/><path d="M891 145q0-12 11-12t11 12v8h-8v-8h-6v8h-8z" fill="#55d8ff"/>
-        <g class="person delay3"><circle cx="875" cy="151" r="13" fill="#b97955"/><path d="M862 147q4-20 25-12l4 12" fill="#1f2940"/><path d="M857 171q18-17 36 0l10 20h-57z" fill="#c17b4e"/><path d="M862 175l-8 16M889 174l9 13" stroke="#b97955" stroke-width="7" stroke-linecap="round"/></g>
-        <text x="865" y="225" fill="#c9e7f7" font-size="12" text-anchor="middle" font-weight="700">SUPPORT</text><text x="865" y="241" fill="#789ab5" font-size="10" text-anchor="middle">User help &amp; response</text>
-      </g>
-      <path d="M255 278H295M500 278H535M740 278H775" stroke="#55d8ff" stroke-width="2" class="packet" fill="none"/>
-      <text x="500" y="294" fill="#6f9bb8" font-size="9" text-anchor="middle" letter-spacing="2">CONNECTED TEAMS • ONE PLATFORM</text>
-    </svg>
+  <div class="office-viewport" id="office-viewport">
+    <canvas id="office-gl" aria-label="3D WebGL IPXTV tech office scene"></canvas>
+    <canvas id="office-fb" aria-label="3D Canvas IPXTV tech office scene"></canvas>
+    <div id="office-badges"></div>
+    <div class="office-hud office-hud-top" aria-label="Live office status">
+      <span><span class="live-dot" id="hud-live-dot"></span>Live Office</span>
+      <span class="hud-sep">|</span>
+      <span>18 Online</span>
+      <span class="hud-sep">|</span>
+      <span id="hud-clock">—</span>
+    </div>
+    <div class="office-hud office-stats" aria-label="Office department headcount">
+      <div class="office-stats-title"><span>Office Stats</span><small style="color:var(--green);font-weight:700">18 Staff</small></div>
+      <button type="button" class="stat-row" data-team="dev"><span class="st-lbl"><i class="st-dot" style="background:#43e0a0"></i>Developers</span><b>8</b></button>
+      <button type="button" class="stat-row" data-team="dev"><span class="st-lbl"><i class="st-dot" style="background:#f472b6"></i>Designers</span><b>4</b></button>
+      <button type="button" class="stat-row" data-team="sec"><span class="st-lbl"><i class="st-dot" style="background:#38bdf8"></i>Marketers</span><b>3</b></button>
+      <button type="button" class="stat-row" data-team="support"><span class="st-lbl"><i class="st-dot" style="background:#fbbf24"></i>Support</span><b>3</b></button>
+    </div>
+    <div class="office-hud office-dock" role="toolbar" aria-label="3D office camera and animation controls">
+      <button type="button" class="dock-btn" id="dock-play">▶ Play</button>
+      <button type="button" class="dock-btn" id="dock-pause">❚❚ Pause</button>
+      <button type="button" class="dock-btn" id="dock-rotate">↻ Rotate</button>
+      <button type="button" class="dock-btn" id="dock-zoom">⊕ Zoom</button>
+      <button type="button" class="dock-btn" id="dock-pan">✥ Pan</button>
+      <label class="dock-auto-wrap" for="dock-auto">
+        <span>Auto Animation</span>
+        <input type="checkbox" id="dock-auto" checked>
+        <span class="dock-switch" aria-hidden="true"></span>
+      </label>
+    </div>
   </div>
-  <div class="office-caption"><span>চারটি টিম একসঙ্গে কাজ করে—সার্ভিস সচল, নিরাপদ ও ব্যবহারবান্ধব রাখতে।</span><span>2D MOTION • LIVE EDGE TELEMETRY</span></div>
+  <div class="office-caption"><span>ড্র্যাগ করে ৩ডি অফিস ঘুরান (Rotate/Pan), স্ক্রল করে Zoom করুন অথবা নিচের বিভাগগুলোয় ক্লিক করে সরাসরি ক্যামেরা ফোকাস করুন।</span><span>3D WEBGL + FALLBACK • LIVE /api/health SYNC</span></div>
   <div class="departments">
-    <button type="button" class="dept active" data-team="ops"><b>01 / Operations</b><small>সার্ভার পর্যবেক্ষণ</small></button>
-    <button type="button" class="dept" data-team="dev"><b>02 / Development</b><small>কোড ও API উন্নয়ন</small></button>
-    <button type="button" class="dept" data-team="sec"><b>03 / Security</b><small>নিরাপত্তা যাচাই</small></button>
-    <button type="button" class="dept" data-team="support"><b>04 / Support</b><small>ব্যবহারকারী সহায়তা</small></button>
+    <button type="button" class="dept active" data-team="ops"><b>01 / Server &amp; Ops</b><small>সার্ভার রুম ও আপটাইম</small></button>
+    <button type="button" class="dept" data-team="dev"><b>02 / Dev &amp; Design</b><small>কোডিং ও ইউআই (১২ জন)</small></button>
+    <button type="button" class="dept" data-team="sec"><b>03 / Email &amp; Growth</b><small>সিকিউরিটি ও মেইল</small></button>
+    <button type="button" class="dept" data-team="support"><b>04 / Call &amp; Telegram</b><small>সাপোর্ট ও বট রিপ্লাই</small></button>
   </div>
-  <div class="dept-info" id="dept-info" aria-live="polite">Operations Team: সার্ভারের স্বাস্থ্য, API response এবং uptime পর্যবেক্ষণ করে। কোনো সমস্যা হলে Incident তৈরি করে।</div>
+  <div class="dept-info" id="dept-info" aria-live="polite">Operations &amp; Server Room: সার্ভার র‍্যাকের LED, API latency এবং লাইভ সিস্টেম স্বাস্থ্য পর্যবেক্ষণ করে।</div>
 </section>
 
 <section class="grid">
@@ -244,17 +272,27 @@ try {
 } catch (_) {}
 
 const events = document.getElementById('events');
-document.querySelectorAll('.dept').forEach((btn) => btn.addEventListener('click', () => {
-  document.querySelectorAll('.dept').forEach((x) => x.classList.remove('active'));
-  btn.classList.add('active');
-  const copy = {
-    ops: 'Operations Team: সার্ভারের স্বাস্থ্য, API response এবং uptime পর্যবেক্ষণ করে। কোনো সমস্যা হলে Incident তৈরি করে।',
-    dev: 'Development Team: API, ওয়েবসাইটের ফিচার, বাগ ফিক্স ও নতুন আপডেট তৈরি এবং পরীক্ষা করে।',
-    sec: 'Security Team: Login, permission, suspicious activity ও নিরাপত্তা সতর্কতা পর্যবেক্ষণ করে।',
-    support: 'Support Team: ব্যবহারকারীর সমস্যা, রিপোর্ট ও সহায়তার অনুরোধ গ্রহণ করে সংশ্লিষ্ট বিভাগে পাঠায়।'
-  };
-  document.getElementById('dept-info').textContent = copy[btn.dataset.team] || copy.ops;
+const deptCopy = {
+  all: 'সম্পূর্ণ IPXTV ৩ডি টেক অফিস: ১৮ জন কর্মী (৮ ডেভেলপার, ৪ ডিজাইনার, ৩ মার্কেটার ও ৩ সাপোর্ট), Server Room এবং Coffee Corner একসাথে সচল রয়েছে।',
+  ops: 'Operations & Server Room: সার্ভার র‍্যাকের LED, API latency এবং লাইভ সিস্টেম স্বাস্থ্য পর্যবেক্ষণ করে। কোনো সমস্যা হলে Incident তৈরি করে।',
+  dev: 'Development & Design Team (১২ জন): API, ওয়েবসাইটের ফিচার, ৩ডি ইউআই, বাগ ফিক্স ও নতুন আপডেট তৈরি এবং পরীক্ষা করে।',
+  sec: 'Email & Growth Security: Login, permission, Email Sent ভেরিফিকেশন এবং নিরাপত্তা সতর্কতা পর্যবেক্ষণ করে।',
+  support: 'Support, Voice & Telegram Desk: ব্যবহারকারীর কল, রিপোর্ট ও Telegram Reply অনুরোধ গ্রহণ করে দ্রুত সমাধান দেয়।'
+};
+window.__focusOfficeDept = function focusOfficeDept(team) {
+  const key = team || 'all';
+  document.querySelectorAll('.dept').forEach((x) => x.classList.toggle('active', x.dataset.team === key));
+  const infoEl = document.getElementById('dept-info');
+  if (infoEl) infoEl.textContent = deptCopy[key] || deptCopy.ops;
+  if (window.__IPXTV_OFFICE__ && typeof window.__IPXTV_OFFICE__.focusTeam === 'function') {
+    window.__IPXTV_OFFICE__.focusTeam(key);
+  }
+};
+document.querySelectorAll('.dept, .stat-row').forEach((btn) => btn.addEventListener('click', () => {
+  window.__focusOfficeDept(btn.dataset.team);
 }));
+const resetBtn = document.getElementById('office-reset-view');
+if (resetBtn) resetBtn.addEventListener('click', () => window.__focusOfficeDept('all'));
 
 const $ = (id) => document.getElementById(id);
 
@@ -340,6 +378,11 @@ async function checkHealth() {
     history = history.slice(-24);
     try { sessionStorage.setItem(STORE_KEY, JSON.stringify(history)); } catch (_) {}
     drawChart();
+    const hudDot = $('hud-live-dot');
+    if (hudDot) hudDot.style.background = good ? 'var(--green)' : 'var(--yellow)';
+    if (window.__IPXTV_OFFICE__ && typeof window.__IPXTV_OFFICE__.syncHealth === 'function') {
+      window.__IPXTV_OFFICE__.syncHealth(data);
+    }
     pushEvent(good ? 'Health check passed' : 'Health check degraded', 'HTTP ' + r.status + ' • ' + ms + ' ms • Edge ' + (data.colo || 'CF'), good ? 'ok' : 'warn');
   } catch (e) {
     $('overall').textContent = '● CHECK FAILED';
@@ -349,12 +392,19 @@ async function checkHealth() {
     setServiceState('api', 'offline');
     $('result').textContent = 'Failed';
     $('lastcheck').textContent = new Date().toLocaleTimeString();
+    const hudDot = $('hud-live-dot');
+    if (hudDot) hudDot.style.background = 'var(--red)';
+    if (window.__IPXTV_OFFICE__ && typeof window.__IPXTV_OFFICE__.syncHealth === 'function') {
+      window.__IPXTV_OFFICE__.syncHealth({ status: 'offline' });
+    }
     pushEvent('Health check failed', e.message + ' • ' + new Date().toLocaleTimeString(), 'down');
   }
   const mins = Math.floor((Date.now() - start) / 60000);
   $('session-sub').textContent = 'Session uptime: ' + mins + 'm';
   $('clock').textContent = new Date().toLocaleTimeString();
 }
+
+${renderOffice3dClientScript()}
 
 $('refresh').addEventListener('click', checkHealth);
 drawChart();

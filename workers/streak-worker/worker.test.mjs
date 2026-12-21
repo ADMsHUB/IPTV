@@ -17,6 +17,11 @@ import {
 import { validateIdTokenClaims } from './src/firebaseAuth.js';
 import { buildCorsHeaders, handleRequest } from './src/index.js';
 import {
+  OFFICE_STAFF_BLUEPRINT,
+  OFFICE_DESK_ISLANDS,
+  OFFICE_BADGE_ANCHORS
+} from './src/office3dAssets.js';
+import {
   BOT_COMMANDS,
   BOT_PROFILE,
   MINI_APP_URL,
@@ -1028,7 +1033,15 @@ test('ipxtv serves @ABsUP public status Web View for browsers while keeping /, /
   assert.equal(apiHealthJson.services.storage, 'operational');
   assert.equal(JSON.stringify(apiHealthJson).includes('secret-token'), false);
 
-  // 5. Browser GET / and GET /status return the 2D Office Public Status HTML Web View
+  // 5. Browser GET / and GET /status return the 3D Tech Office Public Status HTML Web View
+  assert.equal(OFFICE_STAFF_BLUEPRINT.length, 18);
+  assert.equal(OFFICE_STAFF_BLUEPRINT.filter((w) => w.role === 'developer').length, 8);
+  assert.equal(OFFICE_STAFF_BLUEPRINT.filter((w) => w.role === 'designer').length, 4);
+  assert.equal(OFFICE_STAFF_BLUEPRINT.filter((w) => w.role === 'marketer').length, 3);
+  assert.equal(OFFICE_STAFF_BLUEPRINT.filter((w) => w.role === 'support').length, 3);
+  assert.ok(OFFICE_DESK_ISLANDS.length >= 6);
+  assert.equal(OFFICE_BADGE_ANCHORS.length, 6);
+
   for (const url of ['https://ipxtv.xup.workers.dev/', 'https://ipxtv.xup.workers.dev/status']) {
     const htmlRes = await handleRequest(
       new Request(url, { headers: { Accept: 'text/html,application/xhtml+xml' } }),
@@ -1040,6 +1053,27 @@ test('ipxtv serves @ABsUP public status Web View for browsers while keeping /, /
     const html = await htmlRes.text();
     assert.ok(html.includes('IPXTV CORE — Server Status'));
     assert.ok(html.includes('INSIDE THE IPXTV OFFICE'));
+    assert.ok(html.includes('id="office-viewport"'));
+    assert.ok(html.includes('id="office-gl"'));
+    assert.ok(html.includes('id="office-fb"'));
+    assert.ok(html.includes('18 Online'));
+    assert.ok(html.includes('Office Stats'));
+    assert.ok(html.includes('Developers'));
+    assert.ok(html.includes('Designers'));
+    assert.ok(html.includes('Marketers'));
+    assert.ok(html.includes('Support'));
+    assert.ok(html.includes('id="dock-play"'));
+    assert.ok(html.includes('id="dock-pause"'));
+    assert.ok(html.includes('id="dock-rotate"'));
+    assert.ok(html.includes('id="dock-zoom"'));
+    assert.ok(html.includes('id="dock-pan"'));
+    assert.ok(html.includes('id="dock-auto"'));
+    assert.ok(html.includes('Server Online'));
+    assert.ok(html.includes('Team Sync'));
+    assert.ok(html.includes('Coding...'));
+    assert.ok(html.includes('Email Sent'));
+    assert.ok(html.includes('Calling...'));
+    assert.ok(html.includes('Telegram Reply'));
     assert.ok(html.includes('/api/health'));
     assert.equal(html.includes('secret-token'), false);
     // Extract embedded <script> and verify valid JS syntax
