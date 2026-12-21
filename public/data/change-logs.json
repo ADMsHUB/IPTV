@@ -1,9 +1,98 @@
 {
-  "generatedAt": "2026-12-21T16:22:43.416Z",
+  "generatedAt": "2026-12-21T17:51:01.325Z",
   "repo": "ADMsHUB/IPTV",
   "branch": "AB",
   "syncedBy": "@ABsUP",
   "commits": [
+    {
+      "sha": "8cd9c576dee7cfb8f42f09dc11abf3c0229a0a9b",
+      "shortSha": "8cd9c57",
+      "author": "GIRLsAB",
+      "date": "2026-12-21T23:50:18+06:00",
+      "message": "feat(streak-worker): add public HTML server status page",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/8cd9c576dee7cfb8f42f09dc11abf3c0229a0a9b",
+      "filesCount": 5,
+      "totalAdditions": 576,
+      "totalDeletions": 13,
+      "files": [
+        {
+          "path": ".github/workflows/cloudflare-worker-deploy.yml",
+          "status": "added",
+          "additions": 1,
+          "deletions": 0,
+          "patch": "@@ -61,4 +61,5 @@ jobs:\n           node --check workers/streak-worker/src/vaultRoutes.js\n           node --check workers/streak-worker/src/adminRoutes.js\n+          node --check workers/streak-worker/src/statusPage.js\n           node --check workers/streak-worker/src/index.js\n           node --check workers/homepage-worker/src/index.js\n"
+        },
+        {
+          "path": "public/assets/aistudio/IPXTV-Server-Status-Office-2D-Demo_4ac4c7d3.html",
+          "status": "added",
+          "additions": 120,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,120 @@\n+<!DOCTYPE html>\n+<html lang=\"en\">\n+<head>\n+<meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n+<meta name=\"theme-color\" content=\"#07111f\">\n+<title>IPXTV CORE — Server Status</title>\n+<style>\n+:root{--bg:#07111f;--panel:#0d1b2d;--panel2:#102238;--line:#1d3550;--text:#e8f3ff;--muted:#8ba4bd;--cyan:#55d8ff;--green:#43e0a0;--yellow:#ffc86b;--red:#ff6d83;--purple:#a994ff}\n+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% -10%,#123454 0,transparent 40%),radial-gradient(ellipse at 90% 5%,#22204a 0,transparent 32%),var(--bg);color:var(--text);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}\n+.wrap{max-width:1240px;margin:auto;padding:28px 22px 50px}.top{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:28px}.brand{display:flex;align-items:center;gap:13px}.logo{width:44px;height:44px;border:1px solid #2c6688;border-radius:14px;display:grid;place-items:center;color:var(--cyan);font-weight:900;font-size:20px;background:#0c2940;box-shadow:0 0 28px #27bfff22}.eyebrow{color:var(--cyan);font-size:10px;letter-spacing:2.4px;font-weight:800}.brand h1{font-size:19px;margin:1px 0 0;letter-spacing:.5px}.topright{display:flex;align-items:center;gap:10px}.pill{border:1px solid var(--line);background:#0c1a2b;padding:8px 12px;border-radius:999px;color:var(--muted);font-size:11px}.live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:7px;box-shadow:0 0 10px var(--green)}button{cursor:pointer;border:1px solid #28506e;background:#102a40;color:var(--text);border-radius:10px;padding:9px 13px;font-weight:700}button:hover{border-color:var(--cyan);color:var(--cyan)}\n+.hero{border:1px solid #244663;border-radius:20px;padding:25px;background:linear-gradient(115deg,#102a42dd,#111b35dd);position:relative;overflow:hidden;box-shadow:0 18px 60px #0003}.hero:after{content:\"\";position:absolute;width:250px;height:250px;border:1px solid #55d8ff22;border-radius:50%;right:-60px;top:-130px;box-shadow:0 0 0 30px #55d8ff08,0 0 0 65px #55d8ff05}.herohead{display:flex;justify-content:space-between;align-items:center;gap:20px;position:relative;z-index:1}.hero h2{font-size:clamp(24px,4vw,34px);margin:5px 0}.hero p{margin:0;color:var(--muted)}.statusbadge{padding:9px 13px;border-radius:999px;background:#123c\n... [diff truncated]"
+        },
+        {
+          "path": "workers/streak-worker/src/index.js",
+          "status": "modified",
+          "additions": 20,
+          "deletions": 13,
+          "patch": "@@ -39,4 +39,9 @@ import {\n } from './edgeCache.js';\n import { resolveAlertDispatchConfig } from './vaultRoutes.js';\n+import {\n+  shouldServeHtmlStatus,\n+  buildHealthPayload,\n+  renderIpxtvStatusHtml\n+} from './statusPage.js';\n \n const DEFAULT_DB_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';\n@@ -238,19 +243,21 @@ export async function handleRequest(request, env = {}, ctx = null) {\n   const webConfigReady = /^AIza[0-9A-Za-z_-]{20,}$/.test(webApiKey);\n \n-  if (request.method === 'GET' && (route === '/' || route === '/health')) {\n+  if (request.method === 'GET' && (route === '/' || route === '/status' || route === '/health' || route === '/api/health')) {\n+    if (shouldServeHtmlStatus(request, urlObj, route)) {\n+      return new Response(renderIpxtvStatusHtml(request, env), {\n+        status: 200,\n+        headers: {\n+          ...corsHeaders,\n+          'Content-Type': 'text/html; charset=utf-8',\n+          'Cache-Control': 'no-cache',\n+          'Vary': 'Accept',\n+          'X-Robots-Tag': 'index, follow'\n+        }\n+      });\n+    }\n     return jsonResponse(\n-      {\n-        ok: true,\n-        service: 'ADMxTV Serverless API (ipxtv)',\n-        worker: 'ipxtv',\n-        runtime: 'cloudflare-worker',\n-        utcDate: toUtcDateKey(Date.now()),\n-        serverTimeMs: Date.now(),\n-        firebaseConfigured: fs.configured,\n-        webConfigReady,\n-        telegramConfigured\n-      },\n+      buildHealthPayload(request, env, fs, { webConfigReady, telegramConfigured }),\n       200,\n-      corsHeaders\n... [4 more lines]"
+        },
+        {
+          "path": "workers/streak-worker/src/statusPage.js",
+          "status": "added",
+          "additions": 367,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,367 @@\n+/**\n+ * Public Web View (\"IPXTV CORE — Server Status\") & Extended Health Payload for ipxtv.xup.workers.dev.\n+ * Preserves 100% JSON API backwards-compatibility via strict HTTP Content Negotiation:\n+ *   - Browser navigation (Accept: text/html on GET / or GET /status without ?format=json) receives HTML UI.\n+ *   - API clients, /health, /api/health, and non-HTML requests always receive JSON.\n+ */\n+import { toUtcDateKey } from './streakLogic.js';\n+\n+export function shouldServeHtmlStatus(request, urlObj, route) {\n+  if (request.method !== 'GET') return false;\n+  if (route !== '/' && route !== '/status') return false;\n+  const fmt = String(urlObj.searchParams.get('format') || '').trim().toLowerCase();\n+  if (fmt === 'json') return false;\n+\n+  const accept = String(request.headers.get('accept') || '').toLowerCase();\n+  const secDest = String(request.headers.get('sec-fetch-dest') || '').toLowerCase();\n+\n+  if (route === '/status') {\n+    return !accept.includes('application/json') || accept.includes('text/html');\n+  }\n+  if (secDest === 'document') return true;\n+  if (accept.includes('text/html') || accept.includes('application/xhtml+xml')) {\n+    return true;\n+  }\n+  return false;\n+}\n+\n+export function buildHealthPayload(request, env, fs, { webConfigReady, telegramConfigured }) {\n+  const nowMs = Date.now();\n+  const colo = String((request && request.cf && request.cf.colo) || 'EDGE');\n+  const dbOk = Boolean(fs && fs.configured);\n+  const authOk = Boolean(dbOk && (webConfigReady || telegramConfigured));\n+  const vaultOk = Boolean(telegramConfigured);\n+  const cacheAvailable = typeof caches !== 'undefined';\n+\n+  const coreHealthy = dbOk && authOk;\n+  return {\n+    ok: true,\n+    status: coreHealthy ? 'operational' : (dbOk || vaultOk || webConfigReady ? 'degraded' : 'operational'),\n+    service: 'ADMxTV Serverless API (ipxtv)',\n+    worker: 'ipxtv',\n... [327 more lines]"
+        },
+        {
+          "path": "workers/streak-worker/worker.test.mjs",
+          "status": "added",
+          "additions": 68,
+          "deletions": 0,
+          "patch": "@@ -982,2 +982,70 @@ test('Telegram Bot hides expired/future maintenance banner and includes ETA for\n });\n \n+test('ipxtv serves @ABsUP public status Web View for browsers while keeping /, /health, and /api/health JSON-compatible', async () => {\n+  const env = { TELEGRAM_BOT_TOKEN: 'secret-token', TELEGRAM_CHAT_ID: '12345' };\n+\n+  // 1. Non-browser GET / (API clients / curl) STILL receives JSON exactly as before\n+  const apiRootRes = await handleRequest(new Request('https://ipxtv.xup.workers.dev/'), env);\n+  assert.equal(apiRootRes.status, 200);\n+  assert.match(apiRootRes.headers.get('content-type') || '', /application\\/json/);\n+  const apiRootJson = await apiRootRes.json();\n+  assert.equal(apiRootJson.ok, true);\n+  assert.equal(apiRootJson.worker, 'ipxtv');\n+  assert.equal(apiRootJson.runtime, 'cloudflare-worker');\n+\n+  // 2. GET /health ALWAYS returns JSON even when browser sends Accept: text/html\n+  const healthBrowserRes = await handleRequest(\n+    new Request('https://ipxtv.xup.workers.dev/health', {\n+      headers: { Accept: 'text/html,application/xhtml+xml' }\n+    }),\n+    env\n+  );\n+  assert.equal(healthBrowserRes.status, 200);\n+  assert.match(healthBrowserRes.headers.get('content-type') || '', /application\\/json/);\n+  const healthJson = await healthBrowserRes.json();\n+  assert.equal(healthJson.ok, true);\n+  assert.equal(healthJson.worker, 'ipxtv');\n+\n+  // 3. GET /?format=json returns JSON even for browsers\n+  const formatJsonRes = await handleRequest(\n+    new Request('https://ipxtv.xup.workers.dev/?format=json', {\n+      headers: { Accept: 'text/html' }\n+    }),\n+    env\n+  );\n+  assert.match(formatJsonRes.headers.get('content-type') || '', /application\\/json/);\n+\n+  // 4. GET /api/health returns live subsystem checks without exposing secrets\n+  const apiHealthRes = await handleRequest(\n+    new Request('https://ipxtv.xup.workers.dev/api/health', { headers: { Accept: 'application/json' } }),\n+    env\n+  );\n... [30 more lines]"
+        }
+      ]
+    },
+    {
+      "sha": "9177669d4a0d25a3b9b9d551590c7acd1834b65b",
+      "shortSha": "9177669",
+      "author": "ABsUP",
+      "date": "2026-12-21T16:22:43Z",
+      "message": "chore(status): sync live traffic analytics, change logs & uptime (@ABsUP)",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/9177669d4a0d25a3b9b9d551590c7acd1834b65b",
+      "filesCount": 4,
+      "totalAdditions": 558,
+      "totalDeletions": 934,
+      "files": [
+        {
+          "path": "app/src/main/assets/web/data/change-logs.json",
+          "status": "modified",
+          "additions": 204,
+          "deletions": 392,
+          "patch": "@@ -1,8 +1,150 @@\n {\n-  \"generatedAt\": \"2026-12-21T08:40:01.926Z\",\n+  \"generatedAt\": \"2026-12-21T16:22:43.416Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"8454d0a41a1df5c3df3e262870882ec26773b33c\",\n+      \"shortSha\": \"8454d0a\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-21T15:58:47Z\",\n+      \"message\": \"chore(stream-status): update live/offline/maintenance channel badges\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/8454d0a41a1df5c3df3e262870882ec26773b33c\",\n+      \"filesCount\": 2,\n+      \"totalAdditions\": 1722,\n+      \"totalDeletions\": 1722,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/data/stream-status.json\",\n+          \"status\": \"modified\",\n+          \"additions\": 861,\n+          \"deletions\": 861,\n+          \"patch\": \"@@ -1,70 +1,52 @@\\n {\\n-  \\\"generatedAt\\\": \\\"2026-12-21T08:40:22.642Z\\\",\\n+  \\\"generatedAt\\\": \\\"2026-12-21T15:58:41.463Z\\\",\\n   \\\"summary\\\": {\\n     \\\"total\\\": 420,\\n-    \\\"live\\\": 229,\\n-    \\\"offline\\\": 190,\\n+    \\\"live\\\": 228,\\n+    \\\"offline\\\": 191,\\n     \\\"maintenance\\\": 1\\n   },\\n   \\\"channels\\\": {\\n-    \\\"https://tencent-cdn.tapmad.com/v1/01a14abbcff31ea540a81c2b41b760/01a14abc06421567ee931e109fa577/main.m3u8\\\": {\\n+    \\\"https://t-prod-bd.tapmad.com/v1/01a1456f124d15fc600b1e3e9683d7/01a145990eba15fc60e91e1786b054/main.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 922,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T08:40:01.869Z\\\"\\n-    },\\n-    \\\"https://tencent-cdn.tapmad.com/v1/01a145abfb3a1ea540a81c2b41b751/01a145ae0ac115fc600b1e3e9683da/main.m3u8\\\": {\\n-      \\\"status\\\": \\\"live\\\",\\n-      \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 862,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T08:40:01.808Z\\\"\\n-    },\\n-    \\\"https://tencent-cdn.tapmad.com/v1/01a14ab8af8915fc600b1e3e9683f0/01a14ab953dd1ea540a81c2b41b75f/main.m3u8\\\": {\\n-      \\\"status\\\": \\\"live\\\",\\n-      \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 1052,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T08:40:02.042Z\\\"\\n+      \\\"latencyMs\\\": 261,\\n+      \\\"checkedAt\\\": \\\"2026-12-21T15:58:22.756Z\\\"\\n     },\\n     \\\"https://playztv.pages.dev/promo/master.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 200,\\n-      \\\"latencyMs\\\": 529,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T08:40:00.925Z\\\"\\n-    },\\n-    \\\"https://sonyeventsglobal.akamaized.net/hls/live/2120300/Cricl\n... [diff truncated]"
+        },
+        {
+          "path": "app/src/main/assets/web/data/status.json",
+          "status": "modified",
+          "additions": 75,
+          "deletions": 75,
+          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-21T08:40:01.131Z\",\n+  \"generatedAt\": \"2026-12-21T16:22:42.630Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 197\n+      \"latencyMs\": 171\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 175\n+      \"latencyMs\": 192\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 175\n+      \"latencyMs\": 123\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 156\n+      \"latencyMs\": 137\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 183\n+      \"latencyMs\": 129\n     },\n     {\n@@ -50,5 +50,5 @@\n... [249 more lines]"
+        },
+        {
+          "path": "public/data/change-logs.json",
+          "status": "modified",
+          "additions": 204,
+          "deletions": 392,
+          "patch": "@@ -1,8 +1,150 @@\n {\n-  \"generatedAt\": \"2026-12-21T08:40:01.926Z\",\n+  \"generatedAt\": \"2026-12-21T16:22:43.416Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"8454d0a41a1df5c3df3e262870882ec26773b33c\",\n+      \"shortSha\": \"8454d0a\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-21T15:58:47Z\",\n+      \"message\": \"chore(stream-status): update live/offline/maintenance channel badges\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/8454d0a41a1df5c3df3e262870882ec26773b33c\",\n+      \"filesCount\": 2,\n+      \"totalAdditions\": 1722,\n+      \"totalDeletions\": 1722,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/data/stream-status.json\",\n+          \"status\": \"modified\",\n+          \"additions\": 861,\n+          \"deletions\": 861,\n+          \"patch\": \"@@ -1,70 +1,52 @@\\n {\\n-  \\\"generatedAt\\\": \\\"2026-12-21T08:40:22.642Z\\\",\\n+  \\\"generatedAt\\\": \\\"2026-12-21T15:58:41.463Z\\\",\\n   \\\"summary\\\": {\\n     \\\"total\\\": 420,\\n-    \\\"live\\\": 229,\\n-    \\\"offline\\\": 190,\\n+    \\\"live\\\": 228,\\n+    \\\"offline\\\": 191,\\n     \\\"maintenance\\\": 1\\n   },\\n   \\\"channels\\\": {\\n-    \\\"https://tencent-cdn.tapmad.com/v1/01a14abbcff31ea540a81c2b41b760/01a14abc06421567ee931e109fa577/main.m3u8\\\": {\\n+    \\\"https://t-prod-bd.tapmad.com/v1/01a1456f124d15fc600b1e3e9683d7/01a145990eba15fc60e91e1786b054/main.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 922,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T08:40:01.869Z\\\"\\n-    },\\n-    \\\"https://tencent-cdn.tapmad.com/v1/01a145abfb3a1ea540a81c2b41b751/01a145ae0ac115fc600b1e3e9683da/main.m3u8\\\": {\\n-      \\\"status\\\": \\\"live\\\",\\n-      \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 862,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T08:40:01.808Z\\\"\\n-    },\\n-    \\\"https://tencent-cdn.tapmad.com/v1/01a14ab8af8915fc600b1e3e9683f0/01a14ab953dd1ea540a81c2b41b75f/main.m3u8\\\": {\\n-      \\\"status\\\": \\\"live\\\",\\n-      \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 1052,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T08:40:02.042Z\\\"\\n+      \\\"latencyMs\\\": 261,\\n+      \\\"checkedAt\\\": \\\"2026-12-21T15:58:22.756Z\\\"\\n     },\\n     \\\"https://playztv.pages.dev/promo/master.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 200,\\n-      \\\"latencyMs\\\": 529,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T08:40:00.925Z\\\"\\n-    },\\n-    \\\"https://sonyeventsglobal.akamaized.net/hls/live/2120300/Cricl\n... [diff truncated]"
+        },
+        {
+          "path": "public/data/status.json",
+          "status": "modified",
+          "additions": 75,
+          "deletions": 75,
+          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-21T08:40:01.131Z\",\n+  \"generatedAt\": \"2026-12-21T16:22:42.630Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 197\n+      \"latencyMs\": 171\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 175\n+      \"latencyMs\": 192\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 175\n+      \"latencyMs\": 123\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 156\n+      \"latencyMs\": 137\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 183\n+      \"latencyMs\": 129\n     },\n     {\n@@ -50,5 +50,5 @@\n... [249 more lines]"
+        }
+      ]
+    },
     {
       "sha": "8454d0a41a1df5c3df3e262870882ec26773b33c",
       "shortSha": "8454d0a",
@@ -557,168 +646,168 @@
           "status": "added",
           "additions": 58,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,58 @@\n+# Offloads heavy status & full Firestore encrypted backups from Cloudflare Workers to free GitHub Actions compute.\n+name: \"🔐 ADMxTV // Encrypted Telegram Vault Backup\"\n+\n+on:\n+  schedule:\n+    # Daily status & change-log encrypted archive (02:15 UTC)\n+    - cron: \"15 2 * * *\"\n+    # Weekly full Firestore encrypted backup (Sunday 03:30 UTC)\n+    - cron: \"30 3 * * 0\"\n+  workflow_dispatch:\n+    inputs:\n+      category:\n+        description: \"Backup category (status | firestore | both)\"\n+        required: false\n+        default: \"both\"\n+\n+permissions:\n+  contents: read\n+\n+concurrency:\n+  group: \"admxtv-vault-backup\"\n+  cancel-in-progress: false\n+\n+jobs:\n+  vault_backup:\n+    name: \"🔐 Encrypt, Chunk & Archive to Telegram Vault\"\n+    runs-on: ubuntu-latest\n+    steps:\n+      - name: \"📥 Checkout repository\"\n+        uses: actions/checkout@v4\n+\n+      - name: \"🟢 Set up Node.js 20\"\n+        uses: actions/setup-node@v4\n+        with:\n+          node-version: \"20\"\n+\n+      - name: \"🔐 Run encrypted Telegram Vault archive\"\n+        env:\n+          BACKUP_CATEGORY: ${{ github.event.inputs.category || (github.event.schedule == '30 3 * * 0' && 'firestore' || 'status') }}\n+          VAULT_PASSPHRASE: ${{ secrets.VAULT_PASSPHRASE }}\n+          TELEGRAM_BOT_TOKENS: ${{ secrets.TELEGRAM_BOT_TOKENS }}\n... [18 more lines]"
+          "patch": ""
         },
         {
           "path": "AUTHORS.md",
           "status": "modified",
           "additions": 1,
           "deletions": 1,
-          "patch": "@@ -5,4 +5,4 @@\n - **Upstream Origin:** [ADMsHUB/IPTV](https://github.com/ADMsHUB/IPTV)\n - **Default Branch:** `AB`\n-- **Last Attributed Commit:** `ee8af82db3b314961b1da533b1939cf9d3f0839f`\n+- **Last Attributed Commit:** `c1fb26200ddb56a67f9de0b2ccb10806fc270e47`\n - **Community Channel:** [💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️](https://t.me/s/ABWEBS)\n"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/data/ai-knowledge.json",
           "status": "modified",
           "additions": 14,
           "deletions": 13,
-          "patch": "@@ -1,6 +1,6 @@\n {\n   \"version\": 1,\n-  \"generatedAt\": \"2026-12-21T03:07:36.453Z\",\n-  \"catalogCount\": 6760,\n+  \"generatedAt\": \"2026-12-20T16:31:12.133Z\",\n+  \"catalogCount\": 6764,\n   \"learnedCount\": 0,\n   \"synonyms\": {\n@@ -814,8 +814,10 @@\n   },\n   \"groupKeywords\": {\n-    \"cricket\": [\n-      \"Australia vs New Zealand - 2nd Test - New Zealand Tour of Australia 2026/27 - Server 1\",\n-      \"Australia vs New Zealand - 2nd Test - New Zealand Tour of Australia 2026/27 - Server 2\",\n-      \"MSL - Matchday 8 - Group Stage - Melbourne Super League Premiers 2026\"\n+    \"horse riding\": [\n+      \"Qualifier Leg - London (GBR) - Race - Longines FEI Jumping WC NAL 2026/27\"\n+    ],\n+    \"football\": [\n+      \"Celta vs Atletico Madrid - MATCHDAY 17 - LaLiga 2026/27\",\n+      \"PTV Sports\"\n     ],\n     \"welcome to playz tv | new app\": [\n@@ -823,5 +825,7 @@\n     ],\n     \"live event\": [\n-      \"2nd ODI - 21 Dec 2026 [ENG] - Bangladesh Women's Tour of New Zealand 2026\"\n+      \"Odisha FC vs Kerala Blasters FC - 20 Dec 2026 [ENG] - MG Indian Super League 2026-27\",\n+      \"Odisha FC vs Kerala Blasters FC - 20 Dec 2026 [HIN] - MG Indian Super League 2026-27\",\n+      \"Odisha FC vs Kerala Blasters FC - 20 Dec 2026 [MAL] - MG Indian Super League 2026-27\"\n     ],\n     \"akash go\": [\n@@ -886,7 +890,7 @@\n       \"[BD] Toffee Movies\",\n       \"[BD] EPL channel 1\",\n-      \"[BD] Sony Ten Sports 1 HD\",\n-      \"[BD] Sony Ten Sports 5 HD\",\n-      \"[BD] Sony Ten Cricket\"\n+      \"[BD] EPL channel 2\",\n+      \"[BD] EPL channel 3\",\n+      \"[BD] EPL Channel 4\"\n... [11 more lines]"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/data/change-logs.json",
           "status": "modified",
           "additions": 1196,
           "deletions": 1154,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-21T06:32:24.506Z\",\n+  \"generatedAt\": \"2026-12-20T19:02:57.769Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n@@ -6,274 +6,218 @@\n   \"commits\": [\n     {\n-      \"sha\": \"f0a20b487ce6ebe3c85c8de2d6b3be850efd56da\",\n-      \"shortSha\": \"f0a20b4\",\n-      \"author\": \"ABsUP\",\n-      \"date\": \"2026-12-21T06:05:25Z\",\n-      \"message\": \"chore(stream-status): update live/offline/maintenance channel badges\",\n-      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/f0a20b487ce6ebe3c85c8de2d6b3be850efd56da\",\n-      \"filesCount\": 2,\n-      \"totalAdditions\": 1704,\n-      \"totalDeletions\": 1704,\n+      \"sha\": \"e2f80e04a041fbfe2ffa9f2b7f26200ec0a1a630\",\n+      \"shortSha\": \"e2f80e0\",\n+      \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-21T01:02:02+06:00\",\n+      \"message\": \"feat(config): implement runtime configuration sync and enforcement system\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/e2f80e04a041fbfe2ffa9f2b7f26200ec0a1a630\",\n+      \"filesCount\": 26,\n+      \"totalAdditions\": 1167,\n+      \"totalDeletions\": 21,\n       \"files\": [\n         {\n-          \"path\": \"app/src/main/assets/web/data/stream-status.json\",\n-          \"status\": \"modified\",\n-          \"additions\": 852,\n-          \"deletions\": 852,\n-          \"patch\": \"@@ -1,8 +1,8 @@\\n {\\n-  \\\"generatedAt\\\": \\\"2026-12-21T00:16:58.677Z\\\",\\n+  \\\"generatedAt\\\": \\\"2026-12-21T06:05:19.849Z\\\",\\n   \\\"summary\\\": {\\n     \\\"total\\\": 420,\\n-    \\\"live\\\": 242,\\n-    \\\"offline\\\": 177,\\n+    \\\"live\\\": 240,\\n+    \\\"offline\\\": 179,\\n     \\\"maintenance\\\": 1\\n   },\\n@@ -11,60 +11,60 @@\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 887,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T00:16:37.986Z\\\"\\n+      \\\"latencyMs\\\": 747,\\n+      \\\"checkedAt\\\": \\\"2026-12-21T06:05:01.462Z\\\"\\n     },\\n     \\\"https://tencent-cdn.tapmad.com/v1/01a145abfb3a1ea540a81c2b41b751/01a145ae0ac115fc600b1e3e9683da/main.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 899,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T00:16:38.005Z\\\"\\n+      \\\"latencyMs\\\": 917,\\n+      \\\"checkedAt\\\": \\\"2026-12-21T06:05:01.639Z\\\"\\n     },\\n     \\\"https://multiregion-asia-cdn.tapmad.com/v1/01a154a641d51567ee931e109fa59f/01a154a676281ea557841e1612cf77/main.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 698,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T00:16:38.055\n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/data/status.json",
           "status": "modified",
           "additions": 141,
           "deletions": 141,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-21T06:32:23.822Z\",\n+  \"generatedAt\": \"2026-12-20T19:02:57.078Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 231\n+      \"latencyMs\": 164\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 150\n+      \"latencyMs\": 135\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 135\n+      \"latencyMs\": 136\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 136\n+      \"latencyMs\": 139\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 125\n+      \"latencyMs\": 144\n     },\n     {\n@@ -50,5 +50,5 @@\n... [376 more lines]"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/data/stream-status.json",
           "status": "modified",
           "additions": 878,
           "deletions": 878,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-21T06:05:19.849Z\",\n+  \"generatedAt\": \"2026-12-20T19:02:46.545Z\",\n   \"summary\": {\n     \"total\": 420,\n@@ -8,423 +8,447 @@\n   },\n   \"channels\": {\n-    \"https://tencent-cdn.tapmad.com/v1/01a14abbcff31ea540a81c2b41b760/01a14abc06421567ee931e109fa577/main.m3u8\": {\n+    \"https://tencent-cdn.tapmad.com/v1/01a1456f124d15fc600b1e3e9683d7/01a145990eba15fc60e91e1786b054/main.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 747,\n-      \"checkedAt\": \"2026-12-21T06:05:01.462Z\"\n+      \"latencyMs\": 1029,\n+      \"checkedAt\": \"2026-12-20T19:02:25.390Z\"\n     },\n-    \"https://tencent-cdn.tapmad.com/v1/01a145abfb3a1ea540a81c2b41b751/01a145ae0ac115fc600b1e3e9683da/main.m3u8\": {\n+    \"https://tencent-cdn.tapmad.com/v1/01a145b15ce115fc600b1e3e9683db/01a145b24db11ea557841e1612cf4c/main.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 917,\n-      \"checkedAt\": \"2026-12-21T06:05:01.639Z\"\n+      \"latencyMs\": 1032,\n+      \"checkedAt\": \"2026-12-20T19:02:25.394Z\"\n+    },\n+    \"https://playztv.pages.dev/promo/master.m3u8\": {\n+      \"status\": \"live\",\n+      \"code\": 200,\n+      \"latencyMs\": 741,\n+      \"checkedAt\": \"2026-12-20T19:02:24.396Z\"\n     },\n-    \"https://multiregion-asia-cdn.tapmad.com/v1/01a154a641d51567ee931e109fa59f/01a154a676281ea557841e1612cf77/main.m3u8\": {\n+    \"https://sonyeventsglobal.akamaized.net/hls/live/2120306/Footlive2012/ENG/std_lrh-800300010.m3u8?hdnea=exp=1797825545~acl=/*~id=95973440889463716823551833607951~hmac=f7f306874cb461a5ca78df5d7b2187ef03366e8f15c6ab7d4efe9ece5eab9e11\": {\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 921,\n-      \"checkedAt\": \"2026-12-21T06:05:01.699Z\"\n+      \"latencyMs\": 946,\n+      \"checkedAt\": \"2026-12-20T19:02:25.349Z\"\n     },\n... [3366 more lines]"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/portal.js",
           "status": "modified",
           "additions": 5,
           "deletions": 1,
-          "patch": "@@ -828,9 +828,13 @@\n     if (heartbeatStarted || typeof window === 'undefined') return;\n     heartbeatStarted = true;\n+    let lastPulseMs = 0;\n     const pulse = () => {\n       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;\n+      const now = Date.now();\n+      if (now - lastPulseMs < 60000) return;\n+      lastPulseMs = now;\n       trackTrafficEvent('heartbeat');\n     };\n-    setInterval(pulse, 90000);\n+    setInterval(pulse, 180000);\n     if (typeof document !== 'undefined') {\n       document.addEventListener('visibilitychange', () => {\n"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/runtime-config.js",
           "status": "modified",
           "additions": 34,
           "deletions": 10,
-          "patch": "@@ -7,7 +7,11 @@\n \n   const API_URL = 'https://ipxtv.xup.workers.dev/public-config';\n-  const POLL_MS = 30000;\n+  const POLL_MS = 300000;\n+  const MIN_FOCUS_GAP_MS = 60000;\n+  const CACHE_FRESH_MS = 120000;\n   const AD_LOG_KEY = 'admxtv_ad_impressions_v1';\n   const CACHE_KEY = 'admxtv_public_config_cache_v1';\n+  let lastFetchMs = 0;\n+  let consecutiveFailures = 0;\n \n   const state = {\n@@ -356,10 +360,24 @@\n   }\n \n-  async function refreshConfig() {\n+  async function refreshConfig(force) {\n+    const now = Date.now();\n+    const backoffMs = consecutiveFailures > 0 ? Math.min(POLL_MS, 60000 * Math.pow(2, consecutiveFailures - 1)) : 0;\n+    if (!force && lastFetchMs > 0) {\n+      if (backoffMs > 0 && now - lastFetchMs < backoffMs) return;\n+      if (backoffMs === 0 && now - lastFetchMs < MIN_FOCUS_GAP_MS) return;\n+    }\n+    lastFetchMs = now;\n     try {\n-      const res = await fetch(API_URL, { cache: 'no-store' });\n-      if (!res.ok) return;\n+      const res = await fetch(API_URL, { cache: 'default' });\n+      if (!res.ok) {\n+        consecutiveFailures += 1;\n+        return;\n+      }\n       const data = await res.json().catch(() => null);\n-      if (!data || !data.ok) return;\n+      if (!data || !data.ok) {\n+        consecutiveFailures += 1;\n+        return;\n+      }\n+      consecutiveFailures = 0;\n       if (data.platform) state.platform = { ...state.platform, ...data.platform };\n       if (data.ads) state.ads = { ...state.ads, ...data.ads };\n... [45 more lines]"
+          "patch": ""
         },
         {
           "path": "firestore.rules",
           "status": "added",
           "additions": 14,
           "deletions": 0,
-          "patch": "@@ -718,4 +718,18 @@ service cloud.firestore {\n       allow create, update, delete: if false;\n     }\n+\n+    // Encrypted Telegram Vault collections — strictly server-side (ipxtv Worker service account only)\n+    match /vaultConfig/{docId} {\n+      allow read, write: if false;\n+    }\n+    match /vaultBots/{botId} {\n+      allow read, write: if false;\n+    }\n+    match /vaultDestinations/{destId} {\n+      allow read, write: if false;\n+    }\n+    match /vaultArchives/{archiveId} {\n+      allow read, write: if false;\n+    }\n   }\n }\n"
+          "patch": ""
         },
         {
           "path": "public/data/ai-knowledge.json",
           "status": "modified",
           "additions": 14,
           "deletions": 13,
-          "patch": "@@ -1,6 +1,6 @@\n {\n   \"version\": 1,\n-  \"generatedAt\": \"2026-12-21T03:07:36.453Z\",\n-  \"catalogCount\": 6760,\n+  \"generatedAt\": \"2026-12-20T16:31:12.133Z\",\n+  \"catalogCount\": 6764,\n   \"learnedCount\": 0,\n   \"synonyms\": {\n@@ -814,8 +814,10 @@\n   },\n   \"groupKeywords\": {\n-    \"cricket\": [\n-      \"Australia vs New Zealand - 2nd Test - New Zealand Tour of Australia 2026/27 - Server 1\",\n-      \"Australia vs New Zealand - 2nd Test - New Zealand Tour of Australia 2026/27 - Server 2\",\n-      \"MSL - Matchday 8 - Group Stage - Melbourne Super League Premiers 2026\"\n+    \"horse riding\": [\n+      \"Qualifier Leg - London (GBR) - Race - Longines FEI Jumping WC NAL 2026/27\"\n+    ],\n+    \"football\": [\n+      \"Celta vs Atletico Madrid - MATCHDAY 17 - LaLiga 2026/27\",\n+      \"PTV Sports\"\n     ],\n     \"welcome to playz tv | new app\": [\n@@ -823,5 +825,7 @@\n     ],\n     \"live event\": [\n-      \"2nd ODI - 21 Dec 2026 [ENG] - Bangladesh Women's Tour of New Zealand 2026\"\n+      \"Odisha FC vs Kerala Blasters FC - 20 Dec 2026 [ENG] - MG Indian Super League 2026-27\",\n+      \"Odisha FC vs Kerala Blasters FC - 20 Dec 2026 [HIN] - MG Indian Super League 2026-27\",\n+      \"Odisha FC vs Kerala Blasters FC - 20 Dec 2026 [MAL] - MG Indian Super League 2026-27\"\n     ],\n     \"akash go\": [\n@@ -886,7 +890,7 @@\n       \"[BD] Toffee Movies\",\n       \"[BD] EPL channel 1\",\n-      \"[BD] Sony Ten Sports 1 HD\",\n-      \"[BD] Sony Ten Sports 5 HD\",\n-      \"[BD] Sony Ten Cricket\"\n+      \"[BD] EPL channel 2\",\n+      \"[BD] EPL channel 3\",\n+      \"[BD] EPL Channel 4\"\n... [11 more lines]"
+          "patch": ""
         },
         {
           "path": "public/data/change-logs.json",
           "status": "modified",
           "additions": 1196,
           "deletions": 1154,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-21T06:32:24.506Z\",\n+  \"generatedAt\": \"2026-12-20T19:02:57.769Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n@@ -6,274 +6,218 @@\n   \"commits\": [\n     {\n-      \"sha\": \"f0a20b487ce6ebe3c85c8de2d6b3be850efd56da\",\n-      \"shortSha\": \"f0a20b4\",\n-      \"author\": \"ABsUP\",\n-      \"date\": \"2026-12-21T06:05:25Z\",\n-      \"message\": \"chore(stream-status): update live/offline/maintenance channel badges\",\n-      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/f0a20b487ce6ebe3c85c8de2d6b3be850efd56da\",\n-      \"filesCount\": 2,\n-      \"totalAdditions\": 1704,\n-      \"totalDeletions\": 1704,\n+      \"sha\": \"e2f80e04a041fbfe2ffa9f2b7f26200ec0a1a630\",\n+      \"shortSha\": \"e2f80e0\",\n+      \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-21T01:02:02+06:00\",\n+      \"message\": \"feat(config): implement runtime configuration sync and enforcement system\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/e2f80e04a041fbfe2ffa9f2b7f26200ec0a1a630\",\n+      \"filesCount\": 26,\n+      \"totalAdditions\": 1167,\n+      \"totalDeletions\": 21,\n       \"files\": [\n         {\n-          \"path\": \"app/src/main/assets/web/data/stream-status.json\",\n-          \"status\": \"modified\",\n-          \"additions\": 852,\n-          \"deletions\": 852,\n-          \"patch\": \"@@ -1,8 +1,8 @@\\n {\\n-  \\\"generatedAt\\\": \\\"2026-12-21T00:16:58.677Z\\\",\\n+  \\\"generatedAt\\\": \\\"2026-12-21T06:05:19.849Z\\\",\\n   \\\"summary\\\": {\\n     \\\"total\\\": 420,\\n-    \\\"live\\\": 242,\\n-    \\\"offline\\\": 177,\\n+    \\\"live\\\": 240,\\n+    \\\"offline\\\": 179,\\n     \\\"maintenance\\\": 1\\n   },\\n@@ -11,60 +11,60 @@\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 887,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T00:16:37.986Z\\\"\\n+      \\\"latencyMs\\\": 747,\\n+      \\\"checkedAt\\\": \\\"2026-12-21T06:05:01.462Z\\\"\\n     },\\n     \\\"https://tencent-cdn.tapmad.com/v1/01a145abfb3a1ea540a81c2b41b751/01a145ae0ac115fc600b1e3e9683da/main.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 899,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T00:16:38.005Z\\\"\\n+      \\\"latencyMs\\\": 917,\\n+      \\\"checkedAt\\\": \\\"2026-12-21T06:05:01.639Z\\\"\\n     },\\n     \\\"https://multiregion-asia-cdn.tapmad.com/v1/01a154a641d51567ee931e109fa59f/01a154a676281ea557841e1612cf77/main.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 698,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T00:16:38.055\n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "public/data/status.json",
           "status": "modified",
           "additions": 141,
           "deletions": 141,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-21T06:32:23.822Z\",\n+  \"generatedAt\": \"2026-12-20T19:02:57.078Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 231\n+      \"latencyMs\": 164\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 150\n+      \"latencyMs\": 135\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 135\n+      \"latencyMs\": 136\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 136\n+      \"latencyMs\": 139\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 125\n+      \"latencyMs\": 144\n     },\n     {\n@@ -50,5 +50,5 @@\n... [376 more lines]"
+          "patch": ""
         },
         {
           "path": "public/data/stream-status.json",
           "status": "modified",
           "additions": 878,
           "deletions": 878,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-21T06:05:19.849Z\",\n+  \"generatedAt\": \"2026-12-20T19:02:46.545Z\",\n   \"summary\": {\n     \"total\": 420,\n@@ -8,423 +8,447 @@\n   },\n   \"channels\": {\n-    \"https://tencent-cdn.tapmad.com/v1/01a14abbcff31ea540a81c2b41b760/01a14abc06421567ee931e109fa577/main.m3u8\": {\n+    \"https://tencent-cdn.tapmad.com/v1/01a1456f124d15fc600b1e3e9683d7/01a145990eba15fc60e91e1786b054/main.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 747,\n-      \"checkedAt\": \"2026-12-21T06:05:01.462Z\"\n+      \"latencyMs\": 1029,\n+      \"checkedAt\": \"2026-12-20T19:02:25.390Z\"\n     },\n-    \"https://tencent-cdn.tapmad.com/v1/01a145abfb3a1ea540a81c2b41b751/01a145ae0ac115fc600b1e3e9683da/main.m3u8\": {\n+    \"https://tencent-cdn.tapmad.com/v1/01a145b15ce115fc600b1e3e9683db/01a145b24db11ea557841e1612cf4c/main.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 917,\n-      \"checkedAt\": \"2026-12-21T06:05:01.639Z\"\n+      \"latencyMs\": 1032,\n+      \"checkedAt\": \"2026-12-20T19:02:25.394Z\"\n+    },\n+    \"https://playztv.pages.dev/promo/master.m3u8\": {\n+      \"status\": \"live\",\n+      \"code\": 200,\n+      \"latencyMs\": 741,\n+      \"checkedAt\": \"2026-12-20T19:02:24.396Z\"\n     },\n-    \"https://multiregion-asia-cdn.tapmad.com/v1/01a154a641d51567ee931e109fa59f/01a154a676281ea557841e1612cf77/main.m3u8\": {\n+    \"https://sonyeventsglobal.akamaized.net/hls/live/2120306/Footlive2012/ENG/std_lrh-800300010.m3u8?hdnea=exp=1797825545~acl=/*~id=95973440889463716823551833607951~hmac=f7f306874cb461a5ca78df5d7b2187ef03366e8f15c6ab7d4efe9ece5eab9e11\": {\n       \"status\": \"live\",\n       \"code\": 403,\n-      \"latencyMs\": 921,\n-      \"checkedAt\": \"2026-12-21T06:05:01.699Z\"\n+      \"latencyMs\": 946,\n+      \"checkedAt\": \"2026-12-20T19:02:25.349Z\"\n     },\n... [3366 more lines]"
+          "patch": ""
         },
         {
           "path": "public/portal.js",
           "status": "modified",
           "additions": 5,
           "deletions": 1,
-          "patch": "@@ -828,9 +828,13 @@\n     if (heartbeatStarted || typeof window === 'undefined') return;\n     heartbeatStarted = true;\n+    let lastPulseMs = 0;\n     const pulse = () => {\n       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;\n+      const now = Date.now();\n+      if (now - lastPulseMs < 60000) return;\n+      lastPulseMs = now;\n       trackTrafficEvent('heartbeat');\n     };\n-    setInterval(pulse, 90000);\n+    setInterval(pulse, 180000);\n     if (typeof document !== 'undefined') {\n       document.addEventListener('visibilitychange', () => {\n"
+          "patch": ""
         },
         {
           "path": "public/runtime-config.js",
           "status": "modified",
           "additions": 34,
           "deletions": 10,
-          "patch": "@@ -7,7 +7,11 @@\n \n   const API_URL = 'https://ipxtv.xup.workers.dev/public-config';\n-  const POLL_MS = 30000;\n+  const POLL_MS = 300000;\n+  const MIN_FOCUS_GAP_MS = 60000;\n+  const CACHE_FRESH_MS = 120000;\n   const AD_LOG_KEY = 'admxtv_ad_impressions_v1';\n   const CACHE_KEY = 'admxtv_public_config_cache_v1';\n+  let lastFetchMs = 0;\n+  let consecutiveFailures = 0;\n \n   const state = {\n@@ -356,10 +360,24 @@\n   }\n \n-  async function refreshConfig() {\n+  async function refreshConfig(force) {\n+    const now = Date.now();\n+    const backoffMs = consecutiveFailures > 0 ? Math.min(POLL_MS, 60000 * Math.pow(2, consecutiveFailures - 1)) : 0;\n+    if (!force && lastFetchMs > 0) {\n+      if (backoffMs > 0 && now - lastFetchMs < backoffMs) return;\n+      if (backoffMs === 0 && now - lastFetchMs < MIN_FOCUS_GAP_MS) return;\n+    }\n+    lastFetchMs = now;\n     try {\n-      const res = await fetch(API_URL, { cache: 'no-store' });\n-      if (!res.ok) return;\n+      const res = await fetch(API_URL, { cache: 'default' });\n+      if (!res.ok) {\n+        consecutiveFailures += 1;\n+        return;\n+      }\n       const data = await res.json().catch(() => null);\n-      if (!data || !data.ok) return;\n+      if (!data || !data.ok) {\n+        consecutiveFailures += 1;\n+        return;\n+      }\n+      consecutiveFailures = 0;\n       if (data.platform) state.platform = { ...state.platform, ...data.platform };\n       if (data.ads) state.ads = { ...state.ads, ...data.ads };\n... [45 more lines]"
+          "patch": ""
         },
         {
           "path": "scripts/vault-cli.mjs",
           "status": "added",
           "additions": 278,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,278 @@\n+#!/usr/bin/env node\n+/**\n+ * ADMxTV Companion Encrypted Vault CLI (Node.js 20+)\n+ * Shares the exact .admvault v1 binary chunk format with ipxtv Worker & IPSTV browser UI.\n+ *\n+ * Usage:\n+ *   node scripts/vault-cli.mjs encrypt <inputFile> <outDir> [chunkBytes]\n+ *   node scripts/vault-cli.mjs decrypt <manifest.json> <chunksDir> <outputFile>\n+ *   node scripts/vault-cli.mjs backup-status\n+ *   node scripts/vault-cli.mjs backup-firestore\n+ *\n+ * Environment variables (never hardcode secrets):\n+ *   VAULT_PASSPHRASE         (min 8 chars — zero-knowledge encryption key)\n+ *   TELEGRAM_BOT_TOKENS      (comma-separated bot tokens for rotation) or TELEGRAM_BOT_TOKEN\n+ *   TELEGRAM_ARCHIVE_CHAT_ID (supergroup chat_id) or TELEGRAM_CHAT_ID\n+ *   TELEGRAM_TOPIC_MAP_JSON  (optional JSON e.g. {\"status\":6,\"firestore\":8,\"manifests\":12})\n+ *   FIREBASE_SERVICE_ACCOUNT (JSON string, required for backup-firestore)\n+ *   FIREBASE_PROJECT_ID / FIRESTORE_DATABASE_ID\n+ */\n+import fs from 'node:fs/promises';\n+import path from 'node:path';\n+import {\n+  DEFAULT_CHUNK_BYTES,\n+  clampChunkSize,\n+  packAndEncryptArchive,\n+  decryptAndReassembleArchive\n+} from '../workers/streak-worker/src/vaultCrypto.js';\n+import {\n+  uploadChunkWithFailover,\n+  sleepMs\n+} from '../workers/streak-worker/src/vaultRouter.js';\n+import { createFirestoreClient } from '../workers/streak-worker/src/firestoreRest.js';\n+\n+const DEFAULT_PROJECT_ID = 'gen-lang-client-0569752142';\n+const DEFAULT_DB_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';\n+\n+function parseBotPoolFromEnv() {\n+  const rawList = String(process.env.TELEGRAM_BOT_TOKENS || process.env.TELEGRAM_BOT_TOKEN || '').trim();\n+  if (!rawList) return [];\n+  return rawList\n+    .split(',')\n... [238 more lines]"
+          "patch": ""
         },
         {
           "path": "workers/admin-worker/public/_headers",
           "status": "added",
           "additions": 15,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,15 @@\n+/*\n+  X-Robots-Tag: noindex, nofollow, noarchive, nosnippet\n+  X-Frame-Options: DENY\n+  Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'\n+  X-Content-Type-Options: nosniff\n+  Referrer-Policy: strict-origin-when-cross-origin\n+  Cross-Origin-Opener-Policy: same-origin-allow-popups\n+  Permissions-Policy: camera=(), microphone=(), geolocation=()\n+  Cache-Control: public, max-age=300, stale-while-revalidate=600\n+\n+/*.html\n+  Cache-Control: no-store, max-age=0\n+\n+/firebase-config.json\n+  Cache-Control: no-store, max-age=0\n"
+          "patch": ""
         },
         {
           "path": "workers/admin-worker/public/app.js",
           "status": "modified",
           "additions": 160,
           "deletions": 17,
-          "patch": "@@ -37,4 +37,8 @@ import {\n   syncStatusLogsFromAdminData\n } from './statusLogs.js';\n+import {\n+  initVault,\n+  onVaultShown\n+} from './vault.js';\n \n const DEFAULT_API_URL = 'https://ipxtv.xup.workers.dev';\n@@ -118,4 +122,5 @@ function showPage(id) {\n   if (id === 'overview' && state.data) renderActivityChart(state.data.buckets || [], $('chartRange').value);\n   if (id === 'statuslogs') onStatusLogsShown();\n+  if (id === 'vault') onVaultShown();\n }\n \n@@ -145,17 +150,47 @@ function downloadFile(filename, content, mime) {\n }\n \n+function formatAuthError(err, fallback = 'Authentication failed.') {\n+  const code = String((err && err.code) || '');\n+  if (code === 'auth/unauthorized-domain') {\n+    return `Domain \"${location.hostname}\" is not in Firebase Authorized Domains. Add it in Firebase Auth Settings.`;\n+  }\n+  if (code === 'auth/popup-blocked') {\n+    return 'Popup blocked by browser — redirecting to Google Sign-In…';\n+  }\n+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {\n+    return 'Google Sign-In popup was closed before finishing.';\n+  }\n+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {\n+    return 'Invalid email or password. Try Forgot password? or Continue with Google.';\n+  }\n+  if (code === 'auth/invalid-api-key') {\n+    return 'Firebase Web API Key is invalid or expired on ipstv/ipxtv Worker secrets.';\n+  }\n+  if (code === 'auth/network-request-failed') {\n+    return 'Network error contacting Google Identity / Firebase Auth.';\n+  }\n+  if (code === 'auth/too-many-requests') {\n+    return 'Too many failed attempts. Wait a few minutes or use Google Sign-In.';\n+  }\n+  return (err && err.message) || fallback;\n... [229 more lines]"
+          "patch": ""
         },
         {
           "path": "workers/admin-worker/public/index.html",
           "status": "modified",
           "additions": 286,
           "deletions": 3,
-          "patch": "@@ -5,5 +5,5 @@\n   <meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">\n   <meta name=\"robots\" content=\"noindex,nofollow,noarchive\">\n-  <meta name=\"referrer\" content=\"no-referrer\">\n+  <meta name=\"referrer\" content=\"strict-origin-when-cross-origin\">\n   <meta name=\"theme-color\" content=\"#080d18\">\n   <title>IPSTV CORE — ADMxTV Admin</title>\n@@ -61,4 +61,5 @@\n         <div class=\"gate-pane\" id=\"gpane-telegram\">\n           <button type=\"button\" class=\"btn tg\" id=\"btnTgOidc\" style=\"width:100%;min-height:46px\">Continue with Telegram (OIDC PKCE)</button>\n+          <div id=\"tgWidgetSlot\" style=\"display:flex;justify-content:center;margin-top:4px\"></div>\n           <small id=\"tgGateHint\" style=\"color:var(--muted);font-size:11px\">\n             Telegram UID (tg_&lt;id&gt;) must be listed in Firestore admins/ to unlock access.\n@@ -71,5 +72,8 @@\n         <div class=\"uid-chip\" id=\"deniedUid\">UID: —</div>\n         <small style=\"color:var(--muted);font-size:11px\">Share this UID with the Owner to request an Admin, Moderator, or Analyst role.</small>\n-        <button type=\"button\" class=\"btn danger\" id=\"btnDeniedSignOut\">Sign Out</button>\n+        <div style=\"display:flex;gap:8px;flex-wrap:wrap\">\n+          <button type=\"button\" class=\"btn\" id=\"btnDeniedRetry\" style=\"flex:1\">Retry Access Check</button>\n+          <button type=\"button\" class=\"btn danger\" id=\"btnDeniedSignOut\" style=\"flex:1\">Sign Out</button>\n+        </div>\n       </div>\n     </div>\n@@ -104,4 +108,5 @@\n         <button type=\"button\" data-page=\"settings\"><span class=\"ico\">⚙</span>Configuration</button>\n         <button type=\"button\" data-page=\"admins\"><span class=\"ico\">♧</span>Admin &amp; Roles</button>\n+        <button type=\"button\" data-page=\"vault\"><span class=\"ico\">⛨</span>Vault &amp; Quota</button>\n       </nav>\n \n@@ -979,5 +984,5 @@\n                   <option value=\"critical\">Critical / Down</option>\n                 </select>\n-                <span class=\"sl-mono-chip\" id=\"slLogCountdown\">Next sweep: 30s</span>\n+                <span class=\"sl-mono-chip\" id=\"slLogCountdown\">Next sweep: 60s</span>\n               </div>\n             </div>\n@@ -1009,4 +1014,282 @@\n       </section>\n \n+      <!-- 11. VAULT & QUOTA (Cloudflare Optimization + Encrypted Multi-Bot Telegram Vault) -->\n+      <section class=\"page\" id=\"vault\">\n+        <div class=\"heading\">\n... [278 more lines]"
+          "patch": ""
         },
         {
           "path": "workers/admin-worker/public/statusLogs.js",
           "status": "modified",
           "additions": 1,
           "deletions": 1,
-          "patch": "@@ -7,5 +7,5 @@ const DATA_ORIGINS = ['https://axtv.xup.workers.dev', 'https://axtv.pages.dev'];\n const REPO_OWNER = 'ADMsHUB';\n const REPO_NAME = 'IPTV';\n-const AUTO_SWEEP_SEC = 30;\n+const AUTO_SWEEP_SEC = 60;\n \n const MONITORED_ENDPOINTS = [\n"
+          "patch": ""
         },
         {
           "path": "workers/admin-worker/public/styles.css",
           "status": "added",
           "additions": 53,
           "deletions": 0,
-          "patch": "@@ -990,2 +990,55 @@ footer { text-align: center; color: #5e718d; font-size: 10px; padding: 24px 0 6p\n }\n \n+/* Vault & Quota Meters, Dropzone & Alert Event Grid */\n+.quota-meters { display: flex; flex-direction: column; gap: 11px; }\n+.qmeter { display: flex; flex-direction: column; gap: 5px; }\n+.qmeter-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11.5px; color: #cbd5e1; }\n+.qmeter-top b { font-family: 'Orbitron', sans-serif; font-size: 11.5px; color: #fff; font-weight: 700; }\n+.qmeter-track { height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; border: 1px solid rgba(77, 226, 242, 0.14); }\n+.qmeter-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--cyan), var(--purple)); transition: width 0.25s ease; }\n+.qmeter-fill.ok { background: linear-gradient(90deg, #10b981, var(--cyan)); }\n+.qmeter-fill.warn { background: linear-gradient(90deg, var(--amber), #fb923c); }\n+.qmeter-fill.err { background: linear-gradient(90deg, var(--red), #ec4899); }\n+\n+.vault-dropzone {\n+  display: flex;\n+  align-items: center;\n+  gap: 14px;\n+  padding: 16px 18px;\n+  border-radius: 14px;\n+  border: 1.5px dashed rgba(77, 226, 242, 0.42);\n+  background: linear-gradient(135deg, rgba(16, 32, 56, 0.72), rgba(11, 20, 38, 0.92));\n+  cursor: pointer;\n+  transition: border-color 0.16s, background 0.16s;\n+}\n+.vault-dropzone:hover, .vault-dropzone.dragover {\n+  border-color: var(--cyan);\n+  background: rgba(77, 226, 242, 0.09);\n+}\n+.vault-drop-ico {\n+  width: 44px;\n+  height: 44px;\n+  flex: none;\n+  border-radius: 12px;\n+  display: grid;\n+  place-items: center;\n+  background: rgba(77, 226, 242, 0.14);\n+  color: var(--cyan);\n+  font-size: 20px;\n+}\n+.vault-dropzone b { display: block; font-size: 13px; color: #fff; }\n+.vault-dropzone small { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }\n... [15 more lines]"
+          "patch": ""
         },
         {
           "path": "workers/admin-worker/public/vault.js",
           "status": "added",
           "additions": 1023,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,1023 @@\n+/**\n+ * Vault & Quota UI module for IPSTV CORE (ipstv.xup.workers.dev).\n+ * Manages Live Cloudflare/Firestore/Telegram Quota Meters, Browser Large-File Collector,\n+ * Multi-Bot rotation + cooldown reset, Multi-Supergroup/Channel fan-out routing,\n+ * Operational Notification Channel config, Safe Prune, and Browser WebCrypto .admvault v1 restore.\n+ *\n+ * Security:\n+ * - Bot tokens, api_id/api_hash, and passphrases are NEVER stored in localStorage/sessionStorage.\n+ * - Browser large-file chunk encryption & archive decryption run strictly inside browser memory.\n+ */\n+import { esc } from './views.js';\n+import {\n+  bytesToBase64,\n+  clampChunkSize,\n+  decryptAndReassembleArchive,\n+  encryptChunkEnvelope,\n+  gzipBytes,\n+  sha256Hex\n+} from './vaultCrypto.js';\n+\n+const $ = (id) => document.getElementById(id);\n+\n+const vs = {\n+  apiFetch: null,\n+  getToken: null,\n+  getApiUrl: null,\n+  toast: () => {},\n+  openModal: null,\n+  closeModal: null,\n+  roleAtLeast: () => false,\n+  data: null,\n+  loading: false,\n+  selectedFile: null,\n+  collectorAbort: null,\n+  uploading: false\n+};\n+\n+function fmtBytes(n) {\n+  const b = Number(n || 0);\n+  if (b < 1024) return `${b} B`;\n+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;\n... [983 more lines]"
+          "patch": ""
         },
         {
           "path": "workers/admin-worker/public/vaultCrypto.js",
           "status": "added",
           "additions": 423,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,423 @@\n+/**\n+ * ADMxTV .admvault v1 — Shared Zero-Knowledge Compression, Chunking & AES-256-GCM Crypto Engine.\n+ * Works identically in Cloudflare Workers, Node.js 20+, and modern Browsers (pure WebCrypto).\n+ *\n+ * Binary chunk envelope (80-byte AAD header + AES-256-GCM ciphertext/tag):\n+ *   0..4   magic \"ADMV1\" (5 bytes)\n+ *   5      version = 1\n+ *   6      compressed flag (1 = gzip, 0 = raw)\n+ *   7      reserved = 0\n+ *   8..11  kdfIterations (uint32 BE)\n+ *   12..15 partIndex (uint32 BE, 1-based)\n+ *   16..19 totalParts (uint32 BE)\n+ *   20..35 salt (16 random bytes)\n+ *   36..47 iv (12 random bytes)\n+ *   48..79 plainChunkSha256 (32 bytes)\n+ *   80..   AES-256-GCM ciphertext + 16-byte tag (AAD = bytes 0..79)\n+ */\n+\n+export const VAULT_MAGIC = new Uint8Array([0x41, 0x44, 0x4d, 0x56, 0x31]); // \"ADMV1\"\n+export const VAULT_VERSION = 1;\n+export const VAULT_HEADER_LEN = 80;\n+export const DEFAULT_KDF_ITERATIONS = 100000;\n+export const DEFAULT_CHUNK_BYTES = 1024 * 1024; // 1 MB compressed default (safe under 20 MB getFile limit)\n+export const MAX_CHUNK_BYTES = 4 * 1024 * 1024; // 4 MB hard ceiling for Workers RAM & fast retries\n+export const MIN_CHUNK_BYTES = 16 * 1024; // 16 KB minimum\n+\n+const textEncoder = new TextEncoder();\n+const textDecoder = new TextDecoder();\n+\n+export function bytesToHex(bytes) {\n+  let out = '';\n+  for (let i = 0; i < bytes.length; i++) {\n+    out += bytes[i].toString(16).padStart(2, '0');\n+  }\n+  return out;\n+}\n+\n+export function hexToBytes(hex) {\n+  const clean = String(hex || '').trim().toLowerCase();\n+  if (clean.length % 2 !== 0 || !/^[0-9a-f]*$/.test(clean)) {\n+    throw new Error('Invalid hex string.');\n... [383 more lines]"
+          "patch": ""
         },
         {
           "path": "workers/admin-worker/src/index.js",
           "status": "modified",
           "additions": 2,
           "deletions": 1,
-          "patch": "@@ -13,5 +13,6 @@ function applyAdminSecurityHeaders(headers) {\n   headers.set('Content-Security-Policy', \"frame-ancestors 'none'; base-uri 'self'; object-src 'none'\");\n   headers.set('X-Content-Type-Options', 'nosniff');\n-  headers.set('Referrer-Policy', 'no-referrer');\n+  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');\n+  headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');\n   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');\n   headers.set('Cache-Control', 'no-store, max-age=0');\n"
+          "patch": ""
         }
       ]
     },
@@ -738,28 +827,28 @@
           "status": "modified",
           "additions": 315,
           "deletions": 399,
-          "patch": "@@ -1,8 +1,123 @@\n {\n-  \"generatedAt\": \"2026-12-21T00:48:27.467Z\",\n+  \"generatedAt\": \"2026-12-21T06:32:24.506Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"f0a20b487ce6ebe3c85c8de2d6b3be850efd56da\",\n+      \"shortSha\": \"f0a20b4\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-21T06:05:25Z\",\n+      \"message\": \"chore(stream-status): update live/offline/maintenance channel badges\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/f0a20b487ce6ebe3c85c8de2d6b3be850efd56da\",\n+      \"filesCount\": 2,\n+      \"totalAdditions\": 1704,\n+      \"totalDeletions\": 1704,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/data/stream-status.json\",\n+          \"status\": \"modified\",\n+          \"additions\": 852,\n+          \"deletions\": 852,\n+          \"patch\": \"@@ -1,8 +1,8 @@\\n {\\n-  \\\"generatedAt\\\": \\\"2026-12-21T00:16:58.677Z\\\",\\n+  \\\"generatedAt\\\": \\\"2026-12-21T06:05:19.849Z\\\",\\n   \\\"summary\\\": {\\n     \\\"total\\\": 420,\\n-    \\\"live\\\": 242,\\n-    \\\"offline\\\": 177,\\n+    \\\"live\\\": 240,\\n+    \\\"offline\\\": 179,\\n     \\\"maintenance\\\": 1\\n   },\\n@@ -11,60 +11,60 @@\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 887,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T00:16:37.986Z\\\"\\n+      \\\"latencyMs\\\": 747,\\n+      \\\"checkedAt\\\": \\\"2026-12-21T06:05:01.462Z\\\"\\n     },\\n     \\\"https://tencent-cdn.tapmad.com/v1/01a145abfb3a1ea540a81c2b41b751/01a145ae0ac115fc600b1e3e9683da/main.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 899,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T00:16:38.005Z\\\"\\n+      \\\"latencyMs\\\": 917,\\n+      \\\"checkedAt\\\": \\\"2026-12-21T06:05:01.639Z\\\"\\n     },\\n     \\\"https://multiregion-asia-cdn.tapmad.com/v1/01a154a641d51567ee931e109fa59f/01a154a676281ea557841e1612cf77/main.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 698,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T00:16:38.055Z\\\"\\n+      \\\"latencyMs\\\": 921,\\n+      \\\"checkedAt\\\": \\\"2026-12-21T06:05:01.699Z\\\"\\n     },\\n     \\\"https://playztv.pages.dev/promo/master.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 200,\\n-      \\\"latencyMs\\\": 286,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T00:16:37.172Z\\\"\\n+      \\\"latencyMs\\\": 338,\\n... [3341 more lines]\"\n+        },\n+        {\n+          \"path\": \"public/data/stream-status.json\",\n+          \"status\"\n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/data/status.json",
           "status": "modified",
           "additions": 79,
           "deletions": 79,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-21T00:48:26.683Z\",\n+  \"generatedAt\": \"2026-12-21T06:32:23.822Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 182\n+      \"latencyMs\": 231\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 131\n+      \"latencyMs\": 150\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 174\n+      \"latencyMs\": 135\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 131\n+      \"latencyMs\": 136\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 182\n+      \"latencyMs\": 125\n     },\n     {\n@@ -50,5 +50,5 @@\n... [248 more lines]"
+          "patch": ""
         },
         {
           "path": "public/data/change-logs.json",
           "status": "modified",
           "additions": 315,
           "deletions": 399,
-          "patch": "@@ -1,8 +1,123 @@\n {\n-  \"generatedAt\": \"2026-12-21T00:48:27.467Z\",\n+  \"generatedAt\": \"2026-12-21T06:32:24.506Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"f0a20b487ce6ebe3c85c8de2d6b3be850efd56da\",\n+      \"shortSha\": \"f0a20b4\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-21T06:05:25Z\",\n+      \"message\": \"chore(stream-status): update live/offline/maintenance channel badges\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/f0a20b487ce6ebe3c85c8de2d6b3be850efd56da\",\n+      \"filesCount\": 2,\n+      \"totalAdditions\": 1704,\n+      \"totalDeletions\": 1704,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/data/stream-status.json\",\n+          \"status\": \"modified\",\n+          \"additions\": 852,\n+          \"deletions\": 852,\n+          \"patch\": \"@@ -1,8 +1,8 @@\\n {\\n-  \\\"generatedAt\\\": \\\"2026-12-21T00:16:58.677Z\\\",\\n+  \\\"generatedAt\\\": \\\"2026-12-21T06:05:19.849Z\\\",\\n   \\\"summary\\\": {\\n     \\\"total\\\": 420,\\n-    \\\"live\\\": 242,\\n-    \\\"offline\\\": 177,\\n+    \\\"live\\\": 240,\\n+    \\\"offline\\\": 179,\\n     \\\"maintenance\\\": 1\\n   },\\n@@ -11,60 +11,60 @@\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 887,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T00:16:37.986Z\\\"\\n+      \\\"latencyMs\\\": 747,\\n+      \\\"checkedAt\\\": \\\"2026-12-21T06:05:01.462Z\\\"\\n     },\\n     \\\"https://tencent-cdn.tapmad.com/v1/01a145abfb3a1ea540a81c2b41b751/01a145ae0ac115fc600b1e3e9683da/main.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 899,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T00:16:38.005Z\\\"\\n+      \\\"latencyMs\\\": 917,\\n+      \\\"checkedAt\\\": \\\"2026-12-21T06:05:01.639Z\\\"\\n     },\\n     \\\"https://multiregion-asia-cdn.tapmad.com/v1/01a154a641d51567ee931e109fa59f/01a154a676281ea557841e1612cf77/main.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 698,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T00:16:38.055Z\\\"\\n+      \\\"latencyMs\\\": 921,\\n+      \\\"checkedAt\\\": \\\"2026-12-21T06:05:01.699Z\\\"\\n     },\\n     \\\"https://playztv.pages.dev/promo/master.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 200,\\n-      \\\"latencyMs\\\": 286,\\n-      \\\"checkedAt\\\": \\\"2026-12-21T00:16:37.172Z\\\"\\n+      \\\"latencyMs\\\": 338,\\n... [3341 more lines]\"\n+        },\n+        {\n+          \"path\": \"public/data/stream-status.json\",\n+          \"status\"\n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "public/data/status.json",
           "status": "modified",
           "additions": 79,
           "deletions": 79,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-21T00:48:26.683Z\",\n+  \"generatedAt\": \"2026-12-21T06:32:23.822Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 182\n+      \"latencyMs\": 231\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 131\n+      \"latencyMs\": 150\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 174\n+      \"latencyMs\": 135\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 131\n+      \"latencyMs\": 136\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 182\n+      \"latencyMs\": 125\n     },\n     {\n@@ -50,5 +50,5 @@\n... [248 more lines]"
+          "patch": ""
         }
       ]
     },
@@ -1561,56 +1650,121 @@
           "patch": ""
         }
       ]
-    },
-    {
-      "sha": "d75d5bd8cddfae92d46196da012736791a4d8ff0",
-      "shortSha": "d75d5bd",
-      "author": "ABsUP",
-      "date": "2026-12-20T19:02:52Z",
-      "message": "chore(stream-status): update live/offline/maintenance channel badges",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/d75d5bd8cddfae92d46196da012736791a4d8ff0",
-      "filesCount": 2,
-      "totalAdditions": 1692,
-      "totalDeletions": 1692,
-      "files": [
-        {
-          "path": "app/src/main/assets/web/data/stream-status.json",
-          "status": "modified",
-          "additions": 846,
-          "deletions": 846,
-          "patch": ""
-        },
-        {
-          "path": "public/data/stream-status.json",
-          "status": "modified",
-          "additions": 846,
-          "deletions": 846,
-          "patch": ""
-        }
-      ]
-    },
-    {
-      "sha": "b7e30e6d6916311bd0c96ca2193ab29987493a0f",
-      "shortSha": "b7e30e6",
-      "author": "ABsUP",
-      "date": "2026-12-20T19:02:24Z",
-      "message": "chore(contributors): credit @ABsUP as primary author [skip ci]",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/b7e30e6d6916311bd0c96ca2193ab29987493a0f",
-      "filesCount": 1,
-      "totalAdditions": 1,
-      "totalDeletions": 1,
-      "files": [
-        {
-          "path": "AUTHORS.md",
-          "status": "modified",
-          "additions": 1,
-          "deletions": 1,
-          "patch": ""
-        }
-      ]
     }
   ],
   "workflowRuns": [
+    {
+      "id": 50862340413,
+      "name": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
+      "displayTitle": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "8cd9c57",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-21T17:50:37Z",
+      "updatedAt": "2026-12-21T17:50:45Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50862340413"
+    },
+    {
+      "id": 50862340223,
+      "name": "📺 ADMxTV STREAM PULSE • AB",
+      "displayTitle": "📺 ADMxTV STREAM PULSE • AB",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "8cd9c57",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-21T17:50:37Z",
+      "updatedAt": "2026-12-21T17:50:45Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50862340223"
+    },
+    {
+      "id": 50862340197,
+      "name": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
+      "displayTitle": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "8cd9c57",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-21T17:50:37Z",
+      "updatedAt": "2026-12-21T17:50:45Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50862340197"
+    },
+    {
+      "id": 50862340194,
+      "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
+      "displayTitle": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
+      "event": "push",
+      "status": "queued",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "8cd9c57",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-21T17:50:37Z",
+      "updatedAt": "2026-12-21T17:50:58Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50862340194"
+    },
+    {
+      "id": 50862340192,
+      "name": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
+      "displayTitle": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "8cd9c57",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-21T17:50:37Z",
+      "updatedAt": "2026-12-21T17:50:56Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50862340192"
+    },
+    {
+      "id": 50862340174,
+      "name": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
+      "displayTitle": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "8cd9c57",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-21T17:50:37Z",
+      "updatedAt": "2026-12-21T17:50:44Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50862340174"
+    },
+    {
+      "id": 50862337659,
+      "name": ".github/workflows/firebase-hosting-preview.yml",
+      "displayTitle": "feat(streak-worker): add public HTML server status page",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "branch": "AB",
+      "headSha": "8cd9c57",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-21T17:50:36Z",
+      "updatedAt": "2026-12-21T17:50:36Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50862337659"
+    },
+    {
+      "id": 50862335385,
+      "name": ".github/workflows/firebase-hosting.yml",
+      "displayTitle": "feat(streak-worker): add public HTML server status page",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "branch": "AB",
+      "headSha": "8cd9c57",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-21T17:50:35Z",
+      "updatedAt": "2026-12-21T17:50:35Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50862335385"
+    },
     {
       "id": 50823986497,
       "name": "🧠 ADMxTV AI KNOWLEDGE • AB",
@@ -1778,129 +1932,9 @@
       "createdAt": "2026-12-21T08:21:19Z",
       "updatedAt": "2026-12-21T08:22:03Z",
       "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50759231121"
-    },
-    {
-      "id": 50759231063,
-      "name": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
-      "displayTitle": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "98e100f",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-21T08:21:19Z",
-      "updatedAt": "2026-12-21T08:23:13Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50759231063"
-    },
-    {
-      "id": 50759231017,
-      "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
-      "displayTitle": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "98e100f",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-21T08:21:19Z",
-      "updatedAt": "2026-12-21T08:21:45Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50759231017"
-    },
-    {
-      "id": 50759231007,
-      "name": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "displayTitle": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "98e100f",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-21T08:21:19Z",
-      "updatedAt": "2026-12-21T08:22:23Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50759231007"
-    },
-    {
-      "id": 50759230980,
-      "name": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
-      "displayTitle": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "98e100f",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-21T08:21:19Z",
-      "updatedAt": "2026-12-21T08:22:08Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50759230980"
-    },
-    {
-      "id": 50759228918,
-      "name": ".github/workflows/firebase-hosting.yml",
-      "displayTitle": "test(CI): include Vault and Admin scripts in syntax check",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "failure",
-      "branch": "AB",
-      "headSha": "98e100f",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-21T08:21:18Z",
-      "updatedAt": "2026-12-21T08:21:18Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50759228918"
-    },
-    {
-      "id": 50759226845,
-      "name": ".github/workflows/firebase-hosting-preview.yml",
-      "displayTitle": "test(CI): include Vault and Admin scripts in syntax check",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "failure",
-      "branch": "AB",
-      "headSha": "98e100f",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-21T08:21:18Z",
-      "updatedAt": "2026-12-21T08:21:18Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50759226845"
-    },
-    {
-      "id": 50757713723,
-      "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
-      "displayTitle": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
-      "event": "schedule",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "4638e70",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-21T08:11:34Z",
-      "updatedAt": "2026-12-21T08:12:02Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50757713723"
-    },
-    {
-      "id": 50756937840,
-      "name": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "displayTitle": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "event": "workflow_dispatch",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "958db1c",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-21T08:06:27Z",
-      "updatedAt": "2026-12-21T08:07:04Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/50756937840"
     }
   ],
   "probeTransitions": [
-    {
-      "id": "probe_gh_apps_1797207610747",
-      "kind": "endpoint_status",
-      "severity": "success",
-      "target": "GitHub Pages APPs (/APPs)",
-      "detail": "Status switched DEGRADED -> UP (162ms, HTTP 200)",
-      "timestamp": "2026-12-14T00:20:04.691Z"
-    },
     {
       "id": "stream_sum_1797207610747",
       "kind": "stream_health",
@@ -2266,42 +2300,42 @@
     "endpoints": {
       "gh_home": {
         "status": "up",
-        "latencyMs": 171,
+        "latencyMs": 200,
         "httpCode": 200
       },
       "gh_web": {
         "status": "up",
-        "latencyMs": 192,
+        "latencyMs": 231,
         "httpCode": 200
       },
       "gh_apps": {
         "status": "up",
-        "latencyMs": 123,
+        "latencyMs": 231,
         "httpCode": 200
       },
       "gh_roadmap": {
         "status": "up",
-        "latencyMs": 137,
+        "latencyMs": 133,
         "httpCode": 200
       },
       "gh_status": {
         "status": "up",
-        "latencyMs": 129,
+        "latencyMs": 140,
         "httpCode": 200
       },
       "fb_home": {
         "status": "up",
-        "latencyMs": 102,
+        "latencyMs": 204,
         "httpCode": 200
       },
       "gh_api": {
         "status": "up",
-        "latencyMs": 231,
+        "latencyMs": 333,
         "httpCode": 200
       },
       "hls_proxy": {
         "status": "up",
-        "latencyMs": 195,
+        "latencyMs": 228,
         "httpCode": 400
       }
     },
