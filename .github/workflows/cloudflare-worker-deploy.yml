@@ -47,7 +47,7 @@ jobs:
         with:
           node-version: "20"
 
-      - name: 🧪 Syntax Check & Unit Tests (All 3 Workers + Telemetry)
+      - name: 🧪 Syntax Check & Unit Tests (All 3 Workers + Vault + Telemetry)
         run: |
           node --check workers/streak-worker/src/streakLogic.js
           node --check workers/streak-worker/src/firebaseAuth.js
@@ -55,11 +55,22 @@ jobs:
           node --check workers/streak-worker/src/telegram.js
           node --check workers/streak-worker/src/telegramBot.js
           node --check workers/streak-worker/src/telegramAuth.js
+          node --check workers/streak-worker/src/edgeCache.js
+          node --check workers/streak-worker/src/vaultCrypto.js
+          node --check workers/streak-worker/src/vaultRouter.js
+          node --check workers/streak-worker/src/vaultRoutes.js
+          node --check workers/streak-worker/src/adminRoutes.js
           node --check workers/streak-worker/src/index.js
           node --check workers/homepage-worker/src/index.js
           node --check workers/admin-worker/src/index.js
+          node --check workers/admin-worker/public/vaultCrypto.js
+          node --check workers/admin-worker/public/vault.js
+          node --check workers/admin-worker/public/statusLogs.js
+          node --check workers/admin-worker/public/app.js
+          node --check scripts/vault-cli.mjs
           node --check .github/scripts/abxag-cloudflare-progress.js
           node --test workers/streak-worker/worker.test.mjs
+          node --test workers/streak-worker/vault.test.mjs
           node --test workers/homepage-worker/worker.test.mjs
           node --test workers/admin-worker/worker.test.mjs
           node .github/scripts/abxag-cloudflare-progress.js --self-test
@@ -118,7 +129,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@3 deploy
+        run: npx --yes wrangler@4 deploy
 
       - name: 🔐 Sync Encrypted Secrets to ipxtv (stdin only)
         working-directory: workers/streak-worker
@@ -131,26 +142,34 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
           TELEGRAM_OIDC_CLIENT_SECRET: ${{ secrets.TELEGRAM_OIDC_CLIENT_SECRET }}
+          VAULT_KEYSTORE_SECRET: ${{ secrets.VAULT_KEYSTORE_SECRET }}
+          VAULT_MASTER_KEY: ${{ secrets.VAULT_MASTER_KEY }}
         run: |
           if [ -n "$FIREBASE_SERVICE_ACCOUNT" ]; then
-            printf '%s' "$FIREBASE_SERVICE_ACCOUNT" | npx --yes wrangler@3 secret put FIREBASE_SERVICE_ACCOUNT
+            printf '%s' "$FIREBASE_SERVICE_ACCOUNT" | npx --yes wrangler@4 secret put FIREBASE_SERVICE_ACCOUNT
           else
             echo "::warning::FIREBASE_SERVICE_ACCOUNT secret is not set; ipxtv check-ins will return 503 until set."
           fi
           if [ -n "$FIREBASE_WEB_API_KEY" ]; then
-            printf '%s' "$FIREBASE_WEB_API_KEY" | npx --yes wrangler@3 secret put FIREBASE_WEB_API_KEY
+            printf '%s' "$FIREBASE_WEB_API_KEY" | npx --yes wrangler@4 secret put FIREBASE_WEB_API_KEY
           fi
           if [ -n "$TELEGRAM_BOT_TOKEN" ]; then
-            printf '%s' "$TELEGRAM_BOT_TOKEN" | npx --yes wrangler@3 secret put TELEGRAM_BOT_TOKEN
+            printf '%s' "$TELEGRAM_BOT_TOKEN" | npx --yes wrangler@4 secret put TELEGRAM_BOT_TOKEN
           fi
           if [ -n "$TELEGRAM_CHAT_ID" ]; then
-            printf '%s' "$TELEGRAM_CHAT_ID" | npx --yes wrangler@3 secret put TELEGRAM_CHAT_ID
+            printf '%s' "$TELEGRAM_CHAT_ID" | npx --yes wrangler@4 secret put TELEGRAM_CHAT_ID
           fi
           if [ -n "$TELEGRAM_WEBHOOK_SECRET" ]; then
-            printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | npx --yes wrangler@3 secret put TELEGRAM_WEBHOOK_SECRET
+            printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | npx --yes wrangler@4 secret put TELEGRAM_WEBHOOK_SECRET
           fi
           if [ -n "$TELEGRAM_OIDC_CLIENT_SECRET" ]; then
-            printf '%s' "$TELEGRAM_OIDC_CLIENT_SECRET" | npx --yes wrangler@3 secret put TELEGRAM_OIDC_CLIENT_SECRET
+            printf '%s' "$TELEGRAM_OIDC_CLIENT_SECRET" | npx --yes wrangler@4 secret put TELEGRAM_OIDC_CLIENT_SECRET
+          fi
+          if [ -n "$VAULT_KEYSTORE_SECRET" ]; then
+            printf '%s' "$VAULT_KEYSTORE_SECRET" | npx --yes wrangler@4 secret put VAULT_KEYSTORE_SECRET
+          fi
+          if [ -n "$VAULT_MASTER_KEY" ]; then
+            printf '%s' "$VAULT_MASTER_KEY" | npx --yes wrangler@4 secret put VAULT_MASTER_KEY
           fi
 
       - name: 🤖 Register Telegram Bot Webhook & Menu Commands
@@ -252,9 +271,9 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
         run: |
-          npx --yes wrangler@3 deploy
+          npx --yes wrangler@4 deploy
           if [ -n "$FIREBASE_WEB_API_KEY" ]; then
-            printf '%s' "$FIREBASE_WEB_API_KEY" | npx --yes wrangler@3 secret put FIREBASE_WEB_API_KEY
+            printf '%s' "$FIREBASE_WEB_API_KEY" | npx --yes wrangler@4 secret put FIREBASE_WEB_API_KEY
           fi
 
       - name: 🧹 Clean staged admin config
@@ -313,9 +332,9 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
         run: |
-          npx --yes wrangler@3 deploy
+          npx --yes wrangler@4 deploy
           if [ -n "$FIREBASE_WEB_API_KEY" ]; then
-            printf '%s' "$FIREBASE_WEB_API_KEY" | npx --yes wrangler@3 secret put FIREBASE_WEB_API_KEY
+            printf '%s' "$FIREBASE_WEB_API_KEY" | npx --yes wrangler@4 secret put FIREBASE_WEB_API_KEY
           fi
 
       - name: 🧹 Clean staged web config
@@ -369,10 +388,40 @@ jobs:
           fi
 
       - name: 📄 Deploy Homepage to Cloudflare Pages (axtv.pages.dev)
+        id: pages_deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@3 pages deploy public --project-name=axtv --branch=main --commit-dirty=true
+        run: |
+          set +e
+          OUT=$(npx --yes wrangler@4 pages deploy public --project-name=axtv --branch=main --commit-dirty=true 2>&1)
+          STATUS=$?
+          set -e
+          printf '%s\n' "$OUT"
+          if [ "$STATUS" -ne 0 ] && printf '%s' "$OUT" | grep -qE '8000007|Project not found'; then
+            echo "ℹ️ Pages project 'axtv' not found — creating automatically..."
+            set +e
+            CREATE_OUT=$(npx --yes wrangler@4 pages project create axtv --production-branch=main 2>&1)
+            CREATE_STATUS=$?
+            set -e
+            printf '%s\n' "$CREATE_OUT"
+            if [ "$CREATE_STATUS" -eq 0 ]; then
+              set +e
+              OUT=$(npx --yes wrangler@4 pages deploy public --project-name=axtv --branch=main --commit-dirty=true 2>&1)
+              STATUS=$?
+              set -e
+              printf '%s\n' "$OUT"
+            fi
+          fi
+          if [ "$STATUS" -ne 0 ]; then
+            if printf '%s' "$OUT" | grep -qE 'Authentication error|code: 10000|10000'; then
+              echo "::warning::CLOUDFLARE_API_TOKEN lacks 'Account → Cloudflare Pages → Edit' permission (code 10000). Skipping optional axtv.pages.dev mirror; primary portal axtv.xup.workers.dev deploys via WEB MATRIX."
+              echo "note=Skipped (add Cloudflare Pages:Edit permission to CLOUDFLARE_API_TOKEN)" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            exit "$STATUS"
+          fi
+          echo "note=Deployed cleanly to axtv.pages.dev" >> "$GITHUB_OUTPUT"
 
       - name: 🧹 Clean staged Pages config
         if: ${{ always() }}
@@ -386,7 +435,8 @@ jobs:
             --mode=job-card \
             --job=pages \
             --status="${{ job.status }}" \
-            --started="${{ steps.timer.outputs.started }}"
+            --started="${{ steps.timer.outputs.started }}" \
+            --extra="${{ steps.pages_deploy.outputs.note }}"
 
   live_monitor:
     name: 📡 06 // LIVE TELEMETRY • Progress & ETA
