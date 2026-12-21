@@ -26,12 +26,16 @@ import {
 } from './vaultCrypto.js';
 import {
   VAULT_CATEGORIES,
+  VAULT_TOPIC_DEFAULTS,
   DEFAULT_VAULT_SETTINGS,
   normalizeVaultCategory,
   isBotHealthy,
+  selectNextBot,
   resolveDestinationTarget,
   resolveAllTargets,
   verifyBotToken,
+  getTelegramChatInfo,
+  createTelegramForumTopic,
   uploadDocumentChunk,
   uploadChunkWithFailover,
   downloadDocumentChunk,
@@ -1526,6 +1530,190 @@ export async function handleVaultRoute({
       detail: 'Removed archive supergroup/channel from destination pool.'
     }).catch(() => {});
     return jsonResponse({ ok: true, removedDestId: destId }, 200, corsHeaders);
+  }
+
+  // POST /admin/vault/destinations/auto-topics (Owner only — auto-create missing Telegram Forum Topics)
+  if (request.method === 'POST' && route === '/admin/vault/destinations/auto-topics') {
+    const denied = requireRole('owner');
+    if (denied) return denied;
+    const destId = String(body.destId || body.id || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+    const destSnap = destId ? await safeSettled(fs.getDocument(`vaultDestinations/${destId}`), null) : null;
+    const existingDest = destSnap && destSnap.exists ? (destSnap.data() || {}) : null;
+
+    const chatId = String(body.chatId || (existingDest && existingDest.chatId) || '').trim();
+    if (!/^-?\d{5,20}$/.test(chatId)) {
+      return jsonResponse({ ok: false, error: 'Valid numeric Supergroup chat_id required (e.g. -1001234567890).' }, 400, corsHeaders);
+    }
+
+    const bots = await resolveRuntimeBots(fs, env);
+    const healthyBots = bots.filter((b) => isBotHealthy(b));
+    if (healthyBots.length === 0) {
+      return jsonResponse({ ok: false, error: 'No healthy Telegram bots available in pool to create topics.' }, 400, corsHeaders);
+    }
+
+    // Build merged thread map (existing Firestore threads overridden by any manual modal inputs passed)
+    const mergedThreads = {};
+    const savedThreads = (existingDest && existingDest.threads) || {};
+    const incomingThreads = body.existingThreads && typeof body.existingThreads === 'object' ? body.existingThreads : {};
+    for (const cat of VAULT_CATEGORIES) {
+      const fromIn = incomingThreads[cat];
+      const fromSaved = savedThreads[cat];
+      const raw = (fromIn !== undefined && fromIn !== null && String(fromIn).trim() !== '') ? fromIn : fromSaved;
+      if (raw !== undefined && raw !== null && String(raw).trim() !== '') {
+        const n = Math.floor(Number(raw));
+        if (Number.isFinite(n) && n > 0) mergedThreads[cat] = n;
+      }
+    }
+
+    const requestedCats = Array.isArray(body.categories) && body.categories.length > 0
+      ? body.categories.map((c) => normalizeVaultCategory(c)).filter(Boolean)
+      : [...VAULT_CATEGORIES];
+    const targetCats = [...new Set(requestedCats)];
+    if (targetCats.length === 0) {
+      return jsonResponse({ ok: false, error: 'No valid topic categories requested.' }, 400, corsHeaders);
+    }
+
+    const overwriteExisting = Boolean(body.overwriteExisting);
+    const topicNamesIn = body.topicNames && typeof body.topicNames === 'object' ? body.topicNames : {};
+
+    // Check forum capability via getChat (failover across healthy bots if a bot isn't a member)
+    let chatInfo = null;
+    const chatProbeExcluded = [];
+    while (chatProbeExcluded.length < healthyBots.length) {
+      const b = selectNextBot(healthyBots, { excludeBotIds: chatProbeExcluded });
+      if (!b) break;
+      chatProbeExcluded.push(b.id);
+      const info = await getTelegramChatInfo({ token: b.token, chatId });
+      chatInfo = { ...info, botId: b.id, botUsername: b.username || '' };
+      if (info.ok) break;
+    }
+    if (chatInfo && chatInfo.ok && !chatInfo.isForum) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: `Group "${chatInfo.title || chatId}" does not have Forum Topics enabled. Turn ON "Topics" in Telegram Group Info → Edit → Topics, or enter manual Topic IDs instead.`,
+          chatTitle: chatInfo.title || '',
+          isForum: false
+        },
+        400,
+        corsHeaders
+      );
+    }
+
+    const created = {};
+    const skipped = [];
+    const errors = [];
+    let botUsed = (chatInfo && (chatInfo.botUsername || chatInfo.botId)) || '';
+
+    for (let i = 0; i < targetCats.length; i++) {
+      const cat = targetCats[i];
+      if (!overwriteExisting && Number(mergedThreads[cat] || 0) > 0) {
+        skipped.push(cat);
+        continue;
+      }
+      if (Object.keys(created).length > 0) {
+        await sleepMs(250);
+      }
+
+      const def = VAULT_TOPIC_DEFAULTS[cat] || { name: `ADMxTV ${cat}`, iconColor: 7322096 };
+      const topicName = String(topicNamesIn[cat] || def.name || cat).trim().slice(0, 128) || def.name;
+
+      const excludedBots = [];
+      let topicRes = null;
+      while (excludedBots.length < healthyBots.length) {
+        const b = selectNextBot(healthyBots, { excludeBotIds: excludedBots });
+        if (!b) break;
+        excludedBots.push(b.id);
+        const attempt = await createTelegramForumTopic({
+          token: b.token,
+          chatId,
+          name: topicName,
+          iconColor: def.iconColor
+        });
+        topicRes = { ...attempt, botId: b.id, botUsername: b.username || '' };
+        if (attempt.ok && attempt.threadId > 0) {
+          b.dailyRequests = Number(b.dailyRequests || 0) + 1;
+          b.lastUsedMs = Date.now();
+          botUsed = b.username || b.id;
+          if (b.source === 'vault') {
+            await safeSettled(
+              fs.updateDocument(`vaultBots/${b.id}`, {
+                dailyDay: todayKey(),
+                dailyRequests: b.dailyRequests,
+                lastUsedMs: b.lastUsedMs
+              }),
+              null
+            );
+          }
+          break;
+        }
+        if (attempt.cooldown && b.source === 'vault') {
+          await safeSettled(
+            fs.updateDocument(`vaultBots/${b.id}`, {
+              cooldownUntilMs: attempt.cooldown.cooldownUntilMs,
+              cooldownReason: attempt.cooldown.reason,
+              lastError: String(attempt.error || '').slice(0, 140)
+            }),
+            null
+          );
+        }
+      }
+
+      if (topicRes && topicRes.ok && topicRes.threadId > 0) {
+        mergedThreads[cat] = topicRes.threadId;
+        created[cat] = {
+          threadId: topicRes.threadId,
+          name: topicRes.name || topicName,
+          iconColor: topicRes.iconColor
+        };
+      } else {
+        const errMsg = (topicRes && topicRes.error) || 'Failed to create topic.';
+        errors.push({ category: cat, error: errMsg });
+        if (/not enough rights|CHAT_ADMIN_REQUIRED|manage topics|not a forum|chat not found/i.test(errMsg)) {
+          break;
+        }
+      }
+    }
+
+    const createdCount = Object.keys(created).length;
+    let persisted = false;
+    if (existingDest && destId && createdCount > 0) {
+      await fs.updateDocument(`vaultDestinations/${destId}`, {
+        threads: mergedThreads,
+        updatedBy: decoded.email || uid,
+        updatedAtMs: Date.now()
+      });
+      persisted = true;
+    }
+
+    if (createdCount > 0) {
+      await writeAuditLog(fs, {
+        actorUid: uid,
+        actorEmail: decoded.email || '',
+        action: 'vault_topics_auto_created',
+        targetUid: destId || chatId,
+        detail: `chatId=${chatId}, created=${createdCount}, skipped=${skipped.length}, persisted=${persisted}`
+      }).catch(() => {});
+    }
+
+    const ok = createdCount > 0 || errors.length === 0;
+    return jsonResponse(
+      {
+        ok,
+        chatId,
+        destId: existingDest ? destId : '',
+        chatTitle: (chatInfo && chatInfo.title) || '',
+        botUsed,
+        created,
+        skipped,
+        errors,
+        error: !ok && errors[0] ? errors[0].error : '',
+        threads: mergedThreads,
+        persisted
+      },
+      ok ? 200 : 400,
+      corsHeaders
+    );
   }
 
   // POST /admin/vault/destinations/test (Role >= admin)

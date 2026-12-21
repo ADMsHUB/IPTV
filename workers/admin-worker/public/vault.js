@@ -352,8 +352,11 @@ function renderVault() {
           const statusBadge = dest.enabled !== false
             ? '<span class="state">Active</span>'
             : '<span class="state muted">Disabled</span>';
+          const topicKeys = ['configs', 'logs', 'status', 'firestore', 'users_rewards', 'custom_files', 'manifests'];
+          const missingTopics = topicKeys.filter((k) => !(Number(threads[k] || 0) > 0)).length;
           const actions = isOwner
-            ? `<button type="button" class="btn sm" data-vdest-test="${esc(dest.id)}">Test</button>
+            ? `${missingTopics > 0 ? `<button type="button" class="btn sm tg" data-vdest-autotopics="${esc(dest.id)}" title="Auto-create ${missingTopics} missing Telegram forum topic(s)">⚡ Auto Topics (${missingTopics})</button>` : ''}
+               <button type="button" class="btn sm" data-vdest-test="${esc(dest.id)}">Test</button>
                <button type="button" class="btn sm" data-vdest-edit="${esc(dest.id)}">Edit</button>
                ${dest.source !== 'worker_secret' ? `<button type="button" class="btn sm danger" data-vdest-del="${esc(dest.id)}">✕</button>` : ''}`
             : `<button type="button" class="btn sm" data-vdest-test="${esc(dest.id)}">Test</button>`;
@@ -606,8 +609,52 @@ function openAddBotModal() {
   }
 }
 
+const TOPIC_FIELDS = [
+  { cat: 'configs', label: 'configs', inputId: 'mThConfigs', nameId: 'mTnConfigs', defaultName: '⚙️ Configs & Keys', placeholder: 'e.g. 2' },
+  { cat: 'logs', label: 'logs', inputId: 'mThLogs', nameId: 'mTnLogs', defaultName: '📜 Logs & Audit', placeholder: 'e.g. 4' },
+  { cat: 'status', label: 'status', inputId: 'mThStatus', nameId: 'mTnStatus', defaultName: '📡 Status Snapshots', placeholder: 'e.g. 6' },
+  { cat: 'firestore', label: 'firestore', inputId: 'mThFirestore', nameId: 'mTnFirestore', defaultName: '🗄️ Firestore Backups', placeholder: 'e.g. 8' },
+  { cat: 'users_rewards', label: 'users_rewards', inputId: 'mThUsers', nameId: 'mTnUsers', defaultName: '🎁 Users & Rewards', placeholder: 'e.g. 10' },
+  { cat: 'custom_files', label: 'custom_files', inputId: 'mThCustom', nameId: 'mTnCustom', defaultName: '📦 Custom Files', placeholder: 'e.g. 12' },
+  { cat: 'manifests', label: 'manifests', inputId: 'mThManifests', nameId: 'mTnManifests', defaultName: '🧾 Vault Manifests', placeholder: 'e.g. 14' }
+];
+
+function collectModalThreads() {
+  const out = {};
+  for (const f of TOPIC_FIELDS) {
+    out[f.cat] = $(f.inputId)?.value ?? '';
+  }
+  return out;
+}
+
+function collectModalTopicNames() {
+  const out = {};
+  for (const f of TOPIC_FIELDS) {
+    const v = String($(f.nameId)?.value || '').trim();
+    if (v) out[f.cat] = v;
+  }
+  return out;
+}
+
 function openDestinationModal(existing = null) {
   const t = existing?.threads || {};
+  const topicInputsHtml = TOPIC_FIELDS.map((f) => `
+    <div class="field">
+      <label for="${f.inputId}">Topic ID: ${f.label}</label>
+      <div style="display:flex;gap:6px;align-items:center">
+        <input id="${f.inputId}" type="number" min="0" value="${esc(t[f.cat] ?? '')}" placeholder="${f.placeholder}" style="flex:1;min-width:0">
+        <button type="button" class="btn sm" data-auto-topic-cat="${f.cat}" title="Auto-create '${esc(f.defaultName)}' topic in Telegram &amp; fill ID">⚡ Auto</button>
+      </div>
+    </div>
+  `).join('');
+
+  const topicNamesHtml = TOPIC_FIELDS.map((f) => `
+    <div class="field">
+      <label for="${f.nameId}">Topic Name: ${f.label}</label>
+      <input id="${f.nameId}" type="text" maxlength="64" value="${esc(f.defaultName)}" placeholder="${esc(f.defaultName)}">
+    </div>
+  `).join('');
+
   vs.openModal(
     existing ? `Edit Destination · ${existing.label || existing.id}` : 'Add Archive Supergroup / Channel',
     `<form id="vDestModalForm" style="display:flex;flex-direction:column;gap:10px">
@@ -621,26 +668,131 @@ function openDestinationModal(existing = null) {
         </div>
         <div class="field"><label for="mDestChatId">Supergroup / Channel chat_id</label><input id="mDestChatId" required value="${esc(existing?.chatId || '')}" placeholder="-1001234567890"></div>
         <div class="field"><label for="mDestBackupChatId">Failover chat_id (optional)</label><input id="mDestBackupChatId" value="${esc(existing?.backupChatId || '')}" placeholder="-1009876543210"></div>
-        <div class="field"><label for="mThConfigs">Topic ID: configs</label><input id="mThConfigs" type="number" min="0" value="${esc(t.configs ?? '')}" placeholder="e.g. 2"></div>
-        <div class="field"><label for="mThLogs">Topic ID: logs</label><input id="mThLogs" type="number" min="0" value="${esc(t.logs ?? '')}" placeholder="e.g. 4"></div>
-        <div class="field"><label for="mThStatus">Topic ID: status</label><input id="mThStatus" type="number" min="0" value="${esc(t.status ?? '')}" placeholder="e.g. 6"></div>
-        <div class="field"><label for="mThFirestore">Topic ID: firestore</label><input id="mThFirestore" type="number" min="0" value="${esc(t.firestore ?? '')}" placeholder="e.g. 8"></div>
-        <div class="field"><label for="mThUsers">Topic ID: users_rewards</label><input id="mThUsers" type="number" min="0" value="${esc(t.users_rewards ?? '')}" placeholder="e.g. 10"></div>
-        <div class="field"><label for="mThCustom">Topic ID: custom_files</label><input id="mThCustom" type="number" min="0" value="${esc(t.custom_files ?? '')}" placeholder="e.g. 12"></div>
-        <div class="field"><label for="mThManifests">Topic ID: manifests</label><input id="mThManifests" type="number" min="0" value="${esc(t.manifests ?? '')}" placeholder="e.g. 14"></div>
+
+        <div style="grid-column:1 / -1;background:#0a1423;border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <div style="font-size:11.5px;color:var(--muted);line-height:1.4;flex:1;min-width:210px">
+            <b style="color:var(--txt)">Forum Topics:</b> Click <b>⚡ Auto-Create</b> to create missing topics via Bot API (requires Group <b>Topics ON</b> + Bot Admin <b>Manage Topics</b>), or type/edit any ID manually below.
+          </div>
+          <button type="button" class="btn sm tg" id="mDestAutoTopicsBtn">⚡ Auto-Create Missing Topics</button>
+        </div>
+
+        ${topicInputsHtml}
+
         <div class="field" style="display:flex;align-items:flex-end">
           <label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input id="mDestEnabled" type="checkbox" ${existing?.enabled !== false ? 'checked' : ''}> Destination Enabled</label>
         </div>
       </div>
+
+      <details style="font-size:11.5px;color:var(--muted)">
+        <summary style="cursor:pointer">Customize Topic Names (used when clicking ⚡ Auto-Create)</summary>
+        <div class="form-grid" style="margin-top:8px">${topicNamesHtml}</div>
+      </details>
+
+      <div id="mDestTopicStatus" style="display:none;font-size:11.5px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:#0a1423"></div>
+
       <div class="modal-actions">
         <button type="button" class="btn" id="mDestCancel">Cancel</button>
         <button type="submit" class="btn primary" id="mDestSubmit">Save Destination</button>
       </div>
     </form>`
   );
+
   if ($('mDestCancel')) $('mDestCancel').onclick = vs.closeModal;
+
+  const setTopicStatus = (msg, ok = true) => {
+    const el = $('mDestTopicStatus');
+    if (!el) return;
+    el.style.display = 'block';
+    el.style.color = ok ? 'var(--green)' : 'var(--red)';
+    el.style.borderColor = ok ? '#42d6a444' : '#ff718544';
+    el.textContent = msg;
+  };
+
+  const runAutoCreate = async (categories = null, overwriteExisting = false, triggerBtn = null) => {
+    const chatId = $('mDestChatId')?.value.trim() || '';
+    if (!/^-?\d{5,20}$/.test(chatId)) {
+      return setTopicStatus('Enter a valid numeric Supergroup chat_id first (e.g. -1001234567890).', false);
+    }
+    const prevLabel = triggerBtn ? triggerBtn.textContent : '';
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.textContent = 'Creating…';
+    }
+    setTopicStatus(
+      categories && categories.length === 1
+        ? `Auto-creating Telegram topic for ${categories[0]}…`
+        : 'Checking Supergroup forum status & auto-creating missing Telegram topics…',
+      true
+    );
+    try {
+      const res = await vs.apiFetch('/admin/vault/destinations/auto-topics', {
+        method: 'POST',
+        body: {
+          destId: existing?.id && existing.source !== 'worker_secret' ? existing.id : '',
+          chatId,
+          categories: categories || undefined,
+          overwriteExisting,
+          existingThreads: collectModalThreads(),
+          topicNames: collectModalTopicNames()
+        }
+      });
+      if (!res.ok || !res.data.ok) {
+        const errMsg = res.data?.error || 'Could not auto-create Telegram topics.';
+        setTopicStatus(errMsg, false);
+        vs.toast(errMsg);
+        return;
+      }
+      const createdMap = res.data.created || {};
+      const allThreads = res.data.threads || {};
+      for (const f of TOPIC_FIELDS) {
+        const inputEl = $(f.inputId);
+        if (inputEl && allThreads[f.cat] > 0) {
+          inputEl.value = String(allThreads[f.cat]);
+          if (createdMap[f.cat]) {
+            inputEl.style.borderColor = 'var(--green)';
+          }
+        }
+      }
+      const createdNames = Object.entries(createdMap).map(([c, info]) => `${c} (#${info.threadId})`);
+      const errCount = Array.isArray(res.data.errors) ? res.data.errors.length : 0;
+      if (createdNames.length > 0) {
+        const saveNote = res.data.persisted
+          ? 'Saved to destination! You can still edit any ID manually.'
+          : 'IDs filled below — edit manually if needed & click Save Destination.';
+        setTopicStatus(
+          `Created ${createdNames.length} topic(s) via @${res.data.botUsed || 'bot'}: ${createdNames.join(', ')}. ${saveNote}`,
+          errCount === 0
+        );
+        if (res.data.persisted) await loadVaultOverview({ silent: true });
+      } else {
+        setTopicStatus('All selected categories already have Topic IDs. Clear or edit an ID manually to regenerate.', true);
+      }
+    } finally {
+      if (triggerBtn) {
+        triggerBtn.disabled = false;
+        triggerBtn.textContent = prevLabel;
+      }
+    }
+  };
+
+  if ($('mDestAutoTopicsBtn')) {
+    $('mDestAutoTopicsBtn').onclick = () => runAutoCreate(null, false, $('mDestAutoTopicsBtn'));
+  }
+
   const form = $('vDestModalForm');
   if (form) {
+    form.querySelectorAll('[data-auto-topic-cat]').forEach((btn) => {
+      btn.onclick = () => {
+        const cat = btn.dataset.autoTopicCat;
+        const fieldDef = TOPIC_FIELDS.find((f) => f.cat === cat);
+        const curVal = Number($(fieldDef?.inputId || '')?.value || 0);
+        if (curVal > 0 && !confirm(`Topic ID for "${cat}" is already #${curVal}. Create a brand-new Telegram topic and replace this ID?`)) {
+          return;
+        }
+        runAutoCreate([cat], curVal > 0, btn);
+      };
+    });
+
     form.onsubmit = async (e) => {
       e.preventDefault();
       const btn = $('mDestSubmit');
@@ -655,15 +807,7 @@ function openDestinationModal(existing = null) {
             backupChatId: $('mDestBackupChatId').value.trim(),
             syncMode: $('mDestMode').value,
             enabled: Boolean($('mDestEnabled').checked),
-            threads: {
-              configs: $('mThConfigs').value,
-              logs: $('mThLogs').value,
-              status: $('mThStatus').value,
-              firestore: $('mThFirestore').value,
-              users_rewards: $('mThUsers').value,
-              custom_files: $('mThCustom').value,
-              manifests: $('mThManifests').value
-            }
+            threads: collectModalThreads()
           }
         });
         if (!res.ok || !res.data.ok) {
@@ -1285,6 +1429,40 @@ function bindVaultEvents() {
       if (btn.dataset.vdestEdit) {
         const d = (vs.data?.destinations || []).find((x) => x.id === btn.dataset.vdestEdit);
         if (d) openDestinationModal(d);
+      } else if (btn.dataset.vdestAutotopics) {
+        const d = (vs.data?.destinations || []).find((x) => x.id === btn.dataset.vdestAutotopics);
+        if (!d) return;
+        const origLabel = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Creating…';
+        try {
+          const r = await vs.apiFetch('/admin/vault/destinations/auto-topics', {
+            method: 'POST',
+            body: {
+              destId: d.source !== 'worker_secret' ? d.id : '',
+              chatId: d.chatId,
+              existingThreads: d.threads || {}
+            }
+          });
+          if (!r.ok || !r.data.ok) {
+            vs.toast(r.data?.error || 'Auto-create topics failed. Check Group Topics ON & Bot Admin rights.');
+            return;
+          }
+          const createdCount = Object.keys(r.data.created || {}).length;
+          vs.toast(
+            createdCount > 0
+              ? `Auto-created ${createdCount} Telegram topic(s) for ${d.label || d.chatId}.`
+              : 'All topics already configured.'
+          );
+          if (!r.data.persisted && createdCount > 0) {
+            openDestinationModal({ ...d, threads: r.data.threads || d.threads });
+          } else {
+            await loadVaultOverview({ silent: true });
+          }
+        } finally {
+          btn.disabled = false;
+          btn.textContent = origLabel;
+        }
       } else if (btn.dataset.vdestTest) {
         btn.disabled = true;
         const r = await vs.apiFetch('/admin/vault/destinations/test', {

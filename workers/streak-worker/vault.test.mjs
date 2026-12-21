@@ -811,4 +811,111 @@ test('Server-side Master Key Init -> Browser Envelope Upload -> Rotate (v1->v2) 
   }
 });
 
+test('POST /admin/vault/destinations/auto-topics checks forum status, auto-creates missing topics, and preserves manual IDs', async () => {
+  const store = new Map();
+  store.set('vaultDestinations/dest_sg1', {
+    label: '@ABsTV Data Group',
+    chatId: '-1005914118929',
+    syncMode: 'primary',
+    enabled: true,
+    threads: { configs: 55 } // manually configured ID should be preserved!
+  });
+
+  const makeSnap = (path) => ({
+    exists: store.has(path),
+    id: path.split('/').pop(),
+    data: () => (store.has(path) ? structuredClone(store.get(path)) : null)
+  });
+  const fs = {
+    getDocument: async (path) => makeSnap(path),
+    setDocument: async (path, doc) => {
+      store.set(path, structuredClone(doc));
+      return { ok: true };
+    },
+    updateDocument: async (path, patch) => {
+      const cur = store.get(path) || {};
+      store.set(path, { ...cur, ...structuredClone(patch) });
+      return { ok: true };
+    },
+    runQuery: async () => []
+  };
+
+  let isForumEnabled = false;
+  let nextThreadId = 100;
+  const createdNames = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes('/getChat')) {
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          result: { id: -1005914118929, type: 'supergroup', title: '@ABsTV Data Group', is_forum: isForumEnabled }
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    if (u.includes('/createForumTopic')) {
+      const parsed = JSON.parse(opts.body);
+      createdNames.push(parsed.name);
+      nextThreadId += 2;
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          result: { message_thread_id: nextThreadId, name: parsed.name, icon_color: parsed.icon_color }
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    return new Response(JSON.stringify({ ok: false, error: `Unexpected ${u}` }), { status: 404 });
+  };
+
+  const env = {
+    TELEGRAM_BOT_TOKEN: '123456:TEST_BOT_TOKEN_ABCDEFGHIJKLMNOPQRSTU',
+    TELEGRAM_BOT_USERNAME: 'ADMxTVBot'
+  };
+  const callAutoTopics = (body) =>
+    handleVaultRoute({
+      route: '/admin/vault/destinations/auto-topics',
+      request: new Request('https://ipxtv.xup.workers.dev/admin/vault/destinations/auto-topics', { method: 'POST' }),
+      body,
+      decoded: { uid: 'owner1', email: 'owner@admxtv.app' },
+      uid: 'owner1',
+      env,
+      fs,
+      corsHeaders: { 'Access-Control-Allow-Origin': '*' },
+      jsonResponse: (d, st = 200) => new Response(JSON.stringify(d), { status: st }),
+      requireRole: () => null,
+      writeAuditLog: async () => {}
+    });
+
+  try {
+    // 1. Fails cleanly with clear message if group doesn't have Forum Topics ON
+    const blocked = await callAutoTopics({ destId: 'dest_sg1', chatId: '-1005914118929' });
+    const blockedJson = await blocked.json();
+    assert.equal(blocked.status, 400);
+    assert.match(blockedJson.error, /Forum Topics/i);
+
+    // 2. Enable Forum Topics -> auto-creates ONLY the 6 missing topics while preserving manual configs=55
+    isForumEnabled = true;
+    const res = await callAutoTopics({
+      destId: 'dest_sg1',
+      chatId: '-1005914118929',
+      topicNames: { logs: 'Custom Logs Topic' }
+    });
+    const json = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(json.ok, true);
+    assert.equal(json.persisted, true);
+    assert.equal(json.threads.configs, 55); // Manual ID preserved!
+    assert.deepEqual(json.skipped, ['configs']);
+    assert.equal(Object.keys(json.created).length, 6);
+    assert.equal(createdNames.includes('Custom Logs Topic'), true);
+    assert.equal(store.get('vaultDestinations/dest_sg1').threads.configs, 55);
+    assert.ok(store.get('vaultDestinations/dest_sg1').threads.manifests > 100);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 

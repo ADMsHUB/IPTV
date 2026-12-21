@@ -16,6 +16,25 @@ export const VAULT_CATEGORIES = [
   'manifests'
 ];
 
+export const VAULT_TOPIC_DEFAULTS = {
+  configs: { name: '⚙️ Configs & Keys', iconColor: 7322096 },
+  logs: { name: '📜 Logs & Audit', iconColor: 16766590 },
+  status: { name: '📡 Status Snapshots', iconColor: 9367192 },
+  firestore: { name: '🗄️ Firestore Backups', iconColor: 13338331 },
+  users_rewards: { name: '🎁 Users & Rewards', iconColor: 16749490 },
+  custom_files: { name: '📦 Custom Files', iconColor: 7322096 },
+  manifests: { name: '🧾 Vault Manifests', iconColor: 16478047 }
+};
+
+export const VALID_TELEGRAM_TOPIC_COLORS = [
+  7322096,
+  16766590,
+  13338331,
+  9367192,
+  16749490,
+  16478047
+];
+
 export const DEFAULT_VAULT_SETTINGS = {
   chunkBytes: 1024 * 1024, // 1 MB compressed default
   compress: true,
@@ -179,6 +198,94 @@ export async function verifyBotToken(token, fetchFn = fetch) {
     };
   } catch (err) {
     return { ok: false, error: err && err.name === 'AbortError' ? 'Telegram getMe timeout.' : 'Network error contacting Telegram.' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function getTelegramChatInfo({ token, chatId, fetchFn = fetch }) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 7000);
+  try {
+    const res = await fetchFn(
+      `https://api.telegram.org/bot${token}/getChat?chat_id=${encodeURIComponent(String(chatId))}`,
+      { method: 'GET', signal: controller.signal }
+    );
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok || !json.result) {
+      return {
+        ok: false,
+        httpStatus: res.status,
+        cooldown: computeCooldownFromResponse(res.status, json),
+        error: String((json && json.description) || `getChat HTTP ${res.status}`).slice(0, 160)
+      };
+    }
+    const r = json.result;
+    return {
+      ok: true,
+      id: String(r.id || chatId),
+      type: String(r.type || ''),
+      title: String(r.title || r.username || ''),
+      isForum: Boolean(r.is_forum)
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      httpStatus: 0,
+      cooldown: null,
+      error: err && err.name === 'AbortError' ? 'Telegram getChat timeout.' : 'Network error inspecting Telegram chat.'
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function createTelegramForumTopic({
+  token,
+  chatId,
+  name,
+  iconColor = 7322096,
+  fetchFn = fetch
+}) {
+  const cleanName = String(name || '').trim().slice(0, 128) || 'ADMxTV Vault';
+  const color = VALID_TELEGRAM_TOPIC_COLORS.includes(Number(iconColor))
+    ? Number(iconColor)
+    : 7322096;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetchFn(`https://api.telegram.org/bot${token}/createForumTopic`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: String(chatId),
+        name: cleanName,
+        icon_color: color
+      }),
+      signal: controller.signal
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok || !json.result || !json.result.message_thread_id) {
+      return {
+        ok: false,
+        httpStatus: res.status,
+        cooldown: computeCooldownFromResponse(res.status, json),
+        error: String((json && json.description) || `createForumTopic HTTP ${res.status}`).slice(0, 180)
+      };
+    }
+    return {
+      ok: true,
+      threadId: Math.floor(Number(json.result.message_thread_id)),
+      name: String(json.result.name || cleanName),
+      iconColor: Number(json.result.icon_color || color)
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      httpStatus: 0,
+      cooldown: null,
+      error: err && err.name === 'AbortError' ? 'createForumTopic timeout.' : 'Network error creating Telegram topic.'
+    };
   } finally {
     clearTimeout(timer);
   }
