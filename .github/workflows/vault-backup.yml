@@ -1,0 +1,58 @@
+# Offloads heavy status & full Firestore encrypted backups from Cloudflare Workers to free GitHub Actions compute.
+name: "🔐 ADMxTV // Encrypted Telegram Vault Backup"
+
+on:
+  schedule:
+    # Daily status & change-log encrypted archive (02:15 UTC)
+    - cron: "15 2 * * *"
+    # Weekly full Firestore encrypted backup (Sunday 03:30 UTC)
+    - cron: "30 3 * * 0"
+  workflow_dispatch:
+    inputs:
+      category:
+        description: "Backup category (status | firestore | both)"
+        required: false
+        default: "both"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "admxtv-vault-backup"
+  cancel-in-progress: false
+
+jobs:
+  vault_backup:
+    name: "🔐 Encrypt, Chunk & Archive to Telegram Vault"
+    runs-on: ubuntu-latest
+    steps:
+      - name: "📥 Checkout repository"
+        uses: actions/checkout@v4
+
+      - name: "🟢 Set up Node.js 20"
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: "🔐 Run encrypted Telegram Vault archive"
+        env:
+          BACKUP_CATEGORY: ${{ github.event.inputs.category || (github.event.schedule == '30 3 * * 0' && 'firestore' || 'status') }}
+          VAULT_PASSPHRASE: ${{ secrets.VAULT_PASSPHRASE }}
+          TELEGRAM_BOT_TOKENS: ${{ secrets.TELEGRAM_BOT_TOKENS }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_ARCHIVE_CHAT_ID: ${{ secrets.TELEGRAM_ARCHIVE_CHAT_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_BACKUP_CHAT_ID: ${{ secrets.TELEGRAM_BACKUP_CHAT_ID }}
+          TELEGRAM_TOPIC_MAP_JSON: ${{ secrets.TELEGRAM_TOPIC_MAP_JSON }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$VAULT_PASSPHRASE" ]; then
+            echo "VAULT_PASSPHRASE secret not configured yet — skipping encrypted backup cleanly."
+            exit 0
+          fi
+          if [ "$BACKUP_CATEGORY" = "status" ] || [ "$BACKUP_CATEGORY" = "both" ]; then
+            node scripts/vault-cli.mjs backup-status
+          fi
+          if [ "$BACKUP_CATEGORY" = "firestore" ] || [ "$BACKUP_CATEGORY" = "both" ]; then
+            node scripts/vault-cli.mjs backup-firestore
+          fi

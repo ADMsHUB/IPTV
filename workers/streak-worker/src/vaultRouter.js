@@ -1,0 +1,355 @@
+/**
+ * Multi-bot Telegram Vault Router with strict anti-flood throttling,
+ * least-used healthy bot rotation, persistent HTTP 429 retry_after cooldowns,
+ * supergroup forum topic routing, and automatic failover.
+ *
+ * Strictly uses Telegram Bot API over HTTPS (safe on Cloudflare Workers — zero Durable Objects).
+ */
+
+export const VAULT_CATEGORIES = [
+  'configs',
+  'logs',
+  'status',
+  'firestore',
+  'users_rewards',
+  'custom_files',
+  'manifests'
+];
+
+export const DEFAULT_VAULT_SETTINGS = {
+  chunkBytes: 1024 * 1024, // 1 MB compressed default
+  compress: true,
+  maxUploadsPerMinPerGroup: 12, // Safe ceiling under Telegram's ~20 msg/min group limit
+  maxReqPerMinPerBot: 20,
+  minDelayBetweenUploadsMs: 1100, // >= 1.1s pacing per bot/group
+  autoPruneVerifiedLogs: false,
+  logRetentionDays: 30,
+  defaultChatId: '',
+  backupChatId: ''
+};
+
+export function normalizeVaultCategory(raw) {
+  const c = String(raw || '').trim().toLowerCase();
+  return VAULT_CATEGORIES.includes(c) ? c : '';
+}
+
+export function isBotHealthy(bot, nowMs = Date.now()) {
+  if (!bot || bot.enabled === false) return false;
+  const cd = Number(bot.cooldownUntilMs || 0);
+  if (Number.isFinite(cd) && cd > nowMs) return false;
+  return Boolean(bot.token);
+}
+
+/**
+ * Selects the optimal healthy bot (primary preferred over backup unless primaries are cooling down,
+ * then lowest recent request count, then oldest lastUsedMs).
+ */
+export function selectNextBot(bots, { nowMs = Date.now(), excludeBotIds = [] } = {}) {
+  const excluded = new Set(excludeBotIds || []);
+  const eligible = (Array.isArray(bots) ? bots : []).filter(
+    (b) => isBotHealthy(b, nowMs) && !excluded.has(b.id)
+  );
+  if (eligible.length === 0) return null;
+
+  eligible.sort((a, b) => {
+    const tierA = a.role === 'backup' ? 1 : 0;
+    const tierB = b.role === 'backup' ? 1 : 0;
+    if (tierA !== tierB) return tierA - tierB;
+    const countA = Number(a.dailyRequests || 0);
+    const countB = Number(b.dailyRequests || 0);
+    if (countA !== countB) return countA - countB;
+    return Number(a.lastUsedMs || 0) - Number(b.lastUsedMs || 0);
+  });
+  return eligible[0];
+}
+
+export function computeCooldownFromResponse(httpStatus, jsonBody, nowMs = Date.now()) {
+  if (httpStatus === 429 || (jsonBody && jsonBody.error_code === 429)) {
+    const retryAfterSec = Math.max(
+      5,
+      Math.min(3600, Number(jsonBody && jsonBody.parameters && jsonBody.parameters.retry_after) || 30)
+    );
+    return {
+      cooldownUntilMs: nowMs + retryAfterSec * 1000 + 2000, // +2s safety margin
+      retryAfterSec,
+      reason: `http_429_retry_${retryAfterSec}s`
+    };
+  }
+  if (httpStatus === 401 || httpStatus === 404) {
+    return {
+      cooldownUntilMs: nowMs + 6 * 3600 * 1000, // Pause misconfigured/revoked token 6h
+      retryAfterSec: 21600,
+      reason: `http_${httpStatus}_auth_pause`
+    };
+  }
+  return null;
+}
+
+function toTargetObj(dest, cat) {
+  const rawThread = dest.threads ? dest.threads[cat] : null;
+  const threadId = rawThread !== null && rawThread !== undefined && rawThread !== ''
+    ? Math.floor(Number(rawThread))
+    : 0;
+  return {
+    destId: dest.id || 'default',
+    label: dest.label || 'Archive Channel',
+    syncMode: dest.syncMode === 'mirror' ? 'mirror' : 'primary',
+    chatId: String(dest.chatId).trim(),
+    backupChatId: String(dest.backupChatId || '').trim(),
+    threadId: Number.isFinite(threadId) && threadId > 0 ? threadId : 0
+  };
+}
+
+export function resolveDestinationTarget(destinations, category) {
+  const cat = normalizeVaultCategory(category) || 'logs';
+  const list = Array.isArray(destinations) ? destinations : [];
+  const enabledList = list.filter((d) => d && d.enabled !== false && d.chatId);
+  const primary =
+    enabledList.find((d) => d.syncMode !== 'mirror' && d.threads && d.threads[cat] !== undefined && d.threads[cat] !== null && String(d.threads[cat]) !== '') ||
+    enabledList.find((d) => d.threads && d.threads[cat] !== undefined && d.threads[cat] !== null && String(d.threads[cat]) !== '') ||
+    enabledList.find((d) => d.syncMode !== 'mirror') ||
+    enabledList[0];
+  return primary ? toTargetObj(primary, cat) : null;
+}
+
+/**
+ * Resolves either the single primary target OR all active destinations (primary + mirrors)
+ * when multi-channel fan-out sync is requested.
+ */
+export function resolveAllTargets(destinations, category, { syncAll = false } = {}) {
+  const cat = normalizeVaultCategory(category) || 'logs';
+  const list = (Array.isArray(destinations) ? destinations : []).filter(
+    (d) => d && d.enabled !== false && d.chatId
+  );
+  if (list.length === 0) return [];
+  const primary = resolveDestinationTarget(list, cat);
+  if (!syncAll) {
+    const mirrors = list.filter((d) => d.syncMode === 'mirror').map((d) => toTargetObj(d, cat));
+    const combined = primary ? [primary, ...mirrors] : mirrors;
+    const seen = new Set();
+    return combined.filter((t) => {
+      const k = `${t.chatId}:${t.threadId}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }
+  const seen = new Set();
+  const out = [];
+  for (const d of list) {
+    const t = toTargetObj(d, cat);
+    const k = `${t.chatId}:${t.threadId}`;
+    if (!seen.has(k)) {
+      seen.add(k);
+      out.push(t);
+    }
+  }
+  return out;
+}
+
+export function sleepMs(ms) {
+  const d = Math.max(0, Math.min(10000, Math.floor(Number(ms) || 0)));
+  if (d <= 0) return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, d));
+}
+
+export async function verifyBotToken(token, fetchFn = fetch) {
+  const t = String(token || '').trim();
+  if (!/^\d{5,}:[A-Za-z0-9_-]{20,}$/.test(t)) {
+    return { ok: false, error: 'Invalid Telegram Bot token format.' };
+  }
+  const started = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 7000);
+  try {
+    const res = await fetchFn(`https://api.telegram.org/bot${t}/getMe`, {
+      method: 'GET',
+      signal: controller.signal
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok || !json.result) {
+      return { ok: false, httpStatus: res.status, error: String((json && json.description) || `HTTP ${res.status}`).slice(0, 120) };
+    }
+    return {
+      ok: true,
+      latencyMs: Math.max(1, Date.now() - started),
+      botId: String(json.result.id || ''),
+      username: String(json.result.username || ''),
+      firstName: String(json.result.first_name || '')
+    };
+  } catch (err) {
+    return { ok: false, error: err && err.name === 'AbortError' ? 'Telegram getMe timeout.' : 'Network error contacting Telegram.' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function uploadDocumentChunk({
+  token,
+  chatId,
+  threadId = 0,
+  filename,
+  bytes,
+  caption = '',
+  fetchFn = fetch
+}) {
+  const form = new FormData();
+  form.append('chat_id', String(chatId));
+  if (threadId > 0) {
+    form.append('message_thread_id', String(threadId));
+  }
+  if (caption) {
+    form.append('caption', String(caption).slice(0, 1000));
+  }
+  form.append('disable_notification', 'true');
+  const blob = new Blob([bytes], { type: 'application/octet-stream' });
+  form.append('document', blob, String(filename || 'chunk.bin'));
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 25000);
+  try {
+    const res = await fetchFn(`https://api.telegram.org/bot${token}/sendDocument`, {
+      method: 'POST',
+      body: form,
+      signal: controller.signal
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok || !json.result) {
+      const cd = computeCooldownFromResponse(res.status, json);
+      return {
+        ok: false,
+        httpStatus: res.status,
+        cooldown: cd,
+        error: String((json && json.description) || `HTTP ${res.status}`).slice(0, 160)
+      };
+    }
+    const msg = json.result;
+    const doc = msg.document || {};
+    return {
+      ok: true,
+      messageId: Number(msg.message_id || 0),
+      chatId: String((msg.chat && msg.chat.id) || chatId),
+      threadId: Number(msg.message_thread_id || threadId || 0),
+      fileId: String(doc.file_id || ''),
+      fileUniqueId: String(doc.file_unique_id || ''),
+      fileSize: Number(doc.file_size || bytes.length)
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      httpStatus: 0,
+      cooldown: null,
+      error: err && err.name === 'AbortError' ? 'Upload timed out.' : 'Network error during upload.'
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function downloadDocumentChunk({ token, fileId, fetchFn = fetch }) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 25000);
+  try {
+    const metaRes = await fetchFn(`https://api.telegram.org/bot${token}/getFile?file_id=${encodeURIComponent(fileId)}`, {
+      method: 'GET',
+      signal: controller.signal
+    });
+    const metaJson = await metaRes.json().catch(() => ({}));
+    if (!metaRes.ok || !metaJson.ok || !metaJson.result || !metaJson.result.file_path) {
+      return {
+        ok: false,
+        httpStatus: metaRes.status,
+        cooldown: computeCooldownFromResponse(metaRes.status, metaJson),
+        error: String((metaJson && metaJson.description) || `getFile HTTP ${metaRes.status}`).slice(0, 140)
+      };
+    }
+    const fileSize = Number(metaJson.result.file_size || 0);
+    if (fileSize > 20 * 1024 * 1024) {
+      return { ok: false, httpStatus: 413, error: 'File exceeds standard 20 MB Telegram Bot API getFile limit.' };
+    }
+    const fileRes = await fetchFn(`https://api.telegram.org/file/bot${token}/${metaJson.result.file_path}`, {
+      method: 'GET',
+      signal: controller.signal
+    });
+    if (!fileRes.ok) {
+      return { ok: false, httpStatus: fileRes.status, error: `File download HTTP ${fileRes.status}` };
+    }
+    const ab = await fileRes.arrayBuffer();
+    return { ok: true, bytes: new Uint8Array(ab) };
+  } catch (err) {
+    return { ok: false, httpStatus: 0, error: err && err.name === 'AbortError' ? 'Download timed out.' : 'Network error downloading chunk.' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Uploads one chunk with automatic rotation across healthy bots + backup channel failover.
+ */
+export async function uploadChunkWithFailover({
+  bots,
+  target,
+  filename,
+  bytes,
+  caption,
+  onBotStateUpdate,
+  fetchFn = fetch,
+  nowFn = () => Date.now()
+}) {
+  const attemptedBots = [];
+  const chatTargets = [target.chatId];
+  if (target.backupChatId && target.backupChatId !== target.chatId) {
+    chatTargets.push(target.backupChatId);
+  }
+
+  let lastErr = 'No healthy Telegram bots available.';
+  for (const chatId of chatTargets) {
+    const threadId = chatId === target.chatId ? Number(target.threadId || 0) : 0;
+    attemptedBots.length = 0;
+
+    while (attemptedBots.length < bots.length) {
+      const bot = selectNextBot(bots, { nowMs: nowFn(), excludeBotIds: attemptedBots });
+      if (!bot) break;
+      attemptedBots.push(bot.id);
+
+      const res = await uploadDocumentChunk({
+        token: bot.token,
+        chatId,
+        threadId,
+        filename,
+        bytes,
+        caption,
+        fetchFn
+      });
+
+      const ts = nowFn();
+      if (res.ok) {
+        bot.dailyRequests = Number(bot.dailyRequests || 0) + 1;
+        bot.lastUsedMs = ts;
+        bot.lastError = '';
+        if (typeof onBotStateUpdate === 'function') {
+          await onBotStateUpdate(bot, { ok: true, nowMs: ts });
+        }
+        return {
+          ok: true,
+          botId: bot.id,
+          botUsername: bot.username || '',
+          usedBackupChat: chatId !== target.chatId,
+          ...res
+        };
+      }
+
+      lastErr = res.error || 'Upload failed.';
+      bot.lastError = lastErr;
+      if (res.cooldown) {
+        bot.cooldownUntilMs = res.cooldown.cooldownUntilMs;
+        bot.cooldownReason = res.cooldown.reason;
+      }
+      if (typeof onBotStateUpdate === 'function') {
+        await onBotStateUpdate(bot, { ok: false, cooldown: res.cooldown, error: lastErr, nowMs: ts });
+      }
+    }
+  }
+
+  return { ok: false, error: lastErr };
+}

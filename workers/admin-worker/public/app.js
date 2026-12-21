@@ -36,6 +36,10 @@ import {
   onStatusLogsShown,
   syncStatusLogsFromAdminData
 } from './statusLogs.js';
+import {
+  initVault,
+  onVaultShown
+} from './vault.js';
 
 const DEFAULT_API_URL = 'https://ipxtv.xup.workers.dev';
 const ROLE_LEVEL = { analyst: 1, moderator: 2, admin: 3, owner: 4 };
@@ -117,6 +121,7 @@ function showPage(id) {
   $('backdrop').classList.remove('open');
   if (id === 'overview' && state.data) renderActivityChart(state.data.buckets || [], $('chartRange').value);
   if (id === 'statuslogs') onStatusLogsShown();
+  if (id === 'vault') onVaultShown();
 }
 
 function openModal(title, htmlContent) {
@@ -144,19 +149,49 @@ function downloadFile(filename, content, mime) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1500);
 }
 
+function formatAuthError(err, fallback = 'Authentication failed.') {
+  const code = String((err && err.code) || '');
+  if (code === 'auth/unauthorized-domain') {
+    return `Domain "${location.hostname}" is not in Firebase Authorized Domains. Add it in Firebase Auth Settings.`;
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'Popup blocked by browser — redirecting to Google Sign-In…';
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Google Sign-In popup was closed before finishing.';
+  }
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+    return 'Invalid email or password. Try Forgot password? or Continue with Google.';
+  }
+  if (code === 'auth/invalid-api-key') {
+    return 'Firebase Web API Key is invalid or expired on ipstv/ipxtv Worker secrets.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Network error contacting Google Identity / Firebase Auth.';
+  }
+  if (code === 'auth/too-many-requests') {
+    return 'Too many failed attempts. Wait a few minutes or use Google Sign-In.';
+  }
+  return (err && err.message) || fallback;
+}
+
 async function loadFirebaseConfig() {
   const tryFetch = async (url) => {
-    const r = await fetch(url, { cache: 'no-store' });
-    if (!r.ok) return null;
-    const cfg = await r.json().catch(() => null);
-    return cfg && cfg.apiKey ? cfg : null;
+    try {
+      const r = await fetch(url, { cache: 'no-store' });
+      if (!r.ok) return null;
+      const cfg = await r.json().catch(() => null);
+      return cfg && cfg.apiKey ? cfg : null;
+    } catch (_) {
+      return null;
+    }
   };
   return (await tryFetch('./firebase-config.json')) || (await tryFetch(`${DEFAULT_API_URL}/web-config`));
 }
 
-async function apiFetch(path, { method = 'GET', body } = {}) {
+async function apiFetch(path, { method = 'GET', body, forceRefresh = false } = {}) {
   if (!state.user) throw new Error('Not signed in.');
-  const token = await state.user.getIdToken();
+  const token = await state.user.getIdToken(forceRefresh);
   const res = await fetch(`${state.apiUrl}${path}`, {
     method,
     headers: {
@@ -283,7 +318,15 @@ async function runProbes() {
 
 async function loadOverview({ silent = false } = {}) {
   try {
-    const res = await apiFetch('/admin/overview');
+    let res = await apiFetch('/admin/overview');
+    if (res.status === 401 && state.user) {
+      res = await apiFetch('/admin/overview', { forceRefresh: true });
+      if (res.status === 401) {
+        if (state.auth) await signOut(state.auth).catch(() => {});
+        setGateError('Session token was rejected by ipxtv API. Please sign in again.');
+        return false;
+      }
+    }
     if (res.status === 403) {
       $('adminApp').classList.add('hidden');
       $('authGate').classList.remove('hidden');
@@ -307,6 +350,14 @@ async function loadOverview({ silent = false } = {}) {
     return true;
   } catch (err) {
     toast(err.message || 'Failed to reach ipxtv Worker.');
+    if (state.user) {
+      $('adminApp').classList.add('hidden');
+      $('authGate').classList.remove('hidden');
+      $('gateLoginControls').classList.remove('hidden');
+      $('gateDeniedBox').classList.remove('hidden');
+      $('deniedReason').textContent = err.message || 'Failed to reach ipxtv Worker.';
+      $('deniedUid').textContent = `UID: ${state.user.uid} — Retry or Sign Out to switch account.`;
+    }
     setGateError(err.message || 'Failed to reach ipxtv Worker.');
     return false;
   }
@@ -469,9 +520,19 @@ function bindEvents() {
     if (state.auth) await signOut(state.auth).catch(() => {});
     state.data = null;
     state.probes = null;
+    setGateError('');
+    setGateInfo('Signed out cleanly.');
   };
   $('btnSignOut').onclick = doSignOut;
   $('btnDeniedSignOut').onclick = doSignOut;
+  if ($('btnDeniedRetry')) {
+    $('btnDeniedRetry').onclick = async () => {
+      if (!state.user) return;
+      $('btnDeniedRetry').disabled = true;
+      await loadOverview({ silent: false });
+      $('btnDeniedRetry').disabled = false;
+    };
+  }
 
   // Toggles bound to draft configs
   const bindToggle = (id, objKey, field) => {
@@ -686,6 +747,40 @@ function bindEvents() {
   });
 }
 
+function mountTelegramWidgetFallback(botUsername) {
+  const slot = $('tgWidgetSlot');
+  if (!slot || !botUsername) return;
+  slot.innerHTML = '';
+  window.onIpstvTelegramAuth = async (tgUser) => {
+    if (!state.auth) return setGateError('Auth is still initializing. Please try again.');
+    setGateError('');
+    setGateInfo('Verifying Telegram identity…');
+    try {
+      const res = await fetch(`${state.apiUrl}/auth/telegram`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'widget', data: tgUser })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok || !data.customToken) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      await signInWithCustomToken(state.auth, data.customToken);
+    } catch (e) {
+      setGateError(e.message || 'Telegram Widget sign-in failed.');
+    }
+  };
+  const s = document.createElement('script');
+  s.async = true;
+  s.src = 'https://telegram.org/js/telegram-widget.js?22';
+  s.setAttribute('data-telegram-login', botUsername);
+  s.setAttribute('data-size', 'large');
+  s.setAttribute('data-radius', '10');
+  s.setAttribute('data-onauth', 'onIpstvTelegramAuth(user)');
+  s.setAttribute('data-request-access', 'write');
+  slot.appendChild(s);
+}
+
 async function initTelegramOidc() {
   const btn = $('btnTgOidc');
   const hint = $('tgGateHint');
@@ -694,9 +789,16 @@ async function initTelegramOidc() {
     const cfg = await res.json().catch(() => ({}));
     if (!cfg.oidcEnabled || !cfg.oidcClientId || !cfg.oidcAuthEndpoint) {
       btn.disabled = true;
-      hint.textContent = 'Telegram OIDC is not configured on ipxtv Worker yet.';
+      if (cfg.enabled && cfg.botUsername) {
+        btn.classList.add('hidden');
+        mountTelegramWidgetFallback(cfg.botUsername);
+        hint.textContent = 'Signed via official Telegram Login Widget · admins/ role required.';
+      } else {
+        hint.textContent = 'Telegram OIDC is not configured on ipxtv Worker yet.';
+      }
       return;
     }
+    btn.disabled = false;
     btn.onclick = async () => {
       setGateError('');
       btn.disabled = true;
@@ -743,6 +845,7 @@ async function handleOidcCallbackIfPresent() {
   history.replaceState({}, document.title, location.pathname);
   if (err) return setGateError(params.get('error_description') || 'Telegram login cancelled.');
   if (!savedState || savedState !== st || !verifier) return setGateError('Invalid OAuth PKCE state. Please try again.');
+  if (!state.auth) return setGateError('Firebase Auth unavailable for Telegram custom token sign-in.');
   setGateInfo('Verifying Telegram OIDC identity…');
   try {
     const res = await fetch(`${state.apiUrl}/auth/telegram`, {
@@ -761,28 +864,69 @@ async function handleOidcCallbackIfPresent() {
 async function bootstrap() {
   bindEvents();
   initStatusLogs({ toast });
-  const cfg = await loadFirebaseConfig();
+  initVault({
+    apiFetch,
+    getToken: (force = false) => state.user.getIdToken(force),
+    getApiUrl: () => state.apiUrl,
+    toast,
+    openModal,
+    closeModal,
+    roleAtLeast
+  });
+
+  // Immediate guards before async config resolves so early clicks never fail silently
+  $('btnGoogleSignIn').onclick = () => setGateInfo('Connecting to authentication service, please wait a second…');
+  $('emailLoginForm').onsubmit = (e) => {
+    e.preventDefault();
+    setGateInfo('Connecting to authentication service, please wait a second…');
+  };
+
+  let cfg = null;
+  try {
+    cfg = await loadFirebaseConfig();
+  } catch (_) {
+    cfg = null;
+  }
   if (!cfg) {
-    setGateError('Firebase web config unavailable. Ensure FIREBASE_WEB_API_KEY is configured.');
+    setGateError('Firebase web config unavailable. Ensure FIREBASE_WEB_API_KEY is configured on ipstv/ipxtv Workers.');
+    initTelegramOidc().catch(() => {});
     return;
   }
+
   state.apiUrl = cfg.streakApiUrl || DEFAULT_API_URL;
   const app = getApps().length ? getApp() : initializeApp(cfg);
   state.auth = getAuth(app);
   await setPersistence(state.auth, browserLocalPersistence).catch(() => {});
-  getRedirectResult(state.auth).catch((e) => e && e.code !== 'auth/no-current-user' && setGateError(e.message));
+
+  // Handle OIDC return immediately once state.auth exists
+  handleOidcCallbackIfPresent().catch(() => {});
+
+  // Surface any pending Google redirect result before/alongside auth listener
+  getRedirectResult(state.auth).catch((e) => {
+    if (e && e.code !== 'auth/no-current-user') {
+      setGateError(formatAuthError(e, 'Google redirect sign-in failed.'));
+    }
+  });
 
   const googleProvider = new GoogleAuthProvider();
+  googleProvider.setCustomParameters({ prompt: 'select_account' });
   $('btnGoogleSignIn').onclick = async () => {
     setGateError('');
+    setGateInfo('Opening Google Sign-In…');
+    $('btnGoogleSignIn').disabled = true;
     try {
       await signInWithPopup(state.auth, googleProvider);
+      setGateInfo('');
     } catch (e) {
+      setGateInfo('');
       if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') {
-        await signInWithRedirect(state.auth, googleProvider);
-      } else if (e.code !== 'auth/popup-closed-by-user') {
-        setGateError(e.message || 'Google sign-in failed.');
+        setGateInfo(formatAuthError(e));
+        await signInWithRedirect(state.auth, googleProvider).catch((re) => setGateError(formatAuthError(re)));
+      } else {
+        setGateError(formatAuthError(e, 'Google sign-in failed.'));
       }
+    } finally {
+      $('btnGoogleSignIn').disabled = false;
     }
   };
 
@@ -793,7 +937,7 @@ async function bootstrap() {
     try {
       await signInWithEmailAndPassword(state.auth, $('adminEmailInput').value.trim(), $('adminPassInput').value);
     } catch (err) {
-      setGateError(err.message || 'Email sign-in failed.');
+      setGateError(formatAuthError(err, 'Email sign-in failed.'));
     } finally {
       $('btnEmailSignIn').disabled = false;
     }
@@ -806,7 +950,7 @@ async function bootstrap() {
       await sendPasswordResetEmail(state.auth, email);
       setGateInfo('Password reset email sent.');
     } catch (err) {
-      setGateError(err.message || 'Could not send reset email.');
+      setGateError(formatAuthError(err, 'Could not send reset email.'));
     }
   };
 
@@ -824,7 +968,6 @@ async function bootstrap() {
   });
 
   await initTelegramOidc();
-  await handleOidcCallbackIfPresent();
 }
 
 bootstrap();

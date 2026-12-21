@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow,noarchive">
-  <meta name="referrer" content="no-referrer">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="theme-color" content="#080d18">
   <title>IPSTV CORE — ADMxTV Admin</title>
   <link rel="icon" type="image/png" href="https://axtv.xup.workers.dev/assets/icon-512.png">
@@ -60,6 +60,7 @@
 
         <div class="gate-pane" id="gpane-telegram">
           <button type="button" class="btn tg" id="btnTgOidc" style="width:100%;min-height:46px">Continue with Telegram (OIDC PKCE)</button>
+          <div id="tgWidgetSlot" style="display:flex;justify-content:center;margin-top:4px"></div>
           <small id="tgGateHint" style="color:var(--muted);font-size:11px">
             Telegram UID (tg_&lt;id&gt;) must be listed in Firestore admins/ to unlock access.
           </small>
@@ -70,7 +71,10 @@
         <p class="gate-msg err" id="deniedReason">This account does not have admin access.</p>
         <div class="uid-chip" id="deniedUid">UID: —</div>
         <small style="color:var(--muted);font-size:11px">Share this UID with the Owner to request an Admin, Moderator, or Analyst role.</small>
-        <button type="button" class="btn danger" id="btnDeniedSignOut">Sign Out</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn" id="btnDeniedRetry" style="flex:1">Retry Access Check</button>
+          <button type="button" class="btn danger" id="btnDeniedSignOut" style="flex:1">Sign Out</button>
+        </div>
       </div>
     </div>
   </div>
@@ -103,6 +107,7 @@
         <button type="button" data-page="security"><span class="ico">⬡</span>Security Center</button>
         <button type="button" data-page="settings"><span class="ico">⚙</span>Configuration</button>
         <button type="button" data-page="admins"><span class="ico">♧</span>Admin &amp; Roles</button>
+        <button type="button" data-page="vault"><span class="ico">⛨</span>Vault &amp; Quota</button>
       </nav>
 
       <div class="admin-box">
@@ -978,7 +983,7 @@
                   <option value="warning">Warning / Drift</option>
                   <option value="critical">Critical / Down</option>
                 </select>
-                <span class="sl-mono-chip" id="slLogCountdown">Next sweep: 30s</span>
+                <span class="sl-mono-chip" id="slLogCountdown">Next sweep: 60s</span>
               </div>
             </div>
             <div class="sl-cat-pills" id="slLogCatPills" role="tablist" aria-label="Log categories">
@@ -1004,6 +1009,284 @@
             <div class="sl-stream-list" id="slLogList">
               <div class="sl-empty-state">Connecting to CI change log snapshot, GitHub commits, site hash watch &amp; Firestore events…</div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 11. VAULT & QUOTA (Cloudflare Optimization + Encrypted Multi-Bot Telegram Vault) -->
+      <section class="page" id="vault">
+        <div class="heading">
+          <div>
+            <div class="eyebrow">INFRASTRUCTURE / OPTIMIZATION &amp; VAULT</div>
+            <h1>Vault &amp; Quota</h1>
+            <p>Live Cloudflare/Firestore/Telegram quota telemetry, zero-knowledge large-file chunking, multi-bot rotation &amp; notification routing.</p>
+          </div>
+          <div class="heading-actions">
+            <button type="button" class="btn" id="vaultRefreshBtn">↻ Refresh Vault</button>
+            <button type="button" class="btn primary" id="vaultRunBackupBtn" data-role="admin">⛨ System Snapshot</button>
+          </div>
+        </div>
+
+        <div class="grid stats">
+          <div class="card">
+            <div class="stathead">Durable Objects <span class="symbol">0</span></div>
+            <div class="value" id="vaultDoCount">0</div>
+            <div class="meta-line muted" id="vaultDoSub">Edge Cache + Static Asset bypass active</div>
+          </div>
+          <div class="card">
+            <div class="stathead">Telegram Bot Pool <span class="symbol">◉</span></div>
+            <div class="value" id="vaultBotCount">0</div>
+            <div class="meta-line muted" id="vaultBotHealthSub">Loading healthy / cooldown bots…</div>
+          </div>
+          <div class="card">
+            <div class="stathead">Encrypted Archives <span class="symbol">⛨</span></div>
+            <div class="value" id="vaultArchiveCount">0</div>
+            <div class="meta-line muted" id="vaultArchiveBytesSub">0 B encrypted in Telegram</div>
+          </div>
+          <div class="card">
+            <div class="stathead">Vault Security <span class="symbol">✓</span></div>
+            <div class="value" id="vaultKeyStatus" style="font-size:20px">Checking…</div>
+            <div class="meta-line muted" id="vaultKeySub">AES-256-GCM · PBKDF2-SHA256</div>
+          </div>
+        </div>
+
+        <!-- Live Resource & Quota Meters -->
+        <div class="grid two" style="margin-top:14px">
+          <div class="card" id="vaultQuotaCard">
+            <div class="head">
+              <div><h3>Live Quota &amp; Budget Meters</h3><p>Real-time free-tier utilization across Cloudflare Workers, Firestore &amp; Telegram Bot API</p></div>
+              <span class="state" id="vaultOptBadge">FREE TIER OPTIMIZED</span>
+            </div>
+            <div class="quota-meters" id="vaultQuotaMeters">
+              <div class="qmeter">
+                <div class="qmeter-top"><span>Cloudflare Daily Requests (Est.)</span><b id="qmCfReqTxt">0 / 100,000</b></div>
+                <div class="qmeter-track"><div class="qmeter-fill" id="qmCfReqBar" style="width:1%"></div></div>
+              </div>
+              <div class="qmeter">
+                <div class="qmeter-top"><span>Cloudflare Durable Objects &amp; Paid KV</span><b id="qmCfDoTxt">0 DO · 0 Paid KV</b></div>
+                <div class="qmeter-track"><div class="qmeter-fill ok" id="qmCfDoBar" style="width:100%"></div></div>
+              </div>
+              <div class="qmeter">
+                <div class="qmeter-top"><span>Telegram Chunk Headroom (vs 20 MB getFile limit)</span><b id="qmTgChunkTxt">1 MB / 20 MB</b></div>
+                <div class="qmeter-track"><div class="qmeter-fill" id="qmTgChunkBar" style="width:5%"></div></div>
+              </div>
+              <div class="qmeter">
+                <div class="qmeter-top"><span>Multi-Bot Aggregate Throughput</span><b id="qmTgPoolTxt">0 msg/min healthy</b></div>
+                <div class="qmeter-track"><div class="qmeter-fill ok" id="qmTgPoolBar" style="width:0%"></div></div>
+              </div>
+              <div class="qmeter">
+                <div class="qmeter-top"><span>Firestore Daily Quota Guard (Free Spark)</span><b id="qmFsTxt">0 index docs · GitHub offload ready</b></div>
+                <div class="qmeter-track"><div class="qmeter-fill ok" id="qmFsBar" style="width:8%"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="head">
+              <div><h3>Cloudflare &amp; Anti-Limit Safeguards</h3><p>Active budget optimizations across axtv, ipstv, ipxtv &amp; GitHub Actions</p></div>
+              <span class="pill cyan">ZERO DO</span>
+            </div>
+            <div class="services" id="vaultOptChips">
+              <div class="service">Static Asset Worker Bypass <span class="state">ACTIVE</span></div>
+              <div class="service">Edge Cache (caches.default) <span class="state">60s–3600s</span></div>
+              <div class="service">Auto-Purge on Admin Save <span class="state">ENABLED</span></div>
+              <div class="service">Browser Zero-Copy WebCrypto <span class="state">CPU SAVER</span></div>
+              <div class="service">GitHub Actions Full Firestore Offload <span class="state" id="vaultGhState">READY</span></div>
+              <div class="service">Zero Durable Objects / Zero Paid KV <span class="state">VERIFIED</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Browser Large-File Collector & Zero-Knowledge Encryptor -->
+        <div class="card" style="margin-top:14px">
+          <div class="head">
+            <div><h3>Large-File Collector &amp; Zero-Knowledge Browser Encryptor</h3><p>Slice any large file (APK, ZIP, M3U, JSON) in your browser, encrypt each chunk with AES-256-GCM, and stream to Telegram topics</p></div>
+            <span class="pill cyan" id="vCollectorEstimate">No file selected</span>
+          </div>
+          <label class="vault-dropzone" id="vCollectorDrop" for="vCollectorFile">
+            <input id="vCollectorFile" type="file" class="hidden">
+            <div class="vault-drop-ico">⛨</div>
+            <div>
+              <b id="vCollectorFileName">Drop a large file here or click to browse</b>
+              <small id="vCollectorFileMeta">Supports APK, ZIP, M3U8, JSON backups &amp; binary archives. Passphrase never leaves your browser.</small>
+            </div>
+          </label>
+          <div class="form-grid" style="margin-top:12px">
+            <div class="field">
+              <label for="vCollectorCategory">Target Topic Category</label>
+              <select id="vCollectorCategory">
+                <option value="custom_files">Custom Large Files (APK / ZIP / Media)</option>
+                <option value="configs">System Configs Backup</option>
+                <option value="logs">Logs &amp; Audit Export</option>
+                <option value="status">Status &amp; Change-Logs</option>
+                <option value="users_rewards">Users &amp; Rewards Export</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="vCollectorChunkKb">Chunk Size (under Telegram 20 MB ceiling)</label>
+              <select id="vCollectorChunkKb">
+                <option value="512">512 KB (maximum reliability)</option>
+                <option value="1024" selected>1 MB (recommended balance)</option>
+                <option value="2048">2 MB (faster large files)</option>
+                <option value="4096">4 MB (maximum speed)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="vCollectorPass">Zero-Knowledge Passphrase (min 8 chars)</label>
+              <input id="vCollectorPass" type="password" autocomplete="off" placeholder="Secret passphrase required to decrypt later">
+            </div>
+            <div class="field" style="display:flex;flex-direction:column;justify-content:flex-end;gap:8px">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:var(--txt)">
+                <input id="vCollectorCompress" type="checkbox" checked> Gzip compress before encrypt (when beneficial)
+              </label>
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:var(--txt)">
+                <input id="vCollectorSyncAll" type="checkbox"> Sync All Active Supergroups &amp; Channels (fan-out mirror)
+              </label>
+            </div>
+          </div>
+          <div class="qmeter hidden" id="vCollectorProgressWrap" style="margin-top:12px">
+            <div class="qmeter-top"><span id="vCollectorStatus">Preparing chunks…</span><b id="vCollectorPct">0%</b></div>
+            <div class="qmeter-track"><div class="qmeter-fill" id="vCollectorBar" style="width:0%"></div></div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:12px">
+            <button type="button" class="btn danger hidden" id="vCollectorCancelBtn">Abort Upload</button>
+            <button type="button" class="btn primary" id="vCollectorStartBtn" data-role="admin">⛨ Encrypt &amp; Upload Chunks</button>
+          </div>
+        </div>
+
+        <div class="grid two" style="margin-top:14px">
+          <!-- Bot Pool -->
+          <div class="card">
+            <div class="head">
+              <div><h3>Rotating Telegram Bot Pool</h3><p>Auto-rotates least-used healthy bots &amp; handles HTTP 429 cooldowns</p></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button type="button" class="btn sm" id="vaultClearCooldownsBtn" data-role="admin">Reset Cooldowns</button>
+                <button type="button" class="btn sm primary" id="vaultAddBotBtn" data-role="owner">＋ Add Bot</button>
+              </div>
+            </div>
+            <div class="tablewrap">
+              <table>
+                <thead><tr><th>BOT</th><th>ROLE</th><th>HEALTH / COOLDOWN</th><th>TODAY</th><th>ACTION</th></tr></thead>
+                <tbody id="vaultBotsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Operational Notification Channel -->
+          <div class="card">
+            <div class="head">
+              <div><h3>Operational Notification Channel</h3><p>Set live Telegram alert destination, optional forum topic, preferred bot &amp; event triggers</p></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button type="button" class="btn sm" id="vaultNotifTestBtn" data-role="admin">Send Test Alert</button>
+                <button type="button" class="btn sm primary" id="vaultNotifSaveBtn" data-role="owner">Save Alerts</button>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="vNotifChatId">Notification Channel / Group chat_id</label>
+                <input id="vNotifChatId" type="text" placeholder="-1001234567890 (blank = env secret)">
+              </div>
+              <div class="field">
+                <label for="vNotifThreadId">Optional Topic Thread ID</label>
+                <input id="vNotifThreadId" type="number" min="0" placeholder="0 = main channel/chat">
+              </div>
+              <div class="field">
+                <label for="vNotifBotSelect">Dispatch Bot Preference</label>
+                <select id="vNotifBotSelect"><option value="auto">Auto (Default Worker Bot)</option></select>
+              </div>
+              <div class="field" style="display:flex;align-items:flex-end">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:var(--txt)">
+                  <input id="vNotifEnabled" type="checkbox" checked> Enable Operational Telegram Alerts
+                </label>
+              </div>
+            </div>
+            <div class="vault-event-grid">
+              <label><input id="vNotifEvAuth" type="checkbox" checked> Auth &amp; Security</label>
+              <label><input id="vNotifEvConfig" type="checkbox" checked> Config Changes</label>
+              <label><input id="vNotifEvHealth" type="checkbox" checked> System Health</label>
+              <label><input id="vNotifEvVault" type="checkbox" checked> Vault Archives</label>
+              <label><input id="vNotifEvFraud" type="checkbox" checked> Rate-Limit / Fraud</label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Multi-Supergroup & Private Channel Topic Routing -->
+        <div class="card" style="margin-top:14px">
+          <div class="head">
+            <div><h3>Multi-Supergroup &amp; Channel Topic Routing</h3><p>Manage multiple archive supergroups/channels, mirror fan-out sync &amp; per-category forum topic IDs</p></div>
+            <button type="button" class="btn sm primary" id="vaultAddDestBtn" data-role="owner">＋ Add Supergroup / Channel</button>
+          </div>
+          <div class="tablewrap">
+            <table>
+              <thead><tr><th>DESTINATION</th><th>CHAT / FAILOVER ID</th><th>SYNC MODE</th><th>TOPIC THREADS</th><th>STATUS</th><th>ACTION</th></tr></thead>
+              <tbody id="vaultDestinationsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid two" style="margin-top:14px">
+          <!-- Chunk & Rate-Limit Settings -->
+          <div class="card">
+            <div class="head">
+              <div><h3>Chunking, Rate Limits &amp; Safe Prune</h3><p>Prevents Telegram 429 flood bans &amp; keeps chunks well under 20 MB getFile limit</p></div>
+              <button type="button" class="btn sm primary" id="vaultSaveSettingsBtn" data-role="admin">Save Policy</button>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="vChunkKb">Server Default Chunk Size</label>
+                <select id="vChunkKb" class="ib" style="width:100%">
+                  <option value="256">256 KB (ultra-safe small chunks)</option>
+                  <option value="512">512 KB (fast retries)</option>
+                  <option value="1024">1024 KB / 1 MB (Recommended)</option>
+                  <option value="2048">2048 KB / 2 MB</option>
+                  <option value="4096">4096 KB / 4 MB (max Worker cap)</option>
+                </select>
+              </div>
+              <div class="field"><label for="vMaxGroup">Max Uploads / min (Supergroup)</label><input id="vMaxGroup" type="number" min="2" max="18" value="12"></div>
+              <div class="field"><label for="vMaxBot">Max Requests / min (per Bot)</label><input id="vMaxBot" type="number" min="4" max="28" value="20"></div>
+              <div class="field"><label for="vDelayMs">Delay Between Chunks (ms)</label><input id="vDelayMs" type="number" min="500" max="5000" value="1100"></div>
+              <div class="field"><label for="vRetentionDays">Log Retention Before Prune (days)</label><input id="vRetentionDays" type="number" min="7" max="365" value="30"></div>
+              <div class="field" style="display:flex;align-items:flex-end">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+                  <input id="vCompress" type="checkbox" checked> Enable gzip compression
+                </label>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+              <button type="button" class="btn sm danger" id="vaultPruneBtn" data-role="owner">Prune Verified Old Logs</button>
+            </div>
+            <div class="notice info" style="margin-top:10px">Pruning NEVER touches user accounts, streaks, or reward history—only expired sessions and old logs after a verified Telegram Logs archive exists.</div>
+          </div>
+
+          <!-- Optional External CLI App Credentials -->
+          <div class="card">
+            <div class="head">
+              <div><h3>External Backup Tool Credentials</h3><p>Optional Telegram api_id / api_hash stored encrypted for CLI / GitHub Actions only</p></div>
+              <span class="state muted" id="vaultAppCredStatus">Not set</span>
+            </div>
+            <div class="form-grid">
+              <div class="field"><label for="vAppLabel">Account Label</label><input id="vAppLabel" type="text" placeholder="Primary Backup CLI"></div>
+              <div class="field"><label for="vAppApiId">Telegram api_id</label><input id="vAppApiId" type="password" autocomplete="off" placeholder="Numeric ID (encrypted on save)"></div>
+              <div class="field" style="grid-column:1 / -1"><label for="vAppApiHash">Telegram api_hash</label><input id="vAppApiHash" type="password" autocomplete="off" placeholder="Hex secret (encrypted with VAULT_MASTER_KEY)"></div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:8px;flex-wrap:wrap">
+              <span class="meta-line muted" id="vaultAppCredMasked">No credentials stored</span>
+              <button type="button" class="btn sm primary" id="vaultSaveAppCredsBtn" data-role="owner">Encrypt &amp; Save</button>
+            </div>
+            <div class="notice" style="margin-top:10px">Workers never run personal MTProto sessions (protects your account from bans). These encrypted credentials are reserved strictly for your offline/GitHub Actions backup CLI.</div>
+          </div>
+        </div>
+
+        <!-- Encrypted Archive Catalog & Restore -->
+        <div class="card" style="margin-top:14px">
+          <div class="head">
+            <div><h3>Encrypted Archive Catalog</h3><p>Click <b>Decrypt &amp; Restore</b> to download chunks, verify SHA-256 &amp; restore files or JSON snapshots inside your browser</p></div>
+          </div>
+          <div class="tablewrap">
+            <table>
+              <thead><tr><th>ARCHIVE / FILE</th><th>CATEGORY</th><th>PARTS &amp; MIRRORS</th><th>ORIG → ENC</th><th>SHA-256</th><th>CREATED</th><th>ACTION</th></tr></thead>
+              <tbody id="vaultArchivesBody"></tbody>
+            </table>
           </div>
         </div>
       </section>

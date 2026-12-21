@@ -43,7 +43,25 @@ test('serves dynamic /firebase-config.json and reports Zero Trust status via /__
 
   const hRes = await handleAdminRequest(new Request('https://ipstv.xup.workers.dev/__edge-health'), {});
   assert.equal(hRes.status, 200);
+  assert.equal(hRes.headers.get('cross-origin-opener-policy'), 'same-origin-allow-popups');
+  assert.equal(hRes.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
   const h = await hRes.json();
   assert.equal(h.worker, 'ipstv');
   assert.equal(h.zeroTrustEnabled, false);
 });
+
+test('preserves OAuth popup COOP header and X-Frame-Options DENY on static asset responses', async () => {
+  const res = await handleAdminRequest(
+    new Request('https://ipstv.xup.workers.dev/'),
+    {
+      ASSETS: {
+        fetch: async () => new Response('<html></html>', { status: 200, headers: { 'Content-Type': 'text/html' } })
+      }
+    }
+  );
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('x-frame-options'), 'DENY');
+  assert.equal(res.headers.get('cross-origin-opener-policy'), 'same-origin-allow-popups');
+  assert.equal(res.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+});
+

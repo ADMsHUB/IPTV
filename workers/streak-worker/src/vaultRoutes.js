@@ -1,0 +1,1337 @@
+/**
+ * Owner/Admin RBAC API routes for the Zero-Knowledge Encrypted Telegram Vault (/admin/vault/*).
+ * Zero plaintext bot tokens, api_hash, or backup passphrases are ever returned or logged.
+ */
+import {
+  DEFAULT_CHUNK_BYTES,
+  MAX_CHUNK_BYTES,
+  MIN_CHUNK_BYTES,
+  clampChunkSize,
+  packAndEncryptArchive,
+  encryptSecretValue,
+  decryptSecretValue,
+  maskSecret,
+  sha256Hex
+} from './vaultCrypto.js';
+import {
+  VAULT_CATEGORIES,
+  DEFAULT_VAULT_SETTINGS,
+  normalizeVaultCategory,
+  isBotHealthy,
+  resolveDestinationTarget,
+  resolveAllTargets,
+  verifyBotToken,
+  uploadDocumentChunk,
+  uploadChunkWithFailover,
+  downloadDocumentChunk,
+  sleepMs
+} from './vaultRouter.js';
+import { sendTelegramAlert } from './telegram.js';
+import { toUtcDateKey } from './streakLogic.js';
+
+function randomId(prefix) {
+  const b = new Uint8Array(5);
+  crypto.getRandomValues(b);
+  const hex = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  return `${prefix}_${Date.now()}_${hex}`;
+}
+
+function safeSettled(p, fallback) {
+  return Promise.resolve(p).catch(() => fallback);
+}
+
+function todayKey() {
+  return toUtcDateKey(Date.now());
+}
+
+export const DEFAULT_NOTIFICATION_CONFIG = {
+  enabled: true,
+  chatId: '',
+  threadId: 0,
+  preferredBotId: 'auto',
+  events: {
+    auth: true,
+    config: true,
+    health: true,
+    vault: true,
+    fraud: true
+  }
+};
+
+export async function loadVaultSettings(fs) {
+  const snap = await safeSettled(fs.getDocument('vaultConfig/settings'), null);
+  if (!snap || !snap.exists) return { ...DEFAULT_VAULT_SETTINGS };
+  return { ...DEFAULT_VAULT_SETTINGS, ...(snap.data() || {}) };
+}
+
+export async function loadNotificationConfig(fs) {
+  const snap = await safeSettled(fs.getDocument('vaultConfig/notifications'), null);
+  if (!snap || !snap.exists) return { ...DEFAULT_NOTIFICATION_CONFIG, events: { ...DEFAULT_NOTIFICATION_CONFIG.events } };
+  const raw = snap.data() || {};
+  return {
+    ...DEFAULT_NOTIFICATION_CONFIG,
+    ...raw,
+    events: {
+      ...DEFAULT_NOTIFICATION_CONFIG.events,
+      ...(raw.events && typeof raw.events === 'object' ? raw.events : {})
+    }
+  };
+}
+
+/**
+ * Resolves the active Telegram Notification Channel + Bot for operational alerts.
+ * Respects Admin UI configuration first, falling back to Worker secrets.
+ */
+export async function resolveAlertDispatchConfig(fs, env, alertType = 'system', { ignoreEventFilter = false } = {}) {
+  const notifCfg = fs && fs.configured ? await loadNotificationConfig(fs) : { ...DEFAULT_NOTIFICATION_CONFIG };
+  if (!ignoreEventFilter && notifCfg.enabled === false) {
+    return { shouldSend: false, reason: 'notifications_disabled' };
+  }
+  const t = String(alertType || 'system').toLowerCase();
+  const ev = notifCfg.events || {};
+  if (!ignoreEventFilter) {
+    if ((t === 'auth' || t === 'sign_in') && ev.auth === false) return { shouldSend: false, reason: 'event_filtered' };
+    if (t.includes('config') && ev.config === false) return { shouldSend: false, reason: 'event_filtered' };
+    if ((t.includes('health') || t.includes('probe')) && ev.health === false) return { shouldSend: false, reason: 'event_filtered' };
+    if (t.includes('vault') && ev.vault === false) return { shouldSend: false, reason: 'event_filtered' };
+    if ((t.includes('fraud') || t.includes('rate') || t.includes('revoke')) && ev.fraud === false) return { shouldSend: false, reason: 'event_filtered' };
+  }
+
+  let botToken = String((env && env.TELEGRAM_BOT_TOKEN) || '').trim();
+  const pref = String(notifCfg.preferredBotId || 'auto').trim();
+  if (pref && pref !== 'auto' && pref !== 'env_default_bot' && fs && fs.configured) {
+    const bots = await resolveRuntimeBots(fs, env).catch(() => []);
+    const chosen = bots.find((b) => b.id === pref && b.token);
+    if (chosen) botToken = chosen.token;
+  } else if (!botToken && fs && fs.configured) {
+    const bots = await resolveRuntimeBots(fs, env).catch(() => []);
+    if (bots[0] && bots[0].token) botToken = bots[0].token;
+  }
+
+  const chatId = String(notifCfg.chatId || (env && env.TELEGRAM_CHAT_ID) || '').trim();
+  const threadId = Number(notifCfg.threadId || 0);
+  if (!botToken || !chatId) {
+    return { shouldSend: false, reason: 'telegram_not_configured' };
+  }
+  return { shouldSend: true, botToken, chatId, threadId };
+}
+
+export async function loadVaultBotDocs(fs) {
+  const docs = await safeSettled(
+    fs.runQuery({
+      structuredQuery: {
+        from: [{ collectionId: 'vaultBots' }],
+        limit: 30
+      }
+    }),
+    []
+  );
+  return docs.map((d) => {
+    const id = String(d.name || '').split('/').pop();
+    return { id, ...(d.data() || {}) };
+  });
+}
+
+export async function loadVaultDestinations(fs) {
+  const docs = await safeSettled(
+    fs.runQuery({
+      structuredQuery: {
+        from: [{ collectionId: 'vaultDestinations' }],
+        limit: 20
+      }
+    }),
+    []
+  );
+  return docs.map((d) => {
+    const id = String(d.name || '').split('/').pop();
+    return { id, ...(d.data() || {}) };
+  });
+}
+
+export async function loadVaultArchives(fs, limit = 60) {
+  const docs = await safeSettled(
+    fs.runQuery({
+      structuredQuery: {
+        from: [{ collectionId: 'vaultArchives' }],
+        orderBy: [{ field: { fieldPath: 'createdAtMs' }, direction: 'DESCENDING' }],
+        limit
+      }
+    }),
+    []
+  );
+  return docs.map((d) => {
+    const id = String(d.name || '').split('/').pop();
+    return { id, ...(d.data() || {}) };
+  });
+}
+
+export function sanitizeBotForAdminView(botDoc, nowMs = Date.now()) {
+  const cd = Number(botDoc.cooldownUntilMs || 0);
+  const dailyDay = String(botDoc.dailyDay || '');
+  const dailyRequests = dailyDay === todayKey() ? Number(botDoc.dailyRequests || 0) : 0;
+  return {
+    id: botDoc.id,
+    label: String(botDoc.label || botDoc.username || botDoc.id),
+    username: String(botDoc.username || ''),
+    telegramBotId: String(botDoc.telegramBotId || ''),
+    maskedToken: String(botDoc.maskedToken || '••••••'),
+    role: botDoc.role === 'backup' ? 'backup' : 'primary',
+    enabled: botDoc.enabled !== false,
+    source: String(botDoc.source || 'vault'),
+    dailyRequests,
+    lastUsedMs: Number(botDoc.lastUsedMs || 0),
+    cooldownUntilMs: cd > nowMs ? cd : 0,
+    cooldownRemainingSec: cd > nowMs ? Math.ceil((cd - nowMs) / 1000) : 0,
+    cooldownReason: cd > nowMs ? String(botDoc.cooldownReason || '') : '',
+    lastError: String(botDoc.lastError || ''),
+    healthy: botDoc.enabled !== false && cd <= nowMs
+  };
+}
+
+/**
+ * Resolves runtime decrypted bots (stored vaultBots + optional env TELEGRAM_BOT_TOKEN fallback).
+ * Strictly server-side — never returned in API JSON.
+ */
+async function resolveRuntimeBots(fs, env) {
+  const masterKey = String(env.VAULT_MASTER_KEY || '').trim();
+  const docs = await loadVaultBotDocs(fs);
+  const resolved = [];
+  const tKey = todayKey();
+
+  for (const d of docs) {
+    if (d.enabled === false) continue;
+    let token = '';
+    if (d.encryptedToken && masterKey.length >= 16) {
+      try {
+        token = await decryptSecretValue(d.encryptedToken, masterKey);
+      } catch (_) {
+        token = '';
+      }
+    }
+    if (!token) continue;
+    resolved.push({
+      id: d.id,
+      label: d.label || d.username || d.id,
+      username: d.username || '',
+      role: d.role === 'backup' ? 'backup' : 'primary',
+      enabled: true,
+      token,
+      dailyRequests: String(d.dailyDay || '') === tKey ? Number(d.dailyRequests || 0) : 0,
+      lastUsedMs: Number(d.lastUsedMs || 0),
+      cooldownUntilMs: Number(d.cooldownUntilMs || 0),
+      cooldownReason: String(d.cooldownReason || ''),
+      source: 'vault'
+    });
+  }
+
+  // Fallback to default env bot if no vault bot is active yet
+  const envToken = String(env.TELEGRAM_BOT_TOKEN || '').trim();
+  if (envToken && !resolved.some((b) => b.token === envToken)) {
+    resolved.push({
+      id: 'env_default_bot',
+      label: 'Default Worker Bot',
+      username: String(env.TELEGRAM_BOT_USERNAME || '').replace(/^@/, ''),
+      role: resolved.length === 0 ? 'primary' : 'backup',
+      enabled: true,
+      token: envToken,
+      dailyRequests: 0,
+      lastUsedMs: 0,
+      cooldownUntilMs: 0,
+      cooldownReason: '',
+      source: 'worker_secret'
+    });
+  }
+
+  return resolved;
+}
+
+async function resolveRuntimeDestinations(fs, env) {
+  const list = await loadVaultDestinations(fs);
+  if (list.length > 0) return list;
+  const fallbackChat = String(env.TELEGRAM_ARCHIVE_CHAT_ID || env.TELEGRAM_CHAT_ID || '').trim();
+  if (!fallbackChat) return [];
+  return [
+    {
+      id: 'env_default_dest',
+      label: 'Default Notification Channel (env)',
+      chatId: fallbackChat,
+      backupChatId: '',
+      enabled: true,
+      threads: {},
+      source: 'worker_secret'
+    }
+  ];
+}
+
+async function collectBackupPayload(fs, category) {
+  const generatedAt = new Date().toISOString();
+  if (category === 'configs') {
+    const [platform, adsControl, streakRewards, vaultSettings] = await Promise.all([
+      safeSettled(fs.getDocument('systemConfig/platform'), null),
+      safeSettled(fs.getDocument('systemConfig/adsControl'), null),
+      safeSettled(fs.getDocument('systemConfig/streakRewards'), null),
+      safeSettled(fs.getDocument('vaultConfig/settings'), null)
+    ]);
+    return {
+      schema: 'admxtv.vault.configs.v1',
+      generatedAt,
+      platform: platform && platform.exists ? platform.data() : {},
+      adsControl: adsControl && adsControl.exists ? adsControl.data() : {},
+      streakRewards: streakRewards && streakRewards.exists ? streakRewards.data() : {},
+      vaultSettings: vaultSettings && vaultSettings.exists ? vaultSettings.data() : {}
+    };
+  }
+
+  if (category === 'logs') {
+    const [auditDocs, eventDocs, notifDocs] = await Promise.all([
+      safeSettled(fs.runQuery({ structuredQuery: { from: [{ collectionId: 'auditLogs' }], limit: 500 } }), []),
+      safeSettled(fs.runQuery({ structuredQuery: { from: [{ collectionId: 'live_event_logs' }], limit: 1000 } }), []),
+      safeSettled(fs.runQuery({ structuredQuery: { from: [{ collectionId: 'adminNotifications' }], limit: 300 } }), [])
+    ]);
+    return {
+      schema: 'admxtv.vault.logs.v1',
+      generatedAt,
+      counts: {
+        auditLogs: auditDocs.length,
+        liveEventLogs: eventDocs.length,
+        adminNotifications: notifDocs.length
+      },
+      auditLogs: auditDocs.map((d) => ({ id: d.name.split('/').pop(), ...(d.data() || {}) })),
+      liveEventLogs: eventDocs.map((d) => ({ id: d.name.split('/').pop(), ...(d.data() || {}) })),
+      adminNotifications: notifDocs.map((d) => ({ id: d.name.split('/').pop(), ...(d.data() || {}) }))
+    };
+  }
+
+  if (category === 'users_rewards') {
+    const [engDocs, rewardDocs, entDocs, histDocs] = await Promise.all([
+      safeSettled(fs.runQuery({ structuredQuery: { from: [{ collectionId: 'engagement', allDescendants: true }], limit: 500 } }), []),
+      safeSettled(fs.runQuery({ structuredQuery: { from: [{ collectionId: 'rewardHistory', allDescendants: true }], limit: 1000 } }), []),
+      safeSettled(fs.runQuery({ structuredQuery: { from: [{ collectionId: 'entitlements', allDescendants: true }], limit: 500 } }), []),
+      safeSettled(fs.runQuery({ structuredQuery: { from: [{ collectionId: 'streakHistory', allDescendants: true }], limit: 1000 } }), [])
+    ]);
+    return {
+      schema: 'admxtv.vault.users_rewards.v1',
+      generatedAt,
+      counts: {
+        engagement: engDocs.length,
+        rewardHistory: rewardDocs.length,
+        entitlements: entDocs.length,
+        streakHistory: histDocs.length
+      },
+      engagement: engDocs.map((d) => ({ path: d.name, ...(d.data() || {}) })),
+      rewardHistory: rewardDocs.map((d) => ({ path: d.name, ...(d.data() || {}) })),
+      entitlements: entDocs.map((d) => ({ path: d.name, ...(d.data() || {}) })),
+      streakHistory: histDocs.map((d) => ({ path: d.name, ...(d.data() || {}) }))
+    };
+  }
+
+  if (category === 'status') {
+    const [statusRes, streamRes, changeRes] = await Promise.all([
+      safeSettled(fetch('https://axtv.xup.workers.dev/data/status.json').then((r) => (r.ok ? r.json() : null)), null),
+      safeSettled(fetch('https://axtv.xup.workers.dev/data/stream-status.json').then((r) => (r.ok ? r.json() : null)), null),
+      safeSettled(fetch('https://axtv.xup.workers.dev/data/change-logs.json').then((r) => (r.ok ? r.json() : null)), null)
+    ]);
+    return {
+      schema: 'admxtv.vault.status.v1',
+      generatedAt,
+      status: statusRes,
+      streamStatus: streamRes,
+      changeLogs: changeRes
+    };
+  }
+
+  throw new Error('Full Firestore backup runs via GitHub Actions offload or vault-cli.mjs to preserve Worker CPU limits.');
+}
+
+async function triggerGitHubVaultWorkflow(env, category = 'firestore') {
+  const ghToken = String(env.GITHUB_DISPATCH_TOKEN || '').trim();
+  const repo = String(env.GITHUB_REPO || 'ADMsHUB/IPTV').trim();
+  if (!ghToken) {
+    return { dispatched: false, reason: 'github_dispatch_token_unset' };
+  }
+  try {
+    const res = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/vault-backup.yml/dispatches`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${ghToken}`,
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'ADMxTV-IPSTV-Vault',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        ref: String(env.GITHUB_DEFAULT_BRANCH || 'AB'),
+        inputs: { category }
+      })
+    });
+    if (res.status === 204 || res.ok) return { dispatched: true };
+    return { dispatched: false, reason: `github_http_${res.status}` };
+  } catch (_) {
+    return { dispatched: false, reason: 'github_network_error' };
+  }
+}
+
+export async function runEncryptedVaultBackup({ fs, env, category, passphrase, actorLabel = 'admin' }) {
+  const cat = normalizeVaultCategory(category);
+  if (!cat || cat === 'manifests') {
+    return { ok: false, status: 400, error: 'Invalid backup category.' };
+  }
+
+  const effectivePass = String(passphrase || env.VAULT_PASSPHRASE || '').trim();
+  if (effectivePass.length < 8) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Vault passphrase (min 8 chars) required. Provide it for this backup or set VAULT_PASSPHRASE secret.'
+    };
+  }
+
+  if (cat === 'firestore') {
+    const gh = await triggerGitHubVaultWorkflow(env, 'firestore');
+    return {
+      ok: gh.dispatched,
+      status: gh.dispatched ? 202 : 400,
+      offloaded: true,
+      dispatched: gh.dispatched,
+      error: gh.dispatched
+        ? ''
+        : 'Full Firestore backups are offloaded to GitHub Actions (free compute). Set GITHUB_DISPATCH_TOKEN or trigger vault-backup.yml manually.'
+    };
+  }
+
+  const [settings, bots, destinations] = await Promise.all([
+    loadVaultSettings(fs),
+    resolveRuntimeBots(fs, env),
+    resolveRuntimeDestinations(fs, env)
+  ]);
+
+  if (bots.length === 0) {
+    return { ok: false, status: 400, error: 'No active Telegram bots configured in Vault pool.' };
+  }
+  const target = resolveDestinationTarget(destinations, cat);
+  if (!target) {
+    return { ok: false, status: 400, error: 'No Telegram archive supergroup/channel configured yet.' };
+  }
+
+  const payload = await collectBackupPayload(fs, cat);
+  const archiveId = randomId(`va_${cat}`);
+  const packed = await packAndEncryptArchive(payload, {
+    passphrase: effectivePass,
+    archiveId,
+    category: cat,
+    chunkBytes: clampChunkSize(settings.chunkBytes || DEFAULT_CHUNK_BYTES),
+    compress: settings.compress !== false,
+    meta: {
+      category: cat,
+      actorLabel,
+      createdAt: new Date().toISOString(),
+      schema: payload.schema || ''
+    }
+  });
+
+  const persistBotState = async (bot, outcome) => {
+    if (bot.source !== 'vault') return;
+    await safeSettled(
+      fs.updateDocument(`vaultBots/${bot.id}`, {
+        dailyDay: todayKey(),
+        dailyRequests: Number(bot.dailyRequests || 0),
+        lastUsedMs: Number(outcome.nowMs || Date.now()),
+        cooldownUntilMs: outcome.ok ? 0 : Number((outcome.cooldown && outcome.cooldown.cooldownUntilMs) || bot.cooldownUntilMs || 0),
+        cooldownReason: outcome.ok ? '' : String((outcome.cooldown && outcome.cooldown.reason) || ''),
+        lastError: outcome.ok ? '' : String(outcome.error || '').slice(0, 140)
+      }),
+      null
+    );
+  };
+
+  const partPointers = [];
+  for (let i = 0; i < packed.chunks.length; i++) {
+    if (i > 0) await sleepMs(Number(settings.minDelayBetweenUploadsMs || 1100));
+    const chunk = packed.chunks[i];
+    const caption = `🔐 ADMxTV Vault • ${cat.toUpperCase()} • ${archiveId} (${chunk.partIndex}/${chunk.totalParts})`;
+    const up = await uploadChunkWithFailover({
+      bots,
+      target,
+      filename: chunk.filename,
+      bytes: chunk.envelope,
+      caption,
+      onBotStateUpdate: persistBotState
+    });
+    if (!up.ok) {
+      return { ok: false, status: 502, error: `Chunk ${chunk.partIndex}/${chunk.totalParts} upload failed: ${up.error}` };
+    }
+    partPointers.push({
+      partIndex: chunk.partIndex,
+      filename: chunk.filename,
+      botId: up.botId,
+      botUsername: up.botUsername,
+      chatId: up.chatId,
+      threadId: up.threadId,
+      messageId: up.messageId,
+      fileId: up.fileId,
+      sizeBytes: chunk.sizeBytes,
+      chunkSha256: chunk.chunkSha256,
+      usedBackupChat: Boolean(up.usedBackupChat)
+    });
+  }
+
+  const nowMs = Date.now();
+  const manifestObj = {
+    v: 1,
+    archiveId,
+    category: cat,
+    createdAt: new Date(nowMs).toISOString(),
+    createdAtMs: nowMs,
+    compressed: packed.compressed,
+    originalBytes: packed.originalBytes,
+    packedBytes: packed.packedBytes,
+    totalEncryptedBytes: packed.totalEncryptedBytes,
+    originalSha256: packed.originalSha256,
+    packedSha256: packed.packedSha256,
+    totalParts: packed.totalParts,
+    encryptedMeta: packed.encryptedMeta,
+    partPointers,
+    source: actorLabel
+  };
+
+  // Post compact routing manifest (zero plaintext contents) to the Manifest topic thread
+  const manifestTarget = resolveDestinationTarget(destinations, 'manifests') || target;
+  const manifestBytes = new TextEncoder().encode(JSON.stringify(manifestObj, null, 2));
+  const manifestUp = await uploadChunkWithFailover({
+    bots,
+    target: manifestTarget,
+    filename: `manifest_${archiveId}.admvault.json`,
+    bytes: manifestBytes,
+    caption: `🧾 ADMxTV Manifest • ${cat.toUpperCase()} • ${archiveId} • ${packed.totalParts} part(s)`,
+    onBotStateUpdate: persistBotState
+  });
+
+  const archiveRecord = {
+    ...manifestObj,
+    verified: true,
+    manifestMessageId: manifestUp.ok ? manifestUp.messageId : 0,
+    manifestFileId: manifestUp.ok ? manifestUp.fileId : '',
+    manifestChatId: manifestUp.ok ? manifestUp.chatId : '',
+    manifestBotId: manifestUp.ok ? manifestUp.botId : ''
+  };
+
+  await fs.setDocument(`vaultArchives/${archiveId}`, archiveRecord, {
+    serverTimestampFields: ['createdAtTs']
+  });
+
+  return { ok: true, status: 200, archive: archiveRecord };
+}
+
+export async function handleVaultRoute({
+  route,
+  request,
+  body,
+  decoded,
+  uid,
+  env,
+  fs,
+  corsHeaders,
+  jsonResponse,
+  requireRole,
+  writeAuditLog
+}) {
+  const masterKey = String(env.VAULT_MASTER_KEY || '').trim();
+  const masterKeyConfigured = masterKey.length >= 16;
+
+  // GET /admin/vault/overview (Role >= admin)
+  if (request.method === 'GET' && route === '/admin/vault/overview') {
+    const denied = requireRole('admin');
+    if (denied) return denied;
+    const nowMs = Date.now();
+    const [settings, botDocs, destinations, archives, appCredSnap, notificationConfig] = await Promise.all([
+      loadVaultSettings(fs),
+      loadVaultBotDocs(fs),
+      loadVaultDestinations(fs),
+      loadVaultArchives(fs, 60),
+      safeSettled(fs.getDocument('vaultConfig/appCreds'), null),
+      loadNotificationConfig(fs)
+    ]);
+
+    const bots = botDocs.map((d) => sanitizeBotForAdminView(d, nowMs));
+    const hasEnvBot = Boolean(String(env.TELEGRAM_BOT_TOKEN || '').trim());
+    if (hasEnvBot) {
+      bots.push({
+        id: 'env_default_bot',
+        label: 'Default Worker Bot (env)',
+        username: String(env.TELEGRAM_BOT_USERNAME || '').replace(/^@/, ''),
+        telegramBotId: '',
+        maskedToken: maskSecret(env.TELEGRAM_BOT_TOKEN),
+        role: bots.length === 0 ? 'primary' : 'backup',
+        enabled: true,
+        source: 'worker_secret',
+        dailyRequests: 0,
+        lastUsedMs: 0,
+        cooldownUntilMs: 0,
+        cooldownRemainingSec: 0,
+        cooldownReason: '',
+        lastError: '',
+        healthy: true
+      });
+    }
+
+    const healthyBots = bots.filter((b) => b.healthy).length;
+    const coolingBots = bots.filter((b) => b.cooldownRemainingSec > 0).length;
+    const pausedBots = bots.filter((b) => !b.enabled).length;
+    const totalDailyBotReqs = bots.reduce((s, b) => s + Number(b.dailyRequests || 0), 0);
+    const totalArchivedBytes = archives.reduce((s, a) => s + Number(a.totalEncryptedBytes || 0), 0);
+    const chunkBytes = clampChunkSize(settings.chunkBytes || DEFAULT_CHUNK_BYTES);
+    const maxGetFileBytes = 20 * 1024 * 1024;
+    const enabledDestCount = destinations.filter((d) => d.enabled !== false && d.chatId).length;
+    const mirrorDestCount = destinations.filter((d) => d.enabled !== false && d.syncMode === 'mirror').length;
+
+    const appCredsData = appCredSnap && appCredSnap.exists ? appCredSnap.data() || {} : {};
+    return jsonResponse(
+      {
+        ok: true,
+        masterKeyConfigured,
+        passphraseSecretConfigured: String(env.VAULT_PASSPHRASE || '').trim().length >= 8,
+        githubDispatchConfigured: Boolean(String(env.GITHUB_DISPATCH_TOKEN || '').trim()),
+        envNotificationChatConfigured: Boolean(String(env.TELEGRAM_CHAT_ID || '').trim()),
+        optimization: {
+          durableObjectsUsed: 0,
+          paidKvUsed: 0,
+          edgeCacheEnabled: true,
+          selectiveStaticAssetBypass: true,
+          githubActionsOffload: true
+        },
+        quota: {
+          cloudflare: {
+            durableObjectsUsed: 0,
+            paidKvUsed: 0,
+            freeDailyReqLimit: 100000,
+            estimatedDailyRequests: Math.min(100000, totalDailyBotReqs * 2 + 240),
+            cpuBudgetMode: 'Browser Zero-Copy WebCrypto + Edge Cache'
+          },
+          firestore: {
+            freeDailyReads: 50000,
+            freeDailyWrites: 20000,
+            freeDailyDeletes: 20000,
+            archiveIndexCount: archives.length,
+            botPoolCount: botDocs.length,
+            destinationCount: destinations.length,
+            totalArchivedBytes
+          },
+          telegram: {
+            totalBots: bots.length,
+            healthyBots,
+            coolingBots,
+            pausedBots,
+            totalDailyBotReqs,
+            aggregateMsgPerMin: healthyBots * Number(settings.maxReqPerMinPerBot || 20),
+            groupUploadCapPerMin: Number(settings.maxUploadsPerMinPerGroup || 12),
+            chunkBytes,
+            maxGetFileBytes,
+            chunkHeadroomPct: Math.round(((maxGetFileBytes - chunkBytes) / maxGetFileBytes) * 100),
+            enabledDestCount,
+            mirrorDestCount
+          }
+        },
+        settings,
+        notificationConfig,
+        bots,
+        destinations,
+        archives,
+        appCreds: {
+          configured: Boolean(appCredsData.encryptedApiId && appCredsData.encryptedApiHash),
+          maskedApiId: String(appCredsData.maskedApiId || ''),
+          maskedApiHash: String(appCredsData.maskedApiHash || ''),
+          accountLabel: String(appCredsData.accountLabel || ''),
+          updatedAtMs: Number(appCredsData.updatedAtMs || 0)
+        },
+        categories: VAULT_CATEGORIES
+      },
+      200,
+      corsHeaders
+    );
+  }
+
+  // POST /admin/vault/settings (Role >= admin)
+  if (request.method === 'POST' && route === '/admin/vault/settings') {
+    const denied = requireRole('admin');
+    if (denied) return denied;
+    const chunkBytes = clampChunkSize(body.chunkBytes || DEFAULT_CHUNK_BYTES);
+    const next = {
+      chunkBytes,
+      compress: body.compress !== false,
+      maxUploadsPerMinPerGroup: Math.min(18, Math.max(2, Math.floor(Number(body.maxUploadsPerMinPerGroup) || 12))),
+      maxReqPerMinPerBot: Math.min(28, Math.max(4, Math.floor(Number(body.maxReqPerMinPerBot) || 20))),
+      minDelayBetweenUploadsMs: Math.min(5000, Math.max(500, Math.floor(Number(body.minDelayBetweenUploadsMs) || 1100))),
+      autoPruneVerifiedLogs: Boolean(body.autoPruneVerifiedLogs),
+      logRetentionDays: Math.min(365, Math.max(7, Math.floor(Number(body.logRetentionDays) || 30))),
+      updatedBy: decoded.email || uid,
+      updatedAtMs: Date.now()
+    };
+    await fs.setDocument('vaultConfig/settings', next, { merge: true, serverTimestampFields: ['updatedAt'] });
+    await writeAuditLog(fs, {
+      actorUid: uid,
+      actorEmail: decoded.email || '',
+      action: 'vault_settings_updated',
+      detail: `chunkBytes=${next.chunkBytes}, compress=${next.compress}, maxGrp=${next.maxUploadsPerMinPerGroup}/m, autoPrune=${next.autoPruneVerifiedLogs}`
+    }).catch(() => {});
+    return jsonResponse({ ok: true, settings: next, minChunkBytes: MIN_CHUNK_BYTES, maxChunkBytes: MAX_CHUNK_BYTES }, 200, corsHeaders);
+  }
+
+  // POST /admin/vault/bots/upsert (Owner only)
+  if (request.method === 'POST' && route === '/admin/vault/bots/upsert') {
+    const denied = requireRole('owner');
+    if (denied) return denied;
+    if (!masterKeyConfigured) {
+      return jsonResponse(
+        { ok: false, error: 'Set VAULT_MASTER_KEY (min 16 chars) in ipxtv Worker secrets before saving bot tokens.' },
+        503,
+        corsHeaders
+      );
+    }
+    const token = String(body.token || '').trim();
+    const role = body.role === 'backup' ? 'backup' : 'primary';
+    const label = String(body.label || '').trim().slice(0, 64);
+    const verified = await verifyBotToken(token);
+    if (!verified.ok) {
+      return jsonResponse({ ok: false, error: verified.error || 'Telegram rejected this bot token.' }, 400, corsHeaders);
+    }
+    const botId = `bot_${verified.botId}`;
+    const encryptedToken = await encryptSecretValue(token, masterKey);
+    const doc = {
+      label: label || `@${verified.username}` || verified.firstName || botId,
+      username: verified.username,
+      telegramBotId: verified.botId,
+      maskedToken: maskSecret(token),
+      encryptedToken,
+      role,
+      enabled: body.enabled !== false,
+      source: 'vault',
+      dailyDay: todayKey(),
+      dailyRequests: 0,
+      lastUsedMs: 0,
+      cooldownUntilMs: 0,
+      cooldownReason: '',
+      lastError: '',
+      updatedBy: decoded.email || uid
+    };
+    await fs.setDocument(`vaultBots/${botId}`, doc, { serverTimestampFields: ['updatedAt'] });
+    await writeAuditLog(fs, {
+      actorUid: uid,
+      actorEmail: decoded.email || '',
+      action: 'vault_bot_added',
+      targetUid: botId,
+      detail: `Added bot @${verified.username || verified.botId} (${role})`
+    }).catch(() => {});
+    return jsonResponse({ ok: true, bot: sanitizeBotForAdminView({ id: botId, ...doc }) }, 200, corsHeaders);
+  }
+
+  // POST /admin/vault/bots/toggle (Owner only)
+  if (request.method === 'POST' && route === '/admin/vault/bots/toggle') {
+    const denied = requireRole('owner');
+    if (denied) return denied;
+    const botId = String(body.botId || '').trim();
+    if (!/^bot_[0-9]+$/.test(botId)) {
+      return jsonResponse({ ok: false, error: 'Valid vault botId required.' }, 400, corsHeaders);
+    }
+    const patch = { enabled: Boolean(body.enabled) };
+    if (body.clearCooldown) {
+      patch.cooldownUntilMs = 0;
+      patch.cooldownReason = '';
+      patch.lastError = '';
+    }
+    await fs.updateDocument(`vaultBots/${botId}`, patch);
+    await writeAuditLog(fs, {
+      actorUid: uid,
+      actorEmail: decoded.email || '',
+      action: 'vault_bot_toggled',
+      targetUid: botId,
+      detail: `enabled=${patch.enabled}, clearCooldown=${Boolean(body.clearCooldown)}`
+    }).catch(() => {});
+    return jsonResponse({ ok: true, botId, ...patch }, 200, corsHeaders);
+  }
+
+  // POST /admin/vault/bots/remove (Owner only)
+  if (request.method === 'POST' && route === '/admin/vault/bots/remove') {
+    const denied = requireRole('owner');
+    if (denied) return denied;
+    const botId = String(body.botId || '').trim();
+    if (!/^bot_[0-9]+$/.test(botId)) {
+      return jsonResponse({ ok: false, error: 'Valid vault botId required.' }, 400, corsHeaders);
+    }
+    await fs.deleteDocument(`vaultBots/${botId}`);
+    await writeAuditLog(fs, {
+      actorUid: uid,
+      actorEmail: decoded.email || '',
+      action: 'vault_bot_removed',
+      targetUid: botId,
+      detail: 'Removed from Vault rotation pool.'
+    }).catch(() => {});
+    return jsonResponse({ ok: true, removedBotId: botId }, 200, corsHeaders);
+  }
+
+  // POST /admin/vault/bots/test (Role >= admin)
+  if (request.method === 'POST' && route === '/admin/vault/bots/test') {
+    const denied = requireRole('admin');
+    if (denied) return denied;
+    const botId = String(body.botId || '').trim();
+    const bots = await resolveRuntimeBots(fs, env);
+    const bot = bots.find((b) => b.id === botId);
+    if (!bot) return jsonResponse({ ok: false, error: 'Bot not found or master key missing.' }, 404, corsHeaders);
+    const check = await verifyBotToken(bot.token);
+    return jsonResponse({ ok: check.ok, botId, latencyMs: check.latencyMs || 0, username: check.username || '', error: check.error || '' }, check.ok ? 200 : 400, corsHeaders);
+  }
+
+  // POST /admin/vault/bots/clear-cooldowns (Role >= admin)
+  if (request.method === 'POST' && route === '/admin/vault/bots/clear-cooldowns') {
+    const denied = requireRole('admin');
+    if (denied) return denied;
+    const docs = await loadVaultBotDocs(fs);
+    let cleared = 0;
+    for (const d of docs) {
+      if (Number(d.cooldownUntilMs || 0) > 0 || d.cooldownReason || d.lastError) {
+        await fs.updateDocument(`vaultBots/${d.id}`, {
+          cooldownUntilMs: 0,
+          cooldownReason: '',
+          lastError: ''
+        }).catch(() => {});
+        cleared += 1;
+      }
+    }
+    return jsonResponse({ ok: true, cleared }, 200, corsHeaders);
+  }
+
+  // POST /admin/vault/destinations/upsert (Owner only)
+  if (request.method === 'POST' && route === '/admin/vault/destinations/upsert') {
+    const denied = requireRole('owner');
+    if (denied) return denied;
+    const rawId = String(body.id || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || randomId('dest');
+    const label = String(body.label || 'Archive Supergroup').trim().slice(0, 64);
+    const chatId = String(body.chatId || '').trim();
+    const backupChatId = String(body.backupChatId || '').trim();
+    const syncMode = body.syncMode === 'mirror' ? 'mirror' : 'primary';
+    if (!/^-?\d{5,20}$/.test(chatId)) {
+      return jsonResponse({ ok: false, error: 'Valid numeric Telegram chat_id required (e.g. -1001234567890).' }, 400, corsHeaders);
+    }
+    if (backupChatId && !/^-?\d{5,20}$/.test(backupChatId)) {
+      return jsonResponse({ ok: false, error: 'Backup chat_id must be numeric or empty.' }, 400, corsHeaders);
+    }
+    const threadsIn = body.threads && typeof body.threads === 'object' ? body.threads : {};
+    const threads = {};
+    for (const cat of VAULT_CATEGORIES) {
+      const val = threadsIn[cat];
+      if (val !== undefined && val !== null && String(val).trim() !== '') {
+        const n = Math.floor(Number(val));
+        if (!Number.isFinite(n) || n < 0) {
+          return jsonResponse({ ok: false, error: `Invalid topic thread ID for ${cat}.` }, 400, corsHeaders);
+        }
+        threads[cat] = n;
+      }
+    }
+    const doc = {
+      label,
+      chatId,
+      backupChatId,
+      syncMode,
+      threads,
+      enabled: body.enabled !== false,
+      updatedBy: decoded.email || uid,
+      updatedAtMs: Date.now()
+    };
+    await fs.setDocument(`vaultDestinations/${rawId}`, doc, { serverTimestampFields: ['updatedAt'] });
+    await writeAuditLog(fs, {
+      actorUid: uid,
+      actorEmail: decoded.email || '',
+      action: 'vault_destination_updated',
+      targetUid: rawId,
+      detail: `chatId=${chatId}, syncMode=${syncMode}, threads=${Object.keys(threads).length}`
+    }).catch(() => {});
+    return jsonResponse({ ok: true, destination: { id: rawId, ...doc } }, 200, corsHeaders);
+  }
+
+  // POST /admin/vault/destinations/remove (Owner only)
+  if (request.method === 'POST' && route === '/admin/vault/destinations/remove') {
+    const denied = requireRole('owner');
+    if (denied) return denied;
+    const destId = String(body.destId || body.id || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!destId) return jsonResponse({ ok: false, error: 'Valid destination id required.' }, 400, corsHeaders);
+    await fs.deleteDocument(`vaultDestinations/${destId}`);
+    await writeAuditLog(fs, {
+      actorUid: uid,
+      actorEmail: decoded.email || '',
+      action: 'vault_destination_removed',
+      targetUid: destId,
+      detail: 'Removed archive supergroup/channel from destination pool.'
+    }).catch(() => {});
+    return jsonResponse({ ok: true, removedDestId: destId }, 200, corsHeaders);
+  }
+
+  // POST /admin/vault/destinations/test (Role >= admin)
+  if (request.method === 'POST' && route === '/admin/vault/destinations/test') {
+    const denied = requireRole('admin');
+    if (denied) return denied;
+    const destId = String(body.destId || body.id || '').trim();
+    const category = normalizeVaultCategory(body.category) || 'custom_files';
+    const destinations = await resolveRuntimeDestinations(fs, env);
+    const chosen = destinations.find((d) => d.id === destId) || destinations[0];
+    if (!chosen || !chosen.chatId) {
+      return jsonResponse({ ok: false, error: 'Destination not configured.' }, 400, corsHeaders);
+    }
+    const target = resolveDestinationTarget([chosen], category);
+    const bots = await resolveRuntimeBots(fs, env);
+    if (bots.length === 0) return jsonResponse({ ok: false, error: 'No active Telegram bots in pool.' }, 400, corsHeaders);
+    const bot = bots.find((b) => isBotHealthy(b)) || bots[0];
+    const testBytes = new TextEncoder().encode(
+      JSON.stringify({ ok: true, test: 'ADMxTV Vault Destination Probe', destId: chosen.id, category, at: new Date().toISOString() }, null, 2)
+    );
+    const up = await uploadDocumentChunk({
+      token: bot.token,
+      chatId: target.chatId,
+      threadId: target.threadId,
+      filename: `vault_probe_${Date.now()}.json`,
+      bytes: testBytes,
+      caption: `✅ ADMxTV Vault Probe • ${chosen.label || chosen.id} • topic=${category} via @${bot.username || bot.id}`
+    });
+    return jsonResponse({ ok: up.ok, botId: bot.id, botUsername: bot.username, ...up }, up.ok ? 200 : 400, corsHeaders);
+  }
+
+  // POST /admin/vault/notifications (Owner only — configure Telegram alert channel & bot)
+  if (request.method === 'POST' && route === '/admin/vault/notifications') {
+    const denied = requireRole('owner');
+    if (denied) return denied;
+    const chatId = String(body.chatId || '').trim();
+    if (chatId && !/^-?\d{5,20}$/.test(chatId)) {
+      return jsonResponse({ ok: false, error: 'Notification chat_id must be numeric (e.g. -1001234567890) or blank to use default secret.' }, 400, corsHeaders);
+    }
+    const threadId = Math.max(0, Math.floor(Number(body.threadId || 0)));
+    const preferredBotId = String(body.preferredBotId || 'auto').trim().slice(0, 64) || 'auto';
+    const evIn = body.events && typeof body.events === 'object' ? body.events : {};
+    const next = {
+      enabled: body.enabled !== false,
+      chatId,
+      threadId: Number.isFinite(threadId) ? threadId : 0,
+      preferredBotId,
+      events: {
+        auth: evIn.auth !== false,
+        config: evIn.config !== false,
+        health: evIn.health !== false,
+        vault: evIn.vault !== false,
+        fraud: evIn.fraud !== false
+      },
+      updatedBy: decoded.email || uid,
+      updatedAtMs: Date.now()
+    };
+    await fs.setDocument('vaultConfig/notifications', next, { serverTimestampFields: ['updatedAt'] });
+    await writeAuditLog(fs, {
+      actorUid: uid,
+      actorEmail: decoded.email || '',
+      action: 'vault_notifications_updated',
+      detail: `enabled=${next.enabled}, chatId=${chatId || 'env_default'}, thread=${next.threadId}, bot=${preferredBotId}`
+    }).catch(() => {});
+    return jsonResponse({ ok: true, notificationConfig: next }, 200, corsHeaders);
+  }
+
+  // POST /admin/vault/notifications/test (Role >= admin)
+  if (request.method === 'POST' && route === '/admin/vault/notifications/test') {
+    const denied = requireRole('admin');
+    if (denied) return denied;
+    const resolved = await resolveAlertDispatchConfig(fs, env, 'vault', { ignoreEventFilter: true });
+    if (!resolved.shouldSend) {
+      return jsonResponse({ ok: false, error: `Cannot send alert: ${resolved.reason}` }, 400, corsHeaders);
+    }
+    const sent = await sendTelegramAlert(env, {
+      severity: 'info',
+      title: 'IPSTV Vault Notification Channel Test',
+      message: `Operational alert test sent by ${decoded.email || uid} to chat ${resolved.chatId}${resolved.threadId ? ` (topic #${resolved.threadId})` : ''}.`,
+      botToken: resolved.botToken,
+      chatId: resolved.chatId,
+      threadId: resolved.threadId
+    });
+    return jsonResponse({ ok: sent.sent, ...sent }, sent.sent ? 200 : 400, corsHeaders);
+  }
+
+  // POST /admin/vault/app-creds (Owner only — optional encrypted api_id / api_hash for external CLI backup tool)
+  if (request.method === 'POST' && route === '/admin/vault/app-creds') {
+    const denied = requireRole('owner');
+    if (denied) return denied;
+    if (!masterKeyConfigured) {
+      return jsonResponse({ ok: false, error: 'VAULT_MASTER_KEY secret required before saving API credentials.' }, 503, corsHeaders);
+    }
+    const apiId = String(body.apiId || '').trim();
+    const apiHash = String(body.apiHash || '').trim();
+    const accountLabel = String(body.accountLabel || '').trim().slice(0, 64);
+    if (!/^\d{4,12}$/.test(apiId) || !/^[a-fA-F0-9]{20,64}$/.test(apiHash)) {
+      return jsonResponse({ ok: false, error: 'Enter a numeric Telegram api_id and valid hex api_hash.' }, 400, corsHeaders);
+    }
+    const [encryptedApiId, encryptedApiHash] = await Promise.all([
+      encryptSecretValue(apiId, masterKey),
+      encryptSecretValue(apiHash, masterKey)
+    ]);
+    await fs.setDocument(
+      'vaultConfig/appCreds',
+      {
+        accountLabel,
+        encryptedApiId,
+        encryptedApiHash,
+        maskedApiId: maskSecret(apiId),
+        maskedApiHash: maskSecret(apiHash),
+        updatedBy: decoded.email || uid,
+        updatedAtMs: Date.now()
+      },
+      { serverTimestampFields: ['updatedAt'] }
+    );
+    await writeAuditLog(fs, {
+      actorUid: uid,
+      actorEmail: decoded.email || '',
+      action: 'vault_app_creds_updated',
+      detail: `Encrypted external CLI credentials saved (${accountLabel || 'unlabeled'})`
+    }).catch(() => {});
+    return jsonResponse({ ok: true, maskedApiId: maskSecret(apiId), maskedApiHash: maskSecret(apiHash) }, 200, corsHeaders);
+  }
+
+  // POST /admin/vault/backup (Role >= admin)
+  if (request.method === 'POST' && route === '/admin/vault/backup') {
+    const denied = requireRole('admin');
+    if (denied) return denied;
+    const category = normalizeVaultCategory(body.category);
+    const result = await runEncryptedVaultBackup({
+      fs,
+      env,
+      category,
+      passphrase: body.passphrase,
+      actorLabel: decoded.email || uid
+    });
+    if (result.ok && result.archive) {
+      await writeAuditLog(fs, {
+        actorUid: uid,
+        actorEmail: decoded.email || '',
+        action: 'vault_backup_created',
+        targetUid: result.archive.archiveId,
+        detail: `category=${category}, parts=${result.archive.totalParts}, encBytes=${result.archive.totalEncryptedBytes}`
+      }).catch(() => {});
+    }
+    return jsonResponse(result, result.status || (result.ok ? 200 : 400), corsHeaders);
+  }
+
+  // POST /admin/vault/chunk-upload (Role >= admin — streams a single browser-encrypted .admvault chunk to Telegram topic(s))
+  if (request.method === 'POST' && route === '/admin/vault/chunk-upload') {
+    const denied = requireRole('admin');
+    if (denied) return denied;
+    const urlObj = new URL(request.url);
+    const archiveId = String(urlObj.searchParams.get('archiveId') || '').trim();
+    const partIndex = Math.floor(Number(urlObj.searchParams.get('partIndex') || 0));
+    const totalParts = Math.floor(Number(urlObj.searchParams.get('totalParts') || 0));
+    const category = normalizeVaultCategory(urlObj.searchParams.get('category')) || 'custom_files';
+    const expectedSha = String(urlObj.searchParams.get('chunkSha256') || '').trim().toLowerCase();
+    const originalFilename = String(urlObj.searchParams.get('filename') || 'upload.bin').slice(0, 120);
+    const syncAll = urlObj.searchParams.get('syncAll') === '1';
+
+    if (!/^va_[a-zA-Z0-9_-]{4,64}$/.test(archiveId) || partIndex < 1 || totalParts < partIndex) {
+      return jsonResponse({ ok: false, error: 'Valid archiveId, partIndex, and totalParts query parameters required.' }, 400, corsHeaders);
+    }
+
+    const contentLen = Number(request.headers.get('content-length') || 0);
+    if (contentLen > 6 * 1024 * 1024) {
+      return jsonResponse({ ok: false, error: 'Encrypted chunk exceeds maximum 6 MB transfer ceiling.' }, 413, corsHeaders);
+    }
+    const rawBuf = await request.arrayBuffer();
+    const bytes = new Uint8Array(rawBuf);
+    if (bytes.length < 96 || bytes.length > 6 * 1024 * 1024) {
+      return jsonResponse({ ok: false, error: 'Encrypted chunk length invalid.' }, 400, corsHeaders);
+    }
+    const actualSha = await sha256Hex(bytes);
+    if (expectedSha && actualSha !== expectedSha) {
+      return jsonResponse({ ok: false, error: `Chunk #${partIndex} SHA-256 checksum mismatch during upload.` }, 400, corsHeaders);
+    }
+
+    const [bots, destinations] = await Promise.all([
+      resolveRuntimeBots(fs, env),
+      resolveRuntimeDestinations(fs, env)
+    ]);
+    if (bots.length === 0) return jsonResponse({ ok: false, error: 'No active Telegram bots in pool.' }, 400, corsHeaders);
+    const targets = resolveAllTargets(destinations, category, { syncAll });
+    if (targets.length === 0) {
+      return jsonResponse({ ok: false, error: 'No active Telegram archive supergroup/channel configured.' }, 400, corsHeaders);
+    }
+
+    const persistBotState = async (bot, outcome) => {
+      if (bot.source !== 'vault') return;
+      await safeSettled(
+        fs.updateDocument(`vaultBots/${bot.id}`, {
+          dailyDay: todayKey(),
+          dailyRequests: Number(bot.dailyRequests || 0),
+          lastUsedMs: Number(outcome.nowMs || Date.now()),
+          cooldownUntilMs: outcome.ok ? 0 : Number((outcome.cooldown && outcome.cooldown.cooldownUntilMs) || bot.cooldownUntilMs || 0),
+          cooldownReason: outcome.ok ? '' : String((outcome.cooldown && outcome.cooldown.reason) || ''),
+          lastError: outcome.ok ? '' : String(outcome.error || '').slice(0, 140)
+        }),
+        null
+      );
+    };
+
+    const chunkFilename = `admvault_${archiveId}_p${String(partIndex).padStart(3, '0')}.bin`;
+    const caption = `🔐 ADMxTV Vault • ${category.toUpperCase()} • ${originalFilename} • ${archiveId} (${partIndex}/${totalParts})`;
+    const uploadedCopies = [];
+
+    for (let tIdx = 0; tIdx < targets.length; tIdx++) {
+      if (tIdx > 0) await sleepMs(350);
+      const tgt = targets[tIdx];
+      const up = await uploadChunkWithFailover({
+        bots,
+        target: tgt,
+        filename: chunkFilename,
+        bytes,
+        caption,
+        onBotStateUpdate: persistBotState
+      });
+      if (!up.ok) {
+        if (tIdx === 0) {
+          return jsonResponse({ ok: false, error: `Chunk ${partIndex}/${totalParts} upload failed: ${up.error}` }, 502, corsHeaders);
+        }
+        continue; // Mirror failure does not abort if primary succeeded
+      }
+      uploadedCopies.push({
+        partIndex,
+        filename: chunkFilename,
+        destId: tgt.destId,
+        destLabel: tgt.label,
+        isMirror: tIdx > 0 || tgt.syncMode === 'mirror',
+        botId: up.botId,
+        botUsername: up.botUsername,
+        chatId: up.chatId,
+        threadId: up.threadId,
+        messageId: up.messageId,
+        fileId: up.fileId,
+        sizeBytes: bytes.length,
+        chunkSha256: actualSha,
+        usedBackupChat: Boolean(up.usedBackupChat)
+      });
+    }
+
+    return jsonResponse(
+      {
+        ok: true,
+        archiveId,
+        partIndex,
+        chunkSha256: actualSha,
+        primaryPointer: uploadedCopies[0],
+        mirrorPointers: uploadedCopies.slice(1)
+      },
+      200,
+      corsHeaders
+    );
+  }
+
+  // POST /admin/vault/archive-finalize (Role >= admin — records browser-encrypted large file archive & posts manifest)
+  if (request.method === 'POST' && route === '/admin/vault/archive-finalize') {
+    const denied = requireRole('admin');
+    if (denied) return denied;
+    const archiveId = String(body.archiveId || '').trim();
+    const category = normalizeVaultCategory(body.category) || 'custom_files';
+    if (!/^va_[a-zA-Z0-9_-]{4,64}$/.test(archiveId)) {
+      return jsonResponse({ ok: false, error: 'Valid archiveId required.' }, 400, corsHeaders);
+    }
+    const partPointers = Array.isArray(body.partPointers) ? body.partPointers : [];
+    const mirrorPointers = Array.isArray(body.mirrorPointers) ? body.mirrorPointers : [];
+    const totalParts = Math.floor(Number(body.totalParts || partPointers.length));
+    if (partPointers.length === 0 || partPointers.length !== totalParts) {
+      return jsonResponse({ ok: false, error: `Manifest part mismatch: expected ${totalParts}, received ${partPointers.length}.` }, 400, corsHeaders);
+    }
+
+    const nowMs = Date.now();
+    const originalFilename = String(body.originalFilename || `${archiveId}.bin`).slice(0, 140);
+    const mimeType = String(body.mimeType || 'application/octet-stream').slice(0, 120);
+    const archiveRecord = {
+      v: 1,
+      archiveId,
+      category,
+      originalFilename,
+      mimeType,
+      encryptionMode: 'custom_passphrase',
+      syncAllDestinations: Boolean(body.syncAllDestinations),
+      createdAt: new Date(nowMs).toISOString(),
+      createdAtMs: nowMs,
+      compressed: Boolean(body.compressed),
+      originalBytes: Number(body.originalBytes || 0),
+      packedBytes: Number(body.packedBytes || 0),
+      totalEncryptedBytes: Number(body.totalEncryptedBytes || 0),
+      originalSha256: String(body.originalSha256 || '').slice(0, 64),
+      packedSha256: String(body.packedSha256 || '').slice(0, 64),
+      totalParts,
+      encryptedMeta: String(body.encryptedMeta || ''),
+      partPointers,
+      mirrorPointers,
+      source: decoded.email || uid,
+      verified: true
+    };
+
+    const [bots, destinations] = await Promise.all([
+      resolveRuntimeBots(fs, env),
+      resolveRuntimeDestinations(fs, env)
+    ]);
+    const manifestTargets = resolveAllTargets(destinations, 'manifests', { syncAll: Boolean(body.syncAllDestinations) });
+    let manifestUp = { ok: false };
+    if (bots.length > 0 && manifestTargets.length > 0) {
+      const manifestBytes = new TextEncoder().encode(JSON.stringify(archiveRecord, null, 2));
+      for (const mt of manifestTargets) {
+        const up = await uploadChunkWithFailover({
+          bots,
+          target: mt,
+          filename: `manifest_${archiveId}.admvault.json`,
+          bytes: manifestBytes,
+          caption: `🧾 ADMxTV Manifest • ${originalFilename} (${category.toUpperCase()}) • ${totalParts} part(s)`
+        });
+        if (up.ok && !manifestUp.ok) manifestUp = up;
+      }
+    }
+
+    const fullDoc = {
+      ...archiveRecord,
+      manifestMessageId: manifestUp.ok ? manifestUp.messageId : 0,
+      manifestFileId: manifestUp.ok ? manifestUp.fileId : '',
+      manifestChatId: manifestUp.ok ? manifestUp.chatId : '',
+      manifestBotId: manifestUp.ok ? manifestUp.botId : ''
+    };
+    await fs.setDocument(`vaultArchives/${archiveId}`, fullDoc, { serverTimestampFields: ['createdAtTs'] });
+    await writeAuditLog(fs, {
+      actorUid: uid,
+      actorEmail: decoded.email || '',
+      action: 'vault_large_file_archived',
+      targetUid: archiveId,
+      detail: `file=${originalFilename}, parts=${totalParts}, encBytes=${archiveRecord.totalEncryptedBytes}`
+    }).catch(() => {});
+
+    return jsonResponse({ ok: true, archive: fullDoc }, 200, corsHeaders);
+  }
+
+  // GET /admin/vault/chunk?archiveId=...&part=1 (Role >= admin — streams raw encrypted bytes for client-side WebCrypto decrypt)
+  if (request.method === 'GET' && route === '/admin/vault/chunk') {
+    const denied = requireRole('admin');
+    if (denied) return denied;
+    const urlObj = new URL(request.url);
+    const archiveId = String(urlObj.searchParams.get('archiveId') || '').trim();
+    const partIndex = Math.floor(Number(urlObj.searchParams.get('part') || 0));
+    if (!/^va_[a-zA-Z0-9_-]+$/.test(archiveId) || partIndex < 1) {
+      return jsonResponse({ ok: false, error: 'Valid archiveId and part number required.' }, 400, corsHeaders);
+    }
+    const snap = await fs.getDocument(`vaultArchives/${archiveId}`);
+    if (!snap.exists) return jsonResponse({ ok: false, error: 'Archive not found.' }, 404, corsHeaders);
+    const archive = snap.data() || {};
+    const pointers = [
+      ...(Array.isArray(archive.partPointers) ? archive.partPointers : []),
+      ...(Array.isArray(archive.mirrorPointers) ? archive.mirrorPointers : [])
+    ].filter((p) => Number(p.partIndex) === partIndex && p.fileId);
+    if (pointers.length === 0) return jsonResponse({ ok: false, error: 'Chunk pointer not found.' }, 404, corsHeaders);
+
+    const bots = await resolveRuntimeBots(fs, env);
+    let lastErr = 'Uploading bot is not available in active pool.';
+    for (const ptr of pointers) {
+      // Telegram file_id is bound to the uploading bot; try exact bot first, then fallbacks
+      const orderedBots = [
+        ...bots.filter((b) => b.id === ptr.botId),
+        ...bots.filter((b) => b.id !== ptr.botId)
+      ];
+      for (const bot of orderedBots) {
+        if (!isBotHealthy(bot)) continue;
+        const dl = await downloadDocumentChunk({ token: bot.token, fileId: ptr.fileId });
+        if (dl.ok) {
+          return new Response(dl.bytes, {
+            status: 200,
+            headers: {
+              ...corsHeaders,
+              'Content-Type': 'application/octet-stream',
+              'X-Chunk-Sha256': String(ptr.chunkSha256 || '')
+            }
+          });
+        }
+        lastErr = dl.error || lastErr;
+      }
+    }
+    return jsonResponse({ ok: false, error: lastErr }, 502, corsHeaders);
+  }
+
+  // POST /admin/vault/prune (Owner only — ONLY prunes old live_event_logs / expired streakSessions after verified archive exists)
+  if (request.method === 'POST' && route === '/admin/vault/prune') {
+    const denied = requireRole('owner');
+    if (denied) return denied;
+    const settings = await loadVaultSettings(fs);
+    const retentionDays = Math.min(365, Math.max(7, Math.floor(Number(body.retentionDays || settings.logRetentionDays || 30))));
+    const archives = await loadVaultArchives(fs, 20);
+    const hasVerifiedLogs = archives.some((a) => a.category === 'logs' && a.verified === true);
+    if (!hasVerifiedLogs) {
+      return jsonResponse(
+        { ok: false, error: 'Create and verify a Logs archive in Telegram before pruning old logs.' },
+        409,
+        corsHeaders
+      );
+    }
+
+    const cutoffMs = Date.now() - retentionDays * 86400 * 1000;
+    const expiredSessions = await safeSettled(
+      fs.runQuery({
+        structuredQuery: {
+          from: [{ collectionId: 'streakSessions' }],
+          limit: 200
+        }
+      }),
+      []
+    );
+    const sessionDeletes = expiredSessions
+      .filter((d) => {
+        const ms = Number((d.data() || {}).lastHeartbeatMs || 0);
+        return ms > 0 && ms < cutoffMs;
+      })
+      .map((d) => d.name);
+
+    const oldEvents = await safeSettled(
+      fs.runQuery({
+        structuredQuery: {
+          from: [{ collectionId: 'live_event_logs' }],
+          limit: 200
+        }
+      }),
+      []
+    );
+    const eventDeletes = oldEvents
+      .filter((d) => {
+        const created = (d.data() || {}).createdAt;
+        const ms = created && created.seconds ? created.seconds * 1000 : Date.parse(String(created || ''));
+        return Number.isFinite(ms) && ms > 0 && ms < cutoffMs;
+      })
+      .map((d) => d.name);
+
+    if (sessionDeletes.length > 0) await fs.batchDelete(sessionDeletes);
+    if (eventDeletes.length > 0) await fs.batchDelete(eventDeletes);
+
+    await writeAuditLog(fs, {
+      actorUid: uid,
+      actorEmail: decoded.email || '',
+      action: 'vault_safe_prune',
+      detail: `retentionDays=${retentionDays}, deletedSessions=${sessionDeletes.length}, deletedEvents=${eventDeletes.length}`
+    }).catch(() => {});
+
+    return jsonResponse(
+      { ok: true, retentionDays, deletedSessions: sessionDeletes.length, deletedEvents: eventDeletes.length },
+      200,
+      corsHeaders
+    );
+  }
+
+  // POST /admin/vault/archives/remove (Owner only — removes index entry, Telegram messages remain intact)
+  if (request.method === 'POST' && route === '/admin/vault/archives/remove') {
+    const denied = requireRole('owner');
+    if (denied) return denied;
+    const archiveId = String(body.archiveId || '').trim();
+    if (!/^va_[a-zA-Z0-9_-]{4,64}$/.test(archiveId)) {
+      return jsonResponse({ ok: false, error: 'Valid archiveId required.' }, 400, corsHeaders);
+    }
+    await fs.deleteDocument(`vaultArchives/${archiveId}`);
+    await writeAuditLog(fs, {
+      actorUid: uid,
+      actorEmail: decoded.email || '',
+      action: 'vault_archive_index_removed',
+      targetUid: archiveId,
+      detail: 'Removed metadata index (Telegram encrypted chunks preserved).'
+    }).catch(() => {});
+    return jsonResponse({ ok: true, removedArchiveId: archiveId }, 200, corsHeaders);
+  }
+
+  return jsonResponse({ ok: false, error: 'Vault route not found.' }, 404, corsHeaders);
+}

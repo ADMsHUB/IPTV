@@ -6,7 +6,7 @@ import { esc, safeHref, fmtNum } from './views.js';
 const DATA_ORIGINS = ['https://axtv.xup.workers.dev', 'https://axtv.pages.dev'];
 const REPO_OWNER = 'ADMsHUB';
 const REPO_NAME = 'IPTV';
-const AUTO_SWEEP_SEC = 30;
+const AUTO_SWEEP_SEC = 60;
 
 const MONITORED_ENDPOINTS = [
   { id: 'gh_home', name: 'Portal Home (/)', url: 'https://admshub.github.io/IPTV/' },

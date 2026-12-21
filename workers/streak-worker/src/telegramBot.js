@@ -1,4 +1,11 @@
 import { DEFAULT_MILESTONES, toUtcDateKey } from './streakLogic.js';
+import {
+  loadVaultBotDocs,
+  loadVaultArchives,
+  loadVaultSettings,
+  sanitizeBotForAdminView,
+  runEncryptedVaultBackup
+} from './vaultRoutes.js';
 
 export const MINI_APP_URL = 'https://axtv.xup.workers.dev/TG/';
 const MINI_APP_TV_URL = 'https://axtv.xup.workers.dev/TG/?tab=tv';
@@ -718,6 +725,84 @@ export async function handleTelegramUpdate(update, env, fs) {
           ],
         ],
       };
+    }
+  } else if (rawCmd === '/vault_status') {
+    if (!admin) {
+      text = '⛔ This command is restricted to the verified ADMxTV Admin.';
+      replyMarkup = buildBackToMenuKeyboard(lang);
+    } else if (!fs || !fs.configured) {
+      text = 'ℹ️ Firestore is not configured yet for Vault status.';
+      replyMarkup = buildBackToMenuKeyboard(lang);
+    } else {
+      const [settings, botDocs, archives] = await Promise.all([
+        loadVaultSettings(fs),
+        loadVaultBotDocs(fs),
+        loadVaultArchives(fs, 10)
+      ]);
+      const viewBots = botDocs.map((d) => sanitizeBotForAdminView(d));
+      const healthy = viewBots.filter((b) => b.healthy).length;
+      const cooling = viewBots.filter((b) => b.cooldownRemainingSec > 0).length;
+      const latest = archives[0];
+      const lines = [
+        `🔐 <b>ADMxTV Encrypted Vault Status</b>`,
+        `━━━━━━━━━━━━━━━━━━━━━━`,
+        `🤖 Bots: <code>${viewBots.length}</code> (Healthy: <code>${healthy}</code>, Cooldown: <code>${cooling}</code>)`,
+        `📦 Archives Indexed: <code>${archives.length}</code>`,
+        `🧩 Chunk Size: <code>${Math.round(Number(settings.chunkBytes || 1048576) / 1024)} KB</code> (gzip: <code>${settings.compress !== false ? 'ON' : 'OFF'}</code>)`,
+        `🛡️ Group Limit Guard: <code>&lt;=${settings.maxUploadsPerMinPerGroup || 12}/min</code>`,
+        latest
+          ? `🕒 Latest: <code>${escHtml(latest.category)}</code> • <code>${escHtml(latest.archiveId)}</code> (${latest.totalParts || 1} part)`
+          : `🕒 Latest: <i>No archives created yet</i>`
+      ];
+      text = lines.join('\n');
+      replyMarkup = {
+        inline_keyboard: [[{ text: '🔐 Open Vault in IPSTV', url: ADMIN_URL }]]
+      };
+    }
+  } else if (rawCmd === '/vault_backup') {
+    if (!admin) {
+      text = '⛔ This command is restricted to the verified ADMxTV Admin.';
+      replyMarkup = buildBackToMenuKeyboard(lang);
+    } else {
+      const arg = (rawText.split(/\s+/)[1] || 'configs').toLowerCase();
+      if (!fs || !fs.configured) {
+        text = 'ℹ️ Firestore is not configured yet.';
+      } else {
+        const res = await runEncryptedVaultBackup({ fs, env, category: arg, actorLabel: `tg_bot_${chatId}` });
+        if (res.ok && res.archive) {
+          text = `✅ <b>Encrypted Vault Backup Complete</b>\nCategory: <code>${escHtml(res.archive.category)}</code>\nArchive ID: <code>${escHtml(res.archive.archiveId)}</code>\nParts: <code>${res.archive.totalParts}</code>\nEncrypted: <code>${res.archive.totalEncryptedBytes} B</code>\nSHA-256: <code>${escHtml(String(res.archive.originalSha256 || '').slice(0, 16))}…</code>`;
+        } else {
+          text = `⚠️ <b>Vault Backup Notice</b>\n${escHtml(res.error || 'Could not run backup.')}`;
+        }
+      }
+      replyMarkup = buildBackToMenuKeyboard(lang);
+    }
+  } else if (rawCmd === '/vault_manifest') {
+    if (!admin) {
+      text = '⛔ This command is restricted to the verified ADMxTV Admin.';
+      replyMarkup = buildBackToMenuKeyboard(lang);
+    } else {
+      const archiveId = (rawText.split(/\s+/)[1] || '').trim();
+      if (!/^va_[a-z0-9_]+$/.test(archiveId) || !fs || !fs.configured) {
+        text = 'ℹ️ Usage: <code>/vault_manifest &lt;archiveId&gt;</code>';
+      } else {
+        const snap = await fs.getDocument(`vaultArchives/${archiveId}`).catch(() => ({ exists: false }));
+        if (!snap.exists) {
+          text = `⚠️ Archive <code>${escHtml(archiveId)}</code> not found.`;
+        } else {
+          const a = snap.data() || {};
+          text = [
+            `🧾 <b>Vault Manifest</b>`,
+            `ID: <code>${escHtml(archiveId)}</code>`,
+            `Category: <code>${escHtml(a.category || '')}</code>`,
+            `Parts: <code>${a.totalParts || 0}</code> (Verified: <code>${a.verified ? 'YES' : 'NO'}</code>)`,
+            `Original: <code>${a.originalBytes || 0} B</code> → Encrypted: <code>${a.totalEncryptedBytes || 0} B</code>`,
+            `SHA-256: <code>${escHtml(String(a.originalSha256 || '').slice(0, 24))}…</code>`,
+            `<i>Use IPSTV Admin or vault-cli.mjs with your passphrase to decrypt.</i>`
+          ].join('\n');
+        }
+      }
+      replyMarkup = buildBackToMenuKeyboard(lang);
     }
   } else if (isPrivateChat) {
     text = buildWelcomeMessage(firstName, lang);

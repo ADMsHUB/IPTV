@@ -6,6 +6,8 @@ import {
 } from './streakLogic.js';
 import { sendTelegramAlert } from './telegram.js';
 import { registerTelegramWebhook } from './telegramBot.js';
+import { purgePublicEdgeCache } from './edgeCache.js';
+import { handleVaultRoute, resolveAlertDispatchConfig } from './vaultRoutes.js';
 
 export const ROLE_LEVEL = {
   analyst: 1,
@@ -347,6 +349,22 @@ export async function handleAdminRoute({
     return null;
   };
 
+  if (route.startsWith('/admin/vault/')) {
+    return handleVaultRoute({
+      route,
+      request,
+      body,
+      decoded,
+      uid,
+      env,
+      fs,
+      corsHeaders,
+      jsonResponse,
+      requireRole,
+      writeAuditLog
+    });
+  }
+
   if (request.method === 'GET' && route === '/admin/overview') {
     const nowMs = Date.now();
     const todayUtc = toUtcDateKey(nowMs);
@@ -646,6 +664,7 @@ export async function handleAdminRoute({
       message: `Updated by ${decoded.email || uid}.`,
       notifyTelegram: true
     }).catch(() => {});
+    await purgePublicEdgeCache(request.url).catch(() => {});
     return jsonResponse({ ok: true, config: validation.value }, 200, corsHeaders);
   }
 
@@ -665,6 +684,7 @@ export async function handleAdminRoute({
       action: 'ads_config_updated',
       detail: `vast=${validation.value.vastEnabled}, providers=${validation.value.providers.length}, cap=${validation.value.frequencyCapPerHour}/hr`
     }).catch(() => {});
+    await purgePublicEdgeCache(request.url).catch(() => {});
     return jsonResponse({ ok: true, adsConfig: validation.value }, 200, corsHeaders);
   }
 
@@ -718,6 +738,7 @@ export async function handleAdminRoute({
       action: 'platform_config_updated',
       detail: `maintenance=${validation.value.maintenanceMode}, reg=${validation.value.registrationEnabled}, status=${validation.value.publicStatusEnabled}`
     }).catch(() => {});
+    await purgePublicEdgeCache(request.url).catch(() => {});
     return jsonResponse({ ok: true, platformConfig: validation.value }, 200, corsHeaders);
   }
 
@@ -957,10 +978,17 @@ export async function handleAdminRoute({
   if (request.method === 'POST' && route === '/admin/test-telegram') {
     const denied = requireRole('admin');
     if (denied) return denied;
+    const dispatch = await resolveAlertDispatchConfig(fs, env, 'system', { ignoreEventFilter: true });
+    if (!dispatch.shouldSend) {
+      return jsonResponse({ ok: false, sent: false, reason: dispatch.reason || 'telegram_not_configured' }, 400, corsHeaders);
+    }
     const tg = await sendTelegramAlert(env, {
       severity: 'info',
       title: 'IPSTV CORE Telegram Test',
-      message: `Test alert triggered by ${decoded.email || uid} via ipstv.xup.workers.dev.`
+      message: `Test alert triggered by ${decoded.email || uid} via ipstv.xup.workers.dev.`,
+      botToken: dispatch.botToken,
+      chatId: dispatch.chatId,
+      threadId: dispatch.threadId
     });
     return jsonResponse({ ok: tg.sent, ...tg }, tg.sent ? 200 : 400, corsHeaders);
   }

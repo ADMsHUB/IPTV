@@ -32,6 +32,12 @@ import {
   loadAdsControl,
   sanitizePublicAdsConfig
 } from './adminRoutes.js';
+import {
+  readEdgeCache,
+  writeEdgeCache,
+  applyCorsToCachedResponse
+} from './edgeCache.js';
+import { resolveAlertDispatchConfig } from './vaultRoutes.js';
 
 const DEFAULT_DB_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';
 const DEFAULT_PROJECT_ID = 'gen-lang-client-0569752142';
@@ -142,8 +148,19 @@ async function emitAdminAlert(fs, env, { severity = 'info', type = 'system', tit
   if (notifyTelegram) {
     const platform = await loadPlatformConfig(fs).catch(() => ({ telegramAlertsEnabled: true }));
     if (platform.telegramAlertsEnabled !== false) {
-      const tg = await sendTelegramAlert(env, { severity, title, message, targetUid });
-      telegramSent = tg.sent === true;
+      const dispatch = await resolveAlertDispatchConfig(fs, env, type).catch(() => ({ shouldSend: false }));
+      if (dispatch.shouldSend) {
+        const tg = await sendTelegramAlert(env, {
+          severity,
+          title,
+          message,
+          targetUid,
+          botToken: dispatch.botToken,
+          chatId: dispatch.chatId,
+          threadId: dispatch.threadId
+        });
+        telegramSent = tg.sent === true;
+      }
     }
   }
   const id = `an_${Date.now()}_${randomHex(3)}`;
@@ -198,7 +215,7 @@ function extractUidFromEngagementName(docName) {
   return m ? m[1] : '';
 }
 
-export async function handleRequest(request, env = {}) {
+export async function handleRequest(request, env = {}, ctx = null) {
   const corsHeaders = buildCorsHeaders(request.headers.get('origin'), env);
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: corsHeaders });
@@ -247,25 +264,27 @@ export async function handleRequest(request, env = {}) {
         corsHeaders
       );
     }
-    return jsonResponse(
-      {
-        apiKey: webApiKey,
-        authDomain: String(env.FIREBASE_AUTH_DOMAIN || 'livefyiptv.firebaseapp.com').trim(),
-        projectId,
-        storageBucket: String(env.FIREBASE_STORAGE_BUCKET || `${projectId}.firebasestorage.app`).trim(),
-        messagingSenderId: String(env.FIREBASE_MESSAGING_SENDER_ID || '393236362373').trim(),
-        appId: String(env.FIREBASE_APP_ID || '1:393236362373:web:bd930b5b9c1ff63bf725ec').trim(),
-        streakApiUrl: String(env.STREAK_API_URL || 'https://ipxtv.xup.workers.dev').trim(),
-        adminPortalUrl: String(env.ADMIN_PORTAL_URL || 'https://ipstv.xup.workers.dev').trim(),
-        telegramBotUsername: String(env.TELEGRAM_BOT_USERNAME || '').trim().replace(/^@/, '')
-      },
-      200,
-      corsHeaders
-    );
+    const cached = await readEdgeCache(request.url, '/web-config');
+    if (cached) return applyCorsToCachedResponse(cached, corsHeaders);
+    const payload = {
+      apiKey: webApiKey,
+      authDomain: String(env.FIREBASE_AUTH_DOMAIN || 'livefyiptv.firebaseapp.com').trim(),
+      projectId,
+      storageBucket: String(env.FIREBASE_STORAGE_BUCKET || `${projectId}.firebasestorage.app`).trim(),
+      messagingSenderId: String(env.FIREBASE_MESSAGING_SENDER_ID || '393236362373').trim(),
+      appId: String(env.FIREBASE_APP_ID || '1:393236362373:web:bd930b5b9c1ff63bf725ec').trim(),
+      streakApiUrl: String(env.STREAK_API_URL || 'https://ipxtv.xup.workers.dev').trim(),
+      adminPortalUrl: String(env.ADMIN_PORTAL_URL || 'https://ipstv.xup.workers.dev').trim(),
+      telegramBotUsername: String(env.TELEGRAM_BOT_USERNAME || '').trim().replace(/^@/, '')
+    };
+    await writeEdgeCache(request.url, '/web-config', payload, 3600, ctx);
+    return jsonResponse(payload, 200, { ...corsHeaders, 'Cache-Control': 'public, max-age=3600', 'X-Edge-Cache': 'MISS' });
   }
 
   // Public Telegram Sign-In configuration (never exposes TELEGRAM_BOT_TOKEN or TELEGRAM_OIDC_CLIENT_SECRET)
   if (request.method === 'GET' && route === '/auth/telegram/config') {
+    const cached = await readEdgeCache(request.url, '/auth/telegram/config');
+    if (cached) return applyCorsToCachedResponse(cached, corsHeaders);
     const botTokenPresent = Boolean(String(env.TELEGRAM_BOT_TOKEN || '').trim());
     const oidcClientId = String(env.TELEGRAM_OIDC_CLIENT_ID || '').trim();
     const oidcSecretPresent = Boolean(String(env.TELEGRAM_OIDC_CLIENT_SECRET || '').trim());
@@ -274,23 +293,21 @@ export async function handleRequest(request, env = {}) {
       ? await resolveTelegramBotUsername(env)
       : '';
     const enabled = Boolean((botTokenPresent || oidcEnabled) && fs.configured);
-    return jsonResponse(
-      {
-        ok: true,
-        enabled,
-        oidcEnabled,
-        oidcClientId,
-        oidcAuthEndpoint: TELEGRAM_OIDC_AUTH_URL,
-        oidcRedirectUris: getAllowedOidcRedirectUris(env),
-        signingAlgorithm: 'RS256',
-        botUsername,
-        customTokenReady: fs.configured,
-        telegramConfigured: botTokenPresent,
-        mode: oidcEnabled ? 'oidc-pkce-and-webapp' : 'webapp-and-widget'
-      },
-      200,
-      corsHeaders
-    );
+    const payload = {
+      ok: true,
+      enabled,
+      oidcEnabled,
+      oidcClientId,
+      oidcAuthEndpoint: TELEGRAM_OIDC_AUTH_URL,
+      oidcRedirectUris: getAllowedOidcRedirectUris(env),
+      signingAlgorithm: 'RS256',
+      botUsername,
+      customTokenReady: fs.configured,
+      telegramConfigured: botTokenPresent,
+      mode: oidcEnabled ? 'oidc-pkce-and-webapp' : 'webapp-and-widget'
+    };
+    await writeEdgeCache(request.url, '/auth/telegram/config', payload, 300, ctx);
+    return jsonResponse(payload, 200, { ...corsHeaders, 'Cache-Control': 'public, max-age=300', 'X-Edge-Cache': 'MISS' });
   }
 
   // POST /auth/telegram — Verify Telegram OIDC (PKCE code / RS256 ID token), Mini App initData, OR Login Widget payload and mint Firebase Custom Token
@@ -468,52 +485,57 @@ export async function handleRequest(request, env = {}) {
   }
 
   try {
-    // Public unified runtime config (platform switches, sanitized ADsWEB policy, streak policy)
+    // Public unified runtime config (edge-cached 60s, purged immediately on admin save)
     if (request.method === 'GET' && route === '/public-config') {
+      const cached = await readEdgeCache(request.url, '/public-config');
+      if (cached) return applyCorsToCachedResponse(cached, corsHeaders);
       const [platform, adsRaw, streak] = await Promise.all([
         loadPlatformConfig(fs),
         loadAdsControl(fs),
         loadStreakConfig(fs)
       ]);
+      const payload = {
+        ok: true,
+        runtime: 'cloudflare-worker',
+        serverTimeMs: Date.now(),
+        utcDate: toUtcDateKey(Date.now()),
+        platform,
+        ads: sanitizePublicAdsConfig(adsRaw),
+        streak
+      };
+      await writeEdgeCache(request.url, '/public-config', payload, 60, ctx);
       const publicHeaders = {
         ...corsHeaders,
-        'Cache-Control': 'public, max-age=15, stale-while-revalidate=30'
+        'Cache-Control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=120',
+        'X-Edge-Cache': 'MISS'
       };
-      return jsonResponse(
-        {
-          ok: true,
-          runtime: 'cloudflare-worker',
-          serverTimeMs: Date.now(),
-          utcDate: toUtcDateKey(Date.now()),
-          platform,
-          ads: sanitizePublicAdsConfig(adsRaw),
-          streak
-        },
-        200,
-        publicHeaders
-      );
+      return jsonResponse(payload, 200, publicHeaders);
     }
 
-    // Public read-only config endpoint (backwards-compatible + includes platform & ads)
+    // Public read-only config endpoint (backwards-compatible + edge-cached 60s)
     if (request.method === 'GET' && route === '/config') {
+      const cached = await readEdgeCache(request.url, '/config');
+      if (cached) return applyCorsToCachedResponse(cached, corsHeaders);
       const [config, platform, adsRaw] = await Promise.all([
         loadStreakConfig(fs),
         loadPlatformConfig(fs),
         loadAdsControl(fs)
       ]);
-      return jsonResponse(
-        {
-          ok: true,
-          runtime: 'cloudflare-worker',
-          serverTimeMs: Date.now(),
-          utcDate: toUtcDateKey(Date.now()),
-          config,
-          platform,
-          ads: sanitizePublicAdsConfig(adsRaw)
-        },
-        200,
-        corsHeaders
-      );
+      const payload = {
+        ok: true,
+        runtime: 'cloudflare-worker',
+        serverTimeMs: Date.now(),
+        utcDate: toUtcDateKey(Date.now()),
+        config,
+        platform,
+        ads: sanitizePublicAdsConfig(adsRaw)
+      };
+      await writeEdgeCache(request.url, '/config', payload, 60, ctx);
+      return jsonResponse(payload, 200, {
+        ...corsHeaders,
+        'Cache-Control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=120',
+        'X-Edge-Cache': 'MISS'
+      });
     }
 
     // All remaining endpoints require cryptographically verified Firebase Auth ID token
@@ -524,7 +546,7 @@ export async function handleRequest(request, env = {}) {
     const uid = decoded.uid;
 
     let body = {};
-    if (request.method === 'POST') {
+    if (request.method === 'POST' && route !== '/admin/vault/chunk-upload') {
       const parsedBody = await readJsonBody(request);
       if (parsedBody.error) {
         return jsonResponse({ ok: false, error: parsedBody.error }, parsedBody.status, corsHeaders);
@@ -1058,7 +1080,7 @@ export async function handleRequest(request, env = {}) {
 }
 
 export default {
-  fetch(request, env) {
-    return handleRequest(request, env);
+  fetch(request, env, ctx) {
+    return handleRequest(request, env, ctx);
   }
 };

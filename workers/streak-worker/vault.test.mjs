@@ -1,0 +1,551 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {
+  packAndEncryptArchive,
+  decryptAndReassembleArchive,
+  encryptChunkEnvelope,
+  encryptSecretValue,
+  decryptSecretValue,
+  maskSecret
+} from './src/vaultCrypto.js';
+import {
+  selectNextBot,
+  computeCooldownFromResponse,
+  resolveDestinationTarget,
+  resolveAllTargets,
+  uploadChunkWithFailover
+} from './src/vaultRouter.js';
+import {
+  readEdgeCache,
+  writeEdgeCache,
+  purgePublicEdgeCache
+} from './src/edgeCache.js';
+import {
+  sanitizeBotForAdminView,
+  resolveAlertDispatchConfig,
+  handleVaultRoute
+} from './src/vaultRoutes.js';
+import { sendTelegramAlert } from './src/telegram.js';
+
+test('admvault v1 compresses, splits into multiple chunks, encrypts with AES-256-GCM, and reassembles out-of-order cleanly', async () => {
+  const sample = {
+    schema: 'admxtv.test.v1',
+    logs: Array.from({ length: 1200 }, (_, i) => ({
+      id: i,
+      msg: `ADMxTV telemetry event ${i} with unique entropy ${Math.sin(i).toFixed(8)}`
+    }))
+  };
+  const pass = 'SuperSecretVaultPass#2026';
+  const packed = await packAndEncryptArchive(sample, {
+    passphrase: pass,
+    archiveId: 'va_test_1',
+    category: 'logs',
+    chunkBytes: 16 * 1024, // force multiple chunks if compressed > 16KB
+    compress: true,
+    kdfIterations: 10000, // fast for unit test
+    meta: { note: 'unit-test' }
+  });
+
+  assert.equal(packed.version, 1);
+  assert.ok(packed.totalParts >= 1);
+  assert.ok(packed.packedBytes < packed.originalBytes, 'gzip should shrink repetitive JSON');
+  assert.ok(packed.encryptedMeta.length > 0);
+
+  // Reverse chunk order to confirm sequence sorting works
+  const reversed = packed.chunks
+    .slice()
+    .reverse()
+    .map((c) => ({ partIndex: c.partIndex, bytes: c.envelope }));
+  const hashByPart = Object.fromEntries(packed.chunks.map((c) => [c.partIndex, c.chunkSha256]));
+
+  const restored = await decryptAndReassembleArchive(reversed, pass, {
+    expectedOriginalSha256: packed.originalSha256,
+    expectedChunkSha256ByPart: hashByPart
+  });
+  assert.deepEqual(JSON.parse(restored.text), sample);
+  assert.equal(restored.partsVerified, packed.totalParts);
+});
+
+test('admvault v1 rejects wrong passphrase and tampered bytes/headers', async () => {
+  const packed = await packAndEncryptArchive({ secret: 'top-secret-data' }, {
+    passphrase: 'CorrectHorseBatteryStaple',
+    archiveId: 'va_sec_1',
+    category: 'configs',
+    kdfIterations: 10000
+  });
+  const envCopy = packed.chunks[0].envelope.slice();
+
+  await assert.rejects(
+    () => decryptAndReassembleArchive([{ partIndex: 1, bytes: envCopy }], 'WrongPassphrase123'),
+    /Decryption failed/i
+  );
+
+  // Flip a byte in the ciphertext
+  const tamperedCipher = packed.chunks[0].envelope.slice();
+  tamperedCipher[tamperedCipher.length - 1] ^= 0xff;
+  await assert.rejects(
+    () => decryptAndReassembleArchive([{ partIndex: 1, bytes: tamperedCipher }], 'CorrectHorseBatteryStaple'),
+    /Decryption failed/i
+  );
+
+  // Flip a byte in the AAD header (partIndex)
+  const tamperedHeader = packed.chunks[0].envelope.slice();
+  tamperedHeader[15] ^= 0x01;
+  await assert.rejects(
+    () => decryptAndReassembleArchive([{ partIndex: 1, bytes: tamperedHeader }], 'CorrectHorseBatteryStaple')
+  );
+});
+
+test('server-side secret encryption round-trips and maskSecret hides plaintext', async () => {
+  const masterKey = 'MasterKey-For-Vault-Secrets-2026!';
+  const rawToken = '123456789:AAExampleSecretTokenValueXYZ9876';
+  const enc = await encryptSecretValue(rawToken, masterKey);
+  assert.ok(enc.startsWith('admv1:'));
+  assert.equal(enc.includes(rawToken), false);
+  const dec = await decryptSecretValue(enc, masterKey);
+  assert.equal(dec, rawToken);
+  const masked = maskSecret(rawToken);
+  assert.equal(masked.includes('AAExample'), false);
+  assert.ok(masked.endsWith('9876'));
+});
+
+test('selectNextBot rotates least-used healthy primary bot and respects cooldowns', () => {
+  const now = 1000000;
+  const bots = [
+    { id: 'b1', role: 'primary', enabled: true, token: 't1', dailyRequests: 5, cooldownUntilMs: 0 },
+    { id: 'b2', role: 'primary', enabled: true, token: 't2', dailyRequests: 1, cooldownUntilMs: 0 },
+    { id: 'b3', role: 'backup', enabled: true, token: 't3', dailyRequests: 0, cooldownUntilMs: 0 }
+  ];
+  assert.equal(selectNextBot(bots, { nowMs: now }).id, 'b2');
+
+  // Put b2 in cooldown -> picks b1 (still primary)
+  bots[1].cooldownUntilMs = now + 30000;
+  assert.equal(selectNextBot(bots, { nowMs: now }).id, 'b1');
+
+  // Put b1 in cooldown -> fails over to backup b3
+  bots[0].cooldownUntilMs = now + 30000;
+  assert.equal(selectNextBot(bots, { nowMs: now }).id, 'b3');
+
+  const cd = computeCooldownFromResponse(429, { error_code: 429, parameters: { retry_after: 45 } }, now);
+  assert.equal(cd.retryAfterSec, 45);
+  assert.ok(cd.cooldownUntilMs >= now + 45000);
+});
+
+test('resolveDestinationTarget routes category to its dedicated supergroup topic thread', () => {
+  const dests = [
+    {
+      id: 'sg1',
+      label: 'Vault SG',
+      chatId: '-100111222333',
+      backupChatId: '-100999888777',
+      enabled: true,
+      threads: { configs: 2, logs: 4, status: 6, firestore: 8, users_rewards: 10, manifests: 12 }
+    }
+  ];
+  assert.equal(resolveDestinationTarget(dests, 'firestore').threadId, 8);
+  assert.equal(resolveDestinationTarget(dests, 'manifests').threadId, 12);
+  assert.equal(resolveDestinationTarget(dests, 'configs').backupChatId, '-100999888777');
+});
+
+test('uploadChunkWithFailover handles HTTP 429 cooldown and succeeds via backup bot', async () => {
+  const calls = [];
+  const bots = [
+    { id: 'primary1', username: 'botA', role: 'primary', enabled: true, token: 'tokA', dailyRequests: 0, cooldownUntilMs: 0 },
+    { id: 'backup1', username: 'botB', role: 'backup', enabled: true, token: 'tokB', dailyRequests: 0, cooldownUntilMs: 0 }
+  ];
+  const mockFetch = async (url) => {
+    calls.push(url);
+    if (url.includes('/bottokA/')) {
+      return new Response(JSON.stringify({ ok: false, error_code: 429, parameters: { retry_after: 20 }, description: 'Too Many Requests' }), { status: 429 });
+    }
+    return new Response(JSON.stringify({
+      ok: true,
+      result: { message_id: 77, chat: { id: -100123 }, message_thread_id: 4, document: { file_id: 'FILE_OK_77', file_size: 12 } }
+    }), { status: 200 });
+  };
+  const updatedStates = [];
+  const res = await uploadChunkWithFailover({
+    bots,
+    target: { chatId: '-100123', backupChatId: '', threadId: 4 },
+    filename: 'chunk_1.bin',
+    bytes: new Uint8Array([1, 2, 3, 4]),
+    caption: 'test',
+    onBotStateUpdate: async (bot, outcome) => updatedStates.push({ id: bot.id, ok: outcome.ok, cd: Boolean(outcome.cooldown) }),
+    fetchFn: mockFetch
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.botId, 'backup1');
+  assert.equal(res.fileId, 'FILE_OK_77');
+  assert.ok(bots[0].cooldownUntilMs > Date.now());
+  assert.equal(updatedStates[0].cd, true);
+  assert.equal(updatedStates[1].ok, true);
+});
+
+test('sanitizeBotForAdminView never exposes encryptedToken or plaintext token', () => {
+  const safe = sanitizeBotForAdminView({
+    id: 'bot_123',
+    label: 'Vault 1',
+    username: 'adm_vault_1',
+    encryptedToken: 'admv1:SHOULD_NOT_LEAK',
+    token: '999:PLAINTEXT_NEVER_LEAK',
+    maskedToken: '••••1234',
+    role: 'primary',
+    enabled: true
+  });
+  assert.equal('encryptedToken' in safe, false);
+  assert.equal('token' in safe, false);
+  assert.equal(safe.maskedToken, '••••1234');
+});
+
+test('edgeCache stores, hits, and purges cleanly when caches.default is present', async () => {
+  const store = new Map();
+  globalThis.caches = {
+    default: {
+      match: async (req) => store.get(req.url) || null,
+      put: async (req, res) => { store.set(req.url, res); },
+      delete: async (req) => store.delete(req.url)
+    }
+  };
+  try {
+    await writeEdgeCache('https://ipxtv.xup.workers.dev/public-config', '/public-config', { ok: true, v: 42 }, 60, null);
+    const hit = await readEdgeCache('https://ipxtv.xup.workers.dev/public-config', '/public-config');
+    assert.ok(hit);
+    assert.equal((await hit.json()).v, 42);
+    const purged = await purgePublicEdgeCache('https://ipxtv.xup.workers.dev');
+    assert.equal(purged, 1);
+    assert.equal(await readEdgeCache('https://ipxtv.xup.workers.dev/public-config', '/public-config'), null);
+  } finally {
+    delete globalThis.caches;
+  }
+});
+
+test('handleVaultRoute enforces owner RBAC on bot mutations', async () => {
+  const jsonResponse = (data, status, headers) => new Response(JSON.stringify(data), { status, headers });
+  const denyOwner = (role) => role === 'owner' ? jsonResponse({ ok: false, error: 'owner required' }, 403, {}) : null;
+  const res = await handleVaultRoute({
+    route: '/admin/vault/bots/upsert',
+    request: new Request('https://ipxtv.xup.workers.dev/admin/vault/bots/upsert', { method: 'POST' }),
+    body: { token: '123456:fake' },
+    decoded: { uid: 'u1', email: 'a@b.com' },
+    uid: 'u1',
+    env: { VAULT_MASTER_KEY: '0123456789abcdef0123456789abcdef' },
+    fs: { configured: true },
+    corsHeaders: {},
+    jsonResponse,
+    requireRole: denyOwner,
+    writeAuditLog: async () => {}
+  });
+  assert.equal(res.status, 403);
+});
+
+test('wrangler configs use selective run_worker_first arrays and zero Durable Objects', async () => {
+  for (const p of ['../homepage-worker/wrangler.toml', '../admin-worker/wrangler.toml', './wrangler.toml']) {
+    const content = await fs.readFile(new URL(p, import.meta.url), 'utf8');
+    assert.equal(/durable_objects/i.test(content), false, `${p} must not use Durable Objects`);
+    assert.equal(/run_worker_first\s*=\s*true/i.test(content), false, `${p} must not run worker globally on all static assets`);
+  }
+});
+
+test('resolveAllTargets fans out to primary + mirror destinations and routes custom_files topic', () => {
+  const dests = [
+    {
+      id: 'dest_primary',
+      label: 'Primary Vault',
+      chatId: '-100111',
+      syncMode: 'primary',
+      enabled: true,
+      threads: { custom_files: 30, manifests: 40 }
+    },
+    {
+      id: 'dest_backup',
+      label: 'Cold Mirror Channel',
+      chatId: '-100222',
+      syncMode: 'primary',
+      enabled: true,
+      threads: { custom_files: 0 }
+    },
+    {
+      id: 'dest_always_mirror',
+      label: 'Realtime Mirror SG',
+      chatId: '-100333',
+      syncMode: 'mirror',
+      enabled: true,
+      threads: { custom_files: 9 }
+    }
+  ];
+
+  const defaultFanOut = resolveAllTargets(dests, 'custom_files', { syncAll: false });
+  assert.equal(defaultFanOut.length, 2);
+  assert.equal(defaultFanOut[0].destId, 'dest_primary');
+  assert.equal(defaultFanOut[0].threadId, 30);
+  assert.equal(defaultFanOut[1].destId, 'dest_always_mirror');
+  assert.equal(defaultFanOut[1].threadId, 9);
+
+  const syncAllFanOut = resolveAllTargets(dests, 'custom_files', { syncAll: true });
+  assert.equal(syncAllFanOut.length, 3);
+});
+
+test('resolveAlertDispatchConfig & sendTelegramAlert respect admin notification channel & topic override', async () => {
+  const mockDocs = new Map([
+    [
+      'vaultConfig/notifications',
+      {
+        enabled: true,
+        chatId: '-100777888999',
+        threadId: 55,
+        preferredBotId: 'auto',
+        events: { auth: false, vault: true, health: true, config: true, fraud: true }
+      }
+    ]
+  ]);
+  const mockFs = {
+    configured: true,
+    getDocument: async (path) => ({
+      exists: mockDocs.has(path),
+      data: () => mockDocs.get(path)
+    }),
+    runQuery: async () => []
+  };
+  const env = { TELEGRAM_BOT_TOKEN: '123456:TokenValueXYZ0123456789', TELEGRAM_CHAT_ID: '-100000' };
+
+  const blocked = await resolveAlertDispatchConfig(mockFs, env, 'auth');
+  assert.equal(blocked.shouldSend, false);
+
+  const allowed = await resolveAlertDispatchConfig(mockFs, env, 'vault');
+  assert.equal(allowed.shouldSend, true);
+  assert.equal(allowed.chatId, '-100777888999');
+  assert.equal(allowed.threadId, 55);
+
+  const origFetch = globalThis.fetch;
+  let sentBody = null;
+  globalThis.fetch = async (_url, init) => {
+    sentBody = JSON.parse(init.body);
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 });
+  };
+  try {
+    const res = await sendTelegramAlert(env, {
+      severity: 'info',
+      title: 'Vault Test',
+      message: 'Dynamic channel check',
+      botToken: allowed.botToken,
+      chatId: allowed.chatId,
+      threadId: allowed.threadId
+    });
+    assert.equal(res.sent, true);
+    assert.equal(sentBody.chat_id, '-100777888999');
+    assert.equal(sentBody.message_thread_id, 55);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('chunk-upload, archive-finalize, notifications, cooldown reset, and mirror download failover work end-to-end', async () => {
+  const store = new Map();
+  const mockFs = {
+    configured: true,
+    getDocument: async (path) => ({
+      exists: store.has(path),
+      data: () => store.get(path)
+    }),
+    setDocument: async (path, data) => { store.set(path, data); },
+    updateDocument: async (path, patch) => {
+      store.set(path, { ...(store.get(path) || {}), ...patch });
+    },
+    deleteDocument: async (path) => { store.delete(path); },
+    runQuery: async ({ structuredQuery }) => {
+      const col = structuredQuery.from[0].collectionId;
+      const out = [];
+      for (const [k, v] of store.entries()) {
+        if (k.startsWith(`${col}/`)) {
+          out.push({ name: `projects/p/databases/d/documents/${k}`, id: k.split('/').pop(), data: () => v });
+        }
+      }
+      return out;
+    }
+  };
+
+  store.set('vaultDestinations/dest_1', {
+    label: 'Main SG',
+    chatId: '-100111',
+    syncMode: 'primary',
+    enabled: true,
+    threads: { custom_files: 11, manifests: 12 }
+  });
+  store.set('vaultDestinations/dest_2', {
+    label: 'Mirror SG',
+    chatId: '-100222',
+    syncMode: 'mirror',
+    enabled: true,
+    threads: { custom_files: 21, manifests: 22 }
+  });
+  store.set('vaultBots/bot_111', {
+    label: 'Cooling Bot',
+    cooldownUntilMs: Date.now() + 60000,
+    cooldownReason: 'http_429',
+    lastError: 'Too Many Requests'
+  });
+
+  const env = {
+    VAULT_MASTER_KEY: '0123456789abcdef0123456789abcdef',
+    TELEGRAM_BOT_TOKEN: '123456:ValidEnvBotToken1234567890'
+  };
+  const jsonResponse = (data, status, headers) => new Response(JSON.stringify(data), { status, headers });
+  const allowAll = () => null;
+
+  // Clear cooldowns
+  const cdRes = await handleVaultRoute({
+    route: '/admin/vault/bots/clear-cooldowns',
+    request: new Request('https://ipxtv.xup.workers.dev/admin/vault/bots/clear-cooldowns', { method: 'POST' }),
+    body: {},
+    decoded: { uid: 'u1', email: 'owner@test' },
+    uid: 'u1',
+    env,
+    fs: mockFs,
+    corsHeaders: {},
+    jsonResponse,
+    requireRole: allowAll,
+    writeAuditLog: async () => {}
+  });
+  assert.equal((await cdRes.json()).cleared, 1);
+
+  // Save notification config
+  const notifSaveRes = await handleVaultRoute({
+    route: '/admin/vault/notifications',
+    request: new Request('https://ipxtv.xup.workers.dev/admin/vault/notifications', { method: 'POST' }),
+    body: { enabled: true, chatId: '-100999', threadId: 7, preferredBotId: 'auto', events: { vault: true } },
+    decoded: { uid: 'u1', email: 'owner@test' },
+    uid: 'u1',
+    env,
+    fs: mockFs,
+    corsHeaders: {},
+    jsonResponse,
+    requireRole: allowAll,
+    writeAuditLog: async () => {}
+  });
+  assert.equal(notifSaveRes.status, 200);
+
+  // Encrypt a browser chunk
+  const enc = await encryptChunkEnvelope(new TextEncoder().encode('hello-large-vault-chunk'), {
+    passphrase: 'VaultTestPassword123',
+    partIndex: 1,
+    totalParts: 1,
+    compressed: false,
+    kdfIterations: 10000
+  });
+
+  const origFetch = globalThis.fetch;
+  let uploadCount = 0;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/sendDocument')) {
+      uploadCount += 1;
+      const fid = uploadCount === 1 ? 'FILE_PRIMARY_BAD' : 'FILE_MIRROR_OK';
+      return new Response(
+        JSON.stringify({ ok: true, result: { message_id: 100 + uploadCount, chat: { id: -100111 }, document: { file_id: fid } } }),
+        { status: 200 }
+      );
+    }
+    if (String(url).includes('/getFile?file_id=FILE_PRIMARY_BAD')) {
+      return new Response(JSON.stringify({ ok: false, description: 'file deleted' }), { status: 404 });
+    }
+    if (String(url).includes('/getFile?file_id=FILE_MIRROR_OK')) {
+      return new Response(JSON.stringify({ ok: true, result: { file_path: 'docs/mirror.bin', file_size: enc.envelope.length } }), { status: 200 });
+    }
+    if (String(url).includes('/file/bot')) {
+      return new Response(enc.envelope, { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: true, result: {} }), { status: 200 });
+  };
+
+  try {
+    const upRes = await handleVaultRoute({
+      route: '/admin/vault/chunk-upload',
+      request: new Request(
+        `https://ipxtv.xup.workers.dev/admin/vault/chunk-upload?archiveId=va_test_large_1&partIndex=1&totalParts=1&category=custom_files&chunkSha256=${enc.chunkSha256}&filename=app.apk&syncAll=1`,
+        { method: 'POST', body: enc.envelope, headers: { 'Content-Type': 'application/octet-stream' } }
+      ),
+      body: {},
+      decoded: { uid: 'u1', email: 'owner@test' },
+      uid: 'u1',
+      env,
+      fs: mockFs,
+      corsHeaders: {},
+      jsonResponse,
+      requireRole: allowAll,
+      writeAuditLog: async () => {}
+    });
+    const upJson = await upRes.json();
+    assert.equal(upRes.status, 200);
+    assert.equal(upJson.primaryPointer.fileId, 'FILE_PRIMARY_BAD');
+    assert.equal(upJson.mirrorPointers[0].fileId, 'FILE_MIRROR_OK');
+
+    const finRes = await handleVaultRoute({
+      route: '/admin/vault/archive-finalize',
+      request: new Request('https://ipxtv.xup.workers.dev/admin/vault/archive-finalize', { method: 'POST' }),
+      body: {
+        archiveId: 'va_test_large_1',
+        category: 'custom_files',
+        originalFilename: 'app.apk',
+        mimeType: 'application/vnd.android.package-archive',
+        compressed: false,
+        originalBytes: 23,
+        packedBytes: 23,
+        totalEncryptedBytes: enc.envelope.length,
+        totalParts: 1,
+        partPointers: [upJson.primaryPointer],
+        mirrorPointers: upJson.mirrorPointers,
+        syncAllDestinations: true
+      },
+      decoded: { uid: 'u1', email: 'owner@test' },
+      uid: 'u1',
+      env,
+      fs: mockFs,
+      corsHeaders: {},
+      jsonResponse,
+      requireRole: allowAll,
+      writeAuditLog: async () => {}
+    });
+    assert.equal(finRes.status, 200);
+
+    // Chunk download automatically fails over from broken primary pointer to mirror pointer
+    const dlRes = await handleVaultRoute({
+      route: '/admin/vault/chunk',
+      request: new Request('https://ipxtv.xup.workers.dev/admin/vault/chunk?archiveId=va_test_large_1&part=1'),
+      body: {},
+      decoded: { uid: 'u1', email: 'owner@test' },
+      uid: 'u1',
+      env,
+      fs: mockFs,
+      corsHeaders: {},
+      jsonResponse,
+      requireRole: allowAll,
+      writeAuditLog: async () => {}
+    });
+    assert.equal(dlRes.status, 200);
+    const dlBytes = new Uint8Array(await dlRes.arrayBuffer());
+    assert.equal(dlBytes.length, enc.envelope.length);
+
+    // Overview returns live quota + notificationConfig
+    const ovRes = await handleVaultRoute({
+      route: '/admin/vault/overview',
+      request: new Request('https://ipxtv.xup.workers.dev/admin/vault/overview'),
+      body: {},
+      decoded: { uid: 'u1', email: 'owner@test' },
+      uid: 'u1',
+      env,
+      fs: mockFs,
+      corsHeaders: {},
+      jsonResponse,
+      requireRole: allowAll,
+      writeAuditLog: async () => {}
+    });
+    const ovJson = await ovRes.json();
+    assert.equal(ovJson.ok, true);
+    assert.equal(ovJson.quota.cloudflare.durableObjectsUsed, 0);
+    assert.equal(ovJson.notificationConfig.chatId, '-100999');
+    assert.equal(ovJson.quota.telegram.mirrorDestCount, 1);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+

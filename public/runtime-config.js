@@ -6,9 +6,13 @@
   'use strict';
 
   const API_URL = 'https://ipxtv.xup.workers.dev/public-config';
-  const POLL_MS = 30000;
+  const POLL_MS = 300000;
+  const MIN_FOCUS_GAP_MS = 60000;
+  const CACHE_FRESH_MS = 120000;
   const AD_LOG_KEY = 'admxtv_ad_impressions_v1';
   const CACHE_KEY = 'admxtv_public_config_cache_v1';
+  let lastFetchMs = 0;
+  let consecutiveFailures = 0;
 
   const state = {
     loaded: false,
@@ -355,12 +359,26 @@
     };
   }
 
-  async function refreshConfig() {
+  async function refreshConfig(force) {
+    const now = Date.now();
+    const backoffMs = consecutiveFailures > 0 ? Math.min(POLL_MS, 60000 * Math.pow(2, consecutiveFailures - 1)) : 0;
+    if (!force && lastFetchMs > 0) {
+      if (backoffMs > 0 && now - lastFetchMs < backoffMs) return;
+      if (backoffMs === 0 && now - lastFetchMs < MIN_FOCUS_GAP_MS) return;
+    }
+    lastFetchMs = now;
     try {
-      const res = await fetch(API_URL, { cache: 'no-store' });
-      if (!res.ok) return;
+      const res = await fetch(API_URL, { cache: 'default' });
+      if (!res.ok) {
+        consecutiveFailures += 1;
+        return;
+      }
       const data = await res.json().catch(() => null);
-      if (!data || !data.ok) return;
+      if (!data || !data.ok) {
+        consecutiveFailures += 1;
+        return;
+      }
+      consecutiveFailures = 0;
       if (data.platform) state.platform = { ...state.platform, ...data.platform };
       if (data.ads) state.ads = { ...state.ads, ...data.ads };
       if (data.streak) state.streak = data.streak;
@@ -370,11 +388,13 @@
       } catch (_) {}
       applyConfig();
     } catch (_) {
+      consecutiveFailures += 1;
       // Keep last cached state on transient network failure
     }
   }
 
-  // Hydrate instantly from cache so admin switches don't flash on reload
+  // Hydrate instantly from cache so admin switches don't flash on reload and skip boot fetch when cache is fresh
+  let skipBootFetch = false;
   try {
     const cachedRaw = localStorage.getItem(CACHE_KEY);
     if (cachedRaw) {
@@ -382,6 +402,10 @@
       if (cached && cached.platform) state.platform = { ...state.platform, ...cached.platform };
       if (cached && cached.ads) state.ads = { ...state.ads, ...cached.ads };
       if (cached && cached.streak) state.streak = cached.streak;
+      if (cached && Number(cached.ts || 0) > 0 && Date.now() - Number(cached.ts) < CACHE_FRESH_MS) {
+        lastFetchMs = Number(cached.ts);
+        skipBootFetch = true;
+      }
     }
   } catch (_) {}
 
@@ -400,18 +424,18 @@
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function () {
       applyConfig();
-      refreshConfig();
+      if (!skipBootFetch) refreshConfig(false);
     });
   } else {
     applyConfig();
-    refreshConfig();
+    if (!skipBootFetch) refreshConfig(false);
   }
 
   setInterval(function () {
-    if (document.visibilityState === 'visible') refreshConfig();
+    if (document.visibilityState === 'visible') refreshConfig(false);
   }, POLL_MS);
 
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible') refreshConfig();
+    if (document.visibilityState === 'visible') refreshConfig(false);
   });
 })();

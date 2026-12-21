@@ -827,11 +827,15 @@
   function startSessionHeartbeat() {
     if (heartbeatStarted || typeof window === 'undefined') return;
     heartbeatStarted = true;
+    let lastPulseMs = 0;
     const pulse = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastPulseMs < 60000) return;
+      lastPulseMs = now;
       trackTrafficEvent('heartbeat');
     };
-    setInterval(pulse, 90000);
+    setInterval(pulse, 180000);
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') pulse();
