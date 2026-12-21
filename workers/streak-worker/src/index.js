@@ -38,6 +38,11 @@ import {
   applyCorsToCachedResponse
 } from './edgeCache.js';
 import { resolveAlertDispatchConfig } from './vaultRoutes.js';
+import {
+  shouldServeHtmlStatus,
+  buildHealthPayload,
+  renderIpxtvStatusHtml
+} from './statusPage.js';
 
 const DEFAULT_DB_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';
 const DEFAULT_PROJECT_ID = 'gen-lang-client-0569752142';
@@ -237,21 +242,23 @@ export async function handleRequest(request, env = {}, ctx = null) {
   const webApiKey = String(env.FIREBASE_WEB_API_KEY || '').trim();
   const webConfigReady = /^AIza[0-9A-Za-z_-]{20,}$/.test(webApiKey);
 
-  if (request.method === 'GET' && (route === '/' || route === '/health')) {
+  if (request.method === 'GET' && (route === '/' || route === '/status' || route === '/health' || route === '/api/health')) {
+    if (shouldServeHtmlStatus(request, urlObj, route)) {
+      return new Response(renderIpxtvStatusHtml(request, env), {
+        status: 200,
+        headers: {
+          ...corsHeaders,
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-cache',
+          'Vary': 'Accept',
+          'X-Robots-Tag': 'index, follow'
+        }
+      });
+    }
     return jsonResponse(
-      {
-        ok: true,
-        service: 'ADMxTV Serverless API (ipxtv)',
-        worker: 'ipxtv',
-        runtime: 'cloudflare-worker',
-        utcDate: toUtcDateKey(Date.now()),
-        serverTimeMs: Date.now(),
-        firebaseConfigured: fs.configured,
-        webConfigReady,
-        telegramConfigured
-      },
+      buildHealthPayload(request, env, fs, { webConfigReady, telegramConfigured }),
       200,
-      corsHeaders
+      { ...corsHeaders, 'Vary': 'Accept' }
     );
   }
 

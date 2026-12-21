@@ -981,3 +981,71 @@ test('Telegram Bot hides expired/future maintenance banner and includes ETA for 
   }
 });
 
+test('ipxtv serves @ABsUP public status Web View for browsers while keeping /, /health, and /api/health JSON-compatible', async () => {
+  const env = { TELEGRAM_BOT_TOKEN: 'secret-token', TELEGRAM_CHAT_ID: '12345' };
+
+  // 1. Non-browser GET / (API clients / curl) STILL receives JSON exactly as before
+  const apiRootRes = await handleRequest(new Request('https://ipxtv.xup.workers.dev/'), env);
+  assert.equal(apiRootRes.status, 200);
+  assert.match(apiRootRes.headers.get('content-type') || '', /application\/json/);
+  const apiRootJson = await apiRootRes.json();
+  assert.equal(apiRootJson.ok, true);
+  assert.equal(apiRootJson.worker, 'ipxtv');
+  assert.equal(apiRootJson.runtime, 'cloudflare-worker');
+
+  // 2. GET /health ALWAYS returns JSON even when browser sends Accept: text/html
+  const healthBrowserRes = await handleRequest(
+    new Request('https://ipxtv.xup.workers.dev/health', {
+      headers: { Accept: 'text/html,application/xhtml+xml' }
+    }),
+    env
+  );
+  assert.equal(healthBrowserRes.status, 200);
+  assert.match(healthBrowserRes.headers.get('content-type') || '', /application\/json/);
+  const healthJson = await healthBrowserRes.json();
+  assert.equal(healthJson.ok, true);
+  assert.equal(healthJson.worker, 'ipxtv');
+
+  // 3. GET /?format=json returns JSON even for browsers
+  const formatJsonRes = await handleRequest(
+    new Request('https://ipxtv.xup.workers.dev/?format=json', {
+      headers: { Accept: 'text/html' }
+    }),
+    env
+  );
+  assert.match(formatJsonRes.headers.get('content-type') || '', /application\/json/);
+
+  // 4. GET /api/health returns live subsystem checks without exposing secrets
+  const apiHealthRes = await handleRequest(
+    new Request('https://ipxtv.xup.workers.dev/api/health', { headers: { Accept: 'application/json' } }),
+    env
+  );
+  assert.equal(apiHealthRes.status, 200);
+  const apiHealthJson = await apiHealthRes.json();
+  assert.equal(apiHealthJson.ok, true);
+  assert.equal(apiHealthJson.services.api, 'operational');
+  assert.equal(apiHealthJson.services.edge, 'operational');
+  assert.equal(apiHealthJson.services.storage, 'operational');
+  assert.equal(JSON.stringify(apiHealthJson).includes('secret-token'), false);
+
+  // 5. Browser GET / and GET /status return the 2D Office Public Status HTML Web View
+  for (const url of ['https://ipxtv.xup.workers.dev/', 'https://ipxtv.xup.workers.dev/status']) {
+    const htmlRes = await handleRequest(
+      new Request(url, { headers: { Accept: 'text/html,application/xhtml+xml' } }),
+      env
+    );
+    assert.equal(htmlRes.status, 200);
+    assert.match(htmlRes.headers.get('content-type') || '', /text\/html/);
+    assert.equal(htmlRes.headers.get('vary'), 'Accept');
+    const html = await htmlRes.text();
+    assert.ok(html.includes('IPXTV CORE — Server Status'));
+    assert.ok(html.includes('INSIDE THE IPXTV OFFICE'));
+    assert.ok(html.includes('/api/health'));
+    assert.equal(html.includes('secret-token'), false);
+    // Extract embedded <script> and verify valid JS syntax
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+    assert.ok(scriptMatch, 'Expected inline script block');
+    new Function(scriptMatch[1]);
+  }
+});
+
