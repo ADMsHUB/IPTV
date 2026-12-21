@@ -103,7 +103,7 @@ export function renderIpxtvStatusHtml(request, env) {
 .office-head{padding:18px 20px 12px;display:flex;justify-content:space-between;align-items:center;gap:12px}.office-head h3{margin:3px 0;font-size:17px}.office-head p{margin:0;color:var(--muted);font-size:11px}
 .office-live{font-size:10px;color:var(--green);letter-spacing:1px;font-weight:900;white-space:nowrap}
 .office-reset-btn{padding:6px 11px;font-size:11px;border-radius:999px;background:#0f253b;border:1px solid #2b4e6f;color:var(--cyan)}
-.office-viewport{position:relative;height:480px;width:100%;overflow:hidden;background:#081220;border-top:1px solid #1b3652;border-bottom:1px solid #1b3652;touch-action:none;cursor:grab;user-select:none}
+.office-viewport{position:relative;height:490px;width:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,#f1f5f9 0%,#d7e0ea 56%,#b7c4d3 100%);border-top:1px solid #294966;border-bottom:1px solid #294966;touch-action:none;cursor:grab;user-select:none}
 .office-viewport:active{cursor:grabbing}
 #office-gl,#office-fb{position:absolute;inset:0;width:100%;height:100%;display:block}
 #office-badges{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}

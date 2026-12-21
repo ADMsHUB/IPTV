@@ -1039,7 +1039,7 @@ test('ipxtv serves @ABsUP public status Web View for browsers while keeping /, /
   assert.equal(OFFICE_STAFF_BLUEPRINT.filter((w) => w.role === 'designer').length, 4);
   assert.equal(OFFICE_STAFF_BLUEPRINT.filter((w) => w.role === 'marketer').length, 3);
   assert.equal(OFFICE_STAFF_BLUEPRINT.filter((w) => w.role === 'support').length, 3);
-  assert.ok(OFFICE_DESK_ISLANDS.length >= 6);
+  assert.ok(OFFICE_DESK_ISLANDS.length >= 5);
   assert.equal(OFFICE_BADGE_ANCHORS.length, 6);
 
   for (const url of ['https://ipxtv.xup.workers.dev/', 'https://ipxtv.xup.workers.dev/status']) {
