@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * ADMxTV Companion Encrypted Vault CLI (Node.js 20+)
- * Shares the exact .admvault v1 binary chunk format with ipxtv Worker & IPSTV browser UI.
+ * Dual-Factor Envelope Encryption (.admvault v2: Per-Archive DEK + Master Key + 6+ char Passphrase)
+ * with backwards compatibility for legacy .admvault v1 manifests.
  *
  * Usage:
  *   node scripts/vault-cli.mjs encrypt <inputFile> <outDir> [chunkBytes]
@@ -10,7 +11,9 @@
  *   node scripts/vault-cli.mjs backup-firestore
  *
  * Environment variables (never hardcode secrets):
- *   VAULT_PASSPHRASE         (min 8 chars — zero-knowledge encryption key)
+ *   VAULT_MASTER_KEY         (min 16 chars — server-generated Master Key required for Envelope v2)
+ *   VAULT_PASSPHRASE         (min 6 chars — zero-knowledge secret stored in GitHub Secrets / memory)
+ *   VAULT_KEY_VERSION        (optional integer keyVersion, defaults to 1)
  *   TELEGRAM_BOT_TOKENS      (comma-separated bot tokens for rotation) or TELEGRAM_BOT_TOKEN
  *   TELEGRAM_ARCHIVE_CHAT_ID (supergroup chat_id) or TELEGRAM_CHAT_ID
  *   TELEGRAM_TOPIC_MAP_JSON  (optional JSON e.g. {"status":6,"firestore":8,"manifests":12})
@@ -21,9 +24,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   DEFAULT_CHUNK_BYTES,
+  MIN_VAULT_PASSPHRASE_LENGTH,
   clampChunkSize,
-  packAndEncryptArchive,
-  decryptAndReassembleArchive
+  packAndEncryptArchiveEnvelope,
+  decryptArchiveAuto
 } from '../workers/streak-worker/src/vaultCrypto.js';
 import {
   uploadChunkWithFailover,
@@ -64,12 +68,26 @@ function parseTopicMap() {
   }
 }
 
+function readDualSecrets({ optional = false } = {}) {
+  const masterKey = String(process.env.VAULT_MASTER_KEY || '').trim();
+  const passphrase = String(process.env.VAULT_PASSPHRASE || '').trim();
+  const keyVersion = Math.max(1, Math.floor(Number(process.env.VAULT_KEY_VERSION || 1) || 1));
+
+  if (passphrase.length < MIN_VAULT_PASSPHRASE_LENGTH || masterKey.length < 16) {
+    if (optional) return { ok: false, masterKey, passphrase, keyVersion };
+    throw new Error(
+      `Both VAULT_MASTER_KEY (min 16 chars) and VAULT_PASSPHRASE (min ${MIN_VAULT_PASSPHRASE_LENGTH} chars) are required together.`
+    );
+  }
+  return { ok: true, masterKey, passphrase, keyVersion };
+}
+
 async function uploadArchiveToTelegram({ archiveId, category, packed }) {
   const bots = parseBotPoolFromEnv();
   const chatId = String(process.env.TELEGRAM_ARCHIVE_CHAT_ID || process.env.TELEGRAM_CHAT_ID || '').trim();
   const backupChatId = String(process.env.TELEGRAM_BACKUP_CHAT_ID || '').trim();
   if (bots.length === 0 || !chatId) {
-    console.log(`[vault-cli] Skipping Telegram upload (missing bot token or chat_id).`);
+    console.log('[vault-cli] Skipping Telegram upload (missing bot token or chat_id).');
     return { uploaded: false, partPointers: [] };
   }
   const topics = parseTopicMap();
@@ -85,7 +103,7 @@ async function uploadArchiveToTelegram({ archiveId, category, packed }) {
       target: { chatId, backupChatId, threadId },
       filename: c.filename,
       bytes: c.envelope,
-      caption: `🔐 ADMxTV Vault • ${category.toUpperCase()} • ${archiveId} (${c.partIndex}/${c.totalParts})`
+      caption: `🔐 ADMxTV Vault v2(k${packed.keyVersion}) • ${category.toUpperCase()} • ${archiveId} (${c.partIndex}/${c.totalParts})`
     });
     if (!up.ok) {
       throw new Error(`Failed uploading chunk ${c.partIndex}/${c.totalParts}: ${up.error}`);
@@ -104,7 +122,11 @@ async function uploadArchiveToTelegram({ archiveId, category, packed }) {
   }
 
   const manifest = {
-    v: 1,
+    v: 2,
+    encryptionScheme: 'envelope-v2',
+    keyVersion: packed.keyVersion,
+    wrappedDek: packed.wrappedDek,
+    encryptionMode: 'dual_factor_envelope_v2',
     archiveId,
     category,
     createdAt: new Date().toISOString(),
@@ -126,24 +148,25 @@ async function uploadArchiveToTelegram({ archiveId, category, packed }) {
     target: { chatId, backupChatId, threadId: manifestThreadId },
     filename: `manifest_${archiveId}.admvault.json`,
     bytes: new TextEncoder().encode(JSON.stringify(manifest, null, 2)),
-    caption: `🧾 ADMxTV Manifest • ${category.toUpperCase()} • ${archiveId} • ${packed.totalParts} part(s)`
+    caption: `🧾 ADMxTV Manifest v2(k${packed.keyVersion}) • ${category.toUpperCase()} • ${archiveId} • ${packed.totalParts} part(s)`
   });
 
   return { uploaded: true, manifest };
 }
 
 async function cmdEncrypt(inputFile, outDir, chunkBytesArg) {
-  const passphrase = String(process.env.VAULT_PASSPHRASE || '');
-  if (passphrase.length < 8) throw new Error('Set VAULT_PASSPHRASE (min 8 chars).');
+  const { masterKey, passphrase, keyVersion } = readDualSecrets();
   const raw = new Uint8Array(await fs.readFile(inputFile));
   const archiveId = `va_cli_${Date.now()}`;
-  const packed = await packAndEncryptArchive(raw, {
+  const packed = await packAndEncryptArchiveEnvelope(raw, {
+    masterKey,
     passphrase,
+    keyVersion,
     archiveId,
     category: 'cli',
     chunkBytes: clampChunkSize(chunkBytesArg || DEFAULT_CHUNK_BYTES),
     compress: true,
-    meta: { sourceFile: path.basename(inputFile), createdAt: new Date().toISOString() }
+    meta: { sourceFile: path.basename(inputFile), keyVersion, createdAt: new Date().toISOString() }
   });
   await fs.mkdir(outDir, { recursive: true });
   for (const c of packed.chunks) {
@@ -153,7 +176,10 @@ async function cmdEncrypt(inputFile, outDir, chunkBytesArg) {
   await fs.writeFile(
     manifestPath,
     JSON.stringify({
-      v: 1,
+      v: 2,
+      encryptionScheme: 'envelope-v2',
+      keyVersion: packed.keyVersion,
+      wrappedDek: packed.wrappedDek,
       archiveId,
       compressed: packed.compressed,
       originalBytes: packed.originalBytes,
@@ -164,12 +190,15 @@ async function cmdEncrypt(inputFile, outDir, chunkBytesArg) {
       chunks: packed.chunks.map((c) => ({ partIndex: c.partIndex, filename: c.filename, sizeBytes: c.sizeBytes, chunkSha256: c.chunkSha256 }))
     }, null, 2)
   );
-  console.log(`Encrypted ${packed.originalBytes} B -> ${packed.totalParts} chunk(s), ${packed.totalEncryptedBytes} B total. Manifest: ${manifestPath}`);
+  console.log(`Envelope v2(k${packed.keyVersion}) encrypted ${packed.originalBytes} B -> ${packed.totalParts} chunk(s), ${packed.totalEncryptedBytes} B total. Manifest: ${manifestPath}`);
 }
 
 async function cmdDecrypt(manifestPath, chunksDir, outputFile) {
-  const passphrase = String(process.env.VAULT_PASSPHRASE || '');
-  if (passphrase.length < 8) throw new Error('Set VAULT_PASSPHRASE (min 8 chars).');
+  const passphrase = String(process.env.VAULT_PASSPHRASE || '').trim();
+  const masterKey = String(process.env.VAULT_MASTER_KEY || '').trim();
+  if (passphrase.length < MIN_VAULT_PASSPHRASE_LENGTH) {
+    throw new Error(`Set VAULT_PASSPHRASE (min ${MIN_VAULT_PASSPHRASE_LENGTH} chars).`);
+  }
   const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
   const list = manifest.partPointers || manifest.chunks || [];
   const envelopes = [];
@@ -180,7 +209,14 @@ async function cmdDecrypt(manifestPath, chunksDir, outputFile) {
     envelopes.push({ partIndex: Number(item.partIndex), bytes });
     if (item.chunkSha256) hashByPart[item.partIndex] = item.chunkSha256;
   }
-  const restored = await decryptAndReassembleArchive(envelopes, passphrase, {
+  if ((manifest.wrappedDek || manifest.encryptionScheme === 'envelope-v2') && masterKey.length < 16) {
+    throw new Error('VAULT_MASTER_KEY AND VAULT_PASSPHRASE are both required to decrypt Envelope v2 archives.');
+  }
+  const restored = await decryptArchiveAuto(envelopes, {
+    wrappedDek: manifest.wrappedDek || '',
+    masterKey,
+    passphrase,
+    expectedKeyVersion: manifest.keyVersion || null,
     expectedOriginalSha256: manifest.originalSha256,
     expectedChunkSha256ByPart: hashByPart
   });
@@ -189,9 +225,9 @@ async function cmdDecrypt(manifestPath, chunksDir, outputFile) {
 }
 
 async function cmdBackupStatus() {
-  const passphrase = String(process.env.VAULT_PASSPHRASE || '');
-  if (passphrase.length < 8) {
-    console.log('[vault-cli] VAULT_PASSPHRASE unset — skipping status archive gracefully.');
+  const creds = readDualSecrets({ optional: true });
+  if (!creds.ok) {
+    console.log('[vault-cli] Both VAULT_MASTER_KEY and VAULT_PASSPHRASE (min 6 chars) are required — skipping status archive cleanly.');
     return;
   }
   const readJson = async (p) => {
@@ -205,22 +241,24 @@ async function cmdBackupStatus() {
     changeLogs: await readJson('public/data/change-logs.json')
   };
   const archiveId = `va_status_${Date.now()}`;
-  const packed = await packAndEncryptArchive(payload, {
-    passphrase,
+  const packed = await packAndEncryptArchiveEnvelope(payload, {
+    masterKey: creds.masterKey,
+    passphrase: creds.passphrase,
+    keyVersion: creds.keyVersion,
     archiveId,
     category: 'status',
     chunkBytes: DEFAULT_CHUNK_BYTES,
     compress: true
   });
   const res = await uploadArchiveToTelegram({ archiveId, category: 'status', packed });
-  console.log(`[vault-cli] Status archive ${archiveId}: ${packed.totalParts} part(s), ${packed.totalEncryptedBytes} B, uploaded=${res.uploaded}`);
+  console.log(`[vault-cli] Status Envelope v2(k${creds.keyVersion}) archive ${archiveId}: ${packed.totalParts} part(s), ${packed.totalEncryptedBytes} B, uploaded=${res.uploaded}`);
 }
 
 async function cmdBackupFirestore() {
-  const passphrase = String(process.env.VAULT_PASSPHRASE || '');
+  const creds = readDualSecrets({ optional: true });
   const sa = String(process.env.FIREBASE_SERVICE_ACCOUNT || '');
-  if (passphrase.length < 8 || !sa) {
-    console.log('[vault-cli] VAULT_PASSPHRASE or FIREBASE_SERVICE_ACCOUNT unset — skipping full Firestore backup gracefully.');
+  if (!creds.ok || !sa) {
+    console.log('[vault-cli] VAULT_MASTER_KEY, VAULT_PASSPHRASE (min 6 chars), or FIREBASE_SERVICE_ACCOUNT unset — skipping full Firestore backup cleanly.');
     return;
   }
   const client = createFirestoreClient({
@@ -228,6 +266,13 @@ async function cmdBackupFirestore() {
     databaseId: process.env.FIRESTORE_DATABASE_ID || DEFAULT_DB_ID,
     serviceAccountRaw: sa
   });
+  // Align keyVersion with vaultConfig/masterKey if already initialized in Firestore
+  let activeKeyVer = creds.keyVersion;
+  const mkSnap = await client.getDocument('vaultConfig/masterKey').catch(() => null);
+  if (mkSnap && mkSnap.exists && Number((mkSnap.data() || {}).currentVersion) > 0) {
+    activeKeyVer = Number((mkSnap.data() || {}).currentVersion);
+  }
+
   const collections = ['systemConfig', 'public_metrics', 'channel_stats', 'admins', 'auditLogs', 'adminNotifications', 'live_event_logs'];
   const dump = {};
   for (const col of collections) {
@@ -244,8 +289,10 @@ async function cmdBackupFirestore() {
     data: dump
   };
   const archiveId = `va_firestore_${Date.now()}`;
-  const packed = await packAndEncryptArchive(payload, {
-    passphrase,
+  const packed = await packAndEncryptArchiveEnvelope(payload, {
+    masterKey: creds.masterKey,
+    passphrase: creds.passphrase,
+    keyVersion: activeKeyVer,
     archiveId,
     category: 'firestore',
     chunkBytes: DEFAULT_CHUNK_BYTES,
@@ -255,7 +302,7 @@ async function cmdBackupFirestore() {
   if (res.uploaded && res.manifest) {
     await client.setDocument(`vaultArchives/${archiveId}`, { ...res.manifest, verified: true }).catch(() => {});
   }
-  console.log(`[vault-cli] Firestore archive ${archiveId}: ${packed.totalParts} part(s), ${packed.totalEncryptedBytes} B, uploaded=${res.uploaded}`);
+  console.log(`[vault-cli] Firestore Envelope v2(k${activeKeyVer}) archive ${archiveId}: ${packed.totalParts} part(s), ${packed.totalEncryptedBytes} B, uploaded=${res.uploaded}`);
 }
 
 const [, , cmd, a1, a2, a3] = process.argv;

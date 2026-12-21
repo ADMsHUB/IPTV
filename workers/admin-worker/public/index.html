@@ -1046,7 +1046,7 @@
           <div class="card">
             <div class="stathead">Vault Security <span class="symbol">✓</span></div>
             <div class="value" id="vaultKeyStatus" style="font-size:20px">Checking…</div>
-            <div class="meta-line muted" id="vaultKeySub">AES-256-GCM · PBKDF2-SHA256</div>
+            <div class="meta-line muted" id="vaultKeySub">Envelope v2 · Master Key + 6+ Passphrase</div>
           </div>
         </div>
 
@@ -1097,10 +1097,49 @@
           </div>
         </div>
 
+        <!-- Envelope Encryption & Server Master Key Lifecycle -->
+        <div class="card" style="margin-top:14px" id="vaultMasterKeyCard">
+          <div class="head">
+            <div>
+              <h3>Envelope Encryption &amp; Server Master Key</h3>
+              <p>Unique 256-bit DEK per archive · Wrapped with Server <code>VAULT_MASTER_KEY</code> + 6+ char <code>VAULT_PASSPHRASE</code> (both required together)</p>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+              <span class="pill cyan" id="vMkVersionBadge">v0 · Checking</span>
+              <button type="button" class="btn sm primary" id="vMkInitBtn" data-role="owner">＋ Generate Server Master Key</button>
+              <button type="button" class="btn sm" id="vMkRotateBtn" data-role="owner">↻ Rotate &amp; Re-Wrap DEKs</button>
+              <button type="button" class="btn sm warn" id="vMkRecoverBtn" data-role="owner">⚿ Recover via Recovery Key</button>
+            </div>
+          </div>
+          <div class="grid stats" style="margin-bottom:12px">
+            <div class="card" style="padding:10px 12px">
+              <div class="stathead">Active Master Key</div>
+              <div class="value" id="vMkActiveVer" style="font-size:18px">—</div>
+              <div class="meta-line muted" id="vMkFingerprint">Fingerprint: —</div>
+            </div>
+            <div class="card" style="padding:10px 12px">
+              <div class="stathead">Recovery Key Guard</div>
+              <div class="value" id="vMkRecStatus" style="font-size:18px">—</div>
+              <div class="meta-line muted" id="vMkRecoveryFp">Digest: —</div>
+            </div>
+            <div class="card" style="padding:10px 12px">
+              <div class="stathead">Dual-Factor Lock</div>
+              <div class="value" style="font-size:18px;color:#10b981">ENFORCED</div>
+              <div class="meta-line muted" id="vMkDualSub">Requires Master Key + Passphrase (6+ chars)</div>
+            </div>
+          </div>
+          <div class="tablewrap">
+            <table>
+              <thead><tr><th>KEY VERSION</th><th>STATUS</th><th>SOURCE</th><th>FINGERPRINT</th><th>RECOVERY KEY</th><th>CREATED / ROTATED</th></tr></thead>
+              <tbody id="vaultKeyVersionsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
         <!-- Browser Large-File Collector & Zero-Knowledge Encryptor -->
         <div class="card" style="margin-top:14px">
           <div class="head">
-            <div><h3>Large-File Collector &amp; Zero-Knowledge Browser Encryptor</h3><p>Slice any large file (APK, ZIP, M3U, JSON) in your browser, encrypt each chunk with AES-256-GCM, and stream to Telegram topics</p></div>
+            <div><h3>Large-File Collector &amp; Envelope v2 Browser Encryptor</h3><p>Generates a unique 256-bit DEK per file in your browser, encrypts chunks cleanly (ADMV2), and dual-wraps the DEK with Passphrase + Server Master Key</p></div>
             <span class="pill cyan" id="vCollectorEstimate">No file selected</span>
           </div>
           <label class="vault-dropzone" id="vCollectorDrop" for="vCollectorFile">
@@ -1132,8 +1171,8 @@
               </select>
             </div>
             <div class="field">
-              <label for="vCollectorPass">Zero-Knowledge Passphrase (min 8 chars)</label>
-              <input id="vCollectorPass" type="password" autocomplete="off" placeholder="Secret passphrase required to decrypt later">
+              <label for="vCollectorPass">Vault Passphrase (min 6 chars — combined with Server Master Key)</label>
+              <input id="vCollectorPass" type="password" autocomplete="off" placeholder="Min 6 chars — required with VAULT_MASTER_KEY to decrypt">
             </div>
             <div class="field" style="display:flex;flex-direction:column;justify-content:flex-end;gap:8px">
               <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:var(--txt)">
@@ -1280,11 +1319,11 @@
         <!-- Encrypted Archive Catalog & Restore -->
         <div class="card" style="margin-top:14px">
           <div class="head">
-            <div><h3>Encrypted Archive Catalog</h3><p>Click <b>Decrypt &amp; Restore</b> to download chunks, verify SHA-256 &amp; restore files or JSON snapshots inside your browser</p></div>
+            <div><h3>Encrypted Archive Catalog</h3><p>Click <b>Decrypt &amp; Restore</b> to verify Server Master Key + Passphrase, download chunks, verify SHA-256 &amp; restore files or JSON snapshots</p></div>
           </div>
           <div class="tablewrap">
             <table>
-              <thead><tr><th>ARCHIVE / FILE</th><th>CATEGORY</th><th>PARTS &amp; MIRRORS</th><th>ORIG → ENC</th><th>SHA-256</th><th>CREATED</th><th>ACTION</th></tr></thead>
+              <thead><tr><th>ARCHIVE / FILE</th><th>CATEGORY</th><th>ENCRYPTION / KEY</th><th>PARTS &amp; MIRRORS</th><th>ORIG → ENC</th><th>SHA-256</th><th>CREATED</th><th>ACTION</th></tr></thead>
               <tbody id="vaultArchivesBody"></tbody>
             </table>
           </div>

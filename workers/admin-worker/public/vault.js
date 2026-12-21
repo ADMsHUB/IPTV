@@ -1,21 +1,25 @@
 /**
  * Vault & Quota UI module for IPSTV CORE (ipstv.xup.workers.dev).
- * Manages Live Cloudflare/Firestore/Telegram Quota Meters, Browser Large-File Collector,
- * Multi-Bot rotation + cooldown reset, Multi-Supergroup/Channel fan-out routing,
- * Operational Notification Channel config, Safe Prune, and Browser WebCrypto .admvault v1 restore.
+ * Manages Live Cloudflare/Firestore/Telegram Quota Meters, Envelope Encryption v2
+ * (Per-Archive 256-bit DEK + Server VAULT_MASTER_KEY Rotation & Recovery Key + 6+ char VAULT_PASSPHRASE),
+ * Browser Large-File Collector, Multi-Bot rotation + cooldown reset, Multi-Supergroup/Channel fan-out,
+ * Operational Notification Channel config, Safe Prune, and Browser WebCrypto restore.
  *
  * Security:
- * - Bot tokens, api_id/api_hash, and passphrases are NEVER stored in localStorage/sessionStorage.
- * - Browser large-file chunk encryption & archive decryption run strictly inside browser memory.
+ * - Bot tokens, api_id/api_hash, Master Keys, and passphrases are NEVER stored in localStorage/sessionStorage.
+ * - Browser large-file chunk encryption, DEK generation & archive decryption run strictly inside browser memory.
  */
 import { esc } from './views.js';
 import {
+  MIN_VAULT_PASSPHRASE_LENGTH,
   bytesToBase64,
   clampChunkSize,
-  decryptAndReassembleArchive,
-  encryptChunkEnvelope,
+  decryptArchiveAuto,
+  encryptChunkWithDek,
+  generateDekBytes,
   gzipBytes,
-  sha256Hex
+  sha256Hex,
+  wrapDekInnerWithPassphrase
 } from './vaultCrypto.js';
 
 const $ = (id) => document.getElementById(id);
@@ -72,6 +76,15 @@ function triggerDownloadBytes(filename, bytesOrText, mime = 'application/octet-s
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
+async function copyTextSafe(txt, label = 'Copied') {
+  try {
+    await navigator.clipboard.writeText(String(txt || ''));
+    vs.toast(`${label} copied to clipboard.`);
+  } catch (_) {
+    vs.toast('Copy blocked by browser — select and copy manually.');
+  }
+}
+
 function updateFileEstimate() {
   const file = vs.selectedFile;
   const est = $('vCollectorEstimate');
@@ -90,7 +103,7 @@ function updateFileEstimate() {
   const chunkBytes = clampChunkSize(chunkKb * 1024);
   const estParts = Math.max(1, Math.ceil(file.size / chunkBytes));
   if (nameEl) nameEl.textContent = file.name;
-  if (metaEl) metaEl.textContent = `${fmtBytes(file.size)} · ${file.type || 'application/octet-stream'} · Encrypts cleanly in browser`;
+  if (metaEl) metaEl.textContent = `${fmtBytes(file.size)} · ${file.type || 'application/octet-stream'} · Encrypts cleanly with per-archive 256-bit DEK`;
   if (est) {
     est.textContent = `${fmtBytes(file.size)} ≈ ${estParts} part${estParts > 1 ? 's' : ''}`;
     est.className = estParts > 100 ? 'pill warn' : 'pill cyan';
@@ -161,6 +174,77 @@ function renderQuotaMeters(d) {
   }
 }
 
+function renderMasterKeyPanel(d, isOwner) {
+  const mk = d.masterKeyInfo || {};
+  const initialized = Boolean(mk.initialized);
+  const persisted = Boolean(mk.persistedInFirestore);
+  const locked = Boolean(mk.sealedLocked);
+  const ver = Number(mk.currentVersion || 0);
+
+  if ($('vMkVersionBadge')) {
+    $('vMkVersionBadge').textContent = locked
+      ? `v${ver} · LOCKED (Recover Needed)`
+      : initialized
+        ? `v${ver} · ENVELOPE ARMED`
+        : 'Uninitialized · Generate v1';
+    $('vMkVersionBadge').className = locked ? 'pill err' : initialized ? 'pill cyan' : 'pill warn';
+  }
+  if ($('vMkActiveVer')) {
+    $('vMkActiveVer').textContent = initialized ? `Key v${ver} (${mk.source || 'server'})` : 'Not Generated';
+    $('vMkActiveVer').style.color = locked ? '#ef4444' : initialized ? '#10b981' : '#f59e0b';
+  }
+  if ($('vMkFingerprint')) {
+    $('vMkFingerprint').textContent = mk.keyFingerprint
+      ? `Fingerprint: #${mk.keyFingerprint}`
+      : 'Click "Generate Server Master Key" to create v1';
+  }
+  if ($('vMkRecStatus')) {
+    $('vMkRecStatus').textContent = mk.recoveryConfigured ? 'ARMED' : 'NO RECOVERY KEY';
+    $('vMkRecStatus').style.color = mk.recoveryConfigured ? '#10b981' : '#f59e0b';
+  }
+  if ($('vMkRecoveryFp')) {
+    $('vMkRecoveryFp').textContent = mk.recoveryFingerprint
+      ? `Digest: #${mk.recoveryFingerprint}`
+      : 'Generated automatically on Init / Rotate';
+  }
+
+  if ($('vMkInitBtn')) {
+    $('vMkInitBtn').classList.toggle('hidden', !isOwner || persisted);
+  }
+  if ($('vMkRotateBtn')) {
+    $('vMkRotateBtn').classList.toggle('hidden', !isOwner || !initialized);
+    $('vMkRotateBtn').disabled = locked;
+  }
+  if ($('vMkRecoverBtn')) {
+    $('vMkRecoverBtn').classList.toggle('hidden', !isOwner || !persisted);
+  }
+
+  const verBody = $('vaultKeyVersionsBody');
+  if (verBody) {
+    const versions = Array.isArray(mk.versions) ? mk.versions.slice().reverse() : [];
+    if (versions.length === 0) {
+      verBody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted)">No server Master Key versions yet. Owner can generate Key v1 above.</td></tr>';
+    } else {
+      verBody.innerHTML = versions
+        .map((v) => {
+          const badge = v.status === 'active'
+            ? (v.unsealed === false ? '<span class="state danger">Sealed</span>' : '<span class="state">Active</span>')
+            : '<span class="state muted">Rotated</span>';
+          const ts = v.rotatedAtMs || v.createdAtMs;
+          return `<tr>
+            <td><b>v${Number(v.version)}</b></td>
+            <td>${badge}</td>
+            <td><code>${esc(v.source || 'server_generated')}</code></td>
+            <td><code>#${esc(v.keyFingerprint || '—')}</code></td>
+            <td>${v.recoveryConfigured ? `<span class="state">Ready (#${esc(v.recoveryFingerprint || '')})</span>` : '<span class="state muted">None</span>'}</td>
+            <td>${esc(fmtShortTime(ts))}</td>
+          </tr>`;
+        })
+        .join('');
+    }
+  }
+}
+
 function renderVault() {
   const d = vs.data;
   if (!d) return;
@@ -171,6 +255,7 @@ function renderVault() {
   const archives = Array.isArray(d.archives) ? d.archives : [];
   const destinations = Array.isArray(d.destinations) ? d.destinations : [];
   const totalEncBytes = archives.reduce((s, a) => s + Number(a.totalEncryptedBytes || 0), 0);
+  const mk = d.masterKeyInfo || {};
 
   if ($('vaultBotCount')) $('vaultBotCount').textContent = String(bots.length);
   if ($('vaultBotHealthSub')) $('vaultBotHealthSub').textContent = `${healthyBots} healthy · ${coolingBots} cooldown`;
@@ -178,21 +263,26 @@ function renderVault() {
   if ($('vaultArchiveBytesSub')) $('vaultArchiveBytesSub').textContent = `${fmtBytes(totalEncBytes)} encrypted in Telegram`;
 
   if ($('vaultKeyStatus')) {
-    $('vaultKeyStatus').textContent = d.masterKeyConfigured ? 'ARMED' : 'NEEDS KEY';
-    $('vaultKeyStatus').style.color = d.masterKeyConfigured ? '#10b981' : '#f59e0b';
+    $('vaultKeyStatus').textContent = mk.sealedLocked
+      ? `LOCKED · v${mk.currentVersion || 0}`
+      : d.masterKeyConfigured
+        ? `ARMED · v${mk.currentVersion || 1}`
+        : 'NEEDS INIT';
+    $('vaultKeyStatus').style.color = mk.sealedLocked ? '#ef4444' : d.masterKeyConfigured ? '#10b981' : '#f59e0b';
   }
   if ($('vaultKeySub')) {
     const parts = [
-      d.masterKeyConfigured ? 'Master key set' : 'Set VAULT_MASTER_KEY',
-      d.passphraseSecretConfigured ? 'Passphrase secret set' : 'Zero-knowledge browser passphrase'
+      d.masterKeyConfigured ? `MK #${mk.keyFingerprint || 'ready'}` : 'Generate Server Master Key',
+      d.passphraseSecretConfigured ? 'CI Passphrase (6+) armed' : 'Dual-Factor: Passphrase (6+ chars)'
     ];
     $('vaultKeySub').textContent = parts.join(' · ');
   }
 
   renderQuotaMeters(d);
+  const isOwner = vs.roleAtLeast('owner');
+  renderMasterKeyPanel(d, isOwner);
 
   // Bots table
-  const isOwner = vs.roleAtLeast('owner');
   const botsBody = $('vaultBotsBody');
   if (botsBody) {
     if (bots.length === 0) {
@@ -305,15 +395,20 @@ function renderVault() {
   const archBody = $('vaultArchivesBody');
   if (archBody) {
     if (archives.length === 0) {
-      archBody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted)">No encrypted Telegram archives created yet. Upload a large file or click "System Snapshot" above.</td></tr>';
+      archBody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted)">No encrypted Telegram archives created yet. Upload a large file or click "System Snapshot" above.</td></tr>';
     } else {
       archBody.innerHTML = archives
         .map((a) => {
           const mirrorCount = Array.isArray(a.mirrorPointers) ? a.mirrorPointers.length : 0;
           const title = a.originalFilename || a.archiveId || a.id;
+          const isEnv2 = a.encryptionScheme === 'envelope-v2' || a.hasWrappedDek || Number(a.v) === 2;
+          const encBadge = isEnv2
+            ? `<span class="state">Envelope v2</span> <span class="state purple">v${Number(a.keyVersion || 1)}</span>`
+            : '<span class="state muted">Legacy v1</span>';
           return `<tr>
             <td><b>${esc(title)}</b><div style="font-size:10.5px;color:var(--muted)"><code>${esc(a.archiveId || a.id)}</code></div></td>
             <td><span class="state purple">${esc(a.category || 'logs')}</span></td>
+            <td style="white-space:nowrap">${encBadge}</td>
             <td>${Number(a.totalParts || 0)}/${Number(a.totalParts || 0)} ${a.verified ? '✓' : ''}${mirrorCount > 0 ? `<div style="font-size:10px;color:var(--cyan)">+${mirrorCount} mirror part(s)</div>` : ''}</td>
             <td>${fmtBytes(a.originalBytes)} → <b>${fmtBytes(a.totalEncryptedBytes)}</b></td>
             <td><code style="font-size:11px">${esc(String(a.originalSha256 || '').slice(0, 12) || 'per-chunk')}…</code></td>
@@ -347,12 +442,132 @@ export async function loadVaultOverview({ silent = false } = {}) {
   }
 }
 
+function openMasterKeyRevealModal({
+  title,
+  keyVersion,
+  keyFingerprint,
+  masterKeyOneTime = '',
+  recoveryKeyOneTime = '',
+  rewrappedCount = null,
+  summaryLine = ''
+}) {
+  vs.openModal(
+    title,
+    `<div style="display:flex;flex-direction:column;gap:12px">
+      <div class="notice warn">
+        <b>Save these keys immediately!</b> Neither key is stored in plaintext anywhere on the server and will <b>not</b> be shown again.
+      </div>
+      ${summaryLine ? `<div style="font-size:12.5px;color:var(--txt)">${esc(summaryLine)}</div>` : ''}
+      ${rewrappedCount !== null ? `<div class="pill cyan">Key v${Number(keyVersion)} (#${esc(keyFingerprint || '')}) · ${Number(rewrappedCount)} archive DEK(s) re-wrapped without touching Telegram chunks</div>` : ''}
+      ${masterKeyOneTime ? `<div class="field">
+        <label>Server-Generated VAULT_MASTER_KEY (v${Number(keyVersion)}) — Paste into GitHub Secret <code>VAULT_MASTER_KEY</code></label>
+        <div style="display:flex;gap:6px">
+          <input id="vRevMkVal" type="text" readonly value="${esc(masterKeyOneTime)}" style="font-family:monospace;font-size:12px">
+          <button type="button" class="btn sm primary" id="vRevMkCopy">Copy</button>
+        </div>
+      </div>` : ''}
+      ${recoveryKeyOneTime ? `<div class="field">
+        <label>Offline Recovery Key (Keep safe in a password manager — restores Master Key if sealed/lost)</label>
+        <div style="display:flex;gap:6px">
+          <input id="vRevRkVal" type="text" readonly value="${esc(recoveryKeyOneTime)}" style="font-family:monospace;font-size:12px">
+          <button type="button" class="btn sm primary" id="vRevRkCopy">Copy</button>
+        </div>
+      </div>` : ''}
+      <div class="modal-actions">
+        <button type="button" class="btn" id="vRevDownloadKit">↓ Download Emergency Kit (.txt)</button>
+        <button type="button" class="btn primary" id="vRevClose">I Have Saved These Keys</button>
+      </div>
+    </div>`
+  );
+  if ($('vRevMkCopy')) $('vRevMkCopy').onclick = () => copyTextSafe(masterKeyOneTime, 'VAULT_MASTER_KEY');
+  if ($('vRevRkCopy')) $('vRevRkCopy').onclick = () => copyTextSafe(recoveryKeyOneTime, 'Recovery Key');
+  if ($('vRevDownloadKit')) {
+    $('vRevDownloadKit').onclick = () => {
+      const kit = [
+        `ADMxTV IPSTV Vault — Emergency Key Kit (Key Version v${Number(keyVersion)})`,
+        `Generated: ${new Date().toISOString()}`,
+        `Fingerprint: #${keyFingerprint || ''}`,
+        '',
+        masterKeyOneTime ? `VAULT_MASTER_KEY=${masterKeyOneTime}` : '',
+        recoveryKeyOneTime ? `VAULT_RECOVERY_KEY=${recoveryKeyOneTime}` : '',
+        '',
+        'NOTE: Dual-factor access also requires your 6+ char VAULT_PASSPHRASE (GitHub Secret / Admin memory).'
+      ].filter((l) => l !== '').join('\n');
+      triggerDownloadBytes(`admxtv-vault-key-v${Number(keyVersion)}.txt`, kit, 'text/plain');
+    };
+  }
+  if ($('vRevClose')) $('vRevClose').onclick = vs.closeModal;
+}
+
+function openRecoverMasterKeyModal() {
+  const mk = vs.data?.masterKeyInfo || {};
+  vs.openModal(
+    'Recover Server Master Key via Recovery Key',
+    `<form id="vRecForm" style="display:flex;flex-direction:column;gap:10px">
+      <div class="notice info">
+        Enter the offline <b>Recovery Key</b> generated when your Master Key was created or rotated. Recovering unseals your key and optionally rotates into a fresh version, re-wrapping all archive DEKs automatically.
+      </div>
+      <div class="field">
+        <label for="vRecKeyInput">Recovery Key (ADMRK-…)</label>
+        <input id="vRecKeyInput" type="password" autocomplete="off" required placeholder="ADMRK-XXXXXX-XXXXXX-…">
+      </div>
+      <div class="field">
+        <label for="vRecTargetVer">Target Key Version (leave default for current v${Number(mk.currentVersion || 1)})</label>
+        <input id="vRecTargetVer" type="number" min="1" value="${Number(mk.currentVersion || 1)}">
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px">
+        <input id="vRecRotateAfter" type="checkbox" checked> Rotate immediately to a new Master Key &amp; Recovery Key after recovery (Recommended)
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="vRecCancel">Cancel</button>
+        <button type="submit" class="btn primary" id="vRecSubmit">Verify &amp; Recover Master Key</button>
+      </div>
+    </form>`
+  );
+  if ($('vRecCancel')) $('vRecCancel').onclick = vs.closeModal;
+  const form = $('vRecForm');
+  if (form) {
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = $('vRecSubmit');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await vs.apiFetch('/admin/vault/master-key/recover', {
+          method: 'POST',
+          body: {
+            recoveryKey: $('vRecKeyInput').value.trim(),
+            targetVersion: Number($('vRecTargetVer').value || mk.currentVersion || 1),
+            rotateAfterRecover: Boolean($('vRecRotateAfter').checked)
+          }
+        });
+        if (!res.ok || !res.data.ok) {
+          vs.toast(res.data?.error || 'Master Key recovery failed.');
+          return;
+        }
+        vs.closeModal();
+        openMasterKeyRevealModal({
+          title: res.data.rotatedAfterRecover ? 'Master Key Recovered & Rotated' : 'Master Key Recovered & Re-Sealed',
+          keyVersion: res.data.currentVersion || res.data.recoveredVersion,
+          keyFingerprint: res.data.keyFingerprint || '',
+          masterKeyOneTime: res.data.masterKeyOneTime || '',
+          recoveryKeyOneTime: res.data.recoveryKeyOneTime || '',
+          rewrappedCount: res.data.rotatedAfterRecover ? Number(res.data.rewrappedCount || 0) : null,
+          summaryLine: `Recovered Master Key v${res.data.recoveredVersion}${res.data.rotatedAfterRecover ? ` and rotated cleanly to v${res.data.currentVersion}.` : '.'}`
+        });
+        await loadVaultOverview({ silent: true });
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    };
+  }
+}
+
 function openAddBotModal() {
   vs.openModal(
     'Add Telegram Bot to Rotation Pool',
     `<form id="vAddBotForm">
       <div class="field"><label for="vNewBotLabel">Label</label><input id="vNewBotLabel" type="text" placeholder="Archive Bot #2"></div>
-      <div class="field" style="margin-top:8px"><label for="vNewBotToken">Bot Token (encrypted immediately server-side)</label><input id="vNewBotToken" type="password" autocomplete="off" required placeholder="123456789:ABC…"></div>
+      <div class="field" style="margin-top:8px"><label for="vNewBotToken">Bot Token (encrypted with Server Master Key)</label><input id="vNewBotToken" type="password" autocomplete="off" required placeholder="123456789:ABC…"></div>
       <div class="field" style="margin-top:8px">
         <label for="vNewBotRole">Role</label>
         <select id="vNewBotRole" class="ib" style="width:100%"><option value="primary">Primary Rotation</option><option value="backup">Backup Failover</option></select>
@@ -467,7 +682,7 @@ function openDestinationModal(existing = null) {
 
 function openBackupModal() {
   vs.openModal(
-    'Create Encrypted System Snapshot',
+    'Create Envelope v2 Encrypted Snapshot',
     `<form id="vBackupForm">
       <div class="field">
         <label for="vBakCat">Snapshot Category</label>
@@ -480,10 +695,10 @@ function openBackupModal() {
         </select>
       </div>
       <div class="field" style="margin-top:8px">
-        <label for="vBakPass">Vault Passphrase (leave blank if VAULT_PASSPHRASE secret is set)</label>
-        <input id="vBakPass" type="password" autocomplete="off" placeholder="Min 8 chars — kept strictly in memory">
+        <label for="vBakPass">Vault Passphrase (min ${MIN_VAULT_PASSPHRASE_LENGTH} chars — leave blank if VAULT_PASSPHRASE secret is set)</label>
+        <input id="vBakPass" type="password" autocomplete="off" placeholder="Min ${MIN_VAULT_PASSPHRASE_LENGTH} chars — combined with Server VAULT_MASTER_KEY">
       </div>
-      <div class="notice info" style="margin-top:10px">Files are gzip-compressed, sliced into uniform chunks, encrypted with AES-256-GCM, and routed across your healthy rotating bots.</div>
+      <div class="notice info" style="margin-top:10px">Generates a unique 256-bit DEK per archive, compresses &amp; encrypts chunks cleanly (ADMV2), and dual-wraps the DEK with Server <code>VAULT_MASTER_KEY</code> + <code>VAULT_PASSPHRASE</code>.</div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
         <button type="submit" class="btn primary" id="vBakSubmit">Start Encrypted Backup</button>
       </div>
@@ -513,7 +728,7 @@ function openBackupModal() {
           vs.toast('Full Firestore backup dispatched to GitHub Actions.');
         } else {
           const a = res.data.archive;
-          vs.toast(`Encrypted backup complete: ${a.totalParts} chunk(s), ${fmtBytes(a.totalEncryptedBytes)}.`);
+          vs.toast(`Envelope v2(k${a.keyVersion || 1}) backup complete: ${a.totalParts} chunk(s), ${fmtBytes(a.totalEncryptedBytes)}.`);
         }
         await loadVaultOverview({ silent: true });
       } finally {
@@ -529,26 +744,33 @@ function openBackupModal() {
 function isTextPreviewable(archive) {
   const mime = String(archive.mimeType || '').toLowerCase();
   const fname = String(archive.originalFilename || '').toLowerCase();
-  if (!fname && !mime) return true; // server JSON snapshots
+  if (!fname && !mime) return true;
   if (mime.startsWith('text/') || mime.includes('json') || mime.includes('xml') || mime.includes('mpegurl')) return true;
   return /\.(json|txt|log|csv|m3u|m3u8|xml|md|yaml|yml|ini|conf)$/i.test(fname);
 }
 
 function openDecryptModal(archive) {
   const fname = archive.originalFilename || `${archive.archiveId}.json`;
+  const isEnv2 = archive.encryptionScheme === 'envelope-v2' || archive.hasWrappedDek || Number(archive.v) === 2;
   vs.openModal(
     `Decrypt & Restore · ${fname}`,
     `<form id="vDecForm">
       <div style="font-size:12px;color:var(--muted);margin-bottom:10px">
-        File: <b>${esc(fname)}</b> · Category: <b>${esc(archive.category)}</b> · Chunks: <b>${Number(archive.totalParts || 0)}</b>
+        File: <b>${esc(fname)}</b> · Scheme: <b>${isEnv2 ? `Envelope v2 (Master Key v${Number(archive.keyVersion || 1)})` : 'Legacy v1'}</b> · Chunks: <b>${Number(archive.totalParts || 0)}</b>
       </div>
       <div class="field">
-        <label for="vDecPass">Vault Passphrase (decrypted strictly in your browser memory)</label>
-        <input id="vDecPass" type="password" autocomplete="off" required placeholder="Enter secret Vault Passphrase">
+        <label for="vDecPass">Vault Passphrase (min ${MIN_VAULT_PASSPHRASE_LENGTH} chars — combined with Server VAULT_MASTER_KEY)</label>
+        <input id="vDecPass" type="password" autocomplete="off" required minlength="${MIN_VAULT_PASSPHRASE_LENGTH}" placeholder="Enter 6+ char VAULT_PASSPHRASE">
       </div>
+      ${isEnv2 ? `<details style="margin-top:8px;font-size:11.5px;color:var(--muted)">
+        <summary style="cursor:pointer">Optional: Provide external VAULT_MASTER_KEY override (only for unregistered CI archives)</summary>
+        <div class="field" style="margin-top:6px">
+          <input id="vDecOverrideMk" type="password" autocomplete="off" placeholder="Optional override VAULT_MASTER_KEY (leave blank to use server key)">
+        </div>
+      </details>` : ''}
       <div id="vDecProgress" style="font-size:12px;color:var(--cyan);margin-top:8px"></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
-        <button type="submit" class="btn primary" id="vDecSubmit">Download, Verify &amp; Decrypt</button>
+        <button type="submit" class="btn primary" id="vDecSubmit">Verify Master Key &amp; Decrypt</button>
       </div>
       <pre id="vDecPreview" style="display:none;margin-top:12px;max-height:220px;overflow:auto;background:#020617;padding:10px;border-radius:8px;font-size:11px"></pre>
     </form>`
@@ -559,10 +781,27 @@ function openDecryptModal(archive) {
   form.onsubmit = async (e) => {
     e.preventDefault();
     const pass = $('vDecPass').value;
+    if (pass.length < MIN_VAULT_PASSPHRASE_LENGTH) {
+      return vs.toast(`Passphrase must be at least ${MIN_VAULT_PASSPHRASE_LENGTH} characters.`);
+    }
+    const overrideMk = String($('vDecOverrideMk')?.value || '').trim();
     const prog = $('vDecProgress');
     const btn = $('vDecSubmit');
     btn.disabled = true;
     try {
+      let innerWrappedDek = '';
+      if (isEnv2) {
+        prog.textContent = `Verifying Server VAULT_MASTER_KEY (v${Number(archive.keyVersion || 1)})…`;
+        const peelRes = await vs.apiFetch('/admin/vault/peel-master-layer', {
+          method: 'POST',
+          body: { archiveId: archive.archiveId, overrideMasterKey: overrideMk }
+        });
+        if (!peelRes.ok || !peelRes.data.ok) {
+          throw new Error(peelRes.data?.error || 'Server Master Key could not unwrap this archive.');
+        }
+        innerWrappedDek = peelRes.data.innerWrappedDek || '';
+      }
+
       const token = await vs.getToken();
       const apiUrl = vs.getApiUrl();
       const pointers = Array.isArray(archive.partPointers) ? archive.partPointers.slice() : [];
@@ -586,8 +825,10 @@ function openDecryptModal(archive) {
         if (ptr.chunkSha256) hashByPart[ptr.partIndex] = ptr.chunkSha256;
       }
 
-      prog.textContent = 'Verifying SHA-256 & decrypting with AES-256-GCM…';
-      const restored = await decryptAndReassembleArchive(envelopes, pass, {
+      prog.textContent = 'Unwrapping Archive DEK with passphrase & verifying SHA-256 chunks…';
+      const restored = await decryptArchiveAuto(envelopes, {
+        innerWrappedDek,
+        passphrase: pass,
         expectedOriginalSha256: archive.originalSha256 || '',
         expectedChunkSha256ByPart: hashByPart
       });
@@ -603,7 +844,7 @@ function openDecryptModal(archive) {
         restored.bytes,
         archive.mimeType || 'application/json'
       );
-      vs.toast('Archive verified & restored cleanly.');
+      vs.toast('Dual-factor archive verified & restored cleanly.');
     } catch (err) {
       prog.textContent = '';
       vs.toast(err.message || 'Decryption failed.');
@@ -626,13 +867,19 @@ function setCollectorUiActive(active, { status = '', pct = 0 } = {}) {
 async function startBrowserLargeFileUpload() {
   const file = vs.selectedFile;
   if (!file) return vs.toast('Select a file first in the Large-File Collector.');
+  if (!vs.data?.masterKeyConfigured) {
+    return vs.toast('Initialize Server VAULT_MASTER_KEY first so the dual-factor DEK envelope can be sealed.');
+  }
   const passphrase = String($('vCollectorPass')?.value || '');
-  if (passphrase.length < 8) return vs.toast('Enter a Zero-Knowledge passphrase (minimum 8 characters).');
+  if (passphrase.length < MIN_VAULT_PASSPHRASE_LENGTH) {
+    return vs.toast(`Enter a Vault passphrase (minimum ${MIN_VAULT_PASSPHRASE_LENGTH} characters).`);
+  }
 
   const category = $('vCollectorCategory')?.value || 'custom_files';
   const chunkBytes = clampChunkSize(Number($('vCollectorChunkKb')?.value || 1024) * 1024);
   const wantCompress = Boolean($('vCollectorCompress')?.checked);
   const syncAllDestinations = Boolean($('vCollectorSyncAll')?.checked);
+  const keyVersion = Math.max(1, Number(vs.data?.masterKeyInfo?.currentVersion || 1));
 
   const ac = new AbortController();
   vs.collectorAbort = ac;
@@ -640,7 +887,9 @@ async function startBrowserLargeFileUpload() {
   const mimeType = file.type || 'application/octet-stream';
 
   try {
-    setCollectorUiActive(true, { status: 'Preparing file & checksum…', pct: 3 });
+    setCollectorUiActive(true, { status: 'Generating per-archive 256-bit DEK & preparing file…', pct: 3 });
+    const dekBytes = generateDekBytes();
+    const innerWrappedDek = await wrapDekInnerWithPassphrase(dekBytes, passphrase);
 
     let packedBuffer = null;
     let compressed = false;
@@ -673,13 +922,16 @@ async function startBrowserLargeFileUpload() {
         originalFilename: file.name,
         mimeType,
         category,
+        keyVersion,
+        encryptionScheme: 'envelope-v2',
         originalBytes: file.size,
         compressed,
         createdAt: new Date().toISOString()
       })
     );
-    const metaEnv = await encryptChunkEnvelope(metaBytes, {
-      passphrase,
+    const metaEnv = await encryptChunkWithDek(metaBytes, {
+      dekBytes,
+      keyVersion,
       partIndex: 1,
       totalParts: 1,
       compressed: false
@@ -703,12 +955,13 @@ async function startBrowserLargeFileUpload() {
 
       const pctBase = 10 + Math.round((i / totalParts) * 82);
       setCollectorUiActive(true, {
-        status: `Encrypting part ${partIndex}/${totalParts} (${fmtBytes(slice.length)})…`,
+        status: `Encrypting part ${partIndex}/${totalParts} with Archive DEK (${fmtBytes(slice.length)})…`,
         pct: pctBase
       });
 
-      const enc = await encryptChunkEnvelope(slice, {
-        passphrase,
+      const enc = await encryptChunkWithDek(slice, {
+        dekBytes,
+        keyVersion,
         partIndex,
         totalParts,
         compressed
@@ -749,7 +1002,7 @@ async function startBrowserLargeFileUpload() {
       }
     }
 
-    setCollectorUiActive(true, { status: 'Publishing encrypted manifest to Telegram & Firestore index…', pct: 95 });
+    setCollectorUiActive(true, { status: 'Sealing DEK envelope with Server Master Key & publishing manifest…', pct: 95 });
     const finRes = await vs.apiFetch('/admin/vault/archive-finalize', {
       method: 'POST',
       body: {
@@ -765,21 +1018,22 @@ async function startBrowserLargeFileUpload() {
         packedSha256,
         totalParts,
         encryptedMeta,
+        innerWrappedDek,
         partPointers,
         mirrorPointers,
         syncAllDestinations
       }
     });
     if (!finRes.ok || !finRes.data.ok) {
-      throw new Error(finRes.data?.error || 'Could not finalize archive manifest.');
+      throw new Error(finRes.data?.error || 'Could not finalize Envelope v2 archive manifest.');
     }
 
     setCollectorUiActive(false, {
-      status: `Verified & archived: ${file.name} (${totalParts} chunk${totalParts > 1 ? 's' : ''})`,
+      status: `Verified & archived (Envelope v2 · k${finRes.data.archive?.keyVersion || keyVersion}): ${file.name}`,
       pct: 100
     });
     if ($('vCollectorPass')) $('vCollectorPass').value = '';
-    vs.toast(`Encrypted "${file.name}" into ${totalParts} Telegram chunk(s).`);
+    vs.toast(`Envelope v2 archived "${file.name}" across ${totalParts} Telegram chunk(s).`);
     await loadVaultOverview({ silent: true });
   } catch (err) {
     setCollectorUiActive(false, { status: err.message || 'Upload stopped.', pct: 0 });
@@ -794,6 +1048,70 @@ function bindVaultEvents() {
   if ($('vaultAddBotBtn')) $('vaultAddBotBtn').onclick = openAddBotModal;
   if ($('vaultRunBackupBtn')) $('vaultRunBackupBtn').onclick = openBackupModal;
   if ($('vaultAddDestBtn')) $('vaultAddDestBtn').onclick = () => openDestinationModal(null);
+
+  if ($('vMkInitBtn')) {
+    $('vMkInitBtn').onclick = async () => {
+      const btn = $('vMkInitBtn');
+      btn.disabled = true;
+      try {
+        const res = await vs.apiFetch('/admin/vault/master-key/init', {
+          method: 'POST',
+          body: { mode: 'generate' }
+        });
+        if (!res.ok || !res.data.ok) {
+          vs.toast(res.data?.error || 'Could not generate Server Master Key.');
+          return;
+        }
+        openMasterKeyRevealModal({
+          title: 'Server VAULT_MASTER_KEY Generated (v1)',
+          keyVersion: res.data.keyVersion || 1,
+          keyFingerprint: res.data.keyFingerprint || '',
+          masterKeyOneTime: res.data.masterKeyOneTime || '',
+          recoveryKeyOneTime: res.data.recoveryKeyOneTime || '',
+          summaryLine: 'Copy VAULT_MASTER_KEY to GitHub Secrets (for CI backups) and save your offline Recovery Key securely.'
+        });
+        await loadVaultOverview({ silent: true });
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  }
+
+  if ($('vMkRotateBtn')) {
+    $('vMkRotateBtn').onclick = async () => {
+      if (!confirm('Rotate Server Master Key to a new version and re-wrap all Envelope v2 archive DEKs? (Telegram chunks are not re-uploaded and VAULT_PASSPHRASE stays unchanged.)')) return;
+      const btn = $('vMkRotateBtn');
+      btn.disabled = true;
+      btn.textContent = 'Rotating…';
+      try {
+        const res = await vs.apiFetch('/admin/vault/master-key/rotate', {
+          method: 'POST',
+          body: {}
+        });
+        if (!res.ok || !res.data.ok) {
+          vs.toast(res.data?.error || 'Master Key rotation failed.');
+          return;
+        }
+        openMasterKeyRevealModal({
+          title: `Master Key Rotated (v${res.data.previousVersion} → v${res.data.currentVersion})`,
+          keyVersion: res.data.currentVersion,
+          keyFingerprint: res.data.keyFingerprint || '',
+          masterKeyOneTime: res.data.masterKeyOneTime || '',
+          recoveryKeyOneTime: res.data.recoveryKeyOneTime || '',
+          rewrappedCount: res.data.rewrappedCount || 0,
+          summaryLine: `Update VAULT_MASTER_KEY in GitHub Secrets if you run scheduled CLI backups. (${res.data.skippedLegacyCount || 0} legacy v1 archive(s) unchanged.)`
+        });
+        await loadVaultOverview({ silent: true });
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '↻ Rotate & Re-Wrap DEKs';
+      }
+    };
+  }
+
+  if ($('vMkRecoverBtn')) {
+    $('vMkRecoverBtn').onclick = openRecoverMasterKeyModal;
+  }
 
   if ($('vaultClearCooldownsBtn')) {
     $('vaultClearCooldownsBtn').onclick = async () => {

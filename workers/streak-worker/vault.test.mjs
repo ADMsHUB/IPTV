@@ -549,3 +549,266 @@ test('chunk-upload, archive-finalize, notifications, cooldown reset, and mirror 
   }
 });
 
+test('Envelope v2 generates unique DEK per archive, accepts 6-char VAULT_PASSPHRASE, and requires BOTH Master Key + Passphrase', async () => {
+  const {
+    packAndEncryptArchiveEnvelope,
+    decryptArchiveAuto,
+    rewrapDekMasterLayer,
+    generateMasterKeyString
+  } = await import('./src/vaultCrypto.js');
+
+  const masterKeyV1 = generateMasterKeyString();
+  const masterKeyV2 = generateMasterKeyString();
+  const pass6 = 'Az9@q2'; // Exactly 6 characters (matches user GitHub Secret length)
+  const payload = { secret: 'envelope-test-payload', items: [1, 2, 3, 4, 5] };
+
+  const packA = await packAndEncryptArchiveEnvelope(payload, {
+    masterKey: masterKeyV1,
+    passphrase: pass6,
+    keyVersion: 1,
+    archiveId: 'va_env_a',
+    chunkBytes: 16 * 1024,
+    kdfIterations: 10000
+  });
+  const packB = await packAndEncryptArchiveEnvelope(payload, {
+    masterKey: masterKeyV1,
+    passphrase: pass6,
+    keyVersion: 1,
+    archiveId: 'va_env_b',
+    chunkBytes: 16 * 1024,
+    kdfIterations: 10000
+  });
+
+  assert.equal(packA.version, 2);
+  assert.equal(packA.encryptionScheme, 'envelope-v2');
+  assert.equal(packA.keyVersion, 1);
+  assert.notEqual(packA.wrappedDek, packB.wrappedDek, 'Each archive must use a unique random DEK');
+
+  const chunksA = packA.chunks.map((c) => ({ partIndex: c.partIndex, bytes: c.envelope }));
+
+  // Missing or wrong Master Key MUST fail even with correct 6-char passphrase
+  await assert.rejects(
+    () => decryptArchiveAuto(chunksA, { wrappedDek: packA.wrappedDek, masterKey: masterKeyV2, passphrase: pass6 }),
+    /Master Key unwrap failed/i
+  );
+
+  // Missing or wrong Passphrase MUST fail even with correct Master Key
+  await assert.rejects(
+    () => decryptArchiveAuto(chunksA, { wrappedDek: packA.wrappedDek, masterKey: masterKeyV1, passphrase: 'Wrong6' }),
+    /Decryption failed/i
+  );
+
+  // Both Master Key + 6-char Passphrase succeed
+  const restoredV1 = await decryptArchiveAuto(chunksA, {
+    wrappedDek: packA.wrappedDek,
+    masterKey: masterKeyV1,
+    passphrase: pass6,
+    expectedOriginalSha256: packA.originalSha256
+  });
+  assert.deepEqual(JSON.parse(restoredV1.text), payload);
+
+  // Re-wrap ONLY Master Key layer (v1 -> v2) WITHOUT touching chunks or knowing passphrase
+  const wrappedV2 = await rewrapDekMasterLayer({
+    wrappedDek: packA.wrappedDek,
+    oldMasterKey: masterKeyV1,
+    newMasterKey: masterKeyV2,
+    newKeyVersion: 2
+  });
+
+  // Old Master Key v1 no longer unlocks rotated v2 envelope
+  await assert.rejects(
+    () => decryptArchiveAuto(chunksA, { wrappedDek: wrappedV2, masterKey: masterKeyV1, passphrase: pass6 }),
+    /Master Key unwrap failed/i
+  );
+
+  // New Master Key v2 + same 6-char Passphrase decrypts original untouched chunks cleanly
+  const restoredV2 = await decryptArchiveAuto(chunksA, {
+    wrappedDek: wrappedV2,
+    masterKey: masterKeyV2,
+    passphrase: pass6,
+    expectedKeyVersion: 2
+  });
+  assert.deepEqual(JSON.parse(restoredV2.text), payload);
+});
+
+test('Server-side Master Key Init -> Browser Envelope Upload -> Rotate (v1->v2) -> Recovery Key Restore works end-to-end', async () => {
+  const {
+    generateDekBytes,
+    wrapDekInnerWithPassphrase,
+    encryptChunkWithDek,
+    decryptArchiveAuto
+  } = await import('./src/vaultCrypto.js');
+
+  const store = new Map();
+  const mockFs = {
+    configured: true,
+    getDocument: async (path) => ({
+      exists: store.has(path),
+      data: () => store.get(path)
+    }),
+    setDocument: async (path, data) => { store.set(path, data); },
+    updateDocument: async (path, patch) => {
+      store.set(path, { ...(store.get(path) || {}), ...patch });
+    },
+    deleteDocument: async (path) => { store.delete(path); },
+    runQuery: async ({ structuredQuery }) => {
+      const col = structuredQuery.from[0].collectionId;
+      const out = [];
+      for (const [k, v] of store.entries()) {
+        if (k.startsWith(`${col}/`)) {
+          out.push({ name: `projects/p/databases/d/documents/${k}`, id: k.split('/').pop(), data: () => v });
+        }
+      }
+      return out;
+    }
+  };
+
+  store.set('vaultDestinations/dest_1', {
+    label: 'Primary Vault SG',
+    chatId: '-100555666777',
+    syncMode: 'primary',
+    enabled: true,
+    threads: { custom_files: 15, manifests: 25 }
+  });
+
+  // Note: env has NO static VAULT_MASTER_KEY — it is generated server-side!
+  const env = {
+    VAULT_KEYSTORE_SECRET: 'server-keystore-seal-secret-v1-alpha',
+    TELEGRAM_BOT_TOKEN: '123456:ValidEnvBotToken1234567890'
+  };
+  const jsonResponse = (data, status, headers) => new Response(JSON.stringify(data), { status, headers });
+  const allowAll = () => null;
+  const callRoute = (route, method, body = {}, curEnv = env) => handleVaultRoute({
+    route,
+    request: new Request(`https://ipxtv.xup.workers.dev${route}`, { method }),
+    body,
+    decoded: { uid: 'owner1', email: 'owner@test' },
+    uid: 'owner1',
+    env: curEnv,
+    fs: mockFs,
+    corsHeaders: {},
+    jsonResponse,
+    requireRole: allowAll,
+    writeAuditLog: async () => {}
+  });
+
+  // 1. Initialize Server Master Key (v1) + Recovery Key
+  const initRes = await callRoute('/admin/vault/master-key/init', 'POST', { mode: 'generate' });
+  const initJson = await initRes.json();
+  assert.equal(initRes.status, 200);
+  assert.equal(initJson.keyVersion, 1);
+  assert.ok(initJson.masterKeyOneTime.startsWith('admmk_'));
+  assert.ok(initJson.recoveryKeyOneTime.startsWith('ADMRK-'));
+
+  // Plaintext Master Key / Recovery Key must NEVER exist in Firestore doc
+  const storedMkRaw = JSON.stringify(store.get('vaultConfig/masterKey'));
+  assert.equal(storedMkRaw.includes(initJson.masterKeyOneTime), false);
+  assert.equal(storedMkRaw.includes(initJson.recoveryKeyOneTime), false);
+
+  // 2. Browser encrypts chunk using unique DEK + 6-char passphrase ("Git6Pw")
+  const pass6 = 'Git6Pw';
+  const dekBytes = generateDekBytes();
+  const innerWrappedDek = await wrapDekInnerWithPassphrase(dekBytes, pass6, { kdfIterations: 10000 });
+  const plainMsg = 'ADMxTV Dual-Factor Envelope Archive Body';
+  const chunkEnv = await encryptChunkWithDek(new TextEncoder().encode(plainMsg), {
+    dekBytes,
+    keyVersion: 1,
+    partIndex: 1,
+    totalParts: 1,
+    compressed: false
+  });
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/sendDocument')) {
+      return new Response(
+        JSON.stringify({ ok: true, result: { message_id: 901, chat: { id: -100555666777 }, document: { file_id: 'FILE_ENV2_1' } } }),
+        { status: 200 }
+      );
+    }
+    return new Response(JSON.stringify({ ok: true, result: {} }), { status: 200 });
+  };
+
+  try {
+    // Finalize archive -> Server seals innerWrappedDek into v1 wrappedDek
+    const finRes = await callRoute('/admin/vault/archive-finalize', 'POST', {
+      archiveId: 'va_env2_demo_1',
+      category: 'custom_files',
+      originalFilename: 'secret.txt',
+      compressed: false,
+      originalBytes: plainMsg.length,
+      packedBytes: plainMsg.length,
+      totalEncryptedBytes: chunkEnv.sizeBytes,
+      totalParts: 1,
+      innerWrappedDek,
+      partPointers: [{ partIndex: 1, filename: 'p1.bin', botId: 'env_default_bot', fileId: 'FILE_ENV2_1', chunkSha256: chunkEnv.chunkSha256 }]
+    });
+    const finJson = await finRes.json();
+    assert.equal(finRes.status, 200);
+    assert.equal(finJson.archive.encryptionScheme, 'envelope-v2');
+    assert.equal(finJson.archive.keyVersion, 1);
+
+    // Overview hides raw wrappedDek and reports Master Key v1 armed
+    const ovRes = await callRoute('/admin/vault/overview', 'GET');
+    const ovJson = await ovRes.json();
+    assert.equal(ovJson.masterKeyConfigured, true);
+    assert.equal(ovJson.masterKeyInfo.currentVersion, 1);
+    assert.equal(ovJson.archives[0].hasWrappedDek, true);
+    assert.equal(ovJson.archives[0].wrappedDek, undefined);
+
+    // 3. Rotate Master Key (v1 -> v2) — re-wraps DEK cleanly without touching chunks or passphrase!
+    const rotRes = await callRoute('/admin/vault/master-key/rotate', 'POST', {});
+    const rotJson = await rotRes.json();
+    assert.equal(rotRes.status, 200);
+    assert.equal(rotJson.previousVersion, 1);
+    assert.equal(rotJson.currentVersion, 2);
+    assert.equal(rotJson.rewrappedCount, 1);
+    assert.equal(store.get('vaultArchives/va_env2_demo_1').keyVersion, 2);
+
+    // 4. Server peels ONLY v2 Master Key outer layer -> Browser unwraps DEK with 6-char passphrase
+    const peelRes = await callRoute('/admin/vault/peel-master-layer', 'POST', { archiveId: 'va_env2_demo_1' });
+    const peelJson = await peelRes.json();
+    assert.equal(peelRes.status, 200);
+    assert.equal(peelJson.keyVersion, 2);
+    const decOk = await decryptArchiveAuto(
+      [{ partIndex: 1, bytes: chunkEnv.envelope }],
+      { innerWrappedDek: peelJson.innerWrappedDek, passphrase: pass6 }
+    );
+    assert.equal(decOk.text, plainMsg);
+
+    // 5. Simulate Worker keystore seal loss -> Master Key locked (423) until Recovery Key is provided!
+    const brokenEnv = { ...env, VAULT_KEYSTORE_SECRET: 'brand-new-rotated-worker-keystore' };
+    const lockedRes = await callRoute('/admin/vault/peel-master-layer', 'POST', { archiveId: 'va_env2_demo_1' }, brokenEnv);
+    assert.equal(lockedRes.status, 423);
+
+    // Wrong Recovery Key fails (403)
+    const badRecRes = await callRoute('/admin/vault/master-key/recover', 'POST', { recoveryKey: 'ADMRK-000000-000000-000000-000000' }, brokenEnv);
+    assert.equal(badRecRes.status, 403);
+
+    // Valid Recovery Key unseals v2 & rotates cleanly to v3 under the new server seal!
+    const recRes = await callRoute('/admin/vault/master-key/recover', 'POST', {
+      recoveryKey: rotJson.recoveryKeyOneTime,
+      rotateAfterRecover: true
+    }, brokenEnv);
+    const recJson = await recRes.json();
+    assert.equal(recRes.status, 200);
+    assert.equal(recJson.recoveredVersion, 2);
+    assert.equal(recJson.currentVersion, 3);
+    assert.equal(recJson.rewrappedCount, 1);
+
+    // Peel + Decrypt succeeds seamlessly at v3 after recovery!
+    const peelAfterRes = await callRoute('/admin/vault/peel-master-layer', 'POST', { archiveId: 'va_env2_demo_1' }, brokenEnv);
+    const peelAfterJson = await peelAfterRes.json();
+    assert.equal(peelAfterRes.status, 200);
+    assert.equal(peelAfterJson.keyVersion, 3);
+    const decAfter = await decryptArchiveAuto(
+      [{ partIndex: 1, bytes: chunkEnv.envelope }],
+      { innerWrappedDek: peelAfterJson.innerWrappedDek, passphrase: pass6 }
+    );
+    assert.equal(decAfter.text, plainMsg);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+

@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   vault_backup:
-    name: "🔐 Encrypt, Chunk & Archive to Telegram Vault"
+    name: "🔐 Envelope Encrypt, Chunk & Archive to Telegram Vault"
     runs-on: ubuntu-latest
     steps:
       - name: "📥 Checkout repository"
@@ -34,10 +34,12 @@ jobs:
         with:
           node-version: "20"
 
-      - name: "🔐 Run encrypted Telegram Vault archive"
+      - name: "🔐 Run dual-factor Envelope v2 Telegram Vault archive"
         env:
           BACKUP_CATEGORY: ${{ github.event.inputs.category || (github.event.schedule == '30 3 * * 0' && 'firestore' || 'status') }}
+          VAULT_MASTER_KEY: ${{ secrets.VAULT_MASTER_KEY }}
           VAULT_PASSPHRASE: ${{ secrets.VAULT_PASSPHRASE }}
+          VAULT_KEY_VERSION: ${{ secrets.VAULT_KEY_VERSION }}
           TELEGRAM_BOT_TOKENS: ${{ secrets.TELEGRAM_BOT_TOKENS }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_ARCHIVE_CHAT_ID: ${{ secrets.TELEGRAM_ARCHIVE_CHAT_ID }}
@@ -46,8 +48,8 @@ jobs:
           TELEGRAM_TOPIC_MAP_JSON: ${{ secrets.TELEGRAM_TOPIC_MAP_JSON }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
-          if [ -z "$VAULT_PASSPHRASE" ]; then
-            echo "VAULT_PASSPHRASE secret not configured yet — skipping encrypted backup cleanly."
+          if [ -z "$VAULT_MASTER_KEY" ] || [ -z "$VAULT_PASSPHRASE" ]; then
+            echo "Both VAULT_MASTER_KEY (server-generated Master Key) and VAULT_PASSPHRASE (6+ chars) must be set in GitHub Secrets for dual-factor Envelope Encryption — skipping cleanly."
             exit 0
           fi
           if [ "$BACKUP_CATEGORY" = "status" ] || [ "$BACKUP_CATEGORY" = "both" ]; then

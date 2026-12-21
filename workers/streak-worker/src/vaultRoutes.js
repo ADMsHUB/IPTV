@@ -6,8 +6,19 @@ import {
   DEFAULT_CHUNK_BYTES,
   MAX_CHUNK_BYTES,
   MIN_CHUNK_BYTES,
+  MIN_VAULT_PASSPHRASE_LENGTH,
   clampChunkSize,
-  packAndEncryptArchive,
+  packAndEncryptArchiveEnvelope,
+  wrapInnerDekWithMasterKey,
+  peelMasterLayerFromWrappedDek,
+  rewrapDekMasterLayer,
+  generateMasterKeyString,
+  generateRecoveryKeyString,
+  keyFingerprintHex,
+  sealKeyWithSecret,
+  unsealKeyWithSecret,
+  wrapMasterKeyForRecovery,
+  recoverMasterKeyWithRecoveryKey,
   encryptSecretValue,
   decryptSecretValue,
   maskSecret,
@@ -62,6 +73,165 @@ export async function loadVaultSettings(fs) {
   const snap = await safeSettled(fs.getDocument('vaultConfig/settings'), null);
   if (!snap || !snap.exists) return { ...DEFAULT_VAULT_SETTINGS };
   return { ...DEFAULT_VAULT_SETTINGS, ...(snap.data() || {}) };
+}
+
+export async function getServerSealSecret(env) {
+  const seed = String(
+    (env && (env.VAULT_KEYSTORE_SECRET || env.FIREBASE_SERVICE_ACCOUNT || env.TELEGRAM_BOT_TOKEN || env.VAULT_MASTER_KEY)) || ''
+  ).trim();
+  if (!seed) return '';
+  return sha256Hex(new TextEncoder().encode(`ADMxTV-Vault-Server-Keystore-v2|${seed}`));
+}
+
+export async function loadMasterKeyRing(fs, env) {
+  const docSnap = fs && fs.configured ? await safeSettled(fs.getDocument('vaultConfig/masterKey'), null) : null;
+  const sealSecret = await getServerSealSecret(env);
+  const envMasterKey = String((env && env.VAULT_MASTER_KEY) || '').trim();
+  const hasEnvMasterKey = envMasterKey.length >= 16;
+
+  if (!docSnap || !docSnap.exists) {
+    if (hasEnvMasterKey) {
+      const fp = await keyFingerprintHex(envMasterKey);
+      return {
+        initialized: true,
+        persistedInFirestore: false,
+        sealedLocked: false,
+        currentVersion: 1,
+        source: 'env_bootstrap',
+        keyFingerprint: fp,
+        recoveryConfigured: false,
+        recoveryFingerprint: '',
+        envMasterKeyPresent: true,
+        dualFactorRequired: true,
+        minPassphraseLength: MIN_VAULT_PASSPHRASE_LENGTH,
+        unsealedKeys: { '1': envMasterKey },
+        rawDoc: null,
+        versions: [
+          {
+            version: 1,
+            status: 'active',
+            source: 'env_bootstrap',
+            keyFingerprint: fp,
+            recoveryConfigured: false,
+            createdAtMs: 0,
+            rotatedAtMs: 0
+          }
+        ]
+      };
+    }
+    return {
+      initialized: false,
+      persistedInFirestore: false,
+      sealedLocked: false,
+      currentVersion: 0,
+      source: 'uninitialized',
+      keyFingerprint: '',
+      recoveryConfigured: false,
+      recoveryFingerprint: '',
+      envMasterKeyPresent: false,
+      dualFactorRequired: true,
+      minPassphraseLength: MIN_VAULT_PASSPHRASE_LENGTH,
+      unsealedKeys: {},
+      rawDoc: null,
+      versions: []
+    };
+  }
+
+  const raw = docSnap.data() || {};
+  const currentVersion = Math.max(0, Math.floor(Number(raw.currentVersion || 0)));
+  const keysByVersion = raw.keysByVersion && typeof raw.keysByVersion === 'object' ? raw.keysByVersion : {};
+  const unsealedKeys = {};
+  const versions = [];
+
+  const versionKeys = Object.keys(keysByVersion).sort((a, b) => Number(a) - Number(b));
+  for (const vk of versionKeys) {
+    const entry = keysByVersion[vk] || {};
+    const verNum = Number(entry.version || vk);
+    let plainKey = '';
+    if (entry.serverWrappedKey && sealSecret) {
+      plainKey = await unsealKeyWithSecret(entry.serverWrappedKey, sealSecret).catch(() => '');
+    }
+    if (!plainKey && hasEnvMasterKey) {
+      const envFp = await keyFingerprintHex(envMasterKey);
+      if (entry.keyFingerprint && envFp === entry.keyFingerprint) {
+        plainKey = envMasterKey;
+      }
+    }
+    if (plainKey) {
+      unsealedKeys[String(verNum)] = plainKey;
+    }
+    versions.push({
+      version: verNum,
+      status: String(entry.status || (verNum === currentVersion ? 'active' : 'rotated')),
+      source: String(entry.source || 'server_generated'),
+      keyFingerprint: String(entry.keyFingerprint || ''),
+      recoveryConfigured: Boolean(entry.recoveryWrappedKey),
+      recoveryFingerprint: String(entry.recoveryFingerprint || ''),
+      unsealed: Boolean(plainKey),
+      createdAtMs: Number(entry.createdAtMs || 0),
+      rotatedAtMs: Number(entry.rotatedAtMs || 0)
+    });
+  }
+
+  const activeEntry = keysByVersion[String(currentVersion)] || {};
+  const activeKeyReady = Boolean(currentVersion >= 1 && unsealedKeys[String(currentVersion)]);
+
+  return {
+    initialized: currentVersion >= 1 && versions.length > 0,
+    persistedInFirestore: true,
+    sealedLocked: currentVersion >= 1 && !activeKeyReady,
+    currentVersion,
+    source: String(activeEntry.source || 'server_generated'),
+    keyFingerprint: String(activeEntry.keyFingerprint || ''),
+    recoveryConfigured: Boolean(activeEntry.recoveryWrappedKey),
+    recoveryFingerprint: String(activeEntry.recoveryFingerprint || ''),
+    envMasterKeyPresent: hasEnvMasterKey,
+    dualFactorRequired: true,
+    minPassphraseLength: MIN_VAULT_PASSPHRASE_LENGTH,
+    unsealedKeys,
+    rawDoc: raw,
+    versions
+  };
+}
+
+export function sanitizeMasterKeyRingForView(ring) {
+  return {
+    initialized: Boolean(ring.initialized),
+    persistedInFirestore: Boolean(ring.persistedInFirestore),
+    sealedLocked: Boolean(ring.sealedLocked),
+    currentVersion: Number(ring.currentVersion || 0),
+    source: String(ring.source || 'uninitialized'),
+    keyFingerprint: String(ring.keyFingerprint || ''),
+    recoveryConfigured: Boolean(ring.recoveryConfigured),
+    recoveryFingerprint: String(ring.recoveryFingerprint || ''),
+    envMasterKeyPresent: Boolean(ring.envMasterKeyPresent),
+    dualFactorRequired: true,
+    minPassphraseLength: MIN_VAULT_PASSPHRASE_LENGTH,
+    versions: Array.isArray(ring.versions) ? ring.versions : []
+  };
+}
+
+async function resolveActiveMasterKeyPair(fs, env) {
+  const ring = await loadMasterKeyRing(fs, env);
+  const key = ring.unsealedKeys[String(ring.currentVersion)] || '';
+  return {
+    ring,
+    key,
+    keyVersion: key ? Number(ring.currentVersion) : 0,
+    configured: key.length >= 16
+  };
+}
+
+async function decryptSecretWithKeyCandidates(ciphertext, candidateKeys = []) {
+  for (const k of candidateKeys) {
+    if (!k || String(k).trim().length < 16) continue;
+    try {
+      return await decryptSecretValue(ciphertext, k);
+    } catch (_) {
+      // try next key candidate
+    }
+  }
+  return '';
 }
 
 export async function loadNotificationConfig(fs) {
@@ -193,20 +363,23 @@ export function sanitizeBotForAdminView(botDoc, nowMs = Date.now()) {
  * Strictly server-side — never returned in API JSON.
  */
 async function resolveRuntimeBots(fs, env) {
-  const masterKey = String(env.VAULT_MASTER_KEY || '').trim();
+  const activeMk = await resolveActiveMasterKeyPair(fs, env);
   const docs = await loadVaultBotDocs(fs);
   const resolved = [];
   const tKey = todayKey();
+  const envMaster = String((env && env.VAULT_MASTER_KEY) || '').trim();
 
   for (const d of docs) {
     if (d.enabled === false) continue;
     let token = '';
-    if (d.encryptedToken && masterKey.length >= 16) {
-      try {
-        token = await decryptSecretValue(d.encryptedToken, masterKey);
-      } catch (_) {
-        token = '';
-      }
+    if (d.encryptedToken) {
+      const candidates = [
+        d.keyVersion ? activeMk.ring.unsealedKeys[String(d.keyVersion)] : '',
+        activeMk.key,
+        envMaster,
+        ...Object.values(activeMk.ring.unsealedKeys || {})
+      ];
+      token = await decryptSecretWithKeyCandidates(d.encryptedToken, candidates);
     }
     if (!token) continue;
     resolved.push({
@@ -376,12 +549,23 @@ export async function runEncryptedVaultBackup({ fs, env, category, passphrase, a
     return { ok: false, status: 400, error: 'Invalid backup category.' };
   }
 
+  const activeMk = await resolveActiveMasterKeyPair(fs, env);
+  if (!activeMk.configured) {
+    return {
+      ok: false,
+      status: activeMk.ring.sealedLocked ? 423 : 503,
+      error: activeMk.ring.sealedLocked
+        ? 'Server Master Key is locked. Recover it with your Recovery Key in Vault Security first.'
+        : 'Server VAULT_MASTER_KEY is not initialized yet. Click "Generate Master Key" in Vault & Quota first.'
+    };
+  }
+
   const effectivePass = String(passphrase || env.VAULT_PASSPHRASE || '').trim();
-  if (effectivePass.length < 8) {
+  if (effectivePass.length < MIN_VAULT_PASSPHRASE_LENGTH) {
     return {
       ok: false,
       status: 400,
-      error: 'Vault passphrase (min 8 chars) required. Provide it for this backup or set VAULT_PASSPHRASE secret.'
+      error: `Dual-factor encryption requires VAULT_PASSPHRASE (min ${MIN_VAULT_PASSPHRASE_LENGTH} chars) together with VAULT_MASTER_KEY.`
     };
   }
 
@@ -414,8 +598,10 @@ export async function runEncryptedVaultBackup({ fs, env, category, passphrase, a
 
   const payload = await collectBackupPayload(fs, cat);
   const archiveId = randomId(`va_${cat}`);
-  const packed = await packAndEncryptArchive(payload, {
+  const packed = await packAndEncryptArchiveEnvelope(payload, {
+    masterKey: activeMk.key,
     passphrase: effectivePass,
+    keyVersion: activeMk.keyVersion,
     archiveId,
     category: cat,
     chunkBytes: clampChunkSize(settings.chunkBytes || DEFAULT_CHUNK_BYTES),
@@ -423,6 +609,8 @@ export async function runEncryptedVaultBackup({ fs, env, category, passphrase, a
     meta: {
       category: cat,
       actorLabel,
+      keyVersion: activeMk.keyVersion,
+      encryptionScheme: 'envelope-v2',
       createdAt: new Date().toISOString(),
       schema: payload.schema || ''
     }
@@ -447,7 +635,7 @@ export async function runEncryptedVaultBackup({ fs, env, category, passphrase, a
   for (let i = 0; i < packed.chunks.length; i++) {
     if (i > 0) await sleepMs(Number(settings.minDelayBetweenUploadsMs || 1100));
     const chunk = packed.chunks[i];
-    const caption = `🔐 ADMxTV Vault • ${cat.toUpperCase()} • ${archiveId} (${chunk.partIndex}/${chunk.totalParts})`;
+    const caption = `🔐 ADMxTV Vault v2(k${activeMk.keyVersion}) • ${cat.toUpperCase()} • ${archiveId} (${chunk.partIndex}/${chunk.totalParts})`;
     const up = await uploadChunkWithFailover({
       bots,
       target,
@@ -476,7 +664,10 @@ export async function runEncryptedVaultBackup({ fs, env, category, passphrase, a
 
   const nowMs = Date.now();
   const manifestObj = {
-    v: 1,
+    v: 2,
+    encryptionScheme: 'envelope-v2',
+    keyVersion: packed.keyVersion,
+    wrappedDek: packed.wrappedDek,
     archiveId,
     category: cat,
     createdAt: new Date(nowMs).toISOString(),
@@ -521,6 +712,207 @@ export async function runEncryptedVaultBackup({ fs, env, category, passphrase, a
   return { ok: true, status: 200, archive: archiveRecord };
 }
 
+async function performMasterKeyRotation({
+  fs,
+  env,
+  ring,
+  extraUnsealedKeys = {},
+  decoded,
+  uid,
+  writeAuditLog
+}) {
+  const sealSecret = await getServerSealSecret(env);
+  if (!sealSecret || sealSecret.length < 16) {
+    return {
+      ok: false,
+      status: 503,
+      error: 'Worker keystore secret unavailable to seal server-side Master Key.'
+    };
+  }
+  const nowMs = Date.now();
+  const prevVer = Number(ring.currentVersion || 0);
+  const nextVer = prevVer + 1;
+  const masterKeyNew = generateMasterKeyString();
+  const recoveryKeyNew = generateRecoveryKeyString();
+
+  const [serverWrappedKey, recoveryWrappedKey, keyFingerprint, recoveryFingerprint] = await Promise.all([
+    sealKeyWithSecret(masterKeyNew, sealSecret, 'ADMV2-SEAL'),
+    wrapMasterKeyForRecovery(masterKeyNew, recoveryKeyNew),
+    keyFingerprintHex(masterKeyNew),
+    keyFingerprintHex(recoveryKeyNew)
+  ]);
+
+  const mergedKeys = {
+    ...(ring.unsealedKeys || {}),
+    ...extraUnsealedKeys
+  };
+  const envMaster = String((env && env.VAULT_MASTER_KEY) || '').trim();
+
+  // Preserve previous key history (including sealed env_bootstrap v1 if rotating from env secret!)
+  const nextKeysByVersion = {};
+  const existingMap = (ring.rawDoc && ring.rawDoc.keysByVersion) || {};
+  for (const [vk, val] of Object.entries(existingMap)) {
+    const entry = { ...(val || {}) };
+    entry.status = 'rotated';
+    if (mergedKeys[vk] && !entry.serverWrappedKey) {
+      entry.serverWrappedKey = await sealKeyWithSecret(mergedKeys[vk], sealSecret, 'ADMV2-SEAL');
+    }
+    nextKeysByVersion[vk] = entry;
+  }
+  if (!ring.persistedInFirestore && prevVer === 1 && mergedKeys['1']) {
+    const oldFp = await keyFingerprintHex(mergedKeys['1']);
+    nextKeysByVersion['1'] = {
+      version: 1,
+      status: 'rotated',
+      source: 'env_bootstrap',
+      keyFingerprint: oldFp,
+      serverWrappedKey: await sealKeyWithSecret(mergedKeys['1'], sealSecret, 'ADMV2-SEAL'),
+      recoveryWrappedKey: '',
+      recoveryFingerprint: '',
+      createdAtMs: nowMs,
+      rotatedAtMs: nowMs
+    };
+  }
+
+  nextKeysByVersion[String(nextVer)] = {
+    version: nextVer,
+    status: 'active',
+    source: 'server_generated',
+    keyFingerprint,
+    recoveryFingerprint,
+    serverWrappedKey,
+    recoveryWrappedKey,
+    createdAtMs: nowMs,
+    rotatedAtMs: 0
+  };
+
+  // Re-wrap all Envelope v2 Archive DEKs without touching Telegram chunks or needing VAULT_PASSPHRASE
+  const allArchives = await loadVaultArchives(fs, 500);
+  let rewrappedCount = 0;
+  let skippedLegacyCount = 0;
+  const failedIds = [];
+
+  for (const arch of allArchives) {
+    if (!arch.wrappedDek) {
+      skippedLegacyCount += 1;
+      continue;
+    }
+    const archVer = String(arch.keyVersion || prevVer || 1);
+    const oldCandidates = [
+      mergedKeys[archVer],
+      mergedKeys[String(prevVer)],
+      envMaster
+    ].filter((k) => k && k.length >= 16);
+
+    let rewrapped = '';
+    for (const oldKey of oldCandidates) {
+      try {
+        rewrapped = await rewrapDekMasterLayer({
+          wrappedDek: arch.wrappedDek,
+          oldMasterKey: oldKey,
+          newMasterKey: masterKeyNew,
+          newKeyVersion: nextVer
+        });
+        break;
+      } catch (_) {
+        // try next key candidate
+      }
+    }
+    if (!rewrapped) {
+      failedIds.push(arch.archiveId || arch.id);
+      continue;
+    }
+    await fs.updateDocument(`vaultArchives/${arch.archiveId || arch.id}`, {
+      wrappedDek: rewrapped,
+      keyVersion: nextVer,
+      encryptionScheme: 'envelope-v2',
+      rotatedAtMs: nowMs
+    });
+    rewrappedCount += 1;
+  }
+
+  // Re-encrypt vault bots & app credentials under the rotated Master Key
+  const botDocs = await loadVaultBotDocs(fs);
+  for (const bot of botDocs) {
+    if (!bot.encryptedToken) continue;
+    const plainToken = await decryptSecretWithKeyCandidates(bot.encryptedToken, [
+      bot.keyVersion ? mergedKeys[String(bot.keyVersion)] : '',
+      mergedKeys[String(prevVer)],
+      envMaster,
+      ...Object.values(mergedKeys)
+    ]);
+    if (!plainToken) continue;
+    const newEncToken = await encryptSecretValue(plainToken, masterKeyNew);
+    await fs.updateDocument(`vaultBots/${bot.id}`, {
+      encryptedToken: newEncToken,
+      keyVersion: nextVer
+    }).catch(() => {});
+  }
+
+  const appCredSnap = await safeSettled(fs.getDocument('vaultConfig/appCreds'), null);
+  if (appCredSnap && appCredSnap.exists) {
+    const ac = appCredSnap.data() || {};
+    if (ac.encryptedApiId && ac.encryptedApiHash) {
+      const cands = [
+        ac.keyVersion ? mergedKeys[String(ac.keyVersion)] : '',
+        mergedKeys[String(prevVer)],
+        envMaster,
+        ...Object.values(mergedKeys)
+      ];
+      const [idPlain, hashPlain] = await Promise.all([
+        decryptSecretWithKeyCandidates(ac.encryptedApiId, cands),
+        decryptSecretWithKeyCandidates(ac.encryptedApiHash, cands)
+      ]);
+      if (idPlain && hashPlain) {
+        const [newEncId, newEncHash] = await Promise.all([
+          encryptSecretValue(idPlain, masterKeyNew),
+          encryptSecretValue(hashPlain, masterKeyNew)
+        ]);
+        await fs.updateDocument('vaultConfig/appCreds', {
+          encryptedApiId: newEncId,
+          encryptedApiHash: newEncHash,
+          keyVersion: nextVer
+        }).catch(() => {});
+      }
+    }
+  }
+
+  await fs.setDocument(
+    'vaultConfig/masterKey',
+    {
+      currentVersion: nextVer,
+      keysByVersion: nextKeysByVersion,
+      updatedBy: decoded.email || uid,
+      updatedAtMs: nowMs
+    },
+    { serverTimestampFields: ['updatedAt'] }
+  );
+
+  if (typeof writeAuditLog === 'function') {
+    await writeAuditLog(fs, {
+      actorUid: uid,
+      actorEmail: decoded.email || '',
+      action: 'vault_master_key_rotated',
+      targetUid: `v${nextVer}`,
+      detail: `prev=v${prevVer}, next=v${nextVer}, rewrapped=${rewrappedCount}, legacy=${skippedLegacyCount}, failed=${failedIds.length}`
+    }).catch(() => {});
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    previousVersion: prevVer,
+    currentVersion: nextVer,
+    keyFingerprint,
+    recoveryFingerprint,
+    rewrappedCount,
+    skippedLegacyCount,
+    failedIds,
+    masterKeyOneTime: masterKeyNew,
+    recoveryKeyOneTime: recoveryKeyNew
+  };
+}
+
 export async function handleVaultRoute({
   route,
   request,
@@ -534,22 +926,28 @@ export async function handleVaultRoute({
   requireRole,
   writeAuditLog
 }) {
-  const masterKey = String(env.VAULT_MASTER_KEY || '').trim();
-  const masterKeyConfigured = masterKey.length >= 16;
-
   // GET /admin/vault/overview (Role >= admin)
   if (request.method === 'GET' && route === '/admin/vault/overview') {
     const denied = requireRole('admin');
     if (denied) return denied;
     const nowMs = Date.now();
-    const [settings, botDocs, destinations, archives, appCredSnap, notificationConfig] = await Promise.all([
+    const [settings, botDocs, destinations, rawArchives, appCredSnap, notificationConfig, activeMk] = await Promise.all([
       loadVaultSettings(fs),
       loadVaultBotDocs(fs),
       loadVaultDestinations(fs),
       loadVaultArchives(fs, 60),
       safeSettled(fs.getDocument('vaultConfig/appCreds'), null),
-      loadNotificationConfig(fs)
+      loadNotificationConfig(fs),
+      resolveActiveMasterKeyPair(fs, env)
     ]);
+
+    const archives = rawArchives.map((a) => ({
+      ...a,
+      hasWrappedDek: Boolean(a.wrappedDek),
+      wrappedDek: undefined, // Never expose wrapped DEK blobs in passive listing
+      keyVersion: Number(a.keyVersion || (a.encryptionScheme === 'envelope-v2' ? 1 : 0)),
+      encryptionScheme: String(a.encryptionScheme || (a.wrappedDek || Number(a.v) === 2 ? 'envelope-v2' : 'legacy-v1'))
+    }));
 
     const bots = botDocs.map((d) => sanitizeBotForAdminView(d, nowMs));
     const hasEnvBot = Boolean(String(env.TELEGRAM_BOT_TOKEN || '').trim());
@@ -587,8 +985,10 @@ export async function handleVaultRoute({
     return jsonResponse(
       {
         ok: true,
-        masterKeyConfigured,
-        passphraseSecretConfigured: String(env.VAULT_PASSPHRASE || '').trim().length >= 8,
+        masterKeyConfigured: activeMk.configured,
+        masterKeyInfo: sanitizeMasterKeyRingForView(activeMk.ring),
+        passphraseSecretConfigured: String(env.VAULT_PASSPHRASE || '').trim().length >= MIN_VAULT_PASSPHRASE_LENGTH,
+        minPassphraseLength: MIN_VAULT_PASSPHRASE_LENGTH,
         githubDispatchConfigured: Boolean(String(env.GITHUB_DISPATCH_TOKEN || '').trim()),
         envNotificationChatConfigured: Boolean(String(env.TELEGRAM_CHAT_ID || '').trim()),
         optimization: {
@@ -604,7 +1004,7 @@ export async function handleVaultRoute({
             paidKvUsed: 0,
             freeDailyReqLimit: 100000,
             estimatedDailyRequests: Math.min(100000, totalDailyBotReqs * 2 + 240),
-            cpuBudgetMode: 'Browser Zero-Copy WebCrypto + Edge Cache'
+            cpuBudgetMode: 'Envelope v2 DEK + Browser WebCrypto'
           },
           firestore: {
             freeDailyReads: 50000,
@@ -649,6 +1049,269 @@ export async function handleVaultRoute({
     );
   }
 
+  // POST /admin/vault/master-key/init (Owner only — generates server-side VAULT_MASTER_KEY v1 + Recovery Key)
+  if (request.method === 'POST' && route === '/admin/vault/master-key/init') {
+    const denied = requireRole('owner');
+    if (denied) return denied;
+    const sealSecret = await getServerSealSecret(env);
+    if (!sealSecret || sealSecret.length < 16) {
+      return jsonResponse({ ok: false, error: 'Worker server keystore secret unavailable.' }, 503, corsHeaders);
+    }
+    const ring = await loadMasterKeyRing(fs, env);
+    if (ring.persistedInFirestore && ring.currentVersion >= 1) {
+      return jsonResponse(
+        { ok: false, error: `Server Master Key is already initialized at v${ring.currentVersion}. Use Rotate Master Key instead.` },
+        409,
+        corsHeaders
+      );
+    }
+    const mode = body.mode === 'adopt_env' ? 'adopt_env' : 'generate';
+    const envMaster = String((env && env.VAULT_MASTER_KEY) || '').trim();
+    const masterKeyStr = mode === 'adopt_env' && envMaster.length >= 16
+      ? envMaster
+      : generateMasterKeyString();
+    const recoveryKeyStr = generateRecoveryKeyString();
+    const nowMs = Date.now();
+
+    const [serverWrappedKey, recoveryWrappedKey, keyFingerprint, recoveryFingerprint] = await Promise.all([
+      sealKeyWithSecret(masterKeyStr, sealSecret, 'ADMV2-SEAL'),
+      wrapMasterKeyForRecovery(masterKeyStr, recoveryKeyStr),
+      keyFingerprintHex(masterKeyStr),
+      keyFingerprintHex(recoveryKeyStr)
+    ]);
+
+    const doc = {
+      currentVersion: 1,
+      keysByVersion: {
+        '1': {
+          version: 1,
+          status: 'active',
+          source: mode === 'adopt_env' && envMaster.length >= 16 ? 'env_adopted' : 'server_generated',
+          keyFingerprint,
+          recoveryFingerprint,
+          serverWrappedKey,
+          recoveryWrappedKey,
+          createdAtMs: nowMs,
+          rotatedAtMs: 0
+        }
+      },
+      updatedBy: decoded.email || uid,
+      updatedAtMs: nowMs
+    };
+    await fs.setDocument('vaultConfig/masterKey', doc, { serverTimestampFields: ['updatedAt'] });
+    await writeAuditLog(fs, {
+      actorUid: uid,
+      actorEmail: decoded.email || '',
+      action: 'vault_master_key_initialized',
+      targetUid: 'v1',
+      detail: `mode=${mode}, fingerprint=${keyFingerprint}`
+    }).catch(() => {});
+
+    return jsonResponse(
+      {
+        ok: true,
+        keyVersion: 1,
+        keyFingerprint,
+        recoveryFingerprint,
+        masterKeyOneTime: masterKeyStr,
+        recoveryKeyOneTime: recoveryKeyStr
+      },
+      200,
+      corsHeaders
+    );
+  }
+
+  // POST /admin/vault/master-key/rotate (Owner only — rotates Master Key & re-wraps all Archive DEKs cleanly)
+  if (request.method === 'POST' && route === '/admin/vault/master-key/rotate') {
+    const denied = requireRole('owner');
+    if (denied) return denied;
+    const ring = await loadMasterKeyRing(fs, env);
+    if (ring.sealedLocked) {
+      return jsonResponse(
+        { ok: false, error: 'Active Master Key is currently sealed/locked. Use Recover Master Key first.' },
+        423,
+        corsHeaders
+      );
+    }
+    const result = await performMasterKeyRotation({ fs, env, ring, decoded, uid, writeAuditLog });
+    return jsonResponse(result, result.status || 200, corsHeaders);
+  }
+
+  // POST /admin/vault/master-key/recover (Owner only — unwraps stored Master Key using Recovery Key & optionally rotates)
+  if (request.method === 'POST' && route === '/admin/vault/master-key/recover') {
+    const denied = requireRole('owner');
+    if (denied) return denied;
+    const recoveryKey = String(body.recoveryKey || '').trim();
+    if (!recoveryKey) {
+      return jsonResponse({ ok: false, error: 'Recovery Key is required.' }, 400, corsHeaders);
+    }
+    const ring = await loadMasterKeyRing(fs, env);
+    if (!ring.rawDoc || !ring.rawDoc.keysByVersion) {
+      return jsonResponse({ ok: false, error: 'No server Master Key record found to recover.' }, 404, corsHeaders);
+    }
+    const targetVer = String(body.targetVersion || ring.currentVersion || 1);
+    const entry = ring.rawDoc.keysByVersion[targetVer];
+    if (!entry || !entry.recoveryWrappedKey) {
+      return jsonResponse({ ok: false, error: `No Recovery Key configured for Master Key v${targetVer}.` }, 404, corsHeaders);
+    }
+
+    let recoveredMasterKey;
+    try {
+      recoveredMasterKey = await recoverMasterKeyWithRecoveryKey(entry.recoveryWrappedKey, recoveryKey);
+    } catch (err) {
+      return jsonResponse({ ok: false, error: err.message || 'Invalid Recovery Key.' }, 403, corsHeaders);
+    }
+
+    const sealSecret = await getServerSealSecret(env);
+    const updatedKeysByVersion = { ...(ring.rawDoc.keysByVersion || {}) };
+    updatedKeysByVersion[targetVer] = {
+      ...entry,
+      serverWrappedKey: sealSecret ? await sealKeyWithSecret(recoveredMasterKey, sealSecret, 'ADMV2-SEAL') : entry.serverWrappedKey
+    };
+
+    const extraUnsealed = { [targetVer]: recoveredMasterKey };
+    // Try unsealing any other historical versions too if recovery succeeded
+    const rotateAfterRecover = body.rotateAfterRecover !== false;
+    if (rotateAfterRecover) {
+      const updatedRing = {
+        ...ring,
+        rawDoc: { ...ring.rawDoc, keysByVersion: updatedKeysByVersion },
+        unsealedKeys: { ...(ring.unsealedKeys || {}), ...extraUnsealed }
+      };
+      const rotRes = await performMasterKeyRotation({
+        fs,
+        env,
+        ring: updatedRing,
+        extraUnsealedKeys: extraUnsealed,
+        decoded,
+        uid,
+        writeAuditLog
+      });
+      if (!rotRes.ok) return jsonResponse(rotRes, rotRes.status || 500, corsHeaders);
+      await writeAuditLog(fs, {
+        actorUid: uid,
+        actorEmail: decoded.email || '',
+        action: 'vault_master_key_recovered_and_rotated',
+        targetUid: `v${rotRes.currentVersion}`,
+        detail: `recovered=v${targetVer}, rotatedTo=v${rotRes.currentVersion}, rewrapped=${rotRes.rewrappedCount}`
+      }).catch(() => {});
+      return jsonResponse(
+        {
+          ...rotRes,
+          recoveredVersion: Number(targetVer),
+          rotatedAfterRecover: true
+        },
+        200,
+        corsHeaders
+      );
+    }
+
+    await fs.setDocument(
+      'vaultConfig/masterKey',
+      {
+        ...ring.rawDoc,
+        keysByVersion: updatedKeysByVersion,
+        updatedBy: decoded.email || uid,
+        updatedAtMs: Date.now()
+      },
+      { serverTimestampFields: ['updatedAt'] }
+    );
+    await writeAuditLog(fs, {
+      actorUid: uid,
+      actorEmail: decoded.email || '',
+      action: 'vault_master_key_recovered',
+      targetUid: `v${targetVer}`,
+      detail: `Re-sealed Master Key v${targetVer} using Recovery Key.`
+    }).catch(() => {});
+
+    return jsonResponse(
+      {
+        ok: true,
+        recoveredVersion: Number(targetVer),
+        currentVersion: Number(ring.currentVersion || targetVer),
+        keyFingerprint: String(entry.keyFingerprint || ''),
+        rotatedAfterRecover: false,
+        masterKeyOneTime: recoveredMasterKey
+      },
+      200,
+      corsHeaders
+    );
+  }
+
+  // POST /admin/vault/peel-master-layer (Role >= admin — removes ONLY the Master Key outer layer so browser unwraps inner DEK with VAULT_PASSPHRASE)
+  if (request.method === 'POST' && route === '/admin/vault/peel-master-layer') {
+    const denied = requireRole('admin');
+    if (denied) return denied;
+    const archiveId = String(body.archiveId || '').trim();
+    if (!/^va_[a-zA-Z0-9_-]{4,64}$/.test(archiveId)) {
+      return jsonResponse({ ok: false, error: 'Valid archiveId required.' }, 400, corsHeaders);
+    }
+    const snap = await fs.getDocument(`vaultArchives/${archiveId}`);
+    if (!snap.exists) {
+      return jsonResponse({ ok: false, error: 'Archive not found.' }, 404, corsHeaders);
+    }
+    const archive = snap.data() || {};
+    if (!archive.wrappedDek) {
+      return jsonResponse(
+        {
+          ok: true,
+          archiveId,
+          encryptionScheme: 'legacy-v1',
+          keyVersion: 0,
+          innerWrappedDek: ''
+        },
+        200,
+        corsHeaders
+      );
+    }
+
+    const ring = await loadMasterKeyRing(fs, env);
+    if (ring.sealedLocked && !String(body.overrideMasterKey || env.VAULT_MASTER_KEY || '').trim()) {
+      return jsonResponse(
+        { ok: false, error: 'Server Master Key is locked. Use Recovery Key to unseal Vault first.' },
+        423,
+        corsHeaders
+      );
+    }
+    const overrideMk = String(body.overrideMasterKey || '').trim();
+    const envMaster = String((env && env.VAULT_MASTER_KEY) || '').trim();
+    const archVer = String(archive.keyVersion || ring.currentVersion || 1);
+    const candidates = [
+      overrideMk,
+      ring.unsealedKeys[archVer],
+      ring.unsealedKeys[String(ring.currentVersion)],
+      envMaster,
+      ...Object.values(ring.unsealedKeys || {})
+    ].filter((k) => k && String(k).trim().length >= 16);
+
+    for (const mk of candidates) {
+      try {
+        const peeled = await peelMasterLayerFromWrappedDek(archive.wrappedDek, mk, archive.keyVersion || null);
+        return jsonResponse(
+          {
+            ok: true,
+            archiveId,
+            encryptionScheme: 'envelope-v2',
+            keyVersion: peeled.keyVersion,
+            innerWrappedDek: peeled.innerWrappedDek
+          },
+          200,
+          corsHeaders
+        );
+      } catch (_) {
+        // try next key candidate
+      }
+    }
+    return jsonResponse(
+      {
+        ok: false,
+        error: `VAULT_MASTER_KEY (v${archVer}) is required and did not match this archive's Master Key layer.`
+      },
+      403,
+      corsHeaders
+    );
+  }
+
   // POST /admin/vault/settings (Role >= admin)
   if (request.method === 'POST' && route === '/admin/vault/settings') {
     const denied = requireRole('admin');
@@ -679,9 +1342,10 @@ export async function handleVaultRoute({
   if (request.method === 'POST' && route === '/admin/vault/bots/upsert') {
     const denied = requireRole('owner');
     if (denied) return denied;
-    if (!masterKeyConfigured) {
+    const activeMk = await resolveActiveMasterKeyPair(fs, env);
+    if (!activeMk.configured) {
       return jsonResponse(
-        { ok: false, error: 'Set VAULT_MASTER_KEY (min 16 chars) in ipxtv Worker secrets before saving bot tokens.' },
+        { ok: false, error: 'Initialize Server VAULT_MASTER_KEY in Vault & Quota before saving bot tokens.' },
         503,
         corsHeaders
       );
@@ -694,13 +1358,14 @@ export async function handleVaultRoute({
       return jsonResponse({ ok: false, error: verified.error || 'Telegram rejected this bot token.' }, 400, corsHeaders);
     }
     const botId = `bot_${verified.botId}`;
-    const encryptedToken = await encryptSecretValue(token, masterKey);
+    const encryptedToken = await encryptSecretValue(token, activeMk.key);
     const doc = {
       label: label || `@${verified.username}` || verified.firstName || botId,
       username: verified.username,
       telegramBotId: verified.botId,
       maskedToken: maskSecret(token),
       encryptedToken,
+      keyVersion: activeMk.keyVersion,
       role,
       enabled: body.enabled !== false,
       source: 'vault',
@@ -718,7 +1383,7 @@ export async function handleVaultRoute({
       actorEmail: decoded.email || '',
       action: 'vault_bot_added',
       targetUid: botId,
-      detail: `Added bot @${verified.username || verified.botId} (${role})`
+      detail: `Added bot @${verified.username || verified.botId} (${role}, kv=${activeMk.keyVersion})`
     }).catch(() => {});
     return jsonResponse({ ok: true, bot: sanitizeBotForAdminView({ id: botId, ...doc }) }, 200, corsHeaders);
   }
@@ -951,8 +1616,9 @@ export async function handleVaultRoute({
   if (request.method === 'POST' && route === '/admin/vault/app-creds') {
     const denied = requireRole('owner');
     if (denied) return denied;
-    if (!masterKeyConfigured) {
-      return jsonResponse({ ok: false, error: 'VAULT_MASTER_KEY secret required before saving API credentials.' }, 503, corsHeaders);
+    const activeMk = await resolveActiveMasterKeyPair(fs, env);
+    if (!activeMk.configured) {
+      return jsonResponse({ ok: false, error: 'Server VAULT_MASTER_KEY required before saving API credentials.' }, 503, corsHeaders);
     }
     const apiId = String(body.apiId || '').trim();
     const apiHash = String(body.apiHash || '').trim();
@@ -961,8 +1627,8 @@ export async function handleVaultRoute({
       return jsonResponse({ ok: false, error: 'Enter a numeric Telegram api_id and valid hex api_hash.' }, 400, corsHeaders);
     }
     const [encryptedApiId, encryptedApiHash] = await Promise.all([
-      encryptSecretValue(apiId, masterKey),
-      encryptSecretValue(apiHash, masterKey)
+      encryptSecretValue(apiId, activeMk.key),
+      encryptSecretValue(apiHash, activeMk.key)
     ]);
     await fs.setDocument(
       'vaultConfig/appCreds',
@@ -970,6 +1636,7 @@ export async function handleVaultRoute({
         accountLabel,
         encryptedApiId,
         encryptedApiHash,
+        keyVersion: activeMk.keyVersion,
         maskedApiId: maskSecret(apiId),
         maskedApiHash: maskSecret(apiHash),
         updatedBy: decoded.email || uid,
@@ -981,7 +1648,7 @@ export async function handleVaultRoute({
       actorUid: uid,
       actorEmail: decoded.email || '',
       action: 'vault_app_creds_updated',
-      detail: `Encrypted external CLI credentials saved (${accountLabel || 'unlabeled'})`
+      detail: `Encrypted external CLI credentials saved (${accountLabel || 'unlabeled'}, kv=${activeMk.keyVersion})`
     }).catch(() => {});
     return jsonResponse({ ok: true, maskedApiId: maskSecret(apiId), maskedApiHash: maskSecret(apiHash) }, 200, corsHeaders);
   }
@@ -1033,7 +1700,7 @@ export async function handleVaultRoute({
     }
     const rawBuf = await request.arrayBuffer();
     const bytes = new Uint8Array(rawBuf);
-    if (bytes.length < 96 || bytes.length > 6 * 1024 * 1024) {
+    if (bytes.length < 80 || bytes.length > 6 * 1024 * 1024) {
       return jsonResponse({ ok: false, error: 'Encrypted chunk length invalid.' }, 400, corsHeaders);
     }
     const actualSha = await sha256Hex(bytes);
@@ -1119,7 +1786,7 @@ export async function handleVaultRoute({
     );
   }
 
-  // POST /admin/vault/archive-finalize (Role >= admin — records browser-encrypted large file archive & posts manifest)
+  // POST /admin/vault/archive-finalize (Role >= admin — wraps browser DEK with Server Master Key & posts manifest)
   if (request.method === 'POST' && route === '/admin/vault/archive-finalize') {
     const denied = requireRole('admin');
     if (denied) return denied;
@@ -1135,16 +1802,40 @@ export async function handleVaultRoute({
       return jsonResponse({ ok: false, error: `Manifest part mismatch: expected ${totalParts}, received ${partPointers.length}.` }, 400, corsHeaders);
     }
 
+    const innerWrappedDek = String(body.innerWrappedDek || '').trim();
+    let wrappedDek = '';
+    let keyVersion = 0;
+    let encryptionScheme = 'legacy-v1';
+    let encryptionMode = 'custom_passphrase';
+
+    if (innerWrappedDek) {
+      const activeMk = await resolveActiveMasterKeyPair(fs, env);
+      if (!activeMk.configured) {
+        return jsonResponse(
+          { ok: false, error: 'Server VAULT_MASTER_KEY must be initialized before finalizing Envelope v2 archives.' },
+          activeMk.ring.sealedLocked ? 423 : 503,
+          corsHeaders
+        );
+      }
+      keyVersion = activeMk.keyVersion;
+      wrappedDek = await wrapInnerDekWithMasterKey(innerWrappedDek, activeMk.key, { keyVersion });
+      encryptionScheme = 'envelope-v2';
+      encryptionMode = 'dual_factor_envelope_v2';
+    }
+
     const nowMs = Date.now();
     const originalFilename = String(body.originalFilename || `${archiveId}.bin`).slice(0, 140);
     const mimeType = String(body.mimeType || 'application/octet-stream').slice(0, 120);
     const archiveRecord = {
-      v: 1,
+      v: encryptionScheme === 'envelope-v2' ? 2 : 1,
       archiveId,
       category,
       originalFilename,
       mimeType,
-      encryptionMode: 'custom_passphrase',
+      encryptionScheme,
+      keyVersion,
+      wrappedDek,
+      encryptionMode,
       syncAllDestinations: Boolean(body.syncAllDestinations),
       createdAt: new Date(nowMs).toISOString(),
       createdAtMs: nowMs,
@@ -1176,7 +1867,7 @@ export async function handleVaultRoute({
           target: mt,
           filename: `manifest_${archiveId}.admvault.json`,
           bytes: manifestBytes,
-          caption: `🧾 ADMxTV Manifest • ${originalFilename} (${category.toUpperCase()}) • ${totalParts} part(s)`
+          caption: `🧾 ADMxTV Manifest ${encryptionScheme === 'envelope-v2' ? `v2(k${keyVersion})` : 'v1'} • ${originalFilename} (${category.toUpperCase()}) • ${totalParts} part(s)`
         });
         if (up.ok && !manifestUp.ok) manifestUp = up;
       }
@@ -1195,10 +1886,10 @@ export async function handleVaultRoute({
       actorEmail: decoded.email || '',
       action: 'vault_large_file_archived',
       targetUid: archiveId,
-      detail: `file=${originalFilename}, parts=${totalParts}, encBytes=${archiveRecord.totalEncryptedBytes}`
+      detail: `file=${originalFilename}, scheme=${encryptionScheme}, kv=${keyVersion}, parts=${totalParts}, encBytes=${archiveRecord.totalEncryptedBytes}`
     }).catch(() => {});
 
-    return jsonResponse({ ok: true, archive: fullDoc }, 200, corsHeaders);
+    return jsonResponse({ ok: true, archive: { ...fullDoc, hasWrappedDek: Boolean(wrappedDek), wrappedDek: undefined } }, 200, corsHeaders);
   }
 
   // GET /admin/vault/chunk?archiveId=...&part=1 (Role >= admin — streams raw encrypted bytes for client-side WebCrypto decrypt)
