@@ -134,14 +134,14 @@ test('allows CORS from ipstv.xup.workers.dev on /data/*.json and OPTIONS preflig
   assert.equal(blockedGet.headers.get('access-control-allow-origin'), null);
 });
 
-test('/auth and /auth.html include Phone Auth OTP login, valid JS syntax, and Android web asset parity', async () => {
+test('/auth and /auth.html exclude Phone OTP login, support Google/Email/Telegram tabs, valid JS syntax, and Android web asset parity', async () => {
   const fs = await import('node:fs');
   const path = await import('node:path');
   const pubAuth = fs.readFileSync(path.resolve('public/auth.html'), 'utf8');
   const appAuth = fs.readFileSync(path.resolve('app/src/main/assets/web/auth.html'), 'utf8');
   assert.equal(pubAuth, appAuth, 'public/auth.html and app/src/main/assets/web/auth.html must stay in sync');
 
-  for (const token of [
+  for (const removedToken of [
     'data-auth-tab="phone"',
     'id="pane-phone"',
     'id="phoneCountrySelect"',
@@ -153,9 +153,21 @@ test('/auth and /auth.html include Phone Auth OTP login, valid JS syntax, and An
     'id="resendOtpBtn"',
     'id="recaptchaContainer"',
     'RecaptchaVerifier',
-    'signInWithPhoneNumber'
+    'signInWithPhoneNumber',
+    'phoneRegionGuide'
   ]) {
-    assert.ok(pubAuth.includes(token), `Missing ${token} in auth.html`);
+    assert.equal(pubAuth.includes(removedToken), false, `Phone auth token ${removedToken} should be removed from auth.html`);
+  }
+
+  for (const keptToken of [
+    'data-auth-tab="google"',
+    'data-auth-tab="email"',
+    'data-auth-tab="telegram"',
+    'id="pane-google"',
+    'id="pane-email"',
+    'id="pane-telegram"'
+  ]) {
+    assert.ok(pubAuth.includes(keptToken), `Missing ${keptToken} in auth.html`);
   }
 
   const modMatch = pubAuth.match(/<script type="module">([\s\S]*?)<\/script>/);
@@ -174,5 +186,6 @@ test('/auth and /auth.html include Phone Auth OTP login, valid JS syntax, and An
   );
   assert.equal(authRes.status, 200);
   const body = await authRes.text();
-  assert.ok(body.includes('id="pane-phone"'));
+  assert.equal(body.includes('id="pane-phone"'), false);
+  assert.ok(body.includes('data-auth-tab="google"'));
 });

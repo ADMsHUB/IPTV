@@ -62,7 +62,7 @@
     .auth-tabs {
       width: 100%;
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(3, 1fr);
       gap: 6px;
       background: var(--elevated);
       border: 1px solid var(--border);
@@ -109,10 +109,9 @@
       gap: 4px;
     }
     .field label { font-size: 12px; font-weight: 600; color: var(--muted); }
-    .field input,
-    .field select {
+    .field input {
       width: 100%;
-      min-height: 48px;
+      min-height: 44px;
       padding: 10px 12px;
       border-radius: 10px;
       border: 1px solid var(--border);
@@ -122,54 +121,7 @@
       font-size: 14px;
       outline: none;
     }
-    .field input:focus,
-    .field select:focus { border-color: var(--cyan); }
-    .phone-input-row {
-      display: flex;
-      gap: 8px;
-      width: 100%;
-      align-items: center;
-    }
-    .phone-cc-select {
-      width: 122px !important;
-      flex: none;
-      cursor: pointer;
-    }
-    .phone-num-input {
-      flex: 1;
-      min-width: 0;
-    }
-    .otp-input {
-      text-align: center;
-      letter-spacing: 8px;
-      font-size: 20px !important;
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
-    }
-    .phone-summary-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 10px 12px;
-      border-radius: 10px;
-      background: rgba(0, 229, 255, 0.08);
-      border: 1px solid rgba(0, 229, 255, 0.25);
-      font-size: 12.5px;
-      text-align: left;
-    }
-    .phone-summary-bar strong { color: var(--cyan); }
-    .phone-actions-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .recaptcha-box {
-      display: flex;
-      justify-content: center;
-      min-height: 4px;
-    }
+    .field input:focus { border-color: var(--cyan); }
     .btn {
       width: 100%;
       min-height: 46px;
@@ -215,18 +167,6 @@
     .error-msg { font-size: 12.5px; color: #ff8a8a; line-height: 1.45; width: 100%; }
     .info-msg { font-size: 12.5px; color: #86efac; line-height: 1.45; width: 100%; }
     .error-msg:empty, .info-msg:empty { display: none; }
-    .phone-help-card {
-      width: 100%;
-      text-align: left;
-      padding: 11px 12px;
-      border-radius: 10px;
-      background: rgba(255, 193, 7, 0.08);
-      border: 1px solid rgba(255, 193, 7, 0.35);
-      color: #fde68a;
-      font-size: 12px;
-      line-height: 1.5;
-    }
-    .phone-help-card strong { color: #fff; }
     .hint { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
     .hidden { display: none !important; }
   </style>
@@ -239,13 +179,12 @@
     </div>
     <h1 class="status-title" id="statusTitle">Sign in to ADMxTV</h1>
     <p class="status-desc" id="statusDesc">
-      Use Google, Email, Phone Number, or Telegram to sync Favorites &amp; Watch Streak.
+      Use Google, Email &amp; Password, or Telegram to sync Favorites &amp; Watch Streak.
     </p>
 
     <div class="auth-tabs" role="tablist" aria-label="Sign-in methods">
       <button type="button" class="auth-tab active" data-auth-tab="google" role="tab">Google</button>
       <button type="button" class="auth-tab" data-auth-tab="email" role="tab">Email</button>
-      <button type="button" class="auth-tab" data-auth-tab="phone" role="tab">Phone</button>
       <button type="button" class="auth-tab" data-auth-tab="telegram" role="tab">Telegram</button>
     </div>
 
@@ -282,75 +221,6 @@
       </form>
     </section>
 
-    <!-- Phone Number Sign-In (SMS OTP) -->
-    <section class="tab-pane" id="pane-phone">
-      <form id="phoneRequestForm" style="display:flex;flex-direction:column;gap:10px;width:100%;">
-        <div class="field">
-          <label for="phoneNumberInput">Phone Number</label>
-          <div class="phone-input-row">
-            <select id="phoneCountrySelect" class="phone-cc-select" aria-label="Country dial code">
-              <option value="+880" selected>BD +880</option>
-              <option value="+91">IN +91</option>
-              <option value="+1">US +1</option>
-              <option value="+44">UK +44</option>
-              <option value="+971">AE +971</option>
-              <option value="+966">SA +966</option>
-              <option value="+60">MY +60</option>
-              <option value="+65">SG +65</option>
-              <option value="">Custom (+)</option>
-            </select>
-            <input
-              type="tel"
-              id="phoneNumberInput"
-              class="phone-num-input"
-              placeholder="017XXXXXXXX or +880..."
-              inputmode="tel"
-              autocomplete="tel-national"
-              required
-            >
-          </div>
-        </div>
-        <div class="field">
-          <label for="phoneNameInput">Display Name (optional)</label>
-          <input type="text" id="phoneNameInput" placeholder="Your name" maxlength="60" autocomplete="name">
-        </div>
-        <div id="recaptchaContainer" class="recaptcha-box"></div>
-        <button type="submit" class="btn btn-primary" id="sendOtpBtn">Send Verification Code</button>
-      </form>
-
-      <form id="phoneVerifyForm" class="hidden" style="display:flex;flex-direction:column;gap:10px;width:100%;">
-        <div class="phone-summary-bar">
-          <span>Code sent to <strong id="phoneTargetLabel">+880...</strong></span>
-          <button type="button" class="link-btn" id="changePhoneBtn" style="align-self:center;">Change</button>
-        </div>
-        <div class="field">
-          <label for="otpCodeInput">6-Digit SMS Code</label>
-          <input
-            type="text"
-            id="otpCodeInput"
-            class="otp-input"
-            placeholder="••••••"
-            inputmode="numeric"
-            pattern="[0-9]{6}"
-            maxlength="6"
-            autocomplete="one-time-code"
-            required
-          >
-        </div>
-        <button type="submit" class="btn btn-primary" id="verifyOtpBtn">Verify &amp; Sign In</button>
-        <div class="phone-actions-row">
-          <span class="hint">Didn’t receive SMS?</span>
-          <button type="button" class="link-btn" id="resendOtpBtn" disabled>Resend in 60s</button>
-        </div>
-      </form>
-      <div id="phoneRegionGuide" class="phone-help-card hidden" role="status">
-        <strong>Firebase SMS Region / Billing Check:</strong><br>
-        1. Firebase Console &rarr; Authentication &rarr; <strong>Settings &rarr; SMS region policy</strong>-তে গিয়ে আপনার দেশ (যেমন <strong>Bangladesh +880</strong>) <strong>Allow</strong> করুন।<br>
-        2. লাইভ SMS-এর জন্য প্রোজেক্টে <strong>Blaze Billing</strong> চালু থাকতে হবে (অথবা <em>Sign-in method &rarr; Phone &rarr; Phone numbers for testing</em> ব্যবহার করুন)।
-      </div>
-      <p class="hint">Protected by Firebase Phone Auth &amp; Google reCAPTCHA verification.</p>
-    </section>
-
     <!-- Telegram Sign-In -->
     <section class="tab-pane" id="pane-telegram">
       <button type="button" class="btn btn-tg hidden" id="tgWebAppBtn">Continue with Telegram Mini App</button>
@@ -382,8 +252,6 @@
       sendPasswordResetEmail,
       sendEmailVerification,
       updateProfile,
-      RecaptchaVerifier,
-      signInWithPhoneNumber,
       signInWithCustomToken,
       onAuthStateChanged,
     } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
@@ -417,20 +285,11 @@
 
     function setError(msg) {
       errorMsg.textContent = msg || '';
-      if (msg) {
-        infoMsg.textContent = '';
-      } else {
-        const guide = document.getElementById('phoneRegionGuide');
-        if (guide) guide.classList.add('hidden');
-      }
+      if (msg) infoMsg.textContent = '';
     }
     function setInfo(msg) {
       infoMsg.textContent = msg || '';
-      if (msg) {
-        errorMsg.textContent = '';
-        const guide = document.getElementById('phoneRegionGuide');
-        if (guide) guide.classList.add('hidden');
-      }
+      if (msg) errorMsg.textContent = '';
     }
 
     // Immediate deep-link bounce for Android / Desktop / iOS Telegram OIDC callbacks
@@ -522,8 +381,6 @@
       setError(invalidKeyDiagnosis || 'Firebase Web configuration missing. Configure FIREBASE_WEB_API_KEY on Cloudflare or GitHub Secrets.');
       signInBtn.disabled = true;
       document.getElementById('emailSubmitBtn').disabled = true;
-      const sendOtpFallbackBtn = document.getElementById('sendOtpBtn');
-      if (sendOtpFallbackBtn) sendOtpFallbackBtn.disabled = true;
       throw new Error('Firebase Web config unavailable');
     }
 
@@ -646,16 +503,8 @@
       }
     }
 
-    const phoneRegionGuide = document.getElementById('phoneRegionGuide');
-
     function formatAuthError(err) {
       const code = (err && err.code) || '';
-      const rawMsg = String(
-        (err && err.customData && err.customData._serverResponse) ||
-        (err && err.message) ||
-        ''
-      );
-      if (phoneRegionGuide) phoneRegionGuide.classList.add('hidden');
       if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
         return 'Incorrect email or password.';
       }
@@ -666,39 +515,10 @@
         return 'Password must be at least 6 characters.';
       }
       if (code === 'auth/operation-not-allowed') {
-        if (lastProviderLabel === 'Phone' || /sms|region/i.test(rawMsg)) {
-          if (phoneRegionGuide) phoneRegionGuide.classList.remove('hidden');
-          return 'Firebase SMS is blocked for this country/region by Identity Platform SMS Region Policy (or Blaze Billing is not active yet).';
-        }
         return 'Email/Password sign-in is disabled. Enable it in Firebase Console → Authentication → Sign-in method.';
-      }
-      if (code === 'auth/billing-not-enabled') {
-        if (phoneRegionGuide) phoneRegionGuide.classList.remove('hidden');
-        return 'Firebase live SMS requires the Blaze billing plan (or use Test Phone Numbers in Firebase Console).';
       }
       if (code === 'auth/invalid-email') {
         return 'Please enter a valid email address.';
-      }
-      if (code === 'auth/invalid-phone-number') {
-        return 'Please enter a valid phone number with country code (e.g. +8801712345678).';
-      }
-      if (code === 'auth/missing-phone-number') {
-        return 'Please enter your phone number first.';
-      }
-      if (code === 'auth/invalid-verification-code') {
-        return 'Invalid 6-digit SMS code. Please check and try again.';
-      }
-      if (code === 'auth/code-expired') {
-        return 'Verification code expired. Please request a new SMS code.';
-      }
-      if (code === 'auth/too-many-requests') {
-        return 'Too many verification attempts. Please wait a few minutes and try again.';
-      }
-      if (code === 'auth/quota-exceeded') {
-        return 'SMS verification quota exceeded right now. Please try again later or use Google/Email/Telegram.';
-      }
-      if (code === 'auth/captcha-check-failed' || code === 'auth/invalid-app-credential') {
-        return 'reCAPTCHA verification failed. Please reload the page and try again.';
       }
       if (code === 'auth/unauthorized-domain') {
         return 'Domain is not listed in Firebase Console → Authentication → Settings → Authorized domains.';
@@ -709,7 +529,7 @@
     onAuthStateChanged(auth, async (user) => {
       if (user && !redirectScheduled) {
         redirectScheduled = true;
-        const label = user.email || user.phoneNumber || user.displayName || (user.uid && user.uid.startsWith('tg_') ? `Telegram (${user.uid})` : 'ADMxTV User');
+        const label = user.email || user.displayName || (user.uid && user.uid.startsWith('tg_') ? `Telegram (${user.uid})` : 'ADMxTV User');
         statusTitle.textContent = 'Signed In!';
         statusDesc.textContent = `Connected as ${label}. Redirecting to ADMxTV...`;
         await Promise.race([
@@ -828,192 +648,6 @@
       }
     });
 
-    // --- 2B. Phone Number Sign-In (SMS OTP via Firebase RecaptchaVerifier) ---
-    const phoneCountrySelect = document.getElementById('phoneCountrySelect');
-    const phoneNumberInput = document.getElementById('phoneNumberInput');
-    const phoneNameInput = document.getElementById('phoneNameInput');
-    const phoneRequestForm = document.getElementById('phoneRequestForm');
-    const phoneVerifyForm = document.getElementById('phoneVerifyForm');
-    const phoneTargetLabel = document.getElementById('phoneTargetLabel');
-    const sendOtpBtn = document.getElementById('sendOtpBtn');
-    const verifyOtpBtn = document.getElementById('verifyOtpBtn');
-    const otpCodeInput = document.getElementById('otpCodeInput');
-    const changePhoneBtn = document.getElementById('changePhoneBtn');
-    const resendOtpBtn = document.getElementById('resendOtpBtn');
-    const recaptchaContainer = document.getElementById('recaptchaContainer');
-
-    let recaptchaVerifier = null;
-    let recaptchaWidgetId = null;
-    let recaptchaMountSeq = 0;
-    let phoneConfirmationResult = null;
-    let pendingPhoneE164 = '';
-    let resendCooldownTimer = null;
-
-    function normalizePhoneNumber(dialCode, rawInput) {
-      const cleaned = String(rawInput || '').trim().replace(/[\s\-().]/g, '');
-      if (!cleaned) return '';
-      if (cleaned.startsWith('00')) {
-        return '+' + cleaned.slice(2).replace(/\D/g, '');
-      }
-      if (cleaned.startsWith('+')) {
-        return '+' + cleaned.slice(1).replace(/\D/g, '');
-      }
-      const digitsOnly = cleaned.replace(/\D/g, '');
-      if (!digitsOnly) return '';
-      const prefix = String(dialCode || '').trim();
-      if (!prefix) {
-        return '+' + digitsOnly;
-      }
-      const localDigits = digitsOnly.replace(/^0+/, '');
-      return `${prefix}${localDigits}`;
-    }
-
-    function isValidE164(phone) {
-      return /^\+[1-9]\d{6,14}$/.test(phone);
-    }
-
-    function resetRecaptchaVerifier() {
-      if (recaptchaVerifier) {
-        try { recaptchaVerifier.clear(); } catch (_) {}
-      }
-      recaptchaVerifier = null;
-      recaptchaWidgetId = null;
-      if (recaptchaContainer) recaptchaContainer.innerHTML = '';
-    }
-
-    async function ensureRecaptchaVerifier() {
-      if (recaptchaVerifier) {
-        if (window.grecaptcha && recaptchaWidgetId !== null) {
-          try { window.grecaptcha.reset(recaptchaWidgetId); } catch (_) { resetRecaptchaVerifier(); }
-        }
-      }
-      if (!recaptchaVerifier) {
-        recaptchaMountSeq += 1;
-        const mountId = `recaptchaMount_${recaptchaMountSeq}`;
-        if (recaptchaContainer) {
-          recaptchaContainer.innerHTML = '';
-          const slot = document.createElement('div');
-          slot.id = mountId;
-          recaptchaContainer.appendChild(slot);
-        }
-        recaptchaVerifier = new RecaptchaVerifier(auth, mountId, {
-          size: 'invisible',
-          callback: () => {},
-          'expired-callback': () => {
-            resetRecaptchaVerifier();
-          },
-        });
-        recaptchaWidgetId = await recaptchaVerifier.render();
-      }
-      return recaptchaVerifier;
-    }
-
-    function startResendCooldown(seconds = 60) {
-      if (resendCooldownTimer) clearInterval(resendCooldownTimer);
-      let rem = Math.max(1, seconds);
-      resendOtpBtn.disabled = true;
-      resendOtpBtn.textContent = `Resend in ${rem}s`;
-      resendCooldownTimer = setInterval(() => {
-        rem -= 1;
-        if (rem <= 0) {
-          clearInterval(resendCooldownTimer);
-          resendCooldownTimer = null;
-          resendOtpBtn.disabled = false;
-          resendOtpBtn.textContent = 'Resend OTP';
-        } else {
-          resendOtpBtn.textContent = `Resend in ${rem}s`;
-        }
-      }, 1000);
-    }
-
-    async function dispatchPhoneOtp(targetPhone) {
-      setError('');
-      setInfo('Preparing SMS verification...');
-      sendOtpBtn.disabled = true;
-      resendOtpBtn.disabled = true;
-      lastProviderLabel = 'Phone';
-      try {
-        const verifier = await ensureRecaptchaVerifier();
-        phoneConfirmationResult = await signInWithPhoneNumber(auth, targetPhone, verifier);
-        pendingPhoneE164 = targetPhone;
-        phoneTargetLabel.textContent = targetPhone;
-        phoneRequestForm.classList.add('hidden');
-        phoneVerifyForm.classList.remove('hidden');
-        otpCodeInput.value = '';
-        otpCodeInput.focus();
-        startResendCooldown(60);
-        setInfo(`6-digit SMS code sent to ${targetPhone}.`);
-      } catch (err) {
-        resetRecaptchaVerifier();
-        setError(formatAuthError(err));
-        if (resendCooldownTimer) {
-          clearInterval(resendCooldownTimer);
-          resendCooldownTimer = null;
-        }
-        resendOtpBtn.disabled = false;
-        resendOtpBtn.textContent = 'Resend OTP';
-      } finally {
-        sendOtpBtn.disabled = false;
-      }
-    }
-
-    phoneRequestForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const formatted = normalizePhoneNumber(phoneCountrySelect.value, phoneNumberInput.value);
-      if (!isValidE164(formatted)) {
-        setError('Please enter a valid phone number (e.g. 01712345678 with BD +880 or +8801712345678).');
-        return;
-      }
-      await dispatchPhoneOtp(formatted);
-    });
-
-    phoneVerifyForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const otp = String(otpCodeInput.value || '').replace(/\D/g, '');
-      if (otp.length !== 6) {
-        setError('Please enter the 6-digit SMS verification code.');
-        return;
-      }
-      if (!phoneConfirmationResult) {
-        setError('Verification session expired. Please request a new code.');
-        return;
-      }
-      setError('');
-      setInfo('Verifying SMS code...');
-      verifyOtpBtn.disabled = true;
-      lastProviderLabel = 'Phone';
-      try {
-        const cred = await phoneConfirmationResult.confirm(otp);
-        const optionalName = String(phoneNameInput.value || '').trim();
-        if (optionalName && cred.user && !cred.user.displayName) {
-          await updateProfile(cred.user, { displayName: optionalName.slice(0, 60) }).catch(() => {});
-        }
-      } catch (err) {
-        setError(formatAuthError(err));
-      } finally {
-        verifyOtpBtn.disabled = false;
-      }
-    });
-
-    changePhoneBtn.addEventListener('click', () => {
-      if (resendCooldownTimer) {
-        clearInterval(resendCooldownTimer);
-        resendCooldownTimer = null;
-      }
-      phoneConfirmationResult = null;
-      pendingPhoneE164 = '';
-      phoneVerifyForm.classList.add('hidden');
-      phoneRequestForm.classList.remove('hidden');
-      setError('');
-      setInfo('');
-      phoneNumberInput.focus();
-    });
-
-    resendOtpBtn.addEventListener('click', async () => {
-      if (!pendingPhoneE164 || resendOtpBtn.disabled) return;
-      await dispatchPhoneOtp(pendingPhoneE164);
-    });
-
     // --- 3. Telegram Sign-In (OIDC PKCE + Mini App initData + Browser Widget fallback) ---
     const tgWebAppBtn = document.getElementById('tgWebAppBtn');
     const tgOidcBtn = document.getElementById('tgOidcBtn');
@@ -1082,10 +716,10 @@
       }
     }
 
-    // Handle initial ?tab=phone|email|telegram|google deep link or Telegram OIDC redirect callback
+    // Handle initial ?tab=email|telegram|google deep link or Telegram OIDC redirect callback
     const initParams = new URLSearchParams(location.search);
     const requestedTab = (initParams.get('tab') || '').trim().toLowerCase();
-    if (['google', 'email', 'phone', 'telegram'].includes(requestedTab)) {
+    if (['google', 'email', 'telegram'].includes(requestedTab)) {
       switchToTab(requestedTab);
     }
     const oidcError = initParams.get('error');
