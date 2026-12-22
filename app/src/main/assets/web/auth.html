@@ -212,8 +212,21 @@
       background: var(--elevated);
       border: 1px dashed var(--border);
     }
-    .error-msg { font-size: 12.5px; color: #ff8a8a; min-height: 16px; line-height: 1.4; }
-    .info-msg { font-size: 12.5px; color: #86efac; min-height: 16px; line-height: 1.4; }
+    .error-msg { font-size: 12.5px; color: #ff8a8a; line-height: 1.45; width: 100%; }
+    .info-msg { font-size: 12.5px; color: #86efac; line-height: 1.45; width: 100%; }
+    .error-msg:empty, .info-msg:empty { display: none; }
+    .phone-help-card {
+      width: 100%;
+      text-align: left;
+      padding: 11px 12px;
+      border-radius: 10px;
+      background: rgba(255, 193, 7, 0.08);
+      border: 1px solid rgba(255, 193, 7, 0.35);
+      color: #fde68a;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .phone-help-card strong { color: #fff; }
     .hint { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
     .hidden { display: none !important; }
   </style>
@@ -330,6 +343,11 @@
           <button type="button" class="link-btn" id="resendOtpBtn" disabled>Resend in 60s</button>
         </div>
       </form>
+      <div id="phoneRegionGuide" class="phone-help-card hidden" role="status">
+        <strong>Firebase SMS Region / Billing Check:</strong><br>
+        1. Firebase Console &rarr; Authentication &rarr; <strong>Settings &rarr; SMS region policy</strong>-তে গিয়ে আপনার দেশ (যেমন <strong>Bangladesh +880</strong>) <strong>Allow</strong> করুন।<br>
+        2. লাইভ SMS-এর জন্য প্রোজেক্টে <strong>Blaze Billing</strong> চালু থাকতে হবে (অথবা <em>Sign-in method &rarr; Phone &rarr; Phone numbers for testing</em> ব্যবহার করুন)।
+      </div>
       <p class="hint">Protected by Firebase Phone Auth &amp; Google reCAPTCHA verification.</p>
     </section>
 
@@ -399,11 +417,20 @@
 
     function setError(msg) {
       errorMsg.textContent = msg || '';
-      if (msg) infoMsg.textContent = '';
+      if (msg) {
+        infoMsg.textContent = '';
+      } else {
+        const guide = document.getElementById('phoneRegionGuide');
+        if (guide) guide.classList.add('hidden');
+      }
     }
     function setInfo(msg) {
       infoMsg.textContent = msg || '';
-      if (msg) errorMsg.textContent = '';
+      if (msg) {
+        errorMsg.textContent = '';
+        const guide = document.getElementById('phoneRegionGuide');
+        if (guide) guide.classList.add('hidden');
+      }
     }
 
     // Immediate deep-link bounce for Android / Desktop / iOS Telegram OIDC callbacks
@@ -619,8 +646,16 @@
       }
     }
 
+    const phoneRegionGuide = document.getElementById('phoneRegionGuide');
+
     function formatAuthError(err) {
       const code = (err && err.code) || '';
+      const rawMsg = String(
+        (err && err.customData && err.customData._serverResponse) ||
+        (err && err.message) ||
+        ''
+      );
+      if (phoneRegionGuide) phoneRegionGuide.classList.add('hidden');
       if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
         return 'Incorrect email or password.';
       }
@@ -631,7 +666,15 @@
         return 'Password must be at least 6 characters.';
       }
       if (code === 'auth/operation-not-allowed') {
-        return 'This sign-in method is disabled. Enable Email/Password & Phone in Firebase Console → Authentication → Sign-in method.';
+        if (lastProviderLabel === 'Phone' || /sms|region/i.test(rawMsg)) {
+          if (phoneRegionGuide) phoneRegionGuide.classList.remove('hidden');
+          return 'Firebase SMS is blocked for this country/region by Identity Platform SMS Region Policy (or Blaze Billing is not active yet).';
+        }
+        return 'Email/Password sign-in is disabled. Enable it in Firebase Console → Authentication → Sign-in method.';
+      }
+      if (code === 'auth/billing-not-enabled') {
+        if (phoneRegionGuide) phoneRegionGuide.classList.remove('hidden');
+        return 'Firebase live SMS requires the Blaze billing plan (or use Test Phone Numbers in Firebase Console).';
       }
       if (code === 'auth/invalid-email') {
         return 'Please enter a valid email address.';
@@ -654,8 +697,8 @@
       if (code === 'auth/quota-exceeded') {
         return 'SMS verification quota exceeded right now. Please try again later or use Google/Email/Telegram.';
       }
-      if (code === 'auth/captcha-check-failed') {
-        return 'reCAPTCHA verification failed. Please refresh and try again.';
+      if (code === 'auth/captcha-check-failed' || code === 'auth/invalid-app-credential') {
+        return 'reCAPTCHA verification failed. Please reload the page and try again.';
       }
       if (code === 'auth/unauthorized-domain') {
         return 'Domain is not listed in Firebase Console → Authentication → Settings → Authorized domains.';
@@ -801,6 +844,7 @@
 
     let recaptchaVerifier = null;
     let recaptchaWidgetId = null;
+    let recaptchaMountSeq = 0;
     let phoneConfirmationResult = null;
     let pendingPhoneE164 = '';
     let resendCooldownTimer = null;
@@ -844,7 +888,15 @@
         }
       }
       if (!recaptchaVerifier) {
-        recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptchaContainer', {
+        recaptchaMountSeq += 1;
+        const mountId = `recaptchaMount_${recaptchaMountSeq}`;
+        if (recaptchaContainer) {
+          recaptchaContainer.innerHTML = '';
+          const slot = document.createElement('div');
+          slot.id = mountId;
+          recaptchaContainer.appendChild(slot);
+        }
+        recaptchaVerifier = new RecaptchaVerifier(auth, mountId, {
           size: 'invisible',
           callback: () => {},
           'expired-callback': () => {
