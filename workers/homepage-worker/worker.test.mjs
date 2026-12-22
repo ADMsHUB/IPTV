@@ -213,4 +213,10 @@ test('streak-client.js uses Firebase 13.4.0, shared auth state, ?next= return pa
   const appStyles = fs.readFileSync(path.resolve('app/src/main/assets/web/styles.css'), 'utf8');
   assert.equal(pubStyles, appStyles, 'public/styles.css and app/src/main/assets/web/styles.css must stay in sync');
   assert.ok(pubStyles.includes('.epg-reminder-banner[hidden]'), 'styles.css must explicitly hide .epg-reminder-banner[hidden]');
+
+  const pubWebHtml = fs.readFileSync(path.resolve('public/WEB/index.html'), 'utf8');
+  const appWebHtml = fs.readFileSync(path.resolve('app/src/main/assets/web/WEB/index.html'), 'utf8');
+  assert.equal(pubWebHtml, appWebHtml, 'public/WEB/index.html and app/src/main/assets/web/WEB/index.html must stay in sync');
+  assert.equal(pubWebHtml.includes('<a href="../" class="header-logo-area" id="brandReloadLink"'), false, '/WEB logo must not navigate back to /');
+  assert.ok(pubWebHtml.includes('id="brandReloadLink"'), 'WEB/index.html must keep #brandReloadLink');
 });

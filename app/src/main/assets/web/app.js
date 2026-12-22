@@ -3681,10 +3681,8 @@ function setupEvents() {
   const brandLink = document.getElementById('brandReloadLink');
   if (brandLink) {
     brandLink.onclick = (e) => {
-      if (window.AndroidADMxTV || window.admxtvUpdater) {
-        e.preventDefault();
-        location.reload();
-      }
+      e.preventDefault();
+      location.reload();
     };
   }
   document.getElementById('cloudSyncBtn').onclick = () => handleCloudSyncButton(false);
