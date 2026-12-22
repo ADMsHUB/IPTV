@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'v1.1.64-admxtv';
+const CACHE_VERSION = 'v1.1.65-admxtv';
 const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;
 const META_CACHE = 'admxtv-meta-v1';
@@ -106,34 +106,14 @@ function shouldBypassCache(request, url) {
     host.includes('firebaseai.googleapis.com') ||
     host === 'www.googleapis.com' ||
     host === 'api.github.com' ||
-    host === 'vast.vstserv.com' ||
-    host.endsWith('.vstserv.com') ||
-    host === 's.magsrv.com' ||
-    host.endsWith('.magsrv.com') ||
-    host === 'youradexchange.com' ||
-    host.endsWith('.youradexchange.com') ||
     host === 'hilltopads.com' ||
     host.endsWith('.hilltopads.com') ||
     host === 'juvenilechoice.com' ||
     host.endsWith('.juvenilechoice.com') ||
     host === 'smooth-survey.com' ||
     host.endsWith('.smooth-survey.com') ||
-    host === 'dismal-library.pro' ||
-    host.endsWith('.dismal-library.pro') ||
-    host === 'irresponsible-smoke.com' ||
-    host.endsWith('.irresponsible-smoke.com') ||
     host === 'imasdk.googleapis.com' ||
     host.endsWith('.imasdk.googleapis.com') ||
-    host.endsWith('.sensitiveclick.com') ||
-    host.endsWith('.bxcdn.net') ||
-    url.pathname.includes('vast.php') ||
-    url.pathname.includes('select.php') ||
-    url.pathname === '/vast' ||
-    url.searchParams.has('spot_id') ||
-    url.searchParams.has('idz') ||
-    url.searchParams.has('katds_ep') ||
-    url.pathname.includes('vregister.php') ||
-    url.pathname.includes('click.php') ||
     url.pathname.includes('ad-postback') ||
     url.pathname.includes('adPostback')
   ) {
