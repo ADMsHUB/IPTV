@@ -66,7 +66,7 @@
   }
 
   function isAuthPage() {
-    return /\/auth\.html$/i.test(location.pathname || '');
+    return /\/auth(\.html)?$/i.test(location.pathname || '');
   }
 
   function isStatusPage() {

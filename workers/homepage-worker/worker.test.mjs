@@ -133,3 +133,46 @@ test('allows CORS from ipstv.xup.workers.dev on /data/*.json and OPTIONS preflig
   assert.equal(blockedGet.status, 200);
   assert.equal(blockedGet.headers.get('access-control-allow-origin'), null);
 });
+
+test('/auth and /auth.html include Phone Auth OTP login, valid JS syntax, and Android web asset parity', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const pubAuth = fs.readFileSync(path.resolve('public/auth.html'), 'utf8');
+  const appAuth = fs.readFileSync(path.resolve('app/src/main/assets/web/auth.html'), 'utf8');
+  assert.equal(pubAuth, appAuth, 'public/auth.html and app/src/main/assets/web/auth.html must stay in sync');
+
+  for (const token of [
+    'data-auth-tab="phone"',
+    'id="pane-phone"',
+    'id="phoneCountrySelect"',
+    'id="phoneNumberInput"',
+    'id="sendOtpBtn"',
+    'id="phoneVerifyForm"',
+    'id="otpCodeInput"',
+    'id="verifyOtpBtn"',
+    'id="resendOtpBtn"',
+    'id="recaptchaContainer"',
+    'RecaptchaVerifier',
+    'signInWithPhoneNumber'
+  ]) {
+    assert.ok(pubAuth.includes(token), `Missing ${token} in auth.html`);
+  }
+
+  const modMatch = pubAuth.match(/<script type="module">([\s\S]*?)<\/script>/);
+  assert.ok(modMatch, 'Expected module script inside auth.html');
+  // Strip static ES import declarations before checking body syntax with AsyncFunction
+  const strippedBody = modMatch[1].replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"];\s*$/gm, '');
+  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+  new AsyncFunction(strippedBody);
+
+  const mockAssets = {
+    fetch: async () => new Response(pubAuth, { status: 200, headers: { 'Content-Type': 'text/html' } })
+  };
+  const authRes = await handleHomepageRequest(
+    new Request('https://axtv.xup.workers.dev/auth'),
+    { ASSETS: mockAssets }
+  );
+  assert.equal(authRes.status, 200);
+  const body = await authRes.text();
+  assert.ok(body.includes('id="pane-phone"'));
+});
