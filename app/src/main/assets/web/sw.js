@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'v1.1.65-admxtv';
+const CACHE_VERSION = 'v1.1.66-admxtv';
 const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;
 const META_CACHE = 'admxtv-meta-v1';
@@ -26,6 +26,7 @@ const CORE_ASSETS = [
   toScopedUrl('RoadMap/'),
   toScopedUrl('Status/'),
   toScopedUrl('WEB/'),
+  toScopedUrl('TG/'),
   toScopedUrl('ADsWEB/'),
   toScopedUrl('PrivacyPolicy/'),
   toScopedUrl('TermsAndConditions/'),

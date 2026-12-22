@@ -247,3 +247,41 @@ test('/ADsWEB keeps only HilltopAds ad codes, removes other networks, and mainta
   new Function(scriptBody);
 });
 
+test('/TG/ Telegram Mini App includes modern controls, bilingual UI, Watch Streak sync, and Android web asset parity', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+
+  for (const rel of ['TG/index.html', 'TG/styles.css', 'TG/app.js']) {
+    const pub = fs.readFileSync(path.resolve('public', rel), 'utf8');
+    const app = fs.readFileSync(path.resolve('app/src/main/assets/web', rel), 'utf8');
+    assert.equal(pub, app, `public/${rel} and app/src/main/assets/web/${rel} must stay in sync`);
+  }
+
+  const tgHtml = fs.readFileSync(path.resolve('public/TG/index.html'), 'utf8');
+  const tgJs = fs.readFileSync(path.resolve('public/TG/app.js'), 'utf8');
+  new Function(tgJs);
+
+  for (const id of [
+    'panel-tv',
+    'panel-apps',
+    'panel-streak',
+    'btn-lang-toggle',
+    'btn-prev-channel',
+    'btn-next-channel',
+    'btn-fav-current',
+    'btn-pip',
+    'btn-mute',
+    'btn-fullscreen',
+    'btn-verify-checkin',
+    'tg-milestones-list',
+    'btn-tg-login',
+  ]) {
+    assert.ok(tgHtml.includes(`id="${id}"`), `TG/index.html missing #${id}`);
+  }
+
+  assert.ok(tgJs.includes('CloudStorage'), 'TG/app.js must support Telegram CloudStorage');
+  assert.ok(tgJs.includes('BackButton'), 'TG/app.js must support Telegram BackButton');
+  assert.ok(tgJs.includes('/auth/telegram'), 'TG/app.js must authenticate via /auth/telegram');
+  assert.ok(tgJs.includes('/session/heartbeat'), 'TG/app.js must sync real Watch Streak heartbeats');
+});
+

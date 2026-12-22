@@ -3,9 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#050816">
+  <meta name="admxtv-depth" content="1">
+  <meta name="theme-color" content="#070b18">
   <title>ADMxTV — Telegram Mini App</title>
-  <meta name="description" content="Official ADMxTV Telegram Mini App for Live TV, Sports, Movies, Multi-Platform Apps, and Live Status.">
+  <meta name="description" content="Official ADMxTV Telegram Mini App for Live TV, Sports, Movies, Multi-Platform Apps, Watch Streak Sync, and Live Server Status.">
+  <link rel="icon" type="image/png" href="../assets/icon-512.png">
   <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
   <link rel="stylesheet" href="./styles.css">
@@ -14,13 +16,33 @@
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <img src="../assets/tg-bot-avatar.jpg" alt="ADMxTV" class="brand-logo" onerror="this.style.display='none'">
+        <div class="avatar-wrap" id="header-avatar-wrap">
+          <img src="../assets/tg-bot-avatar.jpg" alt="ADMxTV" class="brand-logo" id="header-avatar-img">
+          <span class="avatar-fallback" id="header-avatar-fallback" hidden>A</span>
+          <span class="presence-dot" id="header-presence-dot" title="Status"></span>
+        </div>
         <div class="brand-meta">
-          <div class="brand-title">ADMx<span>TV</span></div>
+          <div class="brand-title-row">
+            <span class="brand-title">ADMx<span>TV</span></span>
+            <span class="bot-verified-chip" title="Official Telegram Mini App">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l2.4 2.1 3.2-.3 1.1 3 2.9 1.3-.6 3.1 1.7 2.7-2.2 2.3.2 3.2-3.1.9-1.5 2.8-3.1-.8-2.6 1.8-2.6-1.8-3.1.8-1.5-2.8-3.1-.9.2-3.2L1.3 14l1.7-2.7-.6-3.1L5.3 6.9l1.1-3 3.2.3L12 2zm-1.1 13.4l5.6-5.6-1.4-1.4-4.2 4.2-2-2-1.4 1.4 3.4 3.4z"/></svg>
+              BOT
+            </span>
+          </div>
           <div class="brand-sub" id="user-greeting">Live TV Mini App</div>
         </div>
       </div>
-      <a href="../WEB/" target="_blank" rel="noopener noreferrer" class="pill-btn" id="open-full-web">Full Web</a>
+
+      <div class="topbar-actions">
+        <button type="button" class="lang-toggle" id="btn-lang-toggle" aria-label="Switch language">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0 0c2.4 0 4.2-4 4.2-9S14.4 3 12 3 7.8 7 7.8 12s1.8 9 4.2 9ZM3.6 9h16.8M3.6 15h16.8"/></svg>
+          <span id="lang-label">EN</span>
+        </button>
+        <button type="button" class="top-icon-btn" id="btn-share-app" aria-label="Share ADMxTV Mini App">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"/></svg>
+        </button>
+        <a href="../WEB/" target="_blank" rel="noopener noreferrer" class="pill-btn" id="open-full-web" data-i18n="full_web">Full Web</a>
+      </div>
     </header>
 
     <main class="content">
@@ -29,130 +51,334 @@
         <div class="player-card">
           <div class="player-stage" id="player-stage">
             <video id="video-player" playsinline controls preload="none"></video>
+
+            <div class="stage-hud" id="stage-hud">
+              <span class="stream-state-pill" id="stream-state-pill">
+                <span class="live-pulse"></span>
+                <span id="stream-state-text" data-i18n="ready_badge">READY</span>
+              </span>
+              <span class="stream-quality-pill" id="stream-quality-pill" hidden>HLS</span>
+            </div>
+
             <div class="player-overlay" id="player-overlay">
-              <div class="overlay-badge">LIVE</div>
-              <p class="overlay-text" id="overlay-text">Select a channel below to start watching</p>
+              <div class="overlay-radar" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>
+              </div>
+              <div class="overlay-badge" data-i18n="live_badge">LIVE STREAM</div>
+              <p class="overlay-text" id="overlay-text" data-i18n="overlay_prompt">Select a channel below to start streaming</p>
+              <button type="button" class="resume-pill-btn" id="btn-resume-last" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>
+                <span id="resume-last-label">Resume Last Channel</span>
+              </button>
             </div>
           </div>
+
           <div class="now-playing">
-            <div class="np-info">
-              <div class="np-name" id="np-name">No channel selected</div>
-              <div class="np-meta" id="np-meta">Choose a playlist &amp; channel below</div>
+            <div class="np-lead">
+              <div class="np-thumb" id="np-thumb" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm5-4 3 3 3-3"/></svg>
+              </div>
+              <div class="np-info">
+                <div class="np-name" id="np-name" data-i18n="no_channel">No channel selected</div>
+                <div class="np-meta" id="np-meta" data-i18n="choose_channel">Choose a playlist &amp; channel below</div>
+              </div>
             </div>
-            <button type="button" class="icon-btn" id="btn-fullscreen" aria-label="Fullscreen">⛶</button>
+
+            <div class="np-controls" role="group" aria-label="Player controls">
+              <button type="button" class="icon-btn" id="btn-prev-channel" aria-label="Previous channel">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+              </button>
+              <button type="button" class="icon-btn" id="btn-next-channel" aria-label="Next channel">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16 6h2v12h-2zm-10 12 8.5-6L6 6z"/></svg>
+              </button>
+              <button type="button" class="icon-btn" id="btn-fav-current" aria-label="Toggle favorite channel">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M12 20.5s-7.5-4.7-9.3-9A5.4 5.4 0 0 1 12 6.3a5.4 5.4 0 0 1 9.3 5.2c-1.8 4.3-9.3 9-9.3 9Z"/></svg>
+              </button>
+              <button type="button" class="icon-btn" id="btn-mute" aria-label="Mute or unmute">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M11 5 6 9H3v6h3l5 4V5Zm4.5 3.5a5 5 0 0 1 0 7m3-9.5a8.5 8.5 0 0 1 0 12"/></svg>
+              </button>
+              <button type="button" class="icon-btn" id="btn-pip" aria-label="Picture in Picture">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Zm9 6h7v5h-7z"/></svg>
+              </button>
+              <button type="button" class="icon-btn" id="btn-fullscreen" aria-label="Fullscreen">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/></svg>
+              </button>
+            </div>
           </div>
         </div>
 
         <div class="playlist-bar" id="playlist-bar">
-          <button type="button" class="chip active" data-playlist="main">All Channels</button>
-          <button type="button" class="chip" data-playlist="sports">Live Sports</button>
-          <button type="button" class="chip" data-playlist="movies">Movies &amp; TV</button>
+          <button type="button" class="chip active" data-playlist="main">
+            <span data-i18n="pl_all">All Channels</span>
+          </button>
+          <button type="button" class="chip" data-playlist="sports">
+            <span data-i18n="pl_sports">Live Sports</span>
+          </button>
+          <button type="button" class="chip" data-playlist="movies">
+            <span data-i18n="pl_movies">Movies &amp; TV</span>
+          </button>
+          <button type="button" class="chip" data-playlist="favorites" id="chip-favorites">
+            <span data-i18n="pl_favorites">Favorites</span>
+            <span class="chip-count" id="fav-count-badge">0</span>
+          </button>
         </div>
+
+        <div class="group-bar" id="group-bar" hidden></div>
 
         <div class="search-row">
-          <input type="search" id="channel-search" placeholder="Search channels..." autocomplete="off" aria-label="Search channels">
-          <button type="button" class="mini-action" id="btn-refresh-channels" aria-label="Reload channels">↻</button>
+          <div class="search-box">
+            <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.3-4.3M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Z"/></svg>
+            <input type="search" id="channel-search" placeholder="Search channels or categories..." autocomplete="off" aria-label="Search channels">
+            <button type="button" class="search-clear" id="btn-clear-search" aria-label="Clear search" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m6 6 12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <button type="button" class="mini-action" id="btn-refresh-channels" aria-label="Reload channels">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg>
+          </button>
         </div>
 
-        <div class="status-line" id="channel-status">Loading live channels...</div>
-        <div class="channel-list" id="channel-list"></div>
-      </section>
-
-      <!-- TAB: APPS -->
-      <section class="tab-panel" id="panel-apps" data-tab="apps">
-        <div class="section-head">
-          <h2>ADMxTV Apps</h2>
-          <p>Download the latest version for your device.</p>
-        </div>
-        <div class="cards-grid">
-          <a class="info-card" href="../APPs/" target="_blank" rel="noopener noreferrer">
-            <div class="card-icon">🤖</div>
-            <div class="card-body">
-              <div class="card-title">Android &amp; Android TV</div>
-              <div class="card-desc">APK / XAPK installer with TV D-Pad &amp; Watch Streak sync.</div>
-            </div>
-            <span class="card-arrow">↗</span>
-          </a>
-          <a class="info-card" href="../APPs/" target="_blank" rel="noopener noreferrer">
-            <div class="card-icon">💻</div>
-            <div class="card-body">
-              <div class="card-title">Windows / macOS / Linux</div>
-              <div class="card-desc">Native desktop builds for big-screen viewing.</div>
-            </div>
-            <span class="card-arrow">↗</span>
-          </a>
-          <a class="info-card" href="../APPs/" target="_blank" rel="noopener noreferrer">
-            <div class="card-icon">📱</div>
-            <div class="card-body">
-              <div class="card-title">iOS &amp; iPadOS</div>
-              <div class="card-desc">Lightweight web-app &amp; mobile player setup.</div>
-            </div>
-            <span class="card-arrow">↗</span>
-          </a>
-          <a class="info-card" href="../WEB/" target="_blank" rel="noopener noreferrer">
-            <div class="card-icon">🌐</div>
-            <div class="card-body">
-              <div class="card-title">Full Web Player</div>
-              <div class="card-desc">Favorites, custom M3U playlists &amp; Google Sign-In.</div>
-            </div>
-            <span class="card-arrow">↗</span>
-          </a>
-        </div>
-      </section>
-
-      <!-- TAB: STREAK & STATUS -->
-      <section class="tab-panel" id="panel-streak" data-tab="streak">
-        <div class="section-head">
-          <h2>Account &amp; Sync</h2>
-          <p>Auto-signs in inside Telegram • Or use Email / Google.</p>
-        </div>
-        <div class="status-card">
-          <div class="edge-row">
-            <span id="auth-status-label">Checking session…</span>
-            <span class="edge-pill" id="auth-status-pill">GUEST</span>
+        <div class="status-row">
+          <div class="status-line" id="channel-status">Loading live channels...</div>
+          <div class="streak-mini-pill" id="tv-streak-pill" role="button" tabindex="0" aria-label="Open Watch Streak tab">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.7 2.3a.7.7 0 0 0-1.1.3C10.5 5 9 6.6 7.5 8.1 5.6 10 4.5 12 4.5 14.5a7.5 7.5 0 0 0 15 0c0-3.3-1.8-6.4-4.7-8.7-.4-.3-1 .1-.9.6.2 1.2-.3 2.5-1.4 3.1.2-2.2.3-5-.8-7.2Z"/></svg>
+            <span id="tv-streak-mini-text">0d • 0:00</span>
           </div>
         </div>
-        <button type="button" class="primary-btn" id="btn-tg-login" style="margin-bottom:8px;">Sign In with Telegram</button>
-        <a class="secondary-btn" href="../auth.html?next=/TG/" target="_blank" rel="noopener noreferrer" style="margin-bottom:16px;">Sign In with Email / Google</a>
 
-        <div class="section-head">
-          <h2>Live Server Status</h2>
-          <p>Real-time health checks across ADMxTV infrastructure.</p>
+        <div class="channel-list" id="channel-list"></div>
+        <button type="button" class="load-more-btn" id="btn-load-more" hidden data-i18n="load_more">Show More Channels</button>
+      </section>
+
+      <!-- TAB: APPS & BOT HUB -->
+      <section class="tab-panel" id="panel-apps" data-tab="apps">
+        <div class="spotlight-card" id="device-spotlight">
+          <div class="spotlight-top">
+            <span class="spotlight-eyebrow" id="spotlight-eyebrow" data-i18n="recommended_device">Recommended for your device</span>
+            <span class="version-pill" id="latest-release-tag">GitHub Releases</span>
+          </div>
+          <div class="spotlight-title" id="spotlight-device-name">Detecting device…</div>
+          <p class="spotlight-desc" id="spotlight-device-desc" data-i18n="spotlight_loading">Checking latest release packages for your platform.</p>
+          <div class="spotlight-actions">
+            <a href="../APPs/" target="_blank" rel="noopener noreferrer" class="primary-btn" id="spotlight-primary-btn">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+              <span id="spotlight-btn-label" data-i18n="open_apps_hub">Open Apps Hub</span>
+            </a>
+            <a href="../WEB/" target="_blank" rel="noopener noreferrer" class="secondary-btn compact-btn" data-i18n="launch_web">Launch /WEB</a>
+          </div>
         </div>
-        <div class="status-card" id="edge-status-list">
-          <div class="edge-row"><span>axtv Portal</span><span class="edge-pill" id="st-axtv">Checking…</span></div>
-          <div class="edge-row"><span>ipxtv API</span><span class="edge-pill" id="st-ipxtv">Checking…</span></div>
-          <div class="edge-row"><span>ipstv Admin</span><span class="edge-pill" id="st-ipstv">Checking…</span></div>
-        </div>
-        <button type="button" class="primary-btn" id="btn-ping-servers">Refresh Live Status</button>
 
         <div class="section-head spaced">
-          <h2>Daily Watch Streak Rewards</h2>
-          <p>Watch actively for 5 minutes daily (UTC) to stack Ad-Free time. Includes 1 weekly Streak Freeze.</p>
+          <h2 data-i18n="apps_title">ADMxTV Apps</h2>
+          <p data-i18n="apps_sub">Download official builds across Android, TV, Desktop &amp; iOS.</p>
         </div>
-        <div class="milestone-card">
+
+        <div class="cards-grid">
+          <a class="info-card" href="../APPs/" target="_blank" rel="noopener noreferrer" id="card-app-android">
+            <div class="card-icon accent-green">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.6 9.5 19.4 6.4a.5.5 0 1 0-.86-.5l-1.84 3.2A10.7 10.7 0 0 0 12 8c-1.7 0-3.3.4-4.7 1.1L5.46 5.9a.5.5 0 1 0-.86.5L6.4 9.5A9.4 9.4 0 0 0 2 17h20a9.4 9.4 0 0 0-4.4-7.5ZM7.5 14a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm9 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"/></svg>
+            </div>
+            <div class="card-body">
+              <div class="card-title" data-i18n="app_android">Android &amp; Android TV</div>
+              <div class="card-desc" id="desc-app-android" data-i18n="app_android_desc">APK / XAPK installer with TV D-Pad &amp; Watch Streak sync.</div>
+            </div>
+            <span class="card-arrow" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 17 17 7M8 7h9v9"/></svg>
+            </span>
+          </a>
+
+          <a class="info-card" href="../APPs/" target="_blank" rel="noopener noreferrer" id="card-app-desktop">
+            <div class="card-icon accent-cyan">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5Zm5 16h8m-4-4v4"/></svg>
+            </div>
+            <div class="card-body">
+              <div class="card-title" data-i18n="app_desktop">Windows / macOS / Linux</div>
+              <div class="card-desc" id="desc-app-desktop" data-i18n="app_desktop_desc">Native desktop builds for big-screen viewing.</div>
+            </div>
+            <span class="card-arrow" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 17 17 7M8 7h9v9"/></svg>
+            </span>
+          </a>
+
+          <a class="info-card" href="../APPs/" target="_blank" rel="noopener noreferrer" id="card-app-ios">
+            <div class="card-icon accent-purple">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm4 17h2"/></svg>
+            </div>
+            <div class="card-body">
+              <div class="card-title" data-i18n="app_ios">iOS &amp; iPadOS</div>
+              <div class="card-desc" data-i18n="app_ios_desc">Safari PWA / IPA mobile player with seamless sync.</div>
+            </div>
+            <span class="card-arrow" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 17 17 7M8 7h9v9"/></svg>
+            </span>
+          </a>
+
+          <a class="info-card" href="../WEB/" target="_blank" rel="noopener noreferrer">
+            <div class="card-icon accent-amber">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0 0c2.4 0 4.2-4 4.2-9S14.4 3 12 3 7.8 7 7.8 12s1.8 9 4.2 9ZM3.6 9h16.8M3.6 15h16.8"/></svg>
+            </div>
+            <div class="card-body">
+              <div class="card-title" data-i18n="app_web">Full Web Player</div>
+              <div class="card-desc" data-i18n="app_web_desc">Favorites, custom M3U playlists, Live Translate &amp; Google Sign-In.</div>
+            </div>
+            <span class="card-arrow" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 17 17 7M8 7h9v9"/></svg>
+            </span>
+          </a>
+        </div>
+
+        <div class="section-head spaced">
+          <h2 data-i18n="bot_commands_title">Telegram Bot Quick Hub</h2>
+          <p data-i18n="bot_commands_sub">Bot commands &amp; official Telegram community links.</p>
+        </div>
+        <div class="bot-hub-card">
+          <div class="cmd-chips">
+            <span class="cmd-chip"><code>/watch</code> <small data-i18n="cmd_watch">Live TV</small></span>
+            <span class="cmd-chip"><code>/apps</code> <small data-i18n="cmd_apps">Downloads</small></span>
+            <span class="cmd-chip"><code>/streak</code> <small data-i18n="cmd_streak">Rewards</small></span>
+            <span class="cmd-chip"><code>/status</code> <small data-i18n="cmd_status">Ping</small></span>
+            <span class="cmd-chip"><code>/lang</code> <small data-i18n="cmd_lang">BN / EN</small></span>
+            <span class="cmd-chip"><code>/id</code> <small data-i18n="cmd_id">Chat ID</small></span>
+          </div>
+          <div class="bot-links-row">
+            <a href="https://t.me/s/ABWEBS" target="_blank" rel="noopener noreferrer" class="secondary-btn compact-btn" id="btn-community-link" data-i18n="join_community">
+              Telegram Community
+            </a>
+            <button type="button" class="secondary-btn compact-btn" id="btn-share-bot" data-i18n="share_miniapp">
+              Share Mini App
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: ACCOUNT, STREAK & STATUS -->
+      <section class="tab-panel" id="panel-streak" data-tab="streak">
+        <div class="account-hero-card">
+          <div class="account-profile-row">
+            <div class="account-avatar" id="account-avatar">A</div>
+            <div class="account-meta">
+              <div class="account-name-row">
+                <strong id="auth-status-label">Checking session…</strong>
+                <span class="edge-pill" id="auth-status-pill">GUEST</span>
+              </div>
+              <div class="account-sub" id="account-sub-meta" data-i18n="auth_sub">Auto-signs in inside Telegram • Or use Email / Google.</div>
+            </div>
+          </div>
+          <div class="account-actions-grid">
+            <button type="button" class="primary-btn" id="btn-tg-login">Sign In with Telegram</button>
+            <a class="secondary-btn" href="../auth.html?next=/TG/" target="_blank" rel="noopener noreferrer" id="btn-email-login" data-i18n="signin_email">Sign In with Email / Google</a>
+          </div>
+        </div>
+
+        <!-- LIVE WATCH STREAK DASHBOARD -->
+        <div class="streak-card" id="tg-streak-card">
+          <div class="streak-head">
+            <div>
+              <h2 data-i18n="streak_title">Daily Watch Streak</h2>
+              <p id="streak-backend-note" data-i18n="streak_sub">5-Min UTC active watch unlocks stacked Ad-Free time.</p>
+            </div>
+            <div class="streak-orb">
+              <span class="streak-orb-num" id="tg-streak-count">0</span>
+              <span class="streak-orb-lbl" data-i18n="days_lbl">DAYS</span>
+            </div>
+          </div>
+
+          <div class="streak-progress-wrap">
+            <div class="streak-progress-meta">
+              <span id="tg-session-status-txt" data-i18n="session_today">Today's 5-Min Active Session</span>
+              <span class="utc-reset-lbl" id="tg-utc-reset">UTC --:--:--</span>
+            </div>
+            <div class="streak-bar-track">
+              <div class="streak-bar-fill" id="tg-session-fill" style="width: 0%"></div>
+            </div>
+            <div class="streak-progress-foot">
+              <span id="tg-session-timer">0:00 / 5:00</span>
+              <span id="tg-freeze-count">Freeze: 1 / 1 wk</span>
+            </div>
+          </div>
+
+          <div class="streak-stats-grid">
+            <div class="streak-mini-stat">
+              <span class="sms-val" id="tg-stat-longest">0</span>
+              <span class="sms-lbl" data-i18n="longest">Longest</span>
+            </div>
+            <div class="streak-mini-stat">
+              <span class="sms-val" id="tg-stat-total">0</span>
+              <span class="sms-lbl" data-i18n="active_days">Active Days</span>
+            </div>
+            <div class="streak-mini-stat">
+              <span class="sms-val" id="tg-stat-adfree">STANDARD</span>
+              <span class="sms-lbl" data-i18n="ad_free_pass">Ad-Free Pass</span>
+            </div>
+          </div>
+
+          <div class="streak-actions-row">
+            <button type="button" class="primary-btn" id="btn-verify-checkin" disabled data-i18n="verify_checkin">Watch 5:00 to Verify</button>
+            <div class="claim-mode-switch" role="group" aria-label="Reward Claim Mode">
+              <button type="button" class="mode-pill" id="btn-mode-auto" data-mode="auto">Auto</button>
+              <button type="button" class="mode-pill active" id="btn-mode-manual" data-mode="manual">Manual</button>
+            </div>
+          </div>
+          <div class="streak-feedback" id="tg-streak-feedback" hidden></div>
+        </div>
+
+        <div class="section-head spaced">
+          <h2 data-i18n="milestones_title">Watch Streak Milestones</h2>
+          <p data-i18n="milestones_sub">Claim bonus Ad-Free passes or enable Auto-Grant.</p>
+        </div>
+        <div class="milestone-card" id="tg-milestones-list">
           <div class="ms-row"><span>Day 1</span><strong>+15 Min Ad-Free</strong></div>
-          <div class="ms-row"><span>Day 3</span><strong>+30 Min Ad-Free</strong></div>
-          <div class="ms-row"><span>Day 7</span><strong>+1 Hour Ad-Free</strong></div>
-          <div class="ms-row"><span>Day 14</span><strong>+3 Hours Ad-Free</strong></div>
-          <div class="ms-row"><span>Day 30</span><strong>+6 Hours Ad-Free</strong></div>
+          <div class="ms-row"><span>Day 3</span><strong>+1 Hour Ad-Free</strong></div>
+          <div class="ms-row"><span>Day 7</span><strong>+6 Hours Ad-Free</strong></div>
+          <div class="ms-row"><span>Day 14</span><strong>+12 Hours Ad-Free</strong></div>
+          <div class="ms-row"><span>Day 30</span><strong>+24 Hours Ad-Free</strong></div>
         </div>
-        <a class="secondary-btn" href="../" target="_blank" rel="noopener noreferrer">Open Main Portal</a>
+
+        <div class="section-head spaced">
+          <h2 data-i18n="server_status_title">Live Server Status</h2>
+          <p data-i18n="server_status_sub">Real-time health checks across ADMxTV infrastructure.</p>
+        </div>
+        <div class="status-card" id="edge-status-list">
+          <div class="edge-row">
+            <span>axtv Portal</span>
+            <span class="edge-pill" id="st-axtv">Checking…</span>
+          </div>
+          <div class="edge-row">
+            <span>ipxtv API</span>
+            <span class="edge-pill" id="st-ipxtv">Checking…</span>
+          </div>
+          <div class="edge-row">
+            <span>ipstv Admin</span>
+            <span class="edge-pill" id="st-ipstv">Checking…</span>
+          </div>
+        </div>
+
+        <div class="footer-actions-row">
+          <button type="button" class="primary-btn" id="btn-ping-servers" data-i18n="refresh_status">Refresh Live Status</button>
+          <a class="secondary-btn" href="../" target="_blank" rel="noopener noreferrer" data-i18n="open_portal">Open Main Portal</a>
+        </div>
       </section>
     </main>
 
     <nav class="bottom-nav" aria-label="Mini App navigation">
       <button type="button" class="nav-btn active" data-target="tv">
-        <span class="nav-ico">📺</span>
-        <span class="nav-lbl">Live TV</span>
+        <span class="nav-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm5-4 3 3 3-3"/></svg>
+        </span>
+        <span class="nav-lbl" data-i18n="nav_tv">Live TV</span>
       </button>
       <button type="button" class="nav-btn" data-target="apps">
-        <span class="nav-ico">📱</span>
-        <span class="nav-lbl">Apps</span>
+        <span class="nav-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M4 4h6v6H4V4Zm10 0h6v6h-6V4ZM4 14h6v6H4v-6Zm10 3a3 3 0 1 0 6 0 3 3 0 0 0-6 0Z"/></svg>
+        </span>
+        <span class="nav-lbl" data-i18n="nav_apps">Apps</span>
       </button>
       <button type="button" class="nav-btn" data-target="streak">
-        <span class="nav-ico">🔥</span>
-        <span class="nav-lbl">Status</span>
+        <span class="nav-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M12.7 2.8C11.4 5.4 9.7 7 8 8.7 6 10.6 5 12.6 5 15a7 7 0 0 0 14 0c0-3-1.6-5.8-4.2-8-.1 1.4-.6 2.7-1.9 3.4.3-2.3.4-5.1-.2-7.6Z"/></svg>
+        </span>
+        <span class="nav-lbl" data-i18n="nav_status">Status</span>
+        <span class="nav-dot" id="nav-streak-dot" hidden></span>
       </button>
     </nav>
   </div>
