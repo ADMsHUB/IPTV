@@ -208,4 +208,9 @@ test('streak-client.js uses Firebase 13.4.0, shared auth state, ?next= return pa
   assert.ok(pubStreak.includes('auth.html?next='), 'streak-client.js Sign In link must preserve ?next= return URL');
   assert.ok(pubStreak.includes('requestGoogleSignIn'), 'streak-client.js must delegate Sign In to AndroidADMxTV when in native WebView');
   assert.ok(pubAppJs.includes('window.__ADMXTV_FB_USER__ = fbUser'), 'app.js must expose host Firebase user to streak-client.js');
+
+  const pubStyles = fs.readFileSync(path.resolve('public/styles.css'), 'utf8');
+  const appStyles = fs.readFileSync(path.resolve('app/src/main/assets/web/styles.css'), 'utf8');
+  assert.equal(pubStyles, appStyles, 'public/styles.css and app/src/main/assets/web/styles.css must stay in sync');
+  assert.ok(pubStyles.includes('.epg-reminder-banner[hidden]'), 'styles.css must explicitly hide .epg-reminder-banner[hidden]');
 });
