@@ -4,6 +4,13 @@
 
   const FIRESTORE_DATABASE_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';
   const DEFAULT_API_BASE = 'https://ipxtv.xup.workers.dev';
+  const FIREBASE_BASE_CONFIG = {
+    authDomain: 'livefyiptv.firebaseapp.com',
+    projectId: 'gen-lang-client-0569752142',
+    storageBucket: 'gen-lang-client-0569752142.firebasestorage.app',
+    messagingSenderId: '393236362373',
+    appId: '1:393236362373:web:bd930b5b9c1ff63bf725ec',
+  };
   const ADMIN_EMAIL = 'hotgirlbybbc@gmail.com';
   const STORAGE_LOCAL_KEY = 'admxtv_streak_guest_timer_v1';
   const STORAGE_AD_UNLOCK_KEY = 'admxtv_adsweb_unlock_exp_ms_v1';
@@ -27,10 +34,29 @@
     ]
   };
 
+  function isValidFirebaseApiKey(key) {
+    return /^AIza[0-9A-Za-z_-]{20,}$/.test(String(key || '').trim());
+  }
+
   function getRootPrefix() {
     const meta = document.querySelector('meta[name="admxtv-depth"]');
     const depth = meta ? parseInt(meta.getAttribute('content') || '0', 10) : 0;
     return depth > 0 ? '../'.repeat(depth) : '';
+  }
+
+  function getSafeReturnPath() {
+    if (typeof location === 'undefined') return '/';
+    const rawPath = location.pathname || '/';
+    let normalized = rawPath;
+    if (/\/(WEB|ADsWEB|TG|APPs|RoadMap|Status|AB)$/i.test(rawPath)) {
+      normalized = `${rawPath}/`;
+    }
+    const candidate = `${normalized}${location.search || ''}`;
+    return candidate.startsWith('/') && !candidate.startsWith('//') ? candidate : '/';
+  }
+
+  function getAuthSignInHref() {
+    return `${getRootPrefix()}auth.html?next=${encodeURIComponent(getSafeReturnPath())}`;
   }
 
   function detectPlatform() {
@@ -79,6 +105,7 @@
     initialized: false,
     apiBase: DEFAULT_API_BASE,
     fbReady: false,
+    authResolved: false,
     fbApp: null,
     fbAuth: null,
     fbDb: null,
@@ -162,32 +189,129 @@
   }
 
   async function loadFirebaseConfig() {
+    const injected = typeof window !== 'undefined' ? window.__ADMXTV_FIREBASE_CONFIG__ : null;
+    if (injected && isValidFirebaseApiKey(injected.apiKey)) {
+      if (typeof injected.streakApiUrl === 'string' && injected.streakApiUrl.startsWith('https://')) {
+        state.apiBase = injected.streakApiUrl.replace(/\/+$/, '');
+      }
+      return {
+        ...FIREBASE_BASE_CONFIG,
+        ...injected,
+        apiKey: String(injected.apiKey).trim(),
+        authDomain: 'livefyiptv.firebaseapp.com',
+      };
+    }
+
+    const host = typeof location !== 'undefined' ? (location.hostname || '').toLowerCase() : '';
     const candidates = [
       `${getRootPrefix()}firebase-config.json`,
-      `${DEFAULT_API_BASE}/web-config`
+      `${DEFAULT_API_BASE}/web-config`,
     ];
-    if (location.hostname !== 'admshub.github.io') {
-      candidates.push('https://admshub.github.io/IPTV/firebase-config.json');
+    if (host.endsWith('.web.app') || host.endsWith('.firebaseapp.com')) {
+      candidates.unshift('/__/firebase/init.json');
+    } else {
+      if (host !== 'admshub.github.io') {
+        candidates.push('https://admshub.github.io/IPTV/firebase-config.json');
+      }
+      candidates.push('https://livefyiptv.web.app/__/firebase/init.json');
     }
+
     for (const url of candidates) {
       try {
-        const res = await fetch(url, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+        const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) continue;
         const cfg = await res.json();
-        if (cfg && cfg.apiKey && cfg.projectId) {
-          if (typeof cfg.streakApiUrl === 'string' && cfg.streakApiUrl.startsWith('https://')) {
-            state.apiBase = cfg.streakApiUrl.replace(/\/+$/, '');
-          }
-          return cfg;
+        const rawKey = cfg && typeof cfg.apiKey === 'string' ? cfg.apiKey.trim() : '';
+        if (typeof cfg?.streakApiUrl === 'string' && cfg.streakApiUrl.startsWith('https://')) {
+          state.apiBase = cfg.streakApiUrl.replace(/\/+$/, '');
+        }
+        if (isValidFirebaseApiKey(rawKey)) {
+          return {
+            ...FIREBASE_BASE_CONFIG,
+            ...cfg,
+            apiKey: rawKey,
+            authDomain: 'livefyiptv.firebaseapp.com',
+          };
         }
       } catch (_) {}
     }
     return null;
   }
 
+  function getActiveFirebaseUserFallback() {
+    if (state.fbAuth && state.fbAuth.currentUser) return state.fbAuth.currentUser;
+    if (typeof window !== 'undefined' && window.__ADMXTV_FB_USER__) return window.__ADMXTV_FB_USER__;
+    return null;
+  }
+
+  async function applyAuthUser(user) {
+    const nextUser = user || null;
+    const prevUid = state.user ? state.user.uid : '';
+    const nextUid = nextUser ? nextUser.uid : '';
+    state.authResolved = true;
+
+    if (prevUid === nextUid && Boolean(state.user) === Boolean(nextUser)) {
+      if (nextUser) state.user = nextUser;
+      renderAll();
+      return;
+    }
+
+    clearUserListeners();
+    state.user = nextUser;
+    state.isAdmin = false;
+    state.streak = null;
+    state.historyMap = new Map();
+    state.rewards = [];
+    state.entitlement = null;
+    state.notifications = [];
+    state.serverSessionId = '';
+    if (nextUser) {
+      state.serverStatusMessage = '';
+    }
+
+    if (nextUser) {
+      await checkAdminStatus(nextUser);
+      attachUserListeners(nextUser.uid);
+      if (navigator.onLine) {
+        startServerSession();
+      }
+    } else {
+      state.serverBackendState = navigator.onLine ? 'idle' : 'offline';
+    }
+    notifyAdFreeListeners();
+    renderAll();
+  }
+
+  function syncAuthFromHost() {
+    const existing = getActiveFirebaseUserFallback();
+    if (existing && (!state.user || state.user.uid !== existing.uid)) {
+      applyAuthUser(existing);
+      return true;
+    }
+    return Boolean(state.user);
+  }
+
+  function handleStreakSignInClick(ev) {
+    if (syncAuthFromHost()) {
+      if (ev) ev.preventDefault();
+      return;
+    }
+    if (typeof window !== 'undefined' && window.AndroidADMxTV && typeof window.AndroidADMxTV.requestGoogleSignIn === 'function') {
+      if (ev) ev.preventDefault();
+      try {
+        window.AndroidADMxTV.requestGoogleSignIn();
+      } catch (_) {}
+      return;
+    }
+    if (ev && ev.currentTarget && ev.currentTarget.tagName === 'A') {
+      ev.currentTarget.setAttribute('href', getAuthSignInHref());
+    }
+  }
+
   async function initFirebase() {
     const cfg = await loadFirebaseConfig();
     if (!cfg) {
+      state.authResolved = true;
       state.serverBackendState = 'offline';
       state.serverStatusMessage = 'Firebase config not loaded yet. Configure firebase-config.json to sync streaks.';
       renderAll();
@@ -195,12 +319,25 @@
     }
     try {
       const [appMod, authMod, fsMod] = await Promise.all([
-        import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js'),
-        import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js'),
-        import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js')
+        import('https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js'),
+        import('https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js'),
+        import('https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js')
       ]);
-      const app = appMod.getApps().length > 0 ? appMod.getApp() : appMod.initializeApp(cfg);
+      const app = (() => {
+        if (appMod.getApps().length > 0) return appMod.getApp();
+        try {
+          return appMod.initializeApp(cfg);
+        } catch (_) {
+          return appMod.getApp();
+        }
+      })();
       const auth = authMod.getAuth(app);
+      if (typeof authMod.useDeviceLanguage === 'function') {
+        authMod.useDeviceLanguage(auth);
+      }
+      if (typeof authMod.setPersistence === 'function' && authMod.browserLocalPersistence) {
+        await authMod.setPersistence(auth, authMod.browserLocalPersistence).catch(() => {});
+      }
       const db = fsMod.getFirestore(app, FIRESTORE_DATABASE_ID);
       state.fbApp = app;
       state.fbAuth = auth;
@@ -217,31 +354,20 @@
         }
       } catch (_) {}
 
-      authMod.onAuthStateChanged(auth, async (user) => {
-        clearUserListeners();
-        state.user = user || null;
-        state.isAdmin = false;
-        state.streak = null;
-        state.historyMap = new Map();
-        state.rewards = [];
-        state.entitlement = null;
-        state.notifications = [];
-        state.serverSessionId = '';
+      if (typeof auth.authStateReady === 'function') {
+        await auth.authStateReady().catch(() => {});
+      }
+      if (auth.currentUser || (typeof window !== 'undefined' && window.__ADMXTV_FB_USER__)) {
+        await applyAuthUser(auth.currentUser || window.__ADMXTV_FB_USER__);
+      }
 
-        if (user) {
-          await checkAdminStatus(user);
-          attachUserListeners(user.uid);
-          if (navigator.onLine) {
-            startServerSession();
-          }
-        } else {
-          state.serverBackendState = navigator.onLine ? 'idle' : 'offline';
-        }
-        notifyAdFreeListeners();
-        renderAll();
+      authMod.onAuthStateChanged(auth, async (user) => {
+        const resolved = user || (typeof window !== 'undefined' ? window.__ADMXTV_FB_USER__ : null);
+        await applyAuthUser(resolved);
       });
       return true;
     } catch (err) {
+      state.authResolved = true;
       state.serverBackendState = 'error';
       state.serverStatusMessage = err && err.message ? err.message : 'Unable to initialize Firebase.';
       renderAll();
@@ -600,7 +726,7 @@
               You completed <strong>5 minutes</strong> of active viewing today! Sign in or create a free account to verify your streak, unlock Ad-Free milestone rewards, and sync across Web, Android, Desktop &amp; iOS.
             </div>
             <div style="display:flex;flex-direction:column;gap:10px;">
-              <a class="stk-btn stk-btn-amber" href="${getRootPrefix()}auth.html">Sign In / Create Account</a>
+              <a class="stk-btn stk-btn-amber" id="stkGuestSignInBtn" href="${escHtml(getAuthSignInHref())}">Sign In / Create Account</a>
               <button type="button" class="stk-btn stk-btn-ghost" id="stkGuestLater">Maybe Later (Keep Watching)</button>
             </div>
           </div>
@@ -613,12 +739,14 @@
       };
       gbd.addEventListener('click', (e) => { if (e.target === gbd) dismiss(); });
       document.body.appendChild(gbd);
+      document.getElementById('stkGuestSignInBtn').addEventListener('click', handleStreakSignInClick);
       document.getElementById('stkGuestClose').addEventListener('click', dismiss);
       document.getElementById('stkGuestLater').addEventListener('click', dismiss);
     }
   }
 
   function openStreakModal() {
+    syncAuthFromHost();
     renderModal();
     document.getElementById('stkModalBackdrop').classList.add('open');
   }
@@ -628,7 +756,10 @@
   }
 
   function openGuestPrompt(force) {
+    if (syncAuthFromHost()) return;
     if (!force && state.guestPromptDismissed) return;
+    const guestBtn = document.getElementById('stkGuestSignInBtn');
+    if (guestBtn) guestBtn.setAttribute('href', getAuthSignInHref());
     document.getElementById('stkGuestBackdrop').classList.add('open');
   }
 
@@ -691,6 +822,8 @@
       noticeHtml = `<div class="stk-banner warn">Offline mode: Active time is tracked visually, but check-ins require server validation when back online.</div>`;
     } else if (state.serverStatusMessage) {
       noticeHtml = `<div class="stk-banner ${state.serverBackendState === 'unavailable' || state.serverBackendState === 'error' ? 'warn' : ''}">${escHtml(state.serverStatusMessage)}</div>`;
+    } else if (!state.user && !state.authResolved) {
+      noticeHtml = `<div class="stk-banner">Syncing account session...</div>`;
     } else if (!state.user) {
       noticeHtml = `<div class="stk-banner">Guest Mode active: Sign in or create an account to save your streak and claim Ad-Free milestone rewards.</div>`;
     }
@@ -756,11 +889,13 @@
           </div>
         </div>
         <div>
-          ${!state.user
-            ? `<a href="${getRootPrefix()}auth.html" class="stk-btn stk-btn-amber">Sign In</a>`
-            : checkedToday
-              ? `<span class="stk-pill stk-pill-ok" style="padding:8px 12px;font-size:11px;">ACTIVE TODAY</span>`
-              : `<button type="button" class="stk-btn stk-btn-primary" id="stkCheckInBtn" ${state.checkingIn || state.localActiveSec < reqSec ? 'disabled' : ''}>${state.checkingIn ? 'Verifying...' : 'Verify Check-In'}</button>`
+          ${!state.user && !state.authResolved
+            ? `<button type="button" class="stk-btn stk-btn-ghost" disabled>Syncing...</button>`
+            : !state.user
+              ? `<a href="${escHtml(getAuthSignInHref())}" id="stkModalSignInBtn" class="stk-btn stk-btn-amber">Sign In</a>`
+              : checkedToday
+                ? `<span class="stk-pill stk-pill-ok" style="padding:8px 12px;font-size:11px;">ACTIVE TODAY</span>`
+                : `<button type="button" class="stk-btn stk-btn-primary" id="stkCheckInBtn" ${state.checkingIn || state.localActiveSec < reqSec ? 'disabled' : ''}>${state.checkingIn ? 'Verifying...' : 'Verify Check-In'}</button>`
           }
         </div>
       </div>
@@ -825,6 +960,8 @@
       </div>
     `;
 
+    const modalSignInBtn = document.getElementById('stkModalSignInBtn');
+    if (modalSignInBtn) modalSignInBtn.addEventListener('click', handleStreakSignInClick);
     const checkBtn = document.getElementById('stkCheckInBtn');
     if (checkBtn) checkBtn.addEventListener('click', performCheckIn);
     const closeFooter = document.getElementById('stkCloseFooterBtn');
@@ -880,6 +1017,16 @@
     });
     window.addEventListener('offline', () => {
       renderAll();
+    });
+    window.addEventListener('admxtv:auth-state', (ev) => {
+      const hostUser = ev && ev.detail ? ev.detail.user : getActiveFirebaseUserFallback();
+      if (hostUser) {
+        applyAuthUser(hostUser);
+      } else if (state.fbAuth && state.fbAuth.currentUser) {
+        applyAuthUser(state.fbAuth.currentUser);
+      } else if (state.fbReady) {
+        applyAuthUser(null);
+      }
     });
     window.addEventListener('admxtv:config-updated', (ev) => {
       const nextStreak = ev && ev.detail && ev.detail.streak;

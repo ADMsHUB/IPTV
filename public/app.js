@@ -2683,7 +2683,14 @@ async function ensureFirebaseInitialized() {
       import('https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js'),
       import('https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js'),
     ]);
-    const app = appMod.getApps().length > 0 ? appMod.getApp() : appMod.initializeApp(fbConfig);
+    const app = (() => {
+      if (appMod.getApps().length > 0) return appMod.getApp();
+      try {
+        return appMod.initializeApp(fbConfig);
+      } catch (_) {
+        return appMod.getApp();
+      }
+    })();
     fbAuth = authMod.getAuth(app);
     if (typeof authMod.useDeviceLanguage === 'function') {
       authMod.useDeviceLanguage(fbAuth);
@@ -2697,6 +2704,12 @@ async function ensureFirebaseInitialized() {
 
     authMod.onAuthStateChanged(fbAuth, (user) => {
       fbUser = user || null;
+      if (typeof window !== 'undefined') {
+        window.__ADMXTV_FB_USER__ = fbUser;
+        try {
+          window.dispatchEvent(new CustomEvent('admxtv:auth-state', { detail: { user: fbUser } }));
+        } catch (_) {}
+      }
       if (fbFavoritesUnsub) {
         fbFavoritesUnsub();
         fbFavoritesUnsub = null;

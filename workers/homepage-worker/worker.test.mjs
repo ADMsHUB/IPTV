@@ -189,3 +189,23 @@ test('/auth and /auth.html exclude Phone OTP login, support Google/Email/Telegra
   assert.equal(body.includes('id="pane-phone"'), false);
   assert.ok(body.includes('data-auth-tab="google"'));
 });
+
+test('streak-client.js uses Firebase 13.4.0, shared auth state, ?next= return path, and matches Android web asset', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const pubStreak = fs.readFileSync(path.resolve('public/streak-client.js'), 'utf8');
+  const appStreak = fs.readFileSync(path.resolve('app/src/main/assets/web/streak-client.js'), 'utf8');
+  assert.equal(pubStreak, appStreak, 'public/streak-client.js and app/src/main/assets/web/streak-client.js must stay in sync');
+
+  const pubAppJs = fs.readFileSync(path.resolve('public/app.js'), 'utf8');
+  const appAppJs = fs.readFileSync(path.resolve('app/src/main/assets/web/app.js'), 'utf8');
+  assert.equal(pubAppJs, appAppJs, 'public/app.js and app/src/main/assets/web/app.js must stay in sync');
+
+  assert.equal(pubStreak.includes('firebasejs/10.14.1'), false, 'streak-client.js must not use mismatched Firebase 10.14.1 SDK');
+  assert.ok(pubStreak.includes('firebasejs/13.4.0/firebase-auth.js'), 'streak-client.js must match Firebase 13.4.0 SDK');
+  assert.ok(pubStreak.includes('browserLocalPersistence'), 'streak-client.js must enable browserLocalPersistence');
+  assert.ok(pubStreak.includes('admxtv:auth-state'), 'streak-client.js must listen for host admxtv:auth-state sync');
+  assert.ok(pubStreak.includes('auth.html?next='), 'streak-client.js Sign In link must preserve ?next= return URL');
+  assert.ok(pubStreak.includes('requestGoogleSignIn'), 'streak-client.js must delegate Sign In to AndroidADMxTV when in native WebView');
+  assert.ok(pubAppJs.includes('window.__ADMXTV_FB_USER__ = fbUser'), 'app.js must expose host Firebase user to streak-client.js');
+});
