@@ -220,3 +220,27 @@ test('streak-client.js uses Firebase 13.4.0, shared auth state, ?next= return pa
   assert.equal(pubWebHtml.includes('<a href="../" class="header-logo-area" id="brandReloadLink"'), false, '/WEB logo must not navigate back to /');
   assert.ok(pubWebHtml.includes('id="brandReloadLink"'), 'WEB/index.html must keep #brandReloadLink');
 });
+
+test('/ADsWEB configures MyBid.io VAST spot 2033429 as #1 primary with valid JS and Android web asset parity', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const pubAds = fs.readFileSync(path.resolve('public/ADsWEB/index.html'), 'utf8');
+  const appAds = fs.readFileSync(path.resolve('app/src/main/assets/web/ADsWEB/index.html'), 'utf8');
+  assert.equal(pubAds, appAds, 'public/ADsWEB/index.html and app/src/main/assets/web/ADsWEB/index.html must stay in sync');
+
+  const pubSw = fs.readFileSync(path.resolve('public/sw.js'), 'utf8');
+  const appSw = fs.readFileSync(path.resolve('app/src/main/assets/web/sw.js'), 'utf8');
+  assert.equal(pubSw, appSw, 'public/sw.js and app/src/main/assets/web/sw.js must stay in sync');
+
+  const myBidUrl = 'https://vast.vstserv.com/vast?spot_id=2033429';
+  assert.ok(pubAds.includes(`const VAST_MYBID_URL = '${myBidUrl}'`), 'ADsWEB must configure VAST_MYBID_URL');
+  assert.ok(pubAds.includes(`data-vast-preset="${myBidUrl}"`), 'ADsWEB must expose MyBid.io preset button');
+  assert.ok(pubAds.includes(`id="vastCheckUrlInput" class="adsweb-input" value="${myBidUrl}"`), 'ADsWEB checker must default to MyBid.io VAST URL');
+  assert.ok(pubSw.includes('vast.vstserv.com'), 'sw.js must bypass cache for vast.vstserv.com');
+
+  const inlineScriptMatch = pubAds.match(/<script>\s*\n\s*\(function\s*\(\)\s*\{[\s\S]*?\}\)\(\);\s*\n\s*<\/script>/);
+  assert.ok(inlineScriptMatch, 'Expected inline sandbox script inside ADsWEB/index.html');
+  const scriptBody = inlineScriptMatch[0].replace(/^<script>/, '').replace(/<\/script>$/, '');
+  new Function(scriptBody);
+});
+

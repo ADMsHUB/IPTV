@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'v1.1.63-admxtv';
+const CACHE_VERSION = 'v1.1.64-admxtv';
 const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;
 const META_CACHE = 'admxtv-meta-v1';
@@ -106,6 +106,8 @@ function shouldBypassCache(request, url) {
     host.includes('firebaseai.googleapis.com') ||
     host === 'www.googleapis.com' ||
     host === 'api.github.com' ||
+    host === 'vast.vstserv.com' ||
+    host.endsWith('.vstserv.com') ||
     host === 's.magsrv.com' ||
     host.endsWith('.magsrv.com') ||
     host === 'youradexchange.com' ||
