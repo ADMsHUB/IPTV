@@ -1,9 +1,133 @@
 {
-  "generatedAt": "2026-12-23T04:48:24.698Z",
+  "generatedAt": "2026-12-23T08:09:22.180Z",
   "repo": "ADMsHUB/IPTV",
   "branch": "AB",
   "syncedBy": "@ABsUP",
   "commits": [
+    {
+      "sha": "552cd413181e8079f70e240a2b275e25d7fcc19c",
+      "shortSha": "552cd41",
+      "author": "GIRLsAB",
+      "date": "2026-12-23T14:08:58+06:00",
+      "message": "refactor(tg): redesign Telegram Mini App UI and update service worker cache",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/552cd413181e8079f70e240a2b275e25d7fcc19c",
+      "filesCount": 10,
+      "totalAdditions": 3937,
+      "totalDeletions": 4254,
+      "files": [
+        {
+          "path": "app/src/main/assets/web/TG/app.js",
+          "status": "modified",
+          "additions": 758,
+          "deletions": 830,
+          "patch": "@@ -6,7 +6,5 @@\n   const GH_LATEST_API = 'https://api.github.com/repos/ADMsHUB/IPTV/releases/latest';\n   const COMMUNITY_URL = 'https://t.me/s/ABWEBS';\n-  const MINI_APP_SHARE_URL = 'https://t.me/share/url?url=' +\n-    encodeURIComponent('https://axtv.xup.workers.dev/TG/') +\n-    '&text=' + encodeURIComponent('ADMxTV Telegram Mini App — Watch Live TV, Sports & Movies inside Telegram!');\n+  const CREATOR_URL = 'https://t.me/ABsUPs';\n \n   const PLAYLISTS = {\n@@ -26,9 +24,4 @@\n       url: 'https://raw.githubusercontent.com/abusaeeidx/IPTV-Scraper-Zilla/main/combined-playlist.m3u',\n     },\n-    favorites: {\n-      en: 'Favorites',\n-      bn: 'পছন্দের তালিকা',\n-      url: null,\n-    },\n   };\n \n@@ -41,142 +34,110 @@\n   ];\n \n+  const CARD_PALETTES = ['#176c9b', '#3435a0', '#147d57', '#bb202b', '#5c267c', '#185b8a'];\n+\n   const I18N = {\n     en: {\n-      mini_sub: 'Live TV Mini App',\n-      full_web: 'Full Web',\n-      ready_badge: 'READY',\n-      live_badge: 'LIVE STREAM',\n-      buffering_badge: 'BUFFERING',\n-      offline_badge: 'UNAVAILABLE',\n-      overlay_prompt: 'Select a channel below to start streaming',\n+      subtitle: 'Telegram Mini App · Live',\n+      checking_server: 'Checking…',\n+      today_active: 'Active',\n+      hero_pill: 'LIVE TV · HLS PLAYER',\n+      hero_title_1: 'Live TV.',\n+      hero_title_2: 'Anywhere. Anytime.',\n+      hero_desc: 'Watch live channels, sports, movies and entertainment right inside Telegram.',\n+      tag_fast: 'Fast HLS Player',\n+      tag_hd: 'Adaptive Quality',\n... [2017 more lines]"
+        },
+        {
+          "path": "app/src/main/assets/web/TG/index.html",
+          "status": "modified",
+          "additions": 359,
+          "deletions": 286,
+          "patch": "@@ -5,7 +5,7 @@\n   <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover\">\n   <meta name=\"admxtv-depth\" content=\"1\">\n-  <meta name=\"theme-color\" content=\"#070b18\">\n+  <meta name=\"theme-color\" content=\"#070d25\">\n   <title>ADMxTV — Telegram Mini App</title>\n-  <meta name=\"description\" content=\"Official ADMxTV Telegram Mini App for Live TV, Sports, Movies, Multi-Platform Apps, Watch Streak Sync, and Live Server Status.\">\n+  <meta name=\"description\" content=\"Official ADMxTV Telegram Mini App designed by @ABsUP (@ABsUPs) with Live TV, Sports, Movies, Multi-Platform Apps, Watch Streak & Live Server Status.\">\n   <link rel=\"icon\" type=\"image/png\" href=\"../assets/icon-512.png\">\n   <script src=\"https://telegram.org/js/telegram-web-app.js\" defer></script>\n@@ -14,93 +14,174 @@\n </head>\n <body>\n-  <div class=\"app-shell\">\n-    <header class=\"topbar\">\n+  <div class=\"toast\" id=\"toast\" role=\"status\" aria-live=\"polite\"></div>\n+\n+  <div class=\"app\">\n+    <!-- Top Header -->\n+    <header class=\"top\">\n       <div class=\"brand\">\n-        <div class=\"avatar-wrap\" id=\"header-avatar-wrap\">\n-          <img src=\"../assets/tg-bot-avatar.jpg\" alt=\"ADMxTV\" class=\"brand-logo\" id=\"header-avatar-img\">\n-          <span class=\"avatar-fallback\" id=\"header-avatar-fallback\" hidden>A</span>\n-          <span class=\"presence-dot\" id=\"header-presence-dot\" title=\"Status\"></span>\n+        <div class=\"logo\" aria-hidden=\"true\">\n+          <img src=\"../assets/tg-bot-avatar.jpg\" alt=\"ADMxTV\" class=\"logo-img\" id=\"brandAvatarImg\">\n+          <span class=\"logo-mark\" id=\"brandAvatarFallback\" hidden>A▶</span>\n         </div>\n-        <div class=\"brand-meta\">\n-          <div class=\"brand-title-row\">\n-            <span class=\"brand-title\">ADMx<span>TV</span></span>\n-            <span class=\"bot-verified-chip\" title=\"Official Telegram Mini App\">\n-              <svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M12 2l2.4 2.1 3.2-.3 1.1 3 2.9 1.3-.6 3.1 1.7 2.7-2.2 2.3.2 3.2-3.1.9-1.5 2.8-3.1-.8-2.6 1.8-2.6-1.8-3.1.8-1.5-2.8-3.1-.9.2-3.2L1.3 14l1.7-2.7-.6-3.1L5.3 6.9l1.1-3 3.2.3L12 2zm-1.1 13.4l5.6-5.6-1.4-1.4-4.2 4.2-2-2-1.4 1.4 3.4 3.4z\"/></svg>\n-              BOT\n-            </span>\n-          </div>\n-          <div class=\"brand-sub\" id=\"user-greeting\">Live TV Mini App</div>\n+        <div>\n+          <h1>ADMxTV <span c\n... [diff truncated]"
+        },
+        {
+          "path": "app/src/main/assets/web/TG/styles.css",
+          "status": "modified",
+          "additions": 806,
+          "deletions": 1003,
+          "patch": "@@ -1,26 +1,18 @@\n :root {\n-  --bg: #070b18;\n-  --surface: rgba(15, 23, 44, 0.9);\n-  --surface-solid: #0f172c;\n-  --surface-2: rgba(24, 34, 64, 0.92);\n-  --surface-3: rgba(34, 49, 88, 0.72);\n-  --border: rgba(148, 163, 184, 0.16);\n-  --border-strong: rgba(56, 189, 248, 0.36);\n-  --text: #f8fafc;\n-  --muted: #94a3b8;\n-  --accent: #38bdf8;\n-  --accent-strong: #0ea5e9;\n-  --accent-soft: rgba(56, 189, 248, 0.14);\n-  --amber: #f59e0b;\n-  --ok: #22c55e;\n-  --warn: #f59e0b;\n-  --err: #ef4444;\n-  --radius: 16px;\n-  --radius-sm: 12px;\n-  --tg-bg: var(--tg-theme-bg-color, var(--bg));\n-  --tg-text: var(--tg-theme-text-color, var(--text));\n-  --tg-hint: var(--tg-theme-hint-color, var(--muted));\n-  --tg-btn: var(--tg-theme-button-color, var(--accent));\n-  --tg-btn-text: var(--tg-theme-button-text-color, #031320);\n+  color-scheme: dark;\n+  --bg: #070d25;\n+  --panel: #101a3b;\n+  --panel2: #17234b;\n+  --line: #263a7a;\n+  --blue: #08aaff;\n+  --purple: #8b35ff;\n+  --cyan: #00e5ff;\n+  --text: #f4f7ff;\n+  --muted: #9baad1;\n+  --green: #18d98a;\n+  --pink: #ff3f9b;\n+  --amber: #ffd45c;\n+  --danger: #ff5d7a;\n+  --safe-b: env(safe-area-inset-bottom, 0px);\n }\n \n... [2108 more lines]"
+        },
+        {
+          "path": "app/src/main/assets/web/sw.js",
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1,
+          "patch": "@@ -1,5 +1,5 @@\n 'use strict';\n \n-const CACHE_VERSION = 'v1.1.66-admxtv';\n+const CACHE_VERSION = 'v1.1.67-admxtv';\n const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;\n const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;\n"
+        },
+        {
+          "path": "public/TG/app.js",
+          "status": "modified",
+          "additions": 758,
+          "deletions": 830,
+          "patch": "@@ -6,7 +6,5 @@\n   const GH_LATEST_API = 'https://api.github.com/repos/ADMsHUB/IPTV/releases/latest';\n   const COMMUNITY_URL = 'https://t.me/s/ABWEBS';\n-  const MINI_APP_SHARE_URL = 'https://t.me/share/url?url=' +\n-    encodeURIComponent('https://axtv.xup.workers.dev/TG/') +\n-    '&text=' + encodeURIComponent('ADMxTV Telegram Mini App — Watch Live TV, Sports & Movies inside Telegram!');\n+  const CREATOR_URL = 'https://t.me/ABsUPs';\n \n   const PLAYLISTS = {\n@@ -26,9 +24,4 @@\n       url: 'https://raw.githubusercontent.com/abusaeeidx/IPTV-Scraper-Zilla/main/combined-playlist.m3u',\n     },\n-    favorites: {\n-      en: 'Favorites',\n-      bn: 'পছন্দের তালিকা',\n-      url: null,\n-    },\n   };\n \n@@ -41,142 +34,110 @@\n   ];\n \n+  const CARD_PALETTES = ['#176c9b', '#3435a0', '#147d57', '#bb202b', '#5c267c', '#185b8a'];\n+\n   const I18N = {\n     en: {\n-      mini_sub: 'Live TV Mini App',\n-      full_web: 'Full Web',\n-      ready_badge: 'READY',\n-      live_badge: 'LIVE STREAM',\n-      buffering_badge: 'BUFFERING',\n-      offline_badge: 'UNAVAILABLE',\n-      overlay_prompt: 'Select a channel below to start streaming',\n+      subtitle: 'Telegram Mini App · Live',\n+      checking_server: 'Checking…',\n+      today_active: 'Active',\n+      hero_pill: 'LIVE TV · HLS PLAYER',\n+      hero_title_1: 'Live TV.',\n+      hero_title_2: 'Anywhere. Anytime.',\n+      hero_desc: 'Watch live channels, sports, movies and entertainment right inside Telegram.',\n+      tag_fast: 'Fast HLS Player',\n+      tag_hd: 'Adaptive Quality',\n... [2017 more lines]"
+        },
+        {
+          "path": "public/TG/index.html",
+          "status": "modified",
+          "additions": 359,
+          "deletions": 286,
+          "patch": "@@ -5,7 +5,7 @@\n   <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover\">\n   <meta name=\"admxtv-depth\" content=\"1\">\n-  <meta name=\"theme-color\" content=\"#070b18\">\n+  <meta name=\"theme-color\" content=\"#070d25\">\n   <title>ADMxTV — Telegram Mini App</title>\n-  <meta name=\"description\" content=\"Official ADMxTV Telegram Mini App for Live TV, Sports, Movies, Multi-Platform Apps, Watch Streak Sync, and Live Server Status.\">\n+  <meta name=\"description\" content=\"Official ADMxTV Telegram Mini App designed by @ABsUP (@ABsUPs) with Live TV, Sports, Movies, Multi-Platform Apps, Watch Streak & Live Server Status.\">\n   <link rel=\"icon\" type=\"image/png\" href=\"../assets/icon-512.png\">\n   <script src=\"https://telegram.org/js/telegram-web-app.js\" defer></script>\n@@ -14,93 +14,174 @@\n </head>\n <body>\n-  <div class=\"app-shell\">\n-    <header class=\"topbar\">\n+  <div class=\"toast\" id=\"toast\" role=\"status\" aria-live=\"polite\"></div>\n+\n+  <div class=\"app\">\n+    <!-- Top Header -->\n+    <header class=\"top\">\n       <div class=\"brand\">\n-        <div class=\"avatar-wrap\" id=\"header-avatar-wrap\">\n-          <img src=\"../assets/tg-bot-avatar.jpg\" alt=\"ADMxTV\" class=\"brand-logo\" id=\"header-avatar-img\">\n-          <span class=\"avatar-fallback\" id=\"header-avatar-fallback\" hidden>A</span>\n-          <span class=\"presence-dot\" id=\"header-presence-dot\" title=\"Status\"></span>\n+        <div class=\"logo\" aria-hidden=\"true\">\n+          <img src=\"../assets/tg-bot-avatar.jpg\" alt=\"ADMxTV\" class=\"logo-img\" id=\"brandAvatarImg\">\n+          <span class=\"logo-mark\" id=\"brandAvatarFallback\" hidden>A▶</span>\n         </div>\n-        <div class=\"brand-meta\">\n-          <div class=\"brand-title-row\">\n-            <span class=\"brand-title\">ADMx<span>TV</span></span>\n-            <span class=\"bot-verified-chip\" title=\"Official Telegram Mini App\">\n-              <svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M12 2l2.4 2.1 3.2-.3 1.1 3 2.9 1.3-.6 3.1 1.7 2.7-2.2 2.3.2 3.2-3.1.9-1.5 2.8-3.1-.8-2.6 1.8-2.6-1.8-3.1.8-1.5-2.8-3.1-.9.2-3.2L1.3 14l1.7-2.7-.6-3.1L5.3 6.9l1.1-3 3.2.3L12 2zm-1.1 13.4l5.6-5.6-1.4-1.4-4.2 4.2-2-2-1.4 1.4 3.4 3.4z\"/></svg>\n-              BOT\n-            </span>\n-          </div>\n-          <div class=\"brand-sub\" id=\"user-greeting\">Live TV Mini App</div>\n+        <div>\n+          <h1>ADMxTV <span c\n... [diff truncated]"
+        },
+        {
+          "path": "public/TG/styles.css",
+          "status": "modified",
+          "additions": 806,
+          "deletions": 1003,
+          "patch": "@@ -1,26 +1,18 @@\n :root {\n-  --bg: #070b18;\n-  --surface: rgba(15, 23, 44, 0.9);\n-  --surface-solid: #0f172c;\n-  --surface-2: rgba(24, 34, 64, 0.92);\n-  --surface-3: rgba(34, 49, 88, 0.72);\n-  --border: rgba(148, 163, 184, 0.16);\n-  --border-strong: rgba(56, 189, 248, 0.36);\n-  --text: #f8fafc;\n-  --muted: #94a3b8;\n-  --accent: #38bdf8;\n-  --accent-strong: #0ea5e9;\n-  --accent-soft: rgba(56, 189, 248, 0.14);\n-  --amber: #f59e0b;\n-  --ok: #22c55e;\n-  --warn: #f59e0b;\n-  --err: #ef4444;\n-  --radius: 16px;\n-  --radius-sm: 12px;\n-  --tg-bg: var(--tg-theme-bg-color, var(--bg));\n-  --tg-text: var(--tg-theme-text-color, var(--text));\n-  --tg-hint: var(--tg-theme-hint-color, var(--muted));\n-  --tg-btn: var(--tg-theme-button-color, var(--accent));\n-  --tg-btn-text: var(--tg-theme-button-text-color, #031320);\n+  color-scheme: dark;\n+  --bg: #070d25;\n+  --panel: #101a3b;\n+  --panel2: #17234b;\n+  --line: #263a7a;\n+  --blue: #08aaff;\n+  --purple: #8b35ff;\n+  --cyan: #00e5ff;\n+  --text: #f4f7ff;\n+  --muted: #9baad1;\n+  --green: #18d98a;\n+  --pink: #ff3f9b;\n+  --amber: #ffd45c;\n+  --danger: #ff5d7a;\n+  --safe-b: env(safe-area-inset-bottom, 0px);\n }\n \n... [2108 more lines]"
+        },
+        {
+          "path": "public/assets/aistudio/admxtv_telegram_miniapp_demo_2e6f7c8f.html",
+          "status": "added",
+          "additions": 67,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,67 @@\n+<!DOCTYPE html>\n+<html lang=\"en\">\n+<head>\n+<meta charset=\"UTF-8\">\n+<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n+<meta name=\"theme-color\" content=\"#070d25\">\n+<title>ADMxTV — Telegram Mini App Demo</title>\n+<style>\n+:root{--bg:#070d25;--panel:#101a3b;--panel2:#17234b;--line:#263a7a;--blue:#08aaff;--purple:#8b35ff;--cyan:#00e5ff;--text:#f4f7ff;--muted:#9baad1;--green:#18d98a;--pink:#ff3f9b}\n+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 20% 0,#142d69 0,transparent 38%),radial-gradient(ellipse at 90% 40%,#28105c 0,transparent 35%),var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}\n+button,input{font:inherit}button{cursor:pointer;border:0;color:inherit}.app{max-width:1100px;margin:auto;padding:18px 18px 100px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 4px 20px}.brand{display:flex;align-items:center;gap:12px}.logo{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:22px;background:linear-gradient(135deg,#00b8ff,#782bff);box-shadow:0 0 25px #167cff66}.brand h1{font-size:22px;margin:0}.brand small{color:var(--muted)}.pill{border:1px solid #147b65;background:#073c36;color:#54ffc2;border-radius:30px;padding:8px 12px;font-size:12px}\n+.userbar{display:flex;align-items:center;gap:14px;padding:16px;border:1px solid #263a7a;border-radius:20px;background:linear-gradient(110deg,#111c42,#101631);margin-bottom:20px}.avatar{width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#00aaff,#7d3bff);display:grid;place-items:center;font-size:25px}.grow{flex:1}.userbar strong{display:block}.muted{color:var(--muted);font-size:13px;margin-top:4px}.points{font-weight:800;color:#ffd45c;white-space:nowrap}\n+.hero{position:relative;overflow:hidden;min-height:300px;border-radius:24px;padding:30px;background:linear-gradient(115deg,#071738 5%,#0756a7 50%,#4d0e8d);border:1px solid #3659bc;box-shadow:0 10px 35px #063cff24}.hero:after{content:\"\";position:absolute;width:330px;height:330px;right:-25px;top:-10px;border-radius:50%;background:radial-gradient(circle,#11d5ff77,transparent 68%);pointer-events:none}.hero h2{font-size:clamp(28px,5vw,46px);line-height:1.05;margin:18px 0 10px;max-width:500px}.hero h2 span{color:#31d9ff}.hero p{color:#d3e5ff;max-width:4\n... [diff truncated]"
+        },
+        {
+          "path": "public/sw.js",
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1,
+          "patch": "@@ -1,5 +1,5 @@\n 'use strict';\n \n-const CACHE_VERSION = 'v1.1.66-admxtv';\n+const CACHE_VERSION = 'v1.1.67-admxtv';\n const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;\n const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;\n"
+        },
+        {
+          "path": "workers/homepage-worker/worker.test.mjs",
+          "status": "modified",
+          "additions": 22,
+          "deletions": 14,
+          "patch": "@@ -248,5 +248,5 @@ test('/ADsWEB keeps only HilltopAds ad codes, removes other networks, and mainta\n });\n \n-test('/TG/ Telegram Mini App includes modern controls, bilingual UI, Watch Streak sync, and Android web asset parity', async () => {\n+test('/TG/ Telegram Mini App uses @ABsUP design with live TV, streak, auth, zero demo text, and Android web asset parity', async () => {\n   const fs = await import('node:fs');\n   const path = await import('node:path');\n@@ -263,21 +263,29 @@ test('/TG/ Telegram Mini App includes modern controls, bilingual UI, Watch Strea\n \n   for (const id of [\n-    'panel-tv',\n-    'panel-apps',\n-    'panel-streak',\n-    'btn-lang-toggle',\n-    'btn-prev-channel',\n-    'btn-next-channel',\n-    'btn-fav-current',\n-    'btn-pip',\n-    'btn-mute',\n-    'btn-fullscreen',\n-    'btn-verify-checkin',\n-    'tg-milestones-list',\n-    'btn-tg-login',\n+    'home',\n+    'live',\n+    'saved',\n+    'rewards',\n+    'profile',\n+    'video-player',\n+    'btnPrevCh',\n+    'btnNextCh',\n+    'btnFavCurrent',\n+    'btnPip',\n+    'btnMute',\n+    'btnFullscreen',\n+    'btnVerifyCheckIn',\n+    'milestonesContainer',\n+    'btnTgSignIn',\n+    'appsHub',\n+    'statusHub',\n   ]) {\n     assert.ok(tgHtml.includes(`id=\"${id}\"`), `TG/index.html missing #${id}`);\n... [9 more lines]"
+        }
+      ]
+    },
+    {
+      "sha": "1303d70de1028a50711c4387d6c87fb2cf15ba55",
+      "shortSha": "1303d70",
+      "author": "ABsUP",
+      "date": "2026-12-23T04:48:25Z",
+      "message": "chore(status): sync live traffic analytics, change logs & uptime (@ABsUP)",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/1303d70de1028a50711c4387d6c87fb2cf15ba55",
+      "filesCount": 4,
+      "totalAdditions": 466,
+      "totalDeletions": 508,
+      "files": [
+        {
+          "path": "app/src/main/assets/web/data/change-logs.json",
+          "status": "modified",
+          "additions": 174,
+          "deletions": 195,
+          "patch": "@@ -1,8 +1,123 @@\n {\n-  \"generatedAt\": \"2026-12-22T23:59:23.609Z\",\n+  \"generatedAt\": \"2026-12-23T04:48:24.698Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"d78339c1f4bf8857ea5ec378ef19c7d9884838ed\",\n+      \"shortSha\": \"d78339c\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-23T04:23:13Z\",\n+      \"message\": \"chore(contributors): credit @ABsUP as primary author [skip ci]\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/d78339c1f4bf8857ea5ec378ef19c7d9884838ed\",\n+      \"filesCount\": 1,\n+      \"totalAdditions\": 1,\n+      \"totalDeletions\": 1,\n+      \"files\": [\n+        {\n+          \"path\": \"AUTHORS.md\",\n+          \"status\": \"modified\",\n+          \"additions\": 1,\n+          \"deletions\": 1,\n+          \"patch\": \"@@ -5,4 +5,4 @@\\n - **Upstream Origin:** [ADMsHUB/IPTV](https://github.com/ADMsHUB/IPTV)\\n - **Default Branch:** `AB`\\n-- **Last Attributed Commit:** `ad8c08ab4b66256526e46693f8e3bfba558c1318`\\n+- **Last Attributed Commit:** `7bb786e21870f76c8bd30be2ee0c3699268b8ad8`\\n - **Community Channel:** [💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️](https://t.me/s/ABWEBS)\\n\"\n+        }\n+      ]\n+    },\n+    {\n+      \"sha\": \"7bb786e21870f76c8bd30be2ee0c3699268b8ad8\",\n+      \"shortSha\": \"7bb786e\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-23T04:00:25Z\",\n+      \"message\": \"chore(ai-knowledge): sync global zero-credit AI search index\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/7bb786e21870f76c8bd30be2ee0c3699268b8ad8\",\n+      \"filesCount\": 2,\n+      \"totalAdditions\": 624,\n+      \"totalDeletions\": 626,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/data/ai-knowledge.json\",\n+          \"status\": \"modified\",\n... [456 more lines]"
+        },
+        {
+          "path": "app/src/main/assets/web/data/status.json",
+          "status": "modified",
+          "additions": 59,
+          "deletions": 59,
+          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-22T23:59:22.775Z\",\n+  \"generatedAt\": \"2026-12-23T04:48:23.978Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 264\n+      \"latencyMs\": 153\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 153\n+      \"latencyMs\": 96\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 193\n+      \"latencyMs\": 83\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 162\n+      \"latencyMs\": 86\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 148\n+      \"latencyMs\": 109\n     },\n     {\n@@ -50,5 +50,5 @@\n... [205 more lines]"
+        },
+        {
+          "path": "public/data/change-logs.json",
+          "status": "modified",
+          "additions": 174,
+          "deletions": 195,
+          "patch": "@@ -1,8 +1,123 @@\n {\n-  \"generatedAt\": \"2026-12-22T23:59:23.609Z\",\n+  \"generatedAt\": \"2026-12-23T04:48:24.698Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"d78339c1f4bf8857ea5ec378ef19c7d9884838ed\",\n+      \"shortSha\": \"d78339c\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-23T04:23:13Z\",\n+      \"message\": \"chore(contributors): credit @ABsUP as primary author [skip ci]\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/d78339c1f4bf8857ea5ec378ef19c7d9884838ed\",\n+      \"filesCount\": 1,\n+      \"totalAdditions\": 1,\n+      \"totalDeletions\": 1,\n+      \"files\": [\n+        {\n+          \"path\": \"AUTHORS.md\",\n+          \"status\": \"modified\",\n+          \"additions\": 1,\n+          \"deletions\": 1,\n+          \"patch\": \"@@ -5,4 +5,4 @@\\n - **Upstream Origin:** [ADMsHUB/IPTV](https://github.com/ADMsHUB/IPTV)\\n - **Default Branch:** `AB`\\n-- **Last Attributed Commit:** `ad8c08ab4b66256526e46693f8e3bfba558c1318`\\n+- **Last Attributed Commit:** `7bb786e21870f76c8bd30be2ee0c3699268b8ad8`\\n - **Community Channel:** [💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️](https://t.me/s/ABWEBS)\\n\"\n+        }\n+      ]\n+    },\n+    {\n+      \"sha\": \"7bb786e21870f76c8bd30be2ee0c3699268b8ad8\",\n+      \"shortSha\": \"7bb786e\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-23T04:00:25Z\",\n+      \"message\": \"chore(ai-knowledge): sync global zero-credit AI search index\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/7bb786e21870f76c8bd30be2ee0c3699268b8ad8\",\n+      \"filesCount\": 2,\n+      \"totalAdditions\": 624,\n+      \"totalDeletions\": 626,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/data/ai-knowledge.json\",\n+          \"status\": \"modified\",\n... [456 more lines]"
+        },
+        {
+          "path": "public/data/status.json",
+          "status": "modified",
+          "additions": 59,
+          "deletions": 59,
+          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-22T23:59:22.775Z\",\n+  \"generatedAt\": \"2026-12-23T04:48:23.978Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 264\n+      \"latencyMs\": 153\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 153\n+      \"latencyMs\": 96\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 193\n+      \"latencyMs\": 83\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 162\n+      \"latencyMs\": 86\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 148\n+      \"latencyMs\": 109\n     },\n     {\n@@ -50,5 +50,5 @@\n... [205 more lines]"
+        }
+      ]
+    },
     {
       "sha": "d78339c1f4bf8857ea5ec378ef19c7d9884838ed",
       "shortSha": "d78339c",
@@ -515,7 +639,7 @@
           "status": "modified",
           "additions": 1,
           "deletions": 1,
-          "patch": "@@ -5,4 +5,4 @@\n - **Upstream Origin:** [ADMsHUB/IPTV](https://github.com/ADMsHUB/IPTV)\n - **Default Branch:** `AB`\n-- **Last Attributed Commit:** `5e2a8eecb94f1b87500a0d6c6ebb3d6729466d6f`\n+- **Last Attributed Commit:** `7c226c1be6e7de0db7baf66104aec7ada6c7a78c`\n - **Community Channel:** [💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️](https://t.me/s/ABWEBS)\n"
+          "patch": ""
         }
       ]
     },
@@ -535,28 +659,28 @@
           "status": "modified",
           "additions": 281,
           "deletions": 295,
-          "patch": "@@ -1,8 +1,144 @@\n {\n-  \"generatedAt\": \"2026-12-22T15:14:36.968Z\",\n+  \"generatedAt\": \"2026-12-22T15:43:40.837Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"d809c10768797cbb558238780cf12463605f179a\",\n+      \"shortSha\": \"d809c10\",\n+      \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-22T21:43:18+06:00\",\n+      \"message\": \"feat(ads): migrate VAST integration from MyBid.io to HilltopAds\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/d809c10768797cbb558238780cf12463605f179a\",\n+      \"filesCount\": 5,\n+      \"totalAdditions\": 101,\n+      \"totalDeletions\": 164,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/ADsWEB/index.html\",\n+          \"status\": \"modified\",\n+          \"additions\": 45,\n+          \"deletions\": 58,\n+          \"patch\": \"@@ -166,5 +166,5 @@\\n         <div>\\n           <div class=\\\"rt-kpi-value\\\" id=\\\"hudYmidShort\\\" style=\\\"font-size:clamp(15px,1.7vw,19px);\\\">--</div>\\n-          <div class=\\\"rt-kpi-delta\\\" id=\\\"hudYmidSub\\\">MyBid.io VAST (Spot 2033429)</div>\\n+          <div class=\\\"rt-kpi-delta\\\" id=\\\"hudYmidSub\\\">HilltopAds VAST 3.0 (#1)</div>\\n         </div>\\n       </div>\\n@@ -275,5 +275,5 @@\\n                     <i class=\\\"fas fa-volume-mute\\\"></i> <span>Unmute</span>\\n                   </button>\\n-                  <a class=\\\"adsweb-vast-btn is-cta\\\" id=\\\"vastClickThroughLink\\\" href=\\\"https://vast.vstserv.com/vast?spot_id=2033429\\\" target=\\\"_blank\\\" rel=\\\"noopener noreferrer\\\" style=\\\"display:none;\\\">\\n+                  <a class=\\\"adsweb-vast-btn is-cta\\\" id=\\\"vastClickThroughLink\\\" href=\\\"https://smooth-survey.com/dZmXF/zgd.GDNbvBZiGpU-/UeLmM9nuZZ/UyltkGPlTncp3FMQzuIv5qMDj/UqtGNUz-cVzTMljGkRyUO_QX\\\" target=\\\"_blank\\\" rel=\\\"noopener noreferrer\\\" style=\\\"display:none;\\\">\\n                     <i class=\\\"fas fa-external-link-alt\\\"></i> <span>Visit Advertiser</span>\\n                   </a>\\n@@ -326,5 +326,5 @@\\n       <div class=\\\"adsweb-card-body\\\">\\n         <p style=\\\"font-size:12.5px;color:#cbd5e1;line-height:1.55;\\\">\\n-          Active ad stack uses <strong>MyBid.io VAST</strong> (<code style=\\\"color:var(--cyan);\\\">vast.vstserv.com • spot_id=2033429</code>) as Primary #1, with <strong>HilltopAds VAST 3.0</strong> (<code style=\\\"color:var(--cyan);\\\">smooth-survey.com</code>), <strong>Google IMA HTML5 SDK</strong>, and <strong>MultiTag Video Sl\n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/data/status.json",
           "status": "modified",
           "additions": 62,
           "deletions": 62,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-22T15:14:36.245Z\",\n+  \"generatedAt\": \"2026-12-22T15:43:40.229Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 184\n+      \"latencyMs\": 231\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 152\n+      \"latencyMs\": 153\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 143\n+      \"latencyMs\": 151\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 144\n+      \"latencyMs\": 156\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 176\n+      \"latencyMs\": 146\n     },\n     {\n@@ -50,5 +50,5 @@\n... [210 more lines]"
+          "patch": ""
         },
         {
           "path": "public/data/change-logs.json",
           "status": "modified",
           "additions": 281,
           "deletions": 295,
-          "patch": "@@ -1,8 +1,144 @@\n {\n-  \"generatedAt\": \"2026-12-22T15:14:36.968Z\",\n+  \"generatedAt\": \"2026-12-22T15:43:40.837Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"d809c10768797cbb558238780cf12463605f179a\",\n+      \"shortSha\": \"d809c10\",\n+      \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-22T21:43:18+06:00\",\n+      \"message\": \"feat(ads): migrate VAST integration from MyBid.io to HilltopAds\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/d809c10768797cbb558238780cf12463605f179a\",\n+      \"filesCount\": 5,\n+      \"totalAdditions\": 101,\n+      \"totalDeletions\": 164,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/ADsWEB/index.html\",\n+          \"status\": \"modified\",\n+          \"additions\": 45,\n+          \"deletions\": 58,\n+          \"patch\": \"@@ -166,5 +166,5 @@\\n         <div>\\n           <div class=\\\"rt-kpi-value\\\" id=\\\"hudYmidShort\\\" style=\\\"font-size:clamp(15px,1.7vw,19px);\\\">--</div>\\n-          <div class=\\\"rt-kpi-delta\\\" id=\\\"hudYmidSub\\\">MyBid.io VAST (Spot 2033429)</div>\\n+          <div class=\\\"rt-kpi-delta\\\" id=\\\"hudYmidSub\\\">HilltopAds VAST 3.0 (#1)</div>\\n         </div>\\n       </div>\\n@@ -275,5 +275,5 @@\\n                     <i class=\\\"fas fa-volume-mute\\\"></i> <span>Unmute</span>\\n                   </button>\\n-                  <a class=\\\"adsweb-vast-btn is-cta\\\" id=\\\"vastClickThroughLink\\\" href=\\\"https://vast.vstserv.com/vast?spot_id=2033429\\\" target=\\\"_blank\\\" rel=\\\"noopener noreferrer\\\" style=\\\"display:none;\\\">\\n+                  <a class=\\\"adsweb-vast-btn is-cta\\\" id=\\\"vastClickThroughLink\\\" href=\\\"https://smooth-survey.com/dZmXF/zgd.GDNbvBZiGpU-/UeLmM9nuZZ/UyltkGPlTncp3FMQzuIv5qMDj/UqtGNUz-cVzTMljGkRyUO_QX\\\" target=\\\"_blank\\\" rel=\\\"noopener noreferrer\\\" style=\\\"display:none;\\\">\\n                     <i class=\\\"fas fa-external-link-alt\\\"></i> <span>Visit Advertiser</span>\\n                   </a>\\n@@ -326,5 +326,5 @@\\n       <div class=\\\"adsweb-card-body\\\">\\n         <p style=\\\"font-size:12.5px;color:#cbd5e1;line-height:1.55;\\\">\\n-          Active ad stack uses <strong>MyBid.io VAST</strong> (<code style=\\\"color:var(--cyan);\\\">vast.vstserv.com • spot_id=2033429</code>) as Primary #1, with <strong>HilltopAds VAST 3.0</strong> (<code style=\\\"color:var(--cyan);\\\">smooth-survey.com</code>), <strong>Google IMA HTML5 SDK</strong>, and <strong>MultiTag Video Sl\n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "public/data/status.json",
           "status": "modified",
           "additions": 62,
           "deletions": 62,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-22T15:14:36.245Z\",\n+  \"generatedAt\": \"2026-12-22T15:43:40.229Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 184\n+      \"latencyMs\": 231\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 152\n+      \"latencyMs\": 153\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 143\n+      \"latencyMs\": 151\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 144\n+      \"latencyMs\": 156\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 176\n+      \"latencyMs\": 146\n     },\n     {\n@@ -50,5 +50,5 @@\n... [210 more lines]"
+          "patch": ""
         }
       ]
     },
@@ -1393,133 +1517,177 @@
           "patch": ""
         }
       ]
-    },
-    {
-      "sha": "cf66e5399779935b32172483c283de6f3f3cd9a7",
-      "shortSha": "cf66e53",
-      "author": "ABsUP",
-      "date": "2026-12-22T12:20:39Z",
-      "message": "chore(status): sync live traffic analytics, change logs & uptime (@ABsUP)",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/cf66e5399779935b32172483c283de6f3f3cd9a7",
-      "filesCount": 4,
-      "totalAdditions": 1364,
-      "totalDeletions": 1616,
-      "files": [
-        {
-          "path": "app/src/main/assets/web/data/change-logs.json",
-          "status": "modified",
-          "additions": 610,
-          "deletions": 736,
-          "patch": ""
-        },
-        {
-          "path": "app/src/main/assets/web/data/status.json",
-          "status": "modified",
-          "additions": 72,
-          "deletions": 72,
-          "patch": ""
-        },
-        {
-          "path": "public/data/change-logs.json",
-          "status": "modified",
-          "additions": 610,
-          "deletions": 736,
-          "patch": ""
-        },
-        {
-          "path": "public/data/status.json",
-          "status": "modified",
-          "additions": 72,
-          "deletions": 72,
-          "patch": ""
-        }
-      ]
-    },
-    {
-      "sha": "475e221d51a04e30ff572180350ba85c369fec7c",
-      "shortSha": "475e221",
-      "author": "GIRLsAB",
-      "date": "2026-12-22T18:20:16+06:00",
-      "message": "refactor(auth): update authentication UI and streamline status data",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/475e221d51a04e30ff572180350ba85c369fec7c",
-      "filesCount": 10,
-      "totalAdditions": 2899,
-      "totalDeletions": 3212,
-      "files": [
-        {
-          "path": "AUTHORS.md",
-          "status": "modified",
-          "additions": 1,
-          "deletions": 1,
-          "patch": ""
-        },
-        {
-          "path": "app/src/main/assets/web/auth.html",
-          "status": "modified",
-          "additions": 10,
-          "deletions": 376,
-          "patch": ""
-        },
-        {
-          "path": "app/src/main/assets/web/data/change-logs.json",
-          "status": "modified",
-          "additions": 501,
-          "deletions": 298,
-          "patch": ""
-        },
-        {
-          "path": "app/src/main/assets/web/data/status.json",
-          "status": "modified",
-          "additions": 86,
-          "deletions": 86,
-          "patch": ""
-        },
-        {
-          "path": "app/src/main/assets/web/data/stream-status.json",
-          "status": "modified",
-          "additions": 843,
-          "deletions": 843,
-          "patch": ""
-        },
-        {
-          "path": "public/auth.html",
-          "status": "modified",
-          "additions": 10,
-          "deletions": 376,
-          "patch": ""
-        },
-        {
-          "path": "public/data/change-logs.json",
-          "status": "modified",
-          "additions": 501,
-          "deletions": 298,
-          "patch": ""
-        },
-        {
-          "path": "public/data/status.json",
-          "status": "modified",
-          "additions": 86,
-          "deletions": 86,
-          "patch": ""
-        },
-        {
-          "path": "public/data/stream-status.json",
-          "status": "modified",
-          "additions": 843,
-          "deletions": 843,
-          "patch": ""
-        },
-        {
-          "path": "workers/homepage-worker/worker.test.mjs",
-          "status": "modified",
-          "additions": 18,
-          "deletions": 5,
-          "patch": ""
-        }
-      ]
     }
   ],
   "workflowRuns": [
+    {
+      "id": 51283261859,
+      "name": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
+      "displayTitle": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "552cd41",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-23T08:09:13Z",
+      "updatedAt": "2026-12-23T08:09:21Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51283261859"
+    },
+    {
+      "id": 51283261852,
+      "name": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
+      "displayTitle": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "552cd41",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-23T08:09:13Z",
+      "updatedAt": "2026-12-23T08:09:21Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51283261852"
+    },
+    {
+      "id": 51283261843,
+      "name": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
+      "displayTitle": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "552cd41",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-23T08:09:13Z",
+      "updatedAt": "2026-12-23T08:09:19Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51283261843"
+    },
+    {
+      "id": 51283261803,
+      "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
+      "displayTitle": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
+      "event": "push",
+      "status": "pending",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "552cd41",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-23T08:09:13Z",
+      "updatedAt": "2026-12-23T08:09:14Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51283261803"
+    },
+    {
+      "id": 51283261762,
+      "name": "📺 ADMxTV STREAM PULSE • AB",
+      "displayTitle": "📺 ADMxTV STREAM PULSE • AB",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "552cd41",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-23T08:09:13Z",
+      "updatedAt": "2026-12-23T08:09:21Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51283261762"
+    },
+    {
+      "id": 51283261626,
+      "name": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
+      "displayTitle": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "552cd41",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-23T08:09:13Z",
+      "updatedAt": "2026-12-23T08:09:20Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51283261626"
+    },
+    {
+      "id": 51283259347,
+      "name": ".github/workflows/firebase-hosting-preview.yml",
+      "displayTitle": "refactor(tg): redesign Telegram Mini App UI and update service worker…",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "branch": "AB",
+      "headSha": "552cd41",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-23T08:09:12Z",
+      "updatedAt": "2026-12-23T08:09:12Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51283259347"
+    },
+    {
+      "id": 51283256388,
+      "name": ".github/workflows/firebase-hosting.yml",
+      "displayTitle": "refactor(tg): redesign Telegram Mini App UI and update service worker…",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "branch": "AB",
+      "headSha": "552cd41",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-23T08:09:11Z",
+      "updatedAt": "2026-12-23T08:09:11Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51283256388"
+    },
+    {
+      "id": 51282805091,
+      "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
+      "displayTitle": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
+      "event": "schedule",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "becae3e",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-23T08:06:40Z",
+      "updatedAt": "2026-12-23T08:07:01Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51282805091"
+    },
+    {
+      "id": 51277777344,
+      "name": "📺 ADMxTV STREAM PULSE • AB",
+      "displayTitle": "📺 ADMxTV STREAM PULSE • AB",
+      "event": "schedule",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "ba15c55",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-23T07:37:27Z",
+      "updatedAt": "2026-12-23T07:38:14Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51277777344"
+    },
+    {
+      "id": 51257766729,
+      "name": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
+      "displayTitle": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
+      "event": "schedule",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "8be0eec",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-23T05:36:28Z",
+      "updatedAt": "2026-12-23T05:36:50Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51257766729"
+    },
+    {
+      "id": 51255324941,
+      "name": "🧠 ADMxTV AI KNOWLEDGE • AB",
+      "displayTitle": "🧠 ADMxTV AI KNOWLEDGE • AB",
+      "event": "schedule",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "8c22e0c",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-23T05:20:52Z",
+      "updatedAt": "2026-12-23T05:21:13Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51255324941"
+    },
     {
       "id": 51222714014,
       "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
@@ -1631,185 +1799,9 @@
       "createdAt": "2026-12-22T16:15:34Z",
       "updatedAt": "2026-12-22T16:16:01Z",
       "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51106799189"
-    },
-    {
-      "id": 51106799188,
-      "name": "📺 ADMxTV STREAM PULSE • AB",
-      "displayTitle": "📺 ADMxTV STREAM PULSE • AB",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "95727e3",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-22T16:15:34Z",
-      "updatedAt": "2026-12-22T16:16:19Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51106799188"
-    },
-    {
-      "id": 51106799187,
-      "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
-      "displayTitle": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "95727e3",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-22T16:15:34Z",
-      "updatedAt": "2026-12-22T16:16:25Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51106799187"
-    },
-    {
-      "id": 51106799088,
-      "name": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
-      "displayTitle": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "95727e3",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-22T16:15:34Z",
-      "updatedAt": "2026-12-22T16:16:14Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51106799088"
-    },
-    {
-      "id": 51106798966,
-      "name": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
-      "displayTitle": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "95727e3",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-22T16:15:34Z",
-      "updatedAt": "2026-12-22T16:17:29Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51106798966"
-    },
-    {
-      "id": 51106794533,
-      "name": ".github/workflows/firebase-hosting.yml",
-      "displayTitle": "feat(tg): enhance Telegram Mini App with i18n, favorites, and streak …",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "failure",
-      "branch": "AB",
-      "headSha": "95727e3",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-22T16:15:33Z",
-      "updatedAt": "2026-12-22T16:15:33Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51106794533"
-    },
-    {
-      "id": 51106791863,
-      "name": ".github/workflows/firebase-hosting-preview.yml",
-      "displayTitle": "feat(tg): enhance Telegram Mini App with i18n, favorites, and streak …",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "failure",
-      "branch": "AB",
-      "headSha": "95727e3",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-22T16:15:32Z",
-      "updatedAt": "2026-12-22T16:15:32Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51106791863"
-    },
-    {
-      "id": 51099565865,
-      "name": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
-      "displayTitle": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "7c226c1",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-22T15:44:00Z",
-      "updatedAt": "2026-12-22T15:44:40Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51099565865"
-    },
-    {
-      "id": 51099565775,
-      "name": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
-      "displayTitle": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "failure",
-      "branch": "AB",
-      "headSha": "7c226c1",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-22T15:44:00Z",
-      "updatedAt": "2026-12-22T15:44:37Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51099565775"
-    },
-    {
-      "id": 51099565732,
-      "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
-      "displayTitle": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "7c226c1",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-22T15:44:00Z",
-      "updatedAt": "2026-12-22T15:44:49Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51099565732"
-    },
-    {
-      "id": 51099565729,
-      "name": "📺 ADMxTV STREAM PULSE • AB",
-      "displayTitle": "📺 ADMxTV STREAM PULSE • AB",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "7c226c1",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-22T15:44:00Z",
-      "updatedAt": "2026-12-22T15:44:47Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51099565729"
-    },
-    {
-      "id": 51099565666,
-      "name": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
-      "displayTitle": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "7c226c1",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-22T15:44:00Z",
-      "updatedAt": "2026-12-22T15:44:49Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51099565666"
-    },
-    {
-      "id": 51099565648,
-      "name": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "displayTitle": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "7c226c1",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-22T15:44:00Z",
-      "updatedAt": "2026-12-22T15:44:27Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51099565648"
     }
   ],
   "probeTransitions": [
-    {
-      "id": "stream_sum_1797398277657",
-      "kind": "stream_health",
-      "severity": "info",
-      "target": "Playlist Health Probe",
-      "detail": "Live: 150 (was 149), Maintenance: 0, Offline: 270",
-      "timestamp": "2026-12-15T15:12:36.061Z"
-    },
     {
       "id": "stream_sum_1797438169860",
       "kind": "stream_health",
@@ -2175,42 +2167,42 @@
     "endpoints": {
       "gh_home": {
         "status": "up",
-        "latencyMs": 153,
+        "latencyMs": 228,
         "httpCode": 200
       },
       "gh_web": {
         "status": "up",
-        "latencyMs": 96,
+        "latencyMs": 131,
         "httpCode": 200
       },
       "gh_apps": {
         "status": "up",
-        "latencyMs": 83,
+        "latencyMs": 100,
         "httpCode": 200
       },
       "gh_roadmap": {
         "status": "up",
-        "latencyMs": 86,
+        "latencyMs": 136,
         "httpCode": 200
       },
       "gh_status": {
         "status": "up",
-        "latencyMs": 109,
+        "latencyMs": 139,
         "httpCode": 200
       },
       "fb_home": {
         "status": "up",
-        "latencyMs": 85,
+        "latencyMs": 122,
         "httpCode": 200
       },
       "gh_api": {
         "status": "up",
-        "latencyMs": 167,
+        "latencyMs": 241,
         "httpCode": 200
       },
       "hls_proxy": {
         "status": "up",
-        "latencyMs": 69,
+        "latencyMs": 105,
         "httpCode": 400
       }
     },
