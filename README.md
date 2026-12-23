@@ -11,17 +11,35 @@
 **One streaming ecosystem for Live TV, sports, news, movies, and Telegram Mini Apps—built across Android, TV, Desktop, iOS, and the Web.**
 
 <p>
-  <a href="https://github.com/ADMsHUB/IPTV/releases">
-    <img src="https://img.shields.io/github/v/release/ADMsHUB/IPTV?style=for-the-badge&color=7C3AED&label=RELEASE" alt="Latest release">
+  <a href="https://axtv.xup.workers.dev/Status/">
+    <img src="https://axtv.xup.workers.dev/live/badge.svg?metric=status" alt="Live system status">
   </a>
+  <a href="https://axtv.xup.workers.dev/Status/">
+    <img src="https://axtv.xup.workers.dev/live/badge.svg?metric=streams" alt="Live monitored TV channels">
+  </a>
+  <a href="https://axtv.xup.workers.dev/Status/">
+    <img src="https://axtv.xup.workers.dev/live/badge.svg?metric=plays" alt="Live total stream plays">
+  </a>
+  <a href="https://axtv.xup.workers.dev/Status/">
+    <img src="https://axtv.xup.workers.dev/live/badge.svg?metric=users" alt="Live users">
+  </a>
+  <a href="https://axtv.xup.workers.dev/APPs/">
+    <img src="https://axtv.xup.workers.dev/live/badge.svg?metric=downloads" alt="Live total downloads">
+  </a>
+  <a href="https://github.com/ADMsHUB/IPTV/releases">
+    <img src="https://axtv.xup.workers.dev/live/badge.svg?metric=release" alt="Latest release tag">
+  </a>
+</p>
+
+<p>
   <a href="https://github.com/ADMsHUB/IPTV/actions/workflows/ci.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/ADMsHUB/IPTV/ci.yml?style=for-the-badge&label=CI" alt="CI build status">
+    <img src="https://img.shields.io/github/actions/workflow/status/ADMsHUB/IPTV/ci.yml?style=flat-square&label=CI" alt="CI build status">
   </a>
   <a href="https://github.com/ADMsHUB/IPTV/actions/workflows/deploy.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/ADMsHUB/IPTV/deploy.yml?style=for-the-badge&color=0EA5E9&label=PAGES" alt="GitHub Pages status">
+    <img src="https://img.shields.io/github/actions/workflow/status/ADMsHUB/IPTV/deploy.yml?style=flat-square&color=0EA5E9&label=pages" alt="GitHub Pages status">
   </a>
   <a href="https://github.com/ADMsHUB/IPTV/actions/workflows/cloudflare-worker-deploy.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/ADMsHUB/IPTV/cloudflare-worker-deploy.yml?style=for-the-badge&color=06B6D4&label=WORKERS" alt="Cloudflare Workers status">
+    <img src="https://img.shields.io/github/actions/workflow/status/ADMsHUB/IPTV/cloudflare-worker-deploy.yml?style=flat-square&color=06B6D4&label=workers" alt="Cloudflare Workers status">
   </a>
 </p>
 
@@ -76,7 +94,7 @@
     <td align="center" width="25%">
       <a href="https://axtv.xup.workers.dev/Status/">
         <h3>📡 System Status</h3>
-        <sub>Endpoint latency, uptime &amp; channel health feeds.</sub>
+        <sub>Real-time uptime, endpoint latency &amp; stream health feeds.</sub>
       </a>
     </td>
   </tr>
@@ -84,17 +102,36 @@
 
 ---
 
-## Recorded Ecosystem Snapshot
+## Live Status & Real-Time Telemetry
 
-> Verified values read directly from [`public/data/status.json`](public/data/status.json) and [`public/data/stream-status.json`](public/data/stream-status.json) (snapshot timestamp: **2026-12-23 UTC**). Live values update continuously on the hosted [Status page](https://axtv.xup.workers.dev/Status/).
+These `.svg` telemetry cards are rendered dynamically at the edge by [`axtv.xup.workers.dev/live/*`](workers/homepage-worker/src/liveSvg.js) with `no-store` caching—pulling live data directly from the [**ADMxTV Status Page**](https://axtv.xup.workers.dev/Status/) feeds (`status.json`, `stream-status.json`), live Cloud Firestore counters (`traffic_metrics/live`, `public_metrics/live`), and `ipxtv.xup.workers.dev/health`.
 
-| Metric | Recorded Value | Source |
-|---|---|---|
-| **Overall Status** | `operational` (`98.89%` recorded uptime) | `status.json` |
-| **Latest Tagged Release** | `v1.1.06.5` | `status.json` |
-| **Monitored Channels** | `420` total (`248` live · `171` offline · `1` maintenance) | `stream-status.json` |
-| **Recorded Release Downloads** | `88` total (Android `29` · Windows `22` · Linux `19` · Web `12` · macOS `4` · iOS `2`) | `status.json` |
-| **Recorded Portal Activity** | `3,936` stream plays · `621` page views · `365` unique sessions · `45` sign-ins | `status.json` |
+<div align="center">
+
+<a href="https://axtv.xup.workers.dev/Status/">
+  <img src="https://axtv.xup.workers.dev/live/status-dashboard.svg" alt="ADMxTV Live System Status Dashboard SVG" width="100%">
+</a>
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <a href="https://axtv.xup.workers.dev/Status/">
+        <img src="https://axtv.xup.workers.dev/live/stream-health.svg" alt="ADMxTV Live Stream Health Monitor SVG" width="100%">
+      </a>
+    </td>
+    <td width="50%" align="center">
+      <a href="https://axtv.xup.workers.dev/APPs/">
+        <img src="https://axtv.xup.workers.dev/live/platform-downloads.svg" alt="ADMxTV Live Users and Platform Downloads SVG" width="100%">
+      </a>
+    </td>
+  </tr>
+</table>
+
+<a href="https://axtv.xup.workers.dev/Status/">
+  <img src="https://axtv.xup.workers.dev/live/endpoints.svg" alt="ADMxTV Live Endpoint Health and Latency Matrix SVG" width="100%">
+</a>
+
+</div>
 
 ---
 
@@ -154,6 +191,7 @@ Status labels follow **Standard v4.0**: `Available` (implemented & usable) · `E
 |---|---|---|
 | **Multi-Method Cloud Sync** | `Available` | Optional Google, Email, and Telegram auth via Firebase Auth & Cloud Firestore (`firestore.rules`). |
 | **UTC Watch Streak Engine** | `Available` | Server-verified active foreground watch sessions, heartbeats, weekly freeze protection, Auto/Manual claim mode, and stacked Ad-Free Passes. |
+| **Live SVG Telemetry Cards** | `Available` | Dynamic no-cache `.svg` badges & status charts served from `axtv.xup.workers.dev/live/*` backed by live `/Status/` telemetry. |
 | **Dual Android Experience** | `Available` | Native Kotlin/Jetpack Compose cinema player paired with the embedded Web Suite (`app/src/main/assets/web/`). |
 | **Dedicated Admin Console (`ipstv`)** | `Available` | Separate RBAC-protected Worker portal (`workers/admin-worker/`). Legacy `/AB/*` routes on `axtv` return `301` redirects here. |
 | **Legacy `/Status/Log/*`** | `Deprecated` | Returns `404` on `axtv`; migrated to `ipstv.xup.workers.dev`. |
@@ -364,11 +402,16 @@ Runtime Firebase resolution uses `axtv`'s `/firebase-config.json` (`no-store`) a
 ## API and Bot Command Reference
 
 <details>
-<summary><strong>Portal Worker Endpoints — <code>https://axtv.xup.workers.dev</code></strong></summary>
+<summary><strong>Portal Worker &amp; Live SVG Endpoints — <code>https://axtv.xup.workers.dev</code></strong></summary>
 
 | Method | Path | Auth | Behavior |
 |---|---|---|---|
 | `GET` | `/__edge-health` | None | Returns `{ ok, worker, apiOrigin, adminOrigin }`; CORS-enabled for `ipstv` probes |
+| `GET` | `/live/status-dashboard.svg` | None | Live system status & latency sparkline SVG (`no-store`, sourced from `/Status/` + Firestore) |
+| `GET` | `/live/stream-health.svg` | None | Live IPTV channel health summary SVG (`live` / `offline` / `maintenance`) |
+| `GET` | `/live/platform-downloads.svg` | None | Live combined user & per-platform download breakdown SVG |
+| `GET` | `/live/endpoints.svg` | None | Live endpoint availability & latency bar matrix SVG |
+| `GET` | `/live/badge.svg?metric=...` | None | Dynamic pill SVG (`status`, `uptime`, `streams`, `plays`, `views`, `users`, `downloads`, `release`) |
 | `GET` | `/firebase-config.json` | None | Serves dynamic Firebase Web config (`no-store`) when `FIREBASE_WEB_API_KEY` is set |
 | `GET` | `/TG/*` | None | Adds `Content-Security-Policy: frame-ancestors` for Telegram WebApp embedding |
 | `ANY` | `/AB`, `/AB/*` | None | `301` redirect to `https://ipstv.xup.workers.dev/` |
@@ -377,7 +420,7 @@ Runtime Firebase resolution uses `axtv`'s `/firebase-config.json` (`no-store`) a
 </details>
 
 <details>
-<summary><strong>Streak & Bot API Worker — <code>https://ipxtv.xup.workers.dev</code></strong></summary>
+<summary><strong>Streak &amp; Bot API Worker — <code>https://ipxtv.xup.workers.dev</code></strong></summary>
 
 All paths accept an optional `/streakApi` prefix. Request JSON bodies are limited to `32 KB`. Errors return `{ ok: false, error: "..." }` (`400`, `401`, `413`, or `503`).
 
@@ -445,6 +488,7 @@ flowchart TB
     Edge --> Auth["Optional Auth (Google · Email · Telegram)"]
     Auth --> DB["Cloud Firestore (firestore.rules)"]
     Edge --> Bot["Telegram Bot API Webhook"]
+    Edge --> Svg["Live Telemetry SVGs (/live/*.svg)"]
 ```
 
 **Trust boundaries:**
@@ -462,7 +506,7 @@ flowchart TB
 | **Media Engines** | `hls.js` · `flv.js` | Core web playback |
 | **Desktop Client** | Electron (`^33.2.1`) · electron-builder (`^25.1.8`) | Required for desktop builds |
 | **iOS Client** | SwiftUI · WKWebView | Required for iOS builds |
-| **Edge & Bot Runtime** | Cloudflare Workers (`axtv`, `ipxtv`, `ipstv`) · Telegram Bot API | Required for hosted edge features |
+| **Edge & Bot Runtime** | Cloudflare Workers (`axtv`, `ipxtv`, `ipstv`) · Telegram Bot API | Required for hosted edge features & live SVGs |
 | **Auth & Database** | Firebase Authentication · Cloud Firestore · Cloud Functions | Optional (for Auth/Sync/Streaks) |
 | **Offline & Storage** | Service Worker (`sw.js`) · Cache API · Telegram `CloudStorage` | Built in |
 | **Metadata** | TMDB poster enrichment | Optional |
@@ -482,15 +526,15 @@ IPTV/
 ├── desktop/                     # Electron desktop app (Windows, macOS, Linux packaging)
 ├── ios/                         # SwiftUI / WKWebView iOS project
 ├── workers/
-│   ├── homepage-worker/         # axtv.xup.workers.dev edge portal, CORS, CSP & config injection
+│   ├── homepage-worker/         # axtv.xup.workers.dev edge portal, live SVGs (liveSvg.js), CORS & CSP
 │   ├── streak-worker/           # ipxtv.xup.workers.dev API, Telegram Bot, auth & Watch Streak engine
-│   └── admin-worker/            # ipstv.xup.workers.dev RBAC admin console
+│   └── admin-worker/            # ipstv.xup.workers.dev RBAC admin portal
 ├── functions/                   # Firebase Cloud Functions
 ├── docs/
 │   └── STREAK_DEPLOYMENT.md     # Multi-domain Cloudflare deployment, Zero Trust & rollback runbook
 ├── scripts/                     # Repository maintenance helpers
 ├── .github/
-│   ├── scripts/                 # Version progression & author attribution helpers
+│   ├── scripts/                 # Status probes, version progression & author attribution helpers
 │   └── workflows/               # 10 CI, deploy, release, backup & monitor workflows
 ├── .env.example                 # Environment variable & secret naming guide
 ├── AUTHORS.md                   # Primary author & repository origin record
@@ -515,7 +559,7 @@ node --test workers/homepage-worker/worker.test.mjs
 node --test workers/streak-worker/worker.test.mjs workers/streak-worker/vault.test.mjs workers/admin-worker/worker.test.mjs
 ```
 
-- **Coverage:** Routing, `/AB/*` redirects, `/Status/Log/*` `404` handling, CSP/CORS headers, UTC streak logic, reward stacking, Telegram bot handlers, vault helpers, and admin handlers.
+- **Coverage:** Routing, `/live/*.svg` telemetry rendering & fallback safety, `/AB/*` redirects, `/Status/Log/*` `404` handling, CSP/CORS headers, UTC streak logic, reward stacking, Telegram bot handlers, vault helpers, and admin handlers.
 - **Firestore rules:** [`firestore.test.js`](firestore.test.js) tests [`firestore.rules`](firestore.rules) against a local Firestore emulator when modifying rules.
 - **Testing limitations:** Third-party stream playback depends on live broadcaster availability. No automated Android emulator/instrumented test results are claimed here.
 
@@ -559,7 +603,7 @@ flowchart LR
 - **Local vs. cloud data:** Guest Mode keeps preferences, recents, and favorites locally (or in Telegram `CloudStorage` inside `/TG/`). Signed-in users store synced favorites, streak sessions, reward history, and notifications in Cloud Firestore.
 - **Data deletion:** Signed-in users can remove their Watch Streak subcollections via `POST /delete-account-data` on `ipxtv`.
 - **Android permissions ([`app/src/main/AndroidManifest.xml`](app/src/main/AndroidManifest.xml)):** `INTERNET`, `ACCESS_NETWORK_STATE`, `RECORD_AUDIO` (optional voice search), `POST_NOTIFICATIONS` (optional EPG reminders), and `usesCleartextTraffic="true"` (for legacy HTTP IPTV streams).
-- **Credential & access controls:** Private secrets stay outside Git in platform secret stores. Firestore rules ([`firestore.rules`](firestore.rules)), Firebase ID token verification, RBAC admin checks, and security headers (`X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`) restrict access.
+- **Credential & access controls:** Private secrets stay outside Git in platform secret stores. Firestore rules ([`firestore.rules`](firestore.rules)), Firebase ID token verification, RBAC admin checks, XML escaping on SVG outputs, and security headers (`X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`) restrict access.
 - **External services:** Cloudflare, Google Firebase, Telegram, TMDB (optional), and user-selected third-party stream URLs.
 - **Policies & reporting:** [Privacy Policy](https://axtv.xup.workers.dev/PrivacyPolicy/) · [Terms](https://axtv.xup.workers.dev/TermsAndConditions/) · [DMCA](https://axtv.xup.workers.dev/DMCA/). Report vulnerabilities privately via Telegram to [@ABsUPs](https://t.me/ABsUPs).
 
@@ -583,6 +627,7 @@ flowchart LR
 | Problem | Possible Cause | Solution |
 |---|---|---|
 | Channel buffers or fails to play | External stream is offline, geo-blocked, or CORS-restricted | Switch channels or check [`/Status/`](https://axtv.xup.workers.dev/Status/) / `stream-status.json` for live status. |
+| Live `.svg` cards show cached or fallback numbers | Worker not yet deployed after latest push, or GitHub image proxy TTL | Wait for `cloudflare-worker-deploy.yml` to finish; live endpoints return `Cache-Control: no-store, max-age=0`. |
 | `/web-config` returns HTTP `503` | `FIREBASE_WEB_API_KEY` not set on `ipxtv` | Add `FIREBASE_WEB_API_KEY` to Cloudflare Worker secrets and redeploy. |
 | Telegram login fails | Missing `FIREBASE_SERVICE_ACCOUNT`/`TELEGRAM_BOT_TOKEN` or expired `initData` | Verify Worker secrets and reopen `/TG/` fresh inside Telegram. |
 | Bot webhook rejects POST requests | `TELEGRAM_WEBHOOK_SECRET` mismatch | Match Telegram's `setWebhook` secret token with `TELEGRAM_WEBHOOK_SECRET` on `ipxtv`. |
@@ -593,6 +638,11 @@ flowchart LR
 ---
 
 ## FAQ
+
+<details>
+<summary><strong>How do the live .svg images in this README stay up to date?</strong></summary>
+Each <code>/live/*.svg</code> route on <code>axtv.xup.workers.dev</code> reads the latest <code>/data/status.json</code>, <code>/data/stream-status.json</code>, live Cloud Firestore counters (<code>traffic_metrics/live</code> and <code>public_metrics/live</code>), and <code>ipxtv/health</code>, then serves fresh <code>image/svg+xml</code> with <code>Cache-Control: no-store, max-age=0</code>.
+</details>
 
 <details>
 <summary><strong>Does ADMxTV require an account?</strong></summary>
@@ -611,7 +661,7 @@ It integrates the Telegram WebApp SDK, <code>CloudStorage</code>, and <code>init
 
 <details>
 <summary><strong>Can I self-host ADMxTV?</strong></summary>
-Yes. Serve <code>public/</code> on any static host for Guest Mode playback; deploy the Cloudflare Workers with your own secrets for Auth, Streaks, and Bot support.
+Yes. Serve <code>public/</code> on any static host for Guest Mode playback; deploy the Cloudflare Workers with your own secrets for Auth, Streaks, live SVGs, and Bot support.
 </details>
 
 <details>
@@ -627,7 +677,7 @@ Also published at [`/RoadMap/`](https://axtv.xup.workers.dev/RoadMap/). No uncon
 
 | Stage | Items |
 |---|---|
-| **Completed** | Guest Mode on all clients · 5-tab `/TG/` Mini App designed by **@ABsUP** · Split Cloudflare Workers (`axtv`, `ipxtv`, `ipstv`) · UTC Watch Streak & stacked Ad-Free Passes · Multi-platform release CI/CD |
+| **Completed** | Guest Mode on all clients · 5-tab `/TG/` Mini App designed by **@ABsUP** · Split Cloudflare Workers (`axtv`, `ipxtv`, `ipstv`) · Live dynamic `/live/*.svg` status cards · UTC Watch Streak & stacked Ad-Free Passes · Multi-platform release CI/CD |
 | **In Progress** | Automated stream health monitoring · Playback fallback & cross-surface telemetry alignment |
 | **Planned** | Explicit root `LICENSE` file · Expanded release notes and client verification checks |
 | **Under Consideration** | Signed iOS distribution options · Expanded EPG scheduling & reminders |
@@ -657,7 +707,7 @@ Also published at [`/RoadMap/`](https://axtv.xup.workers.dev/RoadMap/). No uncon
 
 | File | Purpose | Audience |
 |---|---|---|
-| [`README.md`](README.md) | Main project overview, setup, API/bot reference & guidance | Users, Developers & Reviewers |
+| [`README.md`](README.md) | Main project overview, live telemetry SVGs, setup, API/bot reference & guidance | Users, Developers & Reviewers |
 | [`docs/STREAK_DEPLOYMENT.md`](docs/STREAK_DEPLOYMENT.md) | Cloudflare deployment, Zero Trust, kill-switch & rollback | Maintainers & Operators |
 | [`CHANGELOG.md`](CHANGELOG.md) | Release highlights & package formats | Users & Release Managers |
 | [`AUTHORS.md`](AUTHORS.md) | Primary author, upstream origin & branch record | Contributors & Auditors |

@@ -293,3 +293,127 @@ test('/TG/ Telegram Mini App uses @ABsUP design with live TV, streak, auth, zero
   assert.ok(tgJs.includes('/session/heartbeat'), 'TG/app.js must sync real Watch Streak heartbeats');
 });
 
+test('/live/*.svg endpoints serve dynamic no-cache SVG cards from live Status JSON + Firestore + ipxtv data', async () => {
+  const sampleStatus = {
+    generatedAt: '2026-12-23T21:00:00.000Z',
+    overallStatus: 'operational',
+    uptimePercent: 99.12,
+    endpoints: [
+      { id: 'gh_home', name: 'GitHub Pages Home (/)', status: 'up', httpCode: 200, latencyMs: 125 },
+      { id: 'fb_home', name: 'Firebase Hosting', status: 'up', httpCode: 200, latencyMs: 68 }
+    ],
+    github: {
+      latestTag: 'v1.1.06.5',
+      totalReleaseDownloads: 95,
+      perPlatformDownloads: { android: 32, windows: 24, macos: 5, linux: 20, ios: 2, web: 12 }
+    },
+    analytics: {
+      traffic: { pageViews: 610, uniqueSessions: 350, engagedSessions: 195, streamPlays: 3900, downloads: 0, signIns: 40, totalEvents: 4600 }
+    },
+    history: [
+      { avgLatencyMs: 140 },
+      { avgLatencyMs: 112 },
+      { avgLatencyMs: 98 }
+    ]
+  };
+  const sampleStreams = {
+    generatedAt: '2026-12-23T21:05:00.000Z',
+    summary: { total: 420, live: 251, offline: 168, maintenance: 1 }
+  };
+
+  const mockAssets = {
+    fetch: async (req) => {
+      const p = new URL(req.url).pathname;
+      if (p === '/data/status.json') {
+        return new Response(JSON.stringify(sampleStatus), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (p === '/data/stream-status.json') {
+        return new Response(JSON.stringify(sampleStreams), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response('Not Found', { status: 404 });
+    }
+  };
+
+  const mockFetch = async (url) => {
+    const u = String(url);
+    if (u.includes('/traffic_metrics/live')) {
+      return new Response(JSON.stringify({
+        fields: {
+          pageViews: { integerValue: '742' },
+          streamPlays: { integerValue: '4125' },
+          totalEvents: { integerValue: '5010' },
+          updatedAt: { timestampValue: '2026-12-23T21:15:00.000Z' }
+        }
+      }), { status: 200 });
+    }
+    if (u.includes('/public_metrics/live')) {
+      return new Response(JSON.stringify({
+        fields: {
+          totalUsers: { integerValue: '184' },
+          guestUsers: { integerValue: '129' },
+          signedInUsers: { integerValue: '55' },
+          totalDownloads: { integerValue: '14' },
+          androidDownloads: { integerValue: '8' }
+        }
+      }), { status: 200 });
+    }
+    if (u.includes('/health')) {
+      return new Response(JSON.stringify({ ok: true, colo: 'SIN' }), { status: 200 });
+    }
+    return new Response('', { status: 404 });
+  };
+
+  const env = { ASSETS: mockAssets };
+  const opts = { fetchFn: mockFetch };
+
+  const dashRes = await handleHomepageRequest(new Request('https://axtv.xup.workers.dev/live/status-dashboard.svg'), env, opts);
+  assert.equal(dashRes.status, 200);
+  assert.equal(dashRes.headers.get('content-type'), 'image/svg+xml; charset=utf-8');
+  assert.ok(String(dashRes.headers.get('cache-control')).includes('no-store'));
+  const dashSvg = await dashRes.text();
+  assert.ok(dashSvg.includes('<svg'));
+  assert.ok(dashSvg.includes('99.12%'));
+  assert.ok(dashSvg.includes('251'));
+  assert.ok(dashSvg.includes('4,125'), 'Must reflect fresher Firestore streamPlays count');
+  assert.ok(dashSvg.includes('742'), 'Must reflect fresher Firestore pageViews count');
+  assert.ok(dashSvg.includes('SIN'), 'Must reflect live edge POP from ipxtv/health');
+
+  const streamRes = await handleHomepageRequest(new Request('https://axtv.xup.workers.dev/live/stream-health.svg'), env, opts);
+  assert.equal(streamRes.status, 200);
+  const streamSvg = await streamRes.text();
+  assert.ok(streamSvg.includes('251'));
+  assert.ok(streamSvg.includes('168'));
+
+  const platRes = await handleHomepageRequest(new Request('https://axtv.xup.workers.dev/live/platform-downloads.svg'), env, opts);
+  assert.equal(platRes.status, 200);
+  const platSvg = await platRes.text();
+  assert.ok(platSvg.includes('109'), 'Must combine 95 GitHub + 14 portal downloads');
+  assert.ok(platSvg.includes('40'), 'Must combine 32 GitHub + 8 portal Android downloads');
+
+  const epRes = await handleHomepageRequest(new Request('https://axtv.xup.workers.dev/live/endpoints.svg'), env, opts);
+  assert.equal(epRes.status, 200);
+  const epSvg = await epRes.text();
+  assert.ok(epSvg.includes('GitHub Pages Home'));
+  assert.ok(epSvg.includes('IPXTV Streak'));
+
+  const badgeRes = await handleHomepageRequest(new Request('https://axtv.xup.workers.dev/live/badge.svg?metric=streams'), env, opts);
+  assert.equal(badgeRes.status, 200);
+  const badgeSvg = await badgeRes.text();
+  assert.ok(badgeSvg.includes('live channels'));
+  assert.ok(badgeSvg.includes('251 / 420'));
+});
+
+test('/live/*.svg degrades gracefully when ASSETS and remote telemetry fail', async () => {
+  const res = await handleHomepageRequest(
+    new Request('https://axtv.xup.workers.dev/live/status-dashboard.svg'),
+    {},
+    { fetchFn: async () => { throw new Error('network down'); } }
+  );
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'image/svg+xml; charset=utf-8');
+  const svg = await res.text();
+  assert.ok(svg.includes('<svg'));
+  assert.ok(svg.includes('ADMxTV LIVE SYSTEM STATUS'));
+});
+
+

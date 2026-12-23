@@ -1,3 +1,5 @@
+import { handleLiveSvgRoute } from './liveSvg.js';
+
 const DEFAULT_ADMIN_URL = 'https://ipstv.xup.workers.dev';
 const DEFAULT_API_URL = 'https://ipxtv.xup.workers.dev';
 const DEFAULT_PROJECT_ID = 'gen-lang-client-0569752142';
@@ -45,12 +47,17 @@ function applyPublicHeaders(headers, pathname) {
   }
 }
 
-export async function handleHomepageRequest(request, env = {}) {
+export async function handleHomepageRequest(request, env = {}, options = {}) {
   const url = new URL(request.url);
   const path = url.pathname || '/';
   const lower = path.toLowerCase();
   const adminUrl = String(env.ADMIN_PORTAL_URL || DEFAULT_ADMIN_URL).replace(/\/+$/, '');
   const reqOrigin = request.headers.get('origin') || '';
+
+  if (lower.startsWith('/live/')) {
+    const svgRes = await handleLiveSvgRoute(path, request, env, options);
+    if (svgRes) return svgRes;
+  }
 
   // /Status/Log/ has been fully migrated into IPSTV CORE (ipstv.xup.workers.dev)
   if (lower === '/status/log' || lower.startsWith('/status/log/')) {
