@@ -247,7 +247,7 @@ test('/ADsWEB keeps only HilltopAds ad codes, removes other networks, and mainta
   new Function(scriptBody);
 });
 
-test('/TG/ Telegram Mini App includes modern controls, bilingual UI, Watch Streak sync, and Android web asset parity', async () => {
+test('/TG/ Telegram Mini App uses @ABsUP design with live TV, streak, auth, zero demo text, and Android web asset parity', async () => {
   const fs = await import('node:fs');
   const path = await import('node:path');
 
@@ -262,23 +262,31 @@ test('/TG/ Telegram Mini App includes modern controls, bilingual UI, Watch Strea
   new Function(tgJs);
 
   for (const id of [
-    'panel-tv',
-    'panel-apps',
-    'panel-streak',
-    'btn-lang-toggle',
-    'btn-prev-channel',
-    'btn-next-channel',
-    'btn-fav-current',
-    'btn-pip',
-    'btn-mute',
-    'btn-fullscreen',
-    'btn-verify-checkin',
-    'tg-milestones-list',
-    'btn-tg-login',
+    'home',
+    'live',
+    'saved',
+    'rewards',
+    'profile',
+    'video-player',
+    'btnPrevCh',
+    'btnNextCh',
+    'btnFavCurrent',
+    'btnPip',
+    'btnMute',
+    'btnFullscreen',
+    'btnVerifyCheckIn',
+    'milestonesContainer',
+    'btnTgSignIn',
+    'appsHub',
+    'statusHub',
   ]) {
     assert.ok(tgHtml.includes(`id="${id}"`), `TG/index.html missing #${id}`);
   }
 
+  assert.ok(tgHtml.includes('@ABsUP'), 'TG/index.html must include @ABsUP design credit');
+  assert.ok(tgHtml.includes('t.me/ABsUPs'), 'TG/index.html must link to @ABsUPs on Telegram');
+  assert.equal(/\bdemo\b/i.test(tgHtml), false, 'TG/index.html must not contain demo labels');
+  assert.equal(/\bdemo\b/i.test(tgJs), false, 'TG/app.js must not contain demo labels or data');
   assert.ok(tgJs.includes('CloudStorage'), 'TG/app.js must support Telegram CloudStorage');
   assert.ok(tgJs.includes('BackButton'), 'TG/app.js must support Telegram BackButton');
   assert.ok(tgJs.includes('/auth/telegram'), 'TG/app.js must authenticate via /auth/telegram');

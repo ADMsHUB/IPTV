@@ -5,9 +5,7 @@
   const FIRESTORE_DB_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';
   const GH_LATEST_API = 'https://api.github.com/repos/ADMsHUB/IPTV/releases/latest';
   const COMMUNITY_URL = 'https://t.me/s/ABWEBS';
-  const MINI_APP_SHARE_URL = 'https://t.me/share/url?url=' +
-    encodeURIComponent('https://axtv.xup.workers.dev/TG/') +
-    '&text=' + encodeURIComponent('ADMxTV Telegram Mini App — Watch Live TV, Sports & Movies inside Telegram!');
+  const CREATOR_URL = 'https://t.me/ABsUPs';
 
   const PLAYLISTS = {
     main: {
@@ -25,11 +23,6 @@
       bn: 'মুভি ও টিভি',
       url: 'https://raw.githubusercontent.com/abusaeeidx/IPTV-Scraper-Zilla/main/combined-playlist.m3u',
     },
-    favorites: {
-      en: 'Favorites',
-      bn: 'পছন্দের তালিকা',
-      url: null,
-    },
   };
 
   const DEFAULT_MILESTONES = [
@@ -40,144 +33,112 @@
     { day: 30, bonusMinutes: 1440, label: '24 Hours Ad-Free', enabled: true },
   ];
 
+  const CARD_PALETTES = ['#176c9b', '#3435a0', '#147d57', '#bb202b', '#5c267c', '#185b8a'];
+
   const I18N = {
     en: {
-      mini_sub: 'Live TV Mini App',
-      full_web: 'Full Web',
-      ready_badge: 'READY',
-      live_badge: 'LIVE STREAM',
-      buffering_badge: 'BUFFERING',
-      offline_badge: 'UNAVAILABLE',
-      overlay_prompt: 'Select a channel below to start streaming',
+      subtitle: 'Telegram Mini App · Live',
+      checking_server: 'Checking…',
+      today_active: 'Active',
+      hero_pill: 'LIVE TV · HLS PLAYER',
+      hero_title_1: 'Live TV.',
+      hero_title_2: 'Anywhere. Anytime.',
+      hero_desc: 'Watch live channels, sports, movies and entertainment right inside Telegram.',
+      tag_fast: 'Fast HLS Player',
+      tag_hd: 'Adaptive Quality',
+      open_live_tv: 'Open Live TV',
+      full_web: 'Full Web ↗',
+      tile_favs: 'Favorites',
+      tile_streak: 'Watch Streak',
+      tile_apps: 'Apps & Builds',
+      tile_status: 'Server Status',
+      popular_channels: 'Popular Live Channels',
+      view_all: 'View All →',
+      home_streak_title: 'Daily Watch Streak',
+      open_streak: 'Open Streak',
+      live_tv_heading: 'Live TV',
+      select_to_watch: 'Tap any live channel below to start streaming',
       no_channel: 'No channel selected',
-      choose_channel: 'Choose a playlist & channel below',
+      choose_channel: 'Choose a playlist or search below',
       pl_all: 'All Channels',
       pl_sports: 'Live Sports',
       pl_movies: 'Movies & TV',
-      pl_favorites: 'Favorites',
-      search_placeholder: 'Search channels or categories...',
       load_more: 'Show More Channels',
-      recommended_device: 'Recommended for your device',
-      spotlight_loading: 'Checking latest release packages for your platform.',
-      open_apps_hub: 'Open Apps Hub',
-      launch_web: 'Launch /WEB',
-      apps_title: 'ADMxTV Apps',
-      apps_sub: 'Download official builds across Android, TV, Desktop & iOS.',
-      app_android: 'Android & Android TV',
-      app_android_desc: 'APK / XAPK installer with TV D-Pad & Watch Streak sync.',
-      app_desktop: 'Windows / macOS / Linux',
-      app_desktop_desc: 'Native desktop builds for big-screen viewing.',
-      app_ios: 'iOS & iPadOS',
-      app_ios_desc: 'Safari PWA / IPA mobile player with seamless sync.',
-      app_web: 'Full Web Player',
-      app_web_desc: 'Favorites, custom M3U playlists, Live Translate & Google Sign-In.',
-      bot_commands_title: 'Telegram Bot Quick Hub',
-      bot_commands_sub: 'Bot commands & official Telegram community links.',
-      cmd_watch: 'Live TV',
-      cmd_apps: 'Downloads',
-      cmd_streak: 'Rewards',
-      cmd_status: 'Ping',
-      cmd_lang: 'BN / EN',
-      cmd_id: 'Chat ID',
-      join_community: 'Telegram Community',
-      share_miniapp: 'Share Mini App',
-      auth_sub: 'Auto-signs in inside Telegram • Or use Email / Google.',
-      signin_tg: 'Sign In with Telegram',
-      reverify_tg: 'Re-verify Telegram Session',
-      signin_email: 'Sign In with Email / Google',
-      streak_title: 'Daily Watch Streak',
-      streak_sub: '5-Min UTC active watch unlocks stacked Ad-Free time.',
-      days_lbl: 'DAYS',
-      session_today: "Today's 5-Min Active Session",
-      session_verified: 'Verified Today (UTC)',
+      saved_channels: 'Saved Channels',
+      recently_watched: 'Recently Watched',
+      clear_history: 'Clear',
+      rewards_title: 'Daily Watch Streak',
+      day_streak: 'Day Streak',
       longest: 'Longest',
+      ad_free: 'Ad-Free',
+      milestones_heading: 'Milestone Rewards',
+      streak_lbl: 'Streak',
       active_days: 'Active Days',
-      ad_free_pass: 'Ad-Free Pass',
-      verify_checkin: 'Verify Check-In',
-      watch_to_verify: 'Watch 5:00 to Verify',
-      checked_in_today: 'Checked In Today',
-      milestones_title: 'Watch Streak Milestones',
-      milestones_sub: 'Claim bonus Ad-Free passes or enable Auto-Grant.',
-      server_status_title: 'Live Server Status',
-      server_status_sub: 'Real-time health checks across ADMxTV infrastructure.',
-      refresh_status: 'Refresh Live Status',
-      open_portal: 'Open Main Portal',
-      nav_tv: 'Live TV',
-      nav_apps: 'Apps',
-      nav_status: 'Status',
-      all_groups: 'All Groups',
-      resume_prefix: 'Resume:',
-      play_btn: 'WATCH',
-      playing_btn: 'LIVE',
+      signin_email: 'Sign In with Email / Google',
+      apps_downloads: 'Apps & Downloads',
+      recommended_device: 'Recommended for your device',
+      live_server_status: 'Live Server Status',
+      refresh: 'Refresh',
+      community_about: 'Community & Credits',
+      nav_home: 'Home',
+      nav_live: 'Live TV',
+      nav_saved: 'Saved',
+      nav_rewards: 'Rewards',
+      nav_profile: 'Profile',
+      watch_btn: '▶ Watch',
+      playing_btn: '● Playing',
     },
     bn: {
-      mini_sub: 'লাইভ টিভি মিনি অ্যাপ',
-      full_web: 'ফুল ওয়েব',
-      ready_badge: 'প্রস্তুত',
-      live_badge: 'লাইভ স্ট্রিম',
-      buffering_badge: 'লোড হচ্ছে',
-      offline_badge: 'স্ট্রিম নেই',
-      overlay_prompt: 'দেখা শুরু করতে নিচে থেকে একটি চ্যানেল বেছে নিন',
+      subtitle: 'টেলিগ্রাম মিনি অ্যাপ · লাইভ',
+      checking_server: 'চেক হচ্ছে…',
+      today_active: 'অ্যাক্টিভ',
+      hero_pill: 'লাইভ টিভি · HLS প্লেয়ার',
+      hero_title_1: 'লাইভ টিভি।',
+      hero_title_2: 'যেকোনো সময়, যেকোনো জায়গায়।',
+      hero_desc: 'টেলিগ্রামের ভেতরেই সরাসরি লাইভ টিভি, খেলা, মুভি ও বিনোদন উপভোগ করুন।',
+      tag_fast: 'ফাস্ট HLS প্লেয়ার',
+      tag_hd: 'HD রেডি',
+      open_live_tv: 'লাইভ টিভি দেখুন',
+      full_web: 'ফুল ওয়েব ↗',
+      tile_favs: 'পছন্দ',
+      tile_streak: 'ওয়াচ স্ট্রিক',
+      tile_apps: 'অ্যাপস ও ডাউনলোড',
+      tile_status: 'সার্ভার স্ট্যাটাস',
+      popular_channels: 'জনপ্রিয় লাইভ চ্যানেল',
+      view_all: 'সব দেখুন →',
+      home_streak_title: 'ডেইলি ওয়াচ স্ট্রিক',
+      open_streak: 'স্ট্রিক দেখুন',
+      live_tv_heading: 'লাইভ টিভি',
+      select_to_watch: 'দেখা শুরু করতে নিচে যেকোনো লাইভ চ্যানেলে ট্যাপ করুন',
       no_channel: 'কোনো চ্যানেল চালু নেই',
-      choose_channel: 'নিচের প্লেলিস্ট থেকে চ্যানেল নির্বাচন করুন',
+      choose_channel: 'প্লেলিস্ট বা সার্চ থেকে চ্যানেল বেছে নিন',
       pl_all: 'সব চ্যানেল',
       pl_sports: 'লাইভ স্পোর্টস',
       pl_movies: 'মুভি ও টিভি',
-      pl_favorites: 'পছন্দ',
-      search_placeholder: 'চ্যানেল বা ক্যাটাগরি খুঁজুন...',
       load_more: 'আরও চ্যানেল দেখুন',
-      recommended_device: 'আপনার ডিভাইসের জন্য সেরা',
-      spotlight_loading: 'আপনার ডিভাইসের জন্য সর্বশেষ রিলিজ খোঁজা হচ্ছে।',
-      open_apps_hub: 'অ্যাপস হাব খুলুন',
-      launch_web: 'ওয়েব প্লেয়ার',
-      apps_title: 'ADMxTV অ্যাপস',
-      apps_sub: 'Android, TV, Desktop এবং iOS-এর অফিশিয়াল অ্যাপ ডাউনলোড করুন।',
-      app_android: 'Android ও Android TV',
-      app_android_desc: 'টিভি রিমোট সাপোর্ট ও Watch Streak সিঙ্কসহ APK / XAPK।',
-      app_desktop: 'Windows / macOS / Linux',
-      app_desktop_desc: 'বড় স্ক্রিনে দেখার জন্য নেটিভ ডেস্কটপ বিল্ড।',
-      app_ios: 'iOS ও iPadOS',
-      app_ios_desc: 'সাফারি PWA ও আইফোন/আইপ্যাড প্লেয়ার সেটআপ।',
-      app_web: 'ফুল ওয়েব প্লেয়ার',
-      app_web_desc: 'ফেভারিট, কাস্টম M3U, লাইভ ট্রান্সলেট ও গুগল লগইন।',
-      bot_commands_title: 'টেলিগ্রাম বট কুইক হাব',
-      bot_commands_sub: 'বট কমান্ড এবং অফিশিয়াল টেলিগ্রাম কমিউনিটি লিংক।',
-      cmd_watch: 'লাইভ টিভি',
-      cmd_apps: 'ডাউনলোড',
-      cmd_streak: 'রিওয়ার্ড',
-      cmd_status: 'সার্ভার',
-      cmd_lang: 'বাংলা / EN',
-      cmd_id: 'চ্যাট আইডি',
-      join_community: 'টেলিগ্রাম কমিউনিটি',
-      share_miniapp: 'শেয়ার করুন',
-      auth_sub: 'টেলিগ্রামে অটো-লগইন • অথবা ইমেইল / গুগল ব্যবহার করুন।',
-      signin_tg: 'টেলিগ্রাম দিয়ে লগইন করুন',
-      reverify_tg: 'টেলিগ্রাম সেশন রিসিন্ক করুন',
-      signin_email: 'ইমেইল / গুগল দিয়ে লগইন',
-      streak_title: 'ডেইলি ওয়াচ স্ট্রিক',
-      streak_sub: 'প্রতিদিন ৫ মিনিট দেখলে Ad-Free সময় আনলক হবে (UTC)।',
-      days_lbl: 'দিন',
-      session_today: 'আজকের ৫ মিনিটের সেশন',
-      session_verified: 'আজকের চেক-ইন সম্পন্ন (UTC)',
+      saved_channels: 'পছন্দের চ্যানেল',
+      recently_watched: 'সম্প্রতি দেখা',
+      clear_history: 'মুছুন',
+      rewards_title: 'ডেইলি ওয়াচ স্ট্রিক',
+      day_streak: 'দিনের স্ট্রিক',
       longest: 'সর্বোচ্চ',
+      ad_free: 'Ad-Free পাস',
+      milestones_heading: 'মাইলস্টোন রিওয়ার্ড',
+      streak_lbl: 'স্ট্রিক',
       active_days: 'মোট দিন',
-      ad_free_pass: 'Ad-Free পাস',
-      verify_checkin: 'চেক-ইন যাচাই করুন',
-      watch_to_verify: 'যাচাইয়ের জন্য ৫:০০ দেখুন',
-      checked_in_today: 'আজকের ভেরিফাই সম্পন্ন',
-      milestones_title: 'স্ট্রিক মাইলস্টোন রিওয়ার্ড',
-      milestones_sub: 'বোনাস Ad-Free সময় ক্লেইম করুন অথবা Auto-Grant চালু করুন।',
-      server_status_title: 'লাইভ সার্ভার স্ট্যাটাস',
-      server_status_sub: 'ADMxTV সার্ভারের রিয়েল-টাইম হেলথ চেক।',
-      refresh_status: 'স্ট্যাটাস রিফ্রেশ',
-      open_portal: 'মেইন পোর্টাল',
-      nav_tv: 'লাইভ টিভি',
-      nav_apps: 'অ্যাপস',
-      nav_status: 'স্ট্যাটাস',
-      all_groups: 'সব গ্রুপ',
-      resume_prefix: 'চালু করুন:',
-      play_btn: 'দেখুন',
-      playing_btn: 'চলছে',
+      signin_email: 'ইমেইল / গুগল দিয়ে লগইন',
+      apps_downloads: 'অ্যাপস ও ডাউনলোড',
+      recommended_device: 'আপনার ডিভাইসের জন্য সেরা',
+      live_server_status: 'লাইভ সার্ভার স্ট্যাটাস',
+      refresh: 'রিফ্রেশ',
+      community_about: 'কমিউনিটি ও ডিজাইন',
+      nav_home: 'হোম',
+      nav_live: 'লাইভ টিভি',
+      nav_saved: 'সেভড',
+      nav_rewards: 'রিওয়ার্ড',
+      nav_profile: 'প্রোফাইল',
+      watch_btn: '▶ দেখুন',
+      playing_btn: '● চলছে',
     },
   };
 
@@ -189,27 +150,25 @@
     guestTimer: 'admxtv_streak_guest_timer_v1',
   };
 
-  const PAGE_SIZE = 80;
+  const PAGE_SIZE = 75;
   let renderLimit = PAGE_SIZE;
-  let activeTab = 'tv';
+  let activePage = 'home';
   let activePlaylist = 'main';
-  let activeGroup = 'ALL';
+  let activeCategory = 'ALL';
   let allChannels = [];
   let filteredChannels = [];
   let currentChannel = null;
-  let favorites = []; // [{name, group, logo, url}]
-  let recentChannels = []; // [{name, group, logo, url}]
+  let favorites = [];
+  let recentHistory = [];
   let lang = 'en';
   let hlsInstance = null;
-  let ghLatestLoaded = false;
+  let ghLoaded = false;
 
-  // Streak & Firebase state
-  let fbApp = null;
+  // Firebase + Streak state
+  let fbInitPromise = null;
   let fbAuth = null;
   let fbDb = null;
   let fsMod = null;
-  let authMod = null;
-  let fbInitPromise = null;
   let currentFbUser = null;
   let streakConfig = { minSessionSeconds: 300, weeklyFreezeLimit: 1, defaultClaimMode: 'manual', milestones: DEFAULT_MILESTONES };
   let streakDoc = null;
@@ -237,6 +196,18 @@
         }
       }
     } catch (_) {}
+  }
+
+  function notify(msg) {
+    const el = document.getElementById('toast');
+    if (!el || !msg) return;
+    el.textContent = msg;
+    el.style.display = 'block';
+    haptic('light');
+    clearTimeout(window.__admxtvToastTimer);
+    window.__admxtvToastTimer = setTimeout(() => {
+      el.style.display = 'none';
+    }, 2400);
   }
 
   function safeUrl(raw) {
@@ -301,17 +272,15 @@
       tg.ready();
       tg.expand();
       if (typeof tg.disableVerticalSwipes === 'function') tg.disableVerticalSwipes();
-      if (typeof tg.setHeaderColor === 'function') tg.setHeaderColor('#070b18');
-      if (typeof tg.setBackgroundColor === 'function') tg.setBackgroundColor('#070b18');
+      if (typeof tg.setHeaderColor === 'function') tg.setHeaderColor('#070d25');
+      if (typeof tg.setBackgroundColor === 'function') tg.setBackgroundColor('#070d25');
     } catch (_) {}
   }
 
   function syncBackButton() {
     if (!tg || !tg.BackButton) return;
     try {
-      const searchEl = document.getElementById('channel-search');
-      const hasSearch = Boolean(searchEl && searchEl.value.trim());
-      if (activeTab !== 'tv' || hasSearch) {
+      if (activePage !== 'home') {
         tg.BackButton.show();
       } else {
         tg.BackButton.hide();
@@ -319,75 +288,100 @@
     } catch (_) {}
   }
 
+  function go(pageId, scrollTargetId = '') {
+    const valid = ['home', 'live', 'saved', 'rewards', 'profile'].includes(pageId) ? pageId : 'home';
+    activePage = valid;
+    document.querySelectorAll('.page').forEach((p) => {
+      p.classList.toggle('active', p.dataset.page === valid);
+    });
+    document.querySelectorAll('.nav').forEach((n) => {
+      n.classList.toggle('active', n.dataset.page === valid);
+    });
+    syncBackButton();
+    if (valid === 'saved') renderSaved();
+    if (valid === 'live') renderChannels();
+    if (valid === 'profile') {
+      initDeviceSpotlight();
+      pingServers();
+    }
+    if (scrollTargetId) {
+      setTimeout(() => {
+        const el = document.getElementById(scrollTargetId);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
   function applyTranslations() {
     document.documentElement.lang = lang === 'bn' ? 'bn' : 'en';
     const langLbl = document.getElementById('lang-label');
     if (langLbl) langLbl.textContent = lang === 'bn' ? 'বাং' : 'EN';
     document.querySelectorAll('[data-i18n]').forEach((el) => {
-      const key = el.getAttribute('data-i18n');
-      if (key) el.textContent = t(key);
+      const k = el.getAttribute('data-i18n');
+      if (k) el.textContent = t(k);
     });
-    const searchEl = document.getElementById('channel-search');
-    if (searchEl) searchEl.placeholder = t('search_placeholder');
-    const tgBtn = document.getElementById('btn-tg-login');
-    if (tgBtn && !tgBtn.dataset.verified) tgBtn.textContent = t('signin_tg');
-    if (tgBtn && tgBtn.dataset.verified === '1') tgBtn.textContent = t('reverify_tg');
-    updateResumePill();
+    const searchEl = document.getElementById('search');
+    if (searchEl) searchEl.placeholder = lang === 'bn' ? 'চ্যানেল বা ক্যাটাগরি খুঁজুন...' : 'Search channels or categories...';
+    renderPopular();
+    renderChannels();
+    renderSaved();
     renderStreakUi();
+    updateResumeButton();
   }
 
-  function updateUserAvatarDisplay({ name, photoUrl, online }) {
-    const img = document.getElementById('header-avatar-img');
-    const fb = document.getElementById('header-avatar-fallback');
-    const dot = document.getElementById('header-presence-dot');
-    const accAva = document.getElementById('account-avatar');
-    const letter = String(name || 'A').trim().charAt(0).toUpperCase() || 'A';
-
-    if (dot) dot.classList.toggle('online', Boolean(online));
-
+  function updateAvatarSlot(el, name, photoUrl) {
+    if (!el) return;
+    el.textContent = '';
     const safePhoto = safeUrl(photoUrl);
-    if (img && fb) {
-      if (safePhoto) {
-        img.src = safePhoto;
-        img.hidden = false;
-        fb.hidden = true;
-        img.onerror = () => {
-          img.hidden = true;
-          fb.hidden = false;
-          fb.textContent = letter;
-        };
-      } else if (!name) {
-        img.hidden = false;
-        fb.hidden = true;
-      } else {
-        img.hidden = true;
-        fb.hidden = false;
-        fb.textContent = letter;
-      }
-    }
-    if (accAva) {
-      accAva.textContent = '';
-      if (safePhoto) {
-        const avImg = document.createElement('img');
-        avImg.src = safePhoto;
-        avImg.alt = String(name || 'User');
-        avImg.onerror = () => {
-          accAva.textContent = letter;
-        };
-        accAva.appendChild(avImg);
-      } else {
-        accAva.textContent = letter;
-      }
+    const letter = String(name || 'G').trim().charAt(0).toUpperCase() || 'G';
+    if (safePhoto) {
+      const img = document.createElement('img');
+      img.src = safePhoto;
+      img.alt = String(name || 'User');
+      img.onerror = () => { el.textContent = letter; };
+      el.appendChild(img);
+    } else {
+      el.textContent = letter;
     }
   }
 
   function initTelegramUserPreview() {
     if (!tg || !tg.initDataUnsafe || !tg.initDataUnsafe.user) return;
     const u = tg.initDataUnsafe.user;
-    const fullName = [u.first_name, u.last_name].filter(Boolean).join(' ').trim();
-    const g = document.getElementById('user-greeting');
-    if (g && fullName) g.textContent = `${fullName.slice(0, 26)}${u.username ? ` • @${u.username}` : ''}`;
-    updateUserAvatarDisplay({ name: fullName || u.username, photoUrl: u.photo_url, online: false });
+    const fullName = [u.first_name, u.last_name].filter(Boolean).join(' ').trim() || 'Telegram User';
+    const greet = document.getElementById('user-greeting');
+    const pName = document.getElementById('profileName');
+    const pSub = document.getElementById('profileSub');
+    if (greet) greet.textContent = `Hello, ${(u.first_name || fullName).slice(0, 26)}!`;
+    if (pName) pName.textContent = fullName;
+    if (pSub) pSub.textContent = u.username ? `@${u.username} · Telegram Account` : 'Telegram Account';
+    updateAvatarSlot(document.getElementById('topUserAvatar'), fullName, u.photo_url);
+    updateAvatarSlot(document.getElementById('profileAvatar'), fullName, u.photo_url);
+  }
+
+  function showVerifiedUser(user, badgeLabel = 'VERIFIED') {
+    if (!user) return;
+    const display = user.firstName || (user.username ? `@${user.username}` : user.uid || 'Member');
+    const greet = document.getElementById('user-greeting');
+    const pName = document.getElementById('profileName');
+    const pSub = document.getElementById('profileSub');
+    const badge = document.getElementById('accountBadge');
+    const tgBtn = document.getElementById('btnTgSignIn');
+
+    if (greet) greet.textContent = `Hello, ${String(display).slice(0, 26)}!`;
+    if (pName) pName.textContent = display;
+    if (pSub) pSub.textContent = user.username ? `@${user.username} · ID ${String(user.uid || '').slice(0, 14)}` : `Signed in · ${String(user.uid || '').slice(0, 18)}`;
+    if (badge) {
+      badge.textContent = badgeLabel;
+      badge.className = 'badge';
+    }
+    if (tgBtn) {
+      tgBtn.textContent = 'Re-verify Telegram Session';
+    }
+    updateAvatarSlot(document.getElementById('topUserAvatar'), display, user.photoUrl);
+    updateAvatarSlot(document.getElementById('profileAvatar'), display, user.photoUrl);
   }
 
   function parseM3u(text) {
@@ -422,25 +416,30 @@
     return out;
   }
 
-  function isFavoriteUrl(url) {
+  function isFav(url) {
     return favorites.some((f) => f && f.url === url);
   }
 
-  function updateFavoriteBadge() {
-    const badge = document.getElementById('fav-count-badge');
-    if (badge) badge.textContent = String(favorites.length);
-    const curBtn = document.getElementById('btn-fav-current');
-    if (curBtn) {
-      curBtn.classList.toggle('is-active', Boolean(currentChannel && isFavoriteUrl(currentChannel.url)));
-    }
+  function updateFavMetrics() {
+    const cnt = favorites.length;
+    const pfavs = document.getElementById('pfavs');
+    const favBadge = document.getElementById('favCountBadge');
+    const tileFavCount = document.getElementById('tileFavCount');
+    const curBtn = document.getElementById('btnFavCurrent');
+
+    if (pfavs) pfavs.textContent = String(cnt);
+    if (favBadge) favBadge.textContent = `${cnt} SAVED`;
+    if (tileFavCount) tileFavCount.textContent = `${cnt} saved channels`;
+    if (curBtn) curBtn.classList.toggle('is-active', Boolean(currentChannel && isFav(currentChannel.url)));
   }
 
-  function toggleFavorite(ch) {
+  function toggleFav(ch) {
     if (!ch || !ch.url) return;
     haptic('light');
     const idx = favorites.findIndex((f) => f.url === ch.url);
     if (idx >= 0) {
       favorites.splice(idx, 1);
+      notify(lang === 'bn' ? 'পছন্দ থেকে সরানো হয়েছে' : 'Removed from Saved');
     } else {
       favorites.unshift({
         name: ch.name,
@@ -449,82 +448,39 @@
         url: ch.url,
       });
       favorites = favorites.slice(0, 60);
+      notify(lang === 'bn' ? 'পছন্দের তালিকায় যুক্ত হয়েছে' : 'Added to Saved Channels');
     }
     storageSet(STORAGE_KEYS.favs, JSON.stringify(favorites));
-    updateFavoriteBadge();
-    if (activePlaylist === 'favorites') {
-      allChannels = [...favorites];
-      renderGroupBar();
-    }
+    updateFavMetrics();
+    renderPopular();
     renderChannels();
+    renderSaved();
   }
 
-  function pushRecentChannel(ch) {
+  function pushRecent(ch) {
     if (!ch || !ch.url) return;
-    recentChannels = recentChannels.filter((r) => r.url !== ch.url);
-    recentChannels.unshift({
+    recentHistory = recentHistory.filter((r) => r.url !== ch.url);
+    recentHistory.unshift({
       name: ch.name,
       group: ch.group || 'Live TV',
       logo: ch.logo || '',
       url: ch.url,
     });
-    recentChannels = recentChannels.slice(0, 12);
-    storageSet(STORAGE_KEYS.recent, JSON.stringify(recentChannels));
-    updateResumePill();
+    recentHistory = recentHistory.slice(0, 12);
+    storageSet(STORAGE_KEYS.recent, JSON.stringify(recentHistory));
+    updateResumeButton();
+    renderSaved();
   }
 
-  function updateResumePill() {
-    const btn = document.getElementById('btn-resume-last');
-    const lbl = document.getElementById('resume-last-label');
-    if (!btn || !lbl) return;
-    if (recentChannels.length > 0 && !currentChannel) {
-      lbl.textContent = `${t('resume_prefix')} ${recentChannels[0].name.slice(0, 24)}`;
+  function updateResumeButton() {
+    const btn = document.getElementById('btnResumeRecent');
+    if (!btn) return;
+    if (recentHistory.length > 0 && !currentChannel) {
+      btn.textContent = `▶ ${recentHistory[0].name.slice(0, 26)}`;
       btn.hidden = false;
     } else {
       btn.hidden = true;
     }
-  }
-
-  function setStreamState(state, detail) {
-    const pill = document.getElementById('stream-state-pill');
-    const text = document.getElementById('stream-state-text');
-    const qual = document.getElementById('stream-quality-pill');
-    if (!pill || !text) return;
-    pill.classList.remove('live', 'buffering');
-    if (state === 'live') {
-      pill.classList.add('live');
-      text.textContent = t('live_badge');
-    } else if (state === 'buffering') {
-      pill.classList.add('buffering');
-      text.textContent = t('buffering_badge');
-    } else if (state === 'error') {
-      text.textContent = t('offline_badge');
-    } else {
-      text.textContent = t('ready_badge');
-    }
-    if (qual) {
-      if (detail) {
-        qual.textContent = detail;
-        qual.hidden = false;
-      } else {
-        qual.hidden = true;
-      }
-    }
-  }
-
-  function createFallbackSvg() {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('aria-hidden', 'true');
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('fill', 'none');
-    path.setAttribute('stroke', 'currentColor');
-    path.setAttribute('stroke-width', '1.8');
-    path.setAttribute('stroke-linecap', 'round');
-    path.setAttribute('stroke-linejoin', 'round');
-    path.setAttribute('d', 'M4 7h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm5-4 3 3 3-3');
-    svg.appendChild(path);
-    return svg;
   }
 
   function createHeartSvg() {
@@ -534,7 +490,7 @@
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     path.setAttribute('fill', 'none');
     path.setAttribute('stroke', 'currentColor');
-    path.setAttribute('stroke-width', '1.9');
+    path.setAttribute('stroke-width', '2');
     path.setAttribute('stroke-linecap', 'round');
     path.setAttribute('stroke-linejoin', 'round');
     path.setAttribute('d', 'M12 20.5s-7.5-4.7-9.3-9A5.4 5.4 0 0 1 12 6.3a5.4 5.4 0 0 1 9.3 5.2c-1.8 4.3-9.3 9-9.3 9Z');
@@ -542,55 +498,114 @@
     return svg;
   }
 
-  function makeFallbackLogo() {
-    const div = document.createElement('div');
-    div.className = 'ch-logo';
-    div.appendChild(createFallbackSvg());
-    return div;
+  function colorForName(name) {
+    let sum = 0;
+    const s = String(name || 'CH');
+    for (let i = 0; i < s.length; i++) sum += s.charCodeAt(i);
+    return CARD_PALETTES[sum % CARD_PALETTES.length];
   }
 
-  function updateNowPlayingThumb(ch) {
-    const thumb = document.getElementById('np-thumb');
-    if (!thumb) return;
-    thumb.textContent = '';
-    if (ch && ch.logo) {
+  function makeLogoBox(ch) {
+    const box = document.createElement('div');
+    box.className = 'chlogo';
+    box.style.background = `linear-gradient(145deg, ${colorForName(ch.name)}, #090f28)`;
+
+    const initials = String(ch.name || 'TV')
+      .replace(/[^A-Za-z0-9\u0980-\u09FF ]/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w.charAt(0).toUpperCase())
+      .join('') || 'TV';
+
+    if (ch.logo) {
       const img = document.createElement('img');
       img.src = ch.logo;
       img.alt = ch.name;
+      img.loading = 'lazy';
       img.onerror = () => {
-        thumb.textContent = '';
-        thumb.appendChild(createFallbackSvg());
+        img.remove();
+        box.textContent = initials;
       };
-      thumb.appendChild(img);
+      box.appendChild(img);
     } else {
-      thumb.appendChild(createFallbackSvg());
+      box.textContent = initials;
     }
+    return box;
+  }
+
+  function createChannelCard(ch) {
+    const isPlaying = Boolean(currentChannel && currentChannel.url === ch.url);
+    const saved = isFav(ch.url);
+
+    const card = document.createElement('div');
+    card.className = 'channel' + (isPlaying ? ' playing' : '');
+    card.dataset.url = ch.url;
+
+    const favBtn = document.createElement('button');
+    favBtn.type = 'button';
+    favBtn.className = 'fav' + (saved ? ' saved' : '');
+    favBtn.setAttribute('aria-label', saved ? 'Remove from saved' : 'Save channel');
+    favBtn.appendChild(createHeartSvg());
+    favBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      toggleFav(ch);
+    });
+
+    const logoBox = makeLogoBox(ch);
+
+    const title = document.createElement('b');
+    title.textContent = ch.name;
+
+    const pill = document.createElement('span');
+    pill.className = 'status';
+    pill.textContent = `● ${ch.group}`;
+
+    const watchBtn = document.createElement('button');
+    watchBtn.type = 'button';
+    watchBtn.className = 'ch-watch-btn';
+    watchBtn.textContent = isPlaying ? t('playing_btn') : t('watch_btn');
+    watchBtn.addEventListener('click', () => playChannel(ch));
+
+    card.appendChild(favBtn);
+    card.appendChild(logoBox);
+    card.appendChild(title);
+    card.appendChild(pill);
+    card.appendChild(watchBtn);
+    return card;
   }
 
   function playChannel(ch) {
     if (!ch || !ch.url) return;
     haptic('light');
     currentChannel = ch;
-    pushRecentChannel(ch);
+    pushRecent(ch);
+    if (activePage !== 'live') go('live');
 
     const video = document.getElementById('video-player');
     const overlay = document.getElementById('player-overlay');
     const npName = document.getElementById('np-name');
     const npMeta = document.getElementById('np-meta');
+    const statePill = document.getElementById('streamStatePill');
+    const qualPill = document.getElementById('streamQualityPill');
 
     if (npName) npName.textContent = ch.name;
-    if (npMeta) npMeta.textContent = `${ch.group} • ${t('buffering_badge')}`;
+    if (npMeta) npMeta.textContent = `${ch.group} · Loading stream…`;
     if (overlay) overlay.classList.add('hidden');
-    updateNowPlayingThumb(ch);
-    updateFavoriteBadge();
-    setStreamState('buffering', /\.m3u8/i.test(ch.url) ? 'HLS' : 'STREAM');
+    if (statePill) {
+      statePill.textContent = 'BUFFERING';
+      statePill.className = 'stream-pill';
+    }
+    if (qualPill) qualPill.hidden = true;
+    updateFavMetrics();
+    updateResumeButton();
 
     if (hlsInstance) {
       try { hlsInstance.destroy(); } catch (_) {}
       hlsInstance = null;
     }
 
-    let mediaRecoveries = 0;
+    let recoverTries = 0;
     if (window.Hls && window.Hls.isSupported() && /\.m3u8(\?|$)/i.test(ch.url)) {
       hlsInstance = new window.Hls({ enableWorker: true, lowLatencyMode: true });
       hlsInstance.loadSource(ch.url);
@@ -598,45 +613,47 @@
       hlsInstance.on(window.Hls.Events.MANIFEST_PARSED, (_, data) => {
         const levels = (data && data.levels) || [];
         const maxH = levels.reduce((m, l) => Math.max(m, Number(l.height || 0)), 0);
-        setStreamState('live', maxH ? `${maxH}p` : 'HLS');
-        if (npMeta) npMeta.textContent = `${ch.group} • ${maxH ? `${maxH}p Live` : 'Live HLS'}`;
+        if (statePill) {
+          statePill.textContent = '● LIVE';
+          statePill.className = 'stream-pill live';
+        }
+        if (qualPill) {
+          qualPill.textContent = maxH ? `${maxH}p HLS` : 'HLS';
+          qualPill.hidden = false;
+        }
+        if (npMeta) npMeta.textContent = `${ch.group} · ${maxH ? `${maxH}p Live` : 'Live Stream'}`;
         video.play().catch(() => {});
-      });
-      hlsInstance.on(window.Hls.Events.LEVEL_SWITCHED, (_, data) => {
-        const lvl = hlsInstance && hlsInstance.levels && hlsInstance.levels[data.level];
-        if (lvl && lvl.height) setStreamState('live', `${lvl.height}p`);
       });
       hlsInstance.on(window.Hls.Events.ERROR, (_, data) => {
         if (!data || !data.fatal) return;
-        if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && mediaRecoveries < 2) {
-          mediaRecoveries += 1;
+        if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && recoverTries < 2) {
+          recoverTries += 1;
           hlsInstance.startLoad();
           return;
         }
-        if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 2) {
-          mediaRecoveries += 1;
+        if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR && recoverTries < 2) {
+          recoverTries += 1;
           hlsInstance.recoverMediaError();
           return;
         }
-        setStreamState('error', 'ERR');
+        if (statePill) {
+          statePill.textContent = 'UNAVAILABLE';
+          statePill.className = 'stream-pill';
+        }
         if (npMeta) npMeta.textContent = 'Stream unavailable — try Next or Full Web.';
       });
     } else if (video) {
       video.src = ch.url;
-      video.play().then(() => {
-        setStreamState('live', 'DIRECT');
-        if (npMeta) npMeta.textContent = `${ch.group} • Live`;
-      }).catch(() => {
-        setStreamState('live', 'DIRECT');
-      });
+      video.play().catch(() => {});
+      if (statePill) {
+        statePill.textContent = '● LIVE';
+        statePill.className = 'stream-pill live';
+      }
+      if (npMeta) npMeta.textContent = `${ch.group} · Direct Stream`;
     }
 
-    document.querySelectorAll('.channel-row').forEach((row) => {
-      const isCur = row.dataset.url === ch.url;
-      row.classList.toggle('active', isCur);
-      const badge = row.querySelector('.ch-play');
-      if (badge) badge.textContent = isCur ? t('playing_btn') : t('play_btn');
-    });
+    renderPopular();
+    renderChannels();
   }
 
   function zapChannel(delta) {
@@ -651,320 +668,319 @@
     playChannel(pool[nextIdx]);
   }
 
-  function renderGroupBar() {
-    const bar = document.getElementById('group-bar');
-    if (!bar) return;
+  function renderPopular() {
+    const pop = document.getElementById('popular');
+    if (!pop) return;
+    pop.textContent = '';
+    const slice = allChannels.slice(0, 10);
+    if (slice.length === 0) {
+      const msg = document.createElement('p');
+      msg.className = 'muted';
+      msg.style.gridColumn = '1 / -1';
+      msg.textContent = 'Loading live channels…';
+      pop.appendChild(msg);
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    for (const ch of slice) frag.appendChild(createChannelCard(ch));
+    pop.appendChild(frag);
+  }
+
+  function renderCategoryFilters() {
+    const wrap = document.getElementById('filters');
+    if (!wrap) return;
+    wrap.textContent = '';
     const counts = new Map();
     for (const c of allChannels) {
       const g = c.group || 'Live TV';
       counts.set(g, (counts.get(g) || 0) + 1);
     }
-    const sorted = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 12);
-    if (sorted.length <= 1) {
-      bar.hidden = true;
-      bar.textContent = '';
-      return;
-    }
-    bar.hidden = false;
-    bar.textContent = '';
+    const topGroups = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 14);
 
-    const allBtn = document.createElement('button');
-    allBtn.type = 'button';
-    allBtn.className = 'group-chip' + (activeGroup === 'ALL' ? ' active' : '');
-    allBtn.textContent = t('all_groups');
-    allBtn.addEventListener('click', () => {
-      haptic('light');
-      activeGroup = 'ALL';
-      renderLimit = PAGE_SIZE;
-      renderGroupBar();
-      renderChannels();
-    });
-    bar.appendChild(allBtn);
-
-    for (const [grp, cnt] of sorted) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'group-chip' + (activeGroup === grp ? ' active' : '');
-      btn.textContent = `${grp} (${cnt})`;
-      btn.addEventListener('click', () => {
+    const makeFilterBtn = (key, label) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'filter' + (activeCategory === key ? ' active' : '');
+      b.textContent = label;
+      b.addEventListener('click', () => {
         haptic('light');
-        activeGroup = grp;
+        activeCategory = key;
         renderLimit = PAGE_SIZE;
-        renderGroupBar();
+        renderCategoryFilters();
         renderChannels();
       });
-      bar.appendChild(btn);
-    }
-  }
+      return b;
+    };
 
-  function showChannelSkeletons() {
-    const list = document.getElementById('channel-list');
-    if (!list) return;
-    list.textContent = '';
-    for (let i = 0; i < 6; i++) {
-      const sk = document.createElement('div');
-      sk.className = 'skeleton-card';
-      list.appendChild(sk);
+    wrap.appendChild(makeFilterBtn('ALL', `All (${allChannels.length})`));
+    for (const [grp, cnt] of topGroups) {
+      wrap.appendChild(makeFilterBtn(grp, `${grp} (${cnt})`));
     }
   }
 
   function renderChannels() {
-    const list = document.getElementById('channel-list');
-    const status = document.getElementById('channel-status');
-    const loadMoreBtn = document.getElementById('btn-load-more');
-    const query = String((document.getElementById('channel-search') || {}).value || '').trim().toLowerCase();
-    const clearBtn = document.getElementById('btn-clear-search');
-    if (clearBtn) clearBtn.hidden = !query;
-    syncBackButton();
-    if (!list) return;
+    const list = document.getElementById('allchannels');
+    const pill = document.getElementById('liveCountPill');
+    const heroTag = document.getElementById('heroChannelCountTag');
+    const loadMoreBtn = document.getElementById('btnLoadMore');
+    const query = String((document.getElementById('search') || {}).value || '').trim().toLowerCase();
+
+    if (heroTag && allChannels.length > 0) {
+      heroTag.textContent = `● ${allChannels.length} Live Channels`;
+    }
 
     filteredChannels = allChannels.filter((c) => {
-      if (activeGroup !== 'ALL' && c.group !== activeGroup) return false;
+      if (activeCategory !== 'ALL' && c.group !== activeCategory) return false;
       if (!query) return true;
       return c.name.toLowerCase().includes(query) || c.group.toLowerCase().includes(query);
     });
 
+    if (pill) {
+      pill.textContent = `${filteredChannels.length} live`;
+    }
+    if (!list) return;
+
     const slice = filteredChannels.slice(0, renderLimit);
     list.textContent = '';
 
-    const plName = PLAYLISTS[activePlaylist] ? PLAYLISTS[activePlaylist][lang] : 'Channels';
-    if (status) {
-      if (filteredChannels.length === 0) {
-        status.textContent = activePlaylist === 'favorites'
-          ? (lang === 'bn' ? 'এখনো কোনো পছন্দের চ্যানেল যোগ করা হয়নি।' : 'No favorite channels saved yet.')
-          : (lang === 'bn' ? 'মিল পাওয়া যায়নি।' : 'No matching channels found.');
-      } else {
-        status.textContent = lang === 'bn'
-          ? `${filteredChannels.length}টির মধ্যে ${slice.length}টি চ্যানেল (${plName})`
-          : `Showing ${slice.length} of ${filteredChannels.length} channels (${plName})`;
-      }
+    if (slice.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'muted';
+      empty.style.gridColumn = '1 / -1';
+      empty.textContent = allChannels.length === 0 ? 'Loading live channels…' : 'No matching channels found.';
+      list.appendChild(empty);
+    } else {
+      const frag = document.createDocumentFragment();
+      for (const ch of slice) frag.appendChild(createChannelCard(ch));
+      list.appendChild(frag);
     }
 
     if (loadMoreBtn) {
       loadMoreBtn.hidden = slice.length >= filteredChannels.length;
     }
+  }
 
-    const frag = document.createDocumentFragment();
-    for (const ch of slice) {
-      const row = document.createElement('div');
-      const isCur = Boolean(currentChannel && currentChannel.url === ch.url);
-      row.className = 'channel-row' + (isCur ? ' active' : '');
-      row.dataset.url = ch.url;
+  function renderSaved() {
+    const grid = document.getElementById('savedchannels');
+    const empty = document.getElementById('empty');
+    const histEl = document.getElementById('recentHistory');
+    const clearBtn = document.getElementById('btnClearHistory');
 
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'channel-item';
-
-      if (ch.logo) {
-        const img = document.createElement('img');
-        img.className = 'ch-logo';
-        img.src = ch.logo;
-        img.alt = ch.name;
-        img.loading = 'lazy';
-        img.onerror = () => img.replaceWith(makeFallbackLogo());
-        btn.appendChild(img);
-      } else {
-        btn.appendChild(makeFallbackLogo());
+    if (grid) {
+      grid.textContent = '';
+      if (favorites.length > 0) {
+        const frag = document.createDocumentFragment();
+        for (const ch of favorites) frag.appendChild(createChannelCard(ch));
+        grid.appendChild(frag);
       }
-
-      const info = document.createElement('div');
-      info.className = 'ch-info';
-      const title = document.createElement('div');
-      title.className = 'ch-title';
-      title.textContent = ch.name;
-      const group = document.createElement('div');
-      group.className = 'ch-group';
-      group.textContent = ch.group;
-      info.appendChild(title);
-      info.appendChild(group);
-
-      const badge = document.createElement('span');
-      badge.className = 'ch-play';
-      badge.textContent = isCur ? t('playing_btn') : t('play_btn');
-
-      btn.appendChild(info);
-      btn.appendChild(badge);
-      btn.addEventListener('click', () => playChannel(ch));
-
-      const favBtn = document.createElement('button');
-      favBtn.type = 'button';
-      const isFav = isFavoriteUrl(ch.url);
-      favBtn.className = 'ch-fav-btn' + (isFav ? ' saved' : '');
-      favBtn.setAttribute('aria-label', isFav ? 'Remove from favorites' : 'Save to favorites');
-      favBtn.appendChild(createHeartSvg());
-      favBtn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        toggleFavorite(ch);
-      });
-
-      row.appendChild(btn);
-      row.appendChild(favBtn);
-      frag.appendChild(row);
     }
-    list.appendChild(frag);
+    if (empty) empty.style.display = favorites.length > 0 ? 'none' : 'block';
+
+    if (histEl) {
+      histEl.textContent = '';
+      if (recentHistory.length === 0) {
+        const p = document.createElement('p');
+        p.className = 'muted empty-note';
+        p.textContent = 'No recent channels watched yet.';
+        histEl.appendChild(p);
+      } else {
+        for (const ch of recentHistory) {
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.className = 'setting-row';
+          row.style.width = '100%';
+          row.style.textAlign = 'left';
+
+          const grow = document.createElement('div');
+          grow.className = 'grow';
+          const b = document.createElement('b');
+          b.textContent = ch.name;
+          const sm = document.createElement('small');
+          sm.textContent = `${ch.group} · Tap to play live`;
+          grow.appendChild(b);
+          grow.appendChild(sm);
+
+          const arrow = document.createElement('span');
+          arrow.className = 'chev';
+          arrow.textContent = '▶';
+
+          row.appendChild(grow);
+          row.appendChild(arrow);
+          row.addEventListener('click', () => playChannel(ch));
+          histEl.appendChild(row);
+        }
+      }
+    }
+    if (clearBtn) clearBtn.hidden = recentHistory.length === 0;
+    updateFavMetrics();
   }
 
   async function loadPlaylist(key) {
     activePlaylist = PLAYLISTS[key] ? key : 'main';
-    activeGroup = 'ALL';
+    activeCategory = 'ALL';
     renderLimit = PAGE_SIZE;
     storageSet(STORAGE_KEYS.playlist, activePlaylist);
 
-    document.querySelectorAll('.chip').forEach((c) => {
-      c.classList.toggle('active', c.dataset.playlist === activePlaylist);
+    document.querySelectorAll('#playlistBar .filter').forEach((b) => {
+      b.classList.toggle('active', b.dataset.playlist === activePlaylist);
     });
 
-    if (activePlaylist === 'favorites') {
-      allChannels = [...favorites];
-      renderGroupBar();
-      renderChannels();
-      return;
-    }
-
-    const status = document.getElementById('channel-status');
-    if (status) status.textContent = `${t('buffering_badge')} ${PLAYLISTS[activePlaylist][lang]}...`;
-    showChannelSkeletons();
+    const pill = document.getElementById('liveCountPill');
+    if (pill) pill.textContent = 'Loading…';
 
     try {
       const res = await fetch(PLAYLISTS[activePlaylist].url, { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
       allChannels = parseM3u(text);
-      renderGroupBar();
+      renderCategoryFilters();
+      renderPopular();
       renderChannels();
     } catch (_) {
       allChannels = [];
-      renderGroupBar();
+      renderCategoryFilters();
+      renderPopular();
       renderChannels();
-      if (status) status.textContent = 'Could not load playlist. Tap Reload or Full Web.';
+      if (pill) pill.textContent = 'Retry ↻';
     }
   }
 
-  function detectClientPlatform() {
+  // Real GitHub Releases + Device Spotlight
+  function detectClientDevice() {
     const ua = String(navigator.userAgent || '');
     if (/android/i.test(ua)) {
       const isTv = /\b(tv|aft|bravia|mibox|shield|googletv|firetv|smarttv)\b/i.test(ua);
       return {
-        key: 'android',
         label: isTv ? 'Android TV / Smart TV' : 'Android Device',
-        desc: isTv
-          ? 'TV Remote D-Pad ready build with smooth HLS & Watch Streak sync.'
-          : 'One-tap .APK installer optimized for Android phones & tablets.',
-        cta: 'Download .APK',
+        desc: isTv ? 'TV D-Pad installer with Watch Streak sync.' : 'Official .APK build ready for one-tap install.',
+        cta: 'Get APK',
         matchRe: /\.apk$/i,
       };
     }
     if (/iphone|ipad|ipod/i.test(ua)) {
       return {
-        key: 'ios',
         label: 'iPhone / iPad (iOS)',
-        desc: 'Launch /WEB in Safari and Add to Home Screen for instant app-like playback, or download the .IPA.',
-        cta: 'Open Web Player',
-        matchRe: /\.ipa$/i,
+        desc: 'Launch /WEB in Safari and Add to Home Screen, or view .IPA builds.',
+        cta: 'Open Web',
+        fallbackHref: '../WEB/',
+        matchRe: null,
       };
     }
     if (/win/i.test(ua)) {
-      return {
-        key: 'windows',
-        label: 'Windows PC',
-        desc: 'Native Windows desktop installer with hardware video acceleration & keyboard shortcuts.',
-        cta: 'Download Windows Setup',
-        matchRe: /setup.*\.exe$|\.exe$/i,
-      };
+      return { label: 'Windows PC', desc: 'Native Windows installer build.', cta: 'Download EXE', matchRe: /setup.*\.exe$|\.exe$/i };
     }
     if (/macintosh|mac os x/i.test(ua)) {
-      return {
-        key: 'macos',
-        label: 'Mac (macOS)',
-        desc: 'Universal .DMG desktop application for Apple Silicon & Intel Macs.',
-        cta: 'Download macOS .DMG',
-        matchRe: /\.dmg$/i,
-      };
+      return { label: 'Mac (macOS)', desc: 'Universal Apple Silicon & Intel .DMG.', cta: 'Download DMG', matchRe: /\.dmg$/i };
     }
     if (/linux/i.test(ua)) {
-      return {
-        key: 'linux',
-        label: 'Linux Desktop',
-        desc: 'Portable .AppImage and Debian .DEB desktop releases.',
-        cta: 'Download Linux Build',
-        matchRe: /\.appimage$|\.deb$/i,
-      };
+      return { label: 'Linux Desktop', desc: 'AppImage & .DEB installers.', cta: 'Download Build', matchRe: /\.appimage$|\.deb$/i };
     }
-    return {
-      key: 'web',
-      label: 'Instant Web Player',
-      desc: 'Stream directly without installing anything using the ADMxTV Web Suite.',
-      cta: 'Open Apps Hub',
-      matchRe: null,
-    };
+    return { label: 'All Platforms', desc: 'Choose Android, Desktop, iOS or Instant Web.', cta: 'Open Apps', matchRe: null };
   }
 
   async function initDeviceSpotlight() {
-    const dev = detectClientPlatform();
-    const titleEl = document.getElementById('spotlight-device-name');
-    const descEl = document.getElementById('spotlight-device-desc');
-    const btnEl = document.getElementById('spotlight-primary-btn');
-    const btnLbl = document.getElementById('spotlight-btn-label');
-    const tagEl = document.getElementById('latest-release-tag');
+    const dev = detectClientDevice();
+    const dName = document.getElementById('detectedDeviceName');
+    const dDesc = document.getElementById('detectedDeviceDesc');
+    const btn = document.getElementById('btnDeviceDownload');
+    if (dName) dName.textContent = dev.label;
+    if (dDesc) dDesc.textContent = dev.desc;
+    if (btn) {
+      btn.textContent = dev.cta;
+      if (dev.fallbackHref) btn.setAttribute('href', dev.fallbackHref);
+    }
 
-    if (titleEl) titleEl.textContent = dev.label;
-    if (descEl) descEl.textContent = dev.desc;
-    if (btnLbl) btnLbl.textContent = dev.cta;
-    if (btnEl && dev.key === 'ios') btnEl.setAttribute('href', '../WEB/');
-
-    if (ghLatestLoaded) return;
-    ghLatestLoaded = true;
+    if (ghLoaded) return;
+    ghLoaded = true;
     try {
       const res = await fetch(GH_LATEST_API, { cache: 'no-store' });
       if (!res.ok) return;
       const rel = await res.json();
-      if (tagEl && rel.tag_name) tagEl.textContent = rel.tag_name;
+      const badge = document.getElementById('ghLatestBadge');
+      const tileSub = document.getElementById('tileAppsSub');
+      if (badge && rel.tag_name) badge.textContent = rel.tag_name;
+      if (tileSub && rel.tag_name) tileSub.textContent = `Release ${rel.tag_name}`;
+
       const assets = Array.isArray(rel.assets) ? rel.assets : [];
-      if (dev.matchRe && dev.key !== 'ios') {
-        const matched = assets.find((a) => a && a.name && dev.matchRe.test(a.name) && a.browser_download_url);
-        if (matched && btnEl && btnLbl) {
-          btnEl.setAttribute('href', safeUrl(matched.browser_download_url) || '../APPs/');
-          btnLbl.textContent = `${dev.cta} (${rel.tag_name || ''})`.trim();
+      if (dev.matchRe && btn) {
+        const hit = assets.find((a) => a && a.name && dev.matchRe.test(a.name) && a.browser_download_url);
+        if (hit) {
+          btn.setAttribute('href', safeUrl(hit.browser_download_url) || '../APPs/');
+          btn.textContent = `${dev.cta} (${rel.tag_name || ''})`.trim();
         }
       }
-      const apkAsset = assets.find((a) => a && /\.apk$/i.test(a.name));
-      const androidDesc = document.getElementById('desc-app-android');
-      const androidCard = document.getElementById('card-app-android');
-      if (apkAsset && androidDesc && androidCard) {
-        androidDesc.textContent = `${rel.tag_name || 'Latest'} • Direct .APK (${(apkAsset.size / 1048576).toFixed(1)} MB)`;
+      const apk = assets.find((a) => a && /\.apk$/i.test(a.name));
+      const apkMeta = document.getElementById('androidApkMeta');
+      if (apk && apkMeta) {
+        apkMeta.textContent = `${rel.tag_name || 'Latest'} · ${(apk.size / 1048576).toFixed(1)} MB APK`;
       }
     } catch (_) {}
   }
 
-  async function pingOne(elId, url) {
+  // Real Live Server Status Pings
+  async function pingOne(elId, dotId, url) {
     const el = document.getElementById(elId);
-    if (!el) return;
-    el.textContent = 'Checking…';
-    el.className = 'edge-pill';
-    const start = Date.now();
+    const dot = document.getElementById(dotId);
+    if (el) {
+      el.textContent = 'Checking…';
+      el.className = 'badge';
+    }
+    const t0 = Date.now();
     try {
       const res = await fetch(url, { method: 'GET', cache: 'no-store' });
-      const ms = Date.now() - start;
+      const ms = Date.now() - t0;
       if (res.ok) {
-        el.textContent = `ONLINE • ${ms}ms`;
-        el.className = 'edge-pill ok';
-      } else {
-        el.textContent = `HTTP ${res.status}`;
-        el.className = 'edge-pill warn';
+        if (el) {
+          el.textContent = `ONLINE · ${ms}ms`;
+          el.className = 'badge';
+        }
+        if (dot) dot.className = 'status-light';
+        return { ok: true, ms };
       }
+      if (el) {
+        el.textContent = `HTTP ${res.status}`;
+        el.className = 'badge warn';
+      }
+      if (dot) dot.className = 'status-light warn';
+      return { ok: false, ms };
     } catch (_) {
-      el.textContent = 'OFFLINE / ERR';
-      el.className = 'edge-pill err';
+      if (el) {
+        el.textContent = 'OFFLINE';
+        el.className = 'badge err';
+      }
+      if (dot) dot.className = 'status-light err';
+      return { ok: false, ms: 0 };
     }
   }
 
-  function pingServers() {
-    pingOne('st-axtv', 'https://axtv.xup.workers.dev/__edge-health');
-    pingOne('st-ipxtv', 'https://ipxtv.xup.workers.dev/health');
-    pingOne('st-ipstv', 'https://ipstv.xup.workers.dev/__edge-health');
+  async function pingServers() {
+    const topPill = document.getElementById('topServerPill');
+    const topTxt = document.getElementById('topServerText');
+    const tileSub = document.getElementById('tileStatusSub');
+    const [ax, ipx] = await Promise.all([
+      pingOne('st-axtv', 'dot-axtv', 'https://axtv.xup.workers.dev/__edge-health'),
+      pingOne('st-ipxtv', 'dot-ipxtv', 'https://ipxtv.xup.workers.dev/health'),
+      pingOne('st-ipstv', 'dot-ipstv', 'https://ipstv.xup.workers.dev/__edge-health'),
+    ]);
+
+    if (topPill && topTxt) {
+      if (ax.ok && ipx.ok) {
+        topPill.className = 'pill server-pill';
+        topTxt.textContent = `Online · ${ax.ms}ms`;
+        if (tileSub) tileSub.textContent = `Online (${ax.ms}ms)`;
+      } else if (ax.ok || ipx.ok) {
+        topPill.className = 'pill server-pill warn';
+        topTxt.textContent = 'Degraded';
+        if (tileSub) tileSub.textContent = 'Partial edge';
+      } else {
+        topPill.className = 'pill server-pill err';
+        topTxt.textContent = 'Offline';
+        if (tileSub) tileSub.textContent = 'Check network';
+      }
+    }
   }
 
-  // Real Watch Streak & Firebase Integration
+  // Real Watch Streak & Firebase Authentication
   function getNowMs() {
     return Date.now() + serverOffsetMs;
   }
@@ -1004,18 +1020,6 @@
     } catch (_) {}
   }
 
-  function setStreakFeedback(msg) {
-    const fb = document.getElementById('tg-streak-feedback');
-    if (!fb) return;
-    if (!msg) {
-      fb.hidden = true;
-      fb.textContent = '';
-    } else {
-      fb.hidden = false;
-      fb.textContent = msg;
-    }
-  }
-
   async function ensureFirebase() {
     if (fbInitPromise) return fbInitPromise;
     fbInitPromise = (async () => {
@@ -1046,11 +1050,10 @@
         import('https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js'),
         import('https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js'),
       ]);
-      fbApp = appM.getApps().length > 0 ? appM.getApp() : appM.initializeApp(fbConfig);
+      const fbApp = appM.getApps().length > 0 ? appM.getApp() : appM.initializeApp(fbConfig);
       fbAuth = authM.getAuth(fbApp);
       await authM.setPersistence(fbAuth, authM.browserLocalPersistence).catch(() => {});
       fbDb = fsM.getFirestore(fbApp, FIRESTORE_DB_ID);
-      authMod = authM;
       fsMod = fsM;
 
       try {
@@ -1063,7 +1066,6 @@
       authM.onAuthStateChanged(fbAuth, (user) => {
         onFirebaseUserChanged(user || null);
       });
-
       return { fbAuth, fbDb, authMod: authM, fsMod: fsM };
     })().catch(() => null);
     return fbInitPromise;
@@ -1071,8 +1073,7 @@
 
   function clearListeners() {
     while (unsubs.length > 0) {
-      const fn = unsubs.pop();
-      try { fn(); } catch (_) {}
+      try { unsubs.pop()(); } catch (_) {}
     }
   }
 
@@ -1082,17 +1083,12 @@
       const token = await currentFbUser.getIdToken();
       const res = await fetch(`${API_BASE}${path}`, {
         method,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: body ? JSON.stringify(body) : undefined,
         credentials: 'omit',
       });
       const json = await res.json().catch(() => ({ ok: false }));
-      if (typeof json.serverTimeMs === 'number') {
-        serverOffsetMs = json.serverTimeMs - Date.now();
-      }
+      if (typeof json.serverTimeMs === 'number') serverOffsetMs = json.serverTimeMs - Date.now();
       return json;
     } catch (_) {
       return { ok: false };
@@ -1102,9 +1098,7 @@
   async function startStreakSession() {
     if (!currentFbUser || serverSessionId || !navigator.onLine) return;
     const res = await apiStreak('/session/start', 'POST', { platform: tg ? 'telegram-miniapp' : 'web' });
-    if (res && res.ok && res.sessionId) {
-      serverSessionId = res.sessionId;
-    }
+    if (res && res.ok && res.sessionId) serverSessionId = res.sessionId;
   }
 
   async function sendStreakHeartbeat() {
@@ -1124,8 +1118,12 @@
     if (!currentFbUser || checkingIn) return;
     haptic('light');
     if (!serverSessionId) await startStreakSession();
+    const fbLine = document.getElementById('streakFeedbackLine');
     if (!serverSessionId) {
-      setStreakFeedback('Unable to start server session right now.');
+      if (fbLine) {
+        fbLine.textContent = 'Sign in and stay active for 5 minutes to verify check-in.';
+        fbLine.hidden = false;
+      }
       return;
     }
     checkingIn = true;
@@ -1135,23 +1133,25 @@
     if (res && res.ok) {
       haptic('success');
       serverSessionId = '';
-      setStreakFeedback(`Day ${res.streak ? res.streak.currentStreak : ''} verified for ${res.todayUtc} UTC!`);
+      notify(`Day ${res.streak ? res.streak.currentStreak : ''} streak verified!`);
     } else {
       haptic('error');
-      setStreakFeedback((res && res.error) || 'Check-in not ready yet.');
+      if (fbLine) {
+        fbLine.textContent = (res && res.error) || 'Check-in not ready yet.';
+        fbLine.hidden = false;
+      }
     }
     renderStreakUi();
   }
 
   async function claimReward(rewardId) {
     if (!currentFbUser || !rewardId) return;
-    haptic('light');
     const res = await apiStreak('/claim-reward', 'POST', { rewardId });
     if (res && res.ok) {
       haptic('success');
-      setStreakFeedback(`Claimed +${res.bonusMinutes}m Ad-Free Pass!`);
+      notify(`Claimed +${res.bonusMinutes}m Ad-Free Pass!`);
     } else {
-      setStreakFeedback((res && res.error) || 'Could not claim reward.');
+      notify((res && res.error) || 'Unable to claim reward');
     }
   }
 
@@ -1205,6 +1205,7 @@
         renderStreakUi();
       }, () => {}));
     }
+
     startStreakSession();
     renderStreakUi();
   }
@@ -1212,9 +1213,9 @@
   function renderStreakUi() {
     const reqSec = Number(streakConfig.minSessionSeconds || 300);
     const todayUtc = toUtcDateKey();
-    const curStreak = streakDoc ? Number(streakDoc.currentStreak || 0) : 0;
+    const cur = streakDoc ? Number(streakDoc.currentStreak || 0) : 0;
     const longest = streakDoc ? Number(streakDoc.longestStreak || 0) : 0;
-    const totalDays = streakDoc ? Number(streakDoc.totalActiveDays || 0) : 0;
+    const total = streakDoc ? Number(streakDoc.totalActiveDays || 0) : 0;
     const freeze = streakDoc ? Number(streakDoc.freezeAvailable || 0) : Number(streakConfig.weeklyFreezeLimit || 1);
     const checkedToday = Boolean(streakDoc && streakDoc.lastCheckInDate === todayUtc);
     const pct = checkedToday ? 100 : Math.min(100, Math.round((localActiveSec / Math.max(1, reqSec)) * 100));
@@ -1224,90 +1225,118 @@
     const adFreeRemSec = Math.max(0, Math.floor((expMs - getNowMs()) / 1000));
     const adFreeActive = adFreeRemSec > 0;
 
-    const countEl = document.getElementById('tg-streak-count');
-    const longEl = document.getElementById('tg-stat-longest');
-    const totEl = document.getElementById('tg-stat-total');
-    const afEl = document.getElementById('tg-stat-adfree');
-    const fillEl = document.getElementById('tg-session-fill');
-    const timerEl = document.getElementById('tg-session-timer');
-    const statusTxt = document.getElementById('tg-session-status-txt');
-    const freezeEl = document.getElementById('tg-freeze-count');
-    const checkBtn = document.getElementById('btn-verify-checkin');
-    const miniTxt = document.getElementById('tv-streak-mini-text');
-    const navDot = document.getElementById('nav-streak-dot');
+    const topStreak = document.getElementById('streak');
+    const rStreak = document.getElementById('rstreak');
+    const pStreak = document.getElementById('pstreak');
+    const rLong = document.getElementById('rlongest');
+    const pTotal = document.getElementById('ptotaldays');
+    const rAdFree = document.getElementById('radfree');
+    const topPts = document.getElementById('points');
+    const topPtsSub = document.getElementById('pointsSub');
+    const tileSub = document.getElementById('tileStreakSub');
 
-    if (countEl) countEl.textContent = String(curStreak);
-    if (longEl) longEl.textContent = String(longest);
-    if (totEl) totEl.textContent = String(totalDays);
-    if (afEl) afEl.textContent = adFreeActive ? fmtSec(adFreeRemSec) : 'STANDARD';
-    if (fillEl) fillEl.style.width = `${pct}%`;
-    if (timerEl) timerEl.textContent = checkedToday ? '5:00 / 5:00' : `${fmtSec(localActiveSec)} / ${fmtSec(reqSec)}`;
-    if (statusTxt) statusTxt.textContent = checkedToday ? t('session_verified') : t('session_today');
-    if (freezeEl) freezeEl.textContent = `Freeze: ${freeze} / ${streakConfig.weeklyFreezeLimit || 1} wk`;
-    if (miniTxt) miniTxt.textContent = `${curStreak}d • ${checkedToday ? 'OK' : fmtSec(localActiveSec)}`;
+    if (topStreak) topStreak.textContent = String(cur);
+    if (rStreak) rStreak.textContent = String(cur);
+    if (pStreak) pStreak.textContent = String(cur);
+    if (rLong) rLong.textContent = String(longest);
+    if (pTotal) pTotal.textContent = String(total);
+    if (rAdFree) rAdFree.textContent = adFreeActive ? fmtSec(adFreeRemSec) : 'STANDARD';
 
-    const hasPending = rewardList.some((r) => r.status === 'pending');
-    if (navDot) navDot.hidden = !(hasPending || (currentFbUser && !checkedToday && localActiveSec >= reqSec));
-
-    if (checkBtn) {
-      if (!currentFbUser) {
-        checkBtn.disabled = true;
-        checkBtn.textContent = t('watch_to_verify');
+    if (topPts && topPtsSub) {
+      if (adFreeActive) {
+        topPts.textContent = fmtSec(adFreeRemSec);
+        topPtsSub.textContent = 'Ad-Free';
       } else if (checkedToday) {
-        checkBtn.disabled = true;
-        checkBtn.textContent = t('checked_in_today');
-      } else if (checkingIn) {
-        checkBtn.disabled = true;
-        checkBtn.textContent = 'Verifying…';
+        topPts.textContent = 'DONE';
+        topPtsSub.textContent = 'UTC Verified';
       } else {
-        checkBtn.disabled = localActiveSec < reqSec;
-        checkBtn.textContent = localActiveSec >= reqSec ? t('verify_checkin') : t('watch_to_verify');
+        topPts.textContent = fmtSec(localActiveSec);
+        topPtsSub.textContent = 'Session';
+      }
+    }
+    if (tileSub) tileSub.textContent = cur > 0 ? `${cur} day streak` : 'Daily UTC rewards';
+
+    const fill = document.getElementById('sessionProgressFill');
+    const timer = document.getElementById('sessionTimerText');
+    const lbl = document.getElementById('sessionStatusLabel');
+    const freezeTxt = document.getElementById('freezeInfoText');
+    const verifyBtn = document.getElementById('btnVerifyCheckIn');
+    const homeDesc = document.getElementById('homeStreakDesc');
+
+    if (fill) fill.style.width = `${pct}%`;
+    if (timer) timer.textContent = checkedToday ? '5:00 / 5:00' : `${fmtSec(localActiveSec)} / ${fmtSec(reqSec)}`;
+    if (lbl) lbl.textContent = checkedToday ? 'Verified Today (UTC)' : "Today's 5-Min Session";
+    if (freezeTxt) freezeTxt.textContent = `Freeze: ${freeze} / ${streakConfig.weeklyFreezeLimit || 1} wk`;
+    if (homeDesc) {
+      homeDesc.textContent = checkedToday
+        ? `Today's UTC check-in completed (${cur} day streak).`
+        : `${fmtSec(localActiveSec)} / ${fmtSec(reqSec)} active today — watch 5 min to verify streak.`;
+    }
+
+    if (verifyBtn) {
+      if (!currentFbUser) {
+        verifyBtn.disabled = true;
+        verifyBtn.textContent = 'Sign in to Verify';
+      } else if (checkedToday) {
+        verifyBtn.disabled = true;
+        verifyBtn.textContent = 'Checked In Today';
+      } else if (checkingIn) {
+        verifyBtn.disabled = true;
+        verifyBtn.textContent = 'Verifying…';
+      } else {
+        verifyBtn.disabled = localActiveSec < reqSec;
+        verifyBtn.textContent = localActiveSec >= reqSec ? 'Verify Check-In' : 'Watch 5:00 to Verify';
       }
     }
 
-    const modeAuto = document.getElementById('btn-mode-auto');
-    const modeManual = document.getElementById('btn-mode-manual');
+    const modeAuto = document.getElementById('btnModeAuto');
+    const modeManual = document.getElementById('btnModeManual');
     if (modeAuto) modeAuto.classList.toggle('active', claimMode === 'auto');
     if (modeManual) modeManual.classList.toggle('active', claimMode !== 'auto');
 
-    // Update UTC reset clock
-    const utcEl = document.getElementById('tg-utc-reset');
-    if (utcEl) {
+    const utcClock = document.getElementById('utcResetClock');
+    if (utcClock) {
       const now = new Date(getNowMs());
       const nextMid = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
       const rem = Math.max(0, Math.floor((nextMid - now.getTime()) / 1000));
       const h = Math.floor(rem / 3600);
       const m = Math.floor((rem % 3600) / 60);
       const s = rem % 60;
-      utcEl.textContent = `UTC ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      utcClock.textContent = `UTC ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
     }
 
-    // Milestones list
-    const msWrap = document.getElementById('tg-milestones-list');
-    if (msWrap) {
-      msWrap.textContent = '';
+    const msBox = document.getElementById('milestonesContainer');
+    if (msBox) {
+      msBox.textContent = '';
       const list = (streakConfig.milestones || DEFAULT_MILESTONES).filter((m) => m && m.enabled !== false);
       for (const m of list) {
         const row = document.createElement('div');
-        row.className = 'ms-row';
-        const left = document.createElement('span');
-        left.textContent = `Day ${m.day}`;
+        row.className = 'milestone-row';
+        const grow = document.createElement('div');
+        grow.className = 'grow';
+        const b = document.createElement('b');
+        b.textContent = `Day ${m.day} Milestone`;
+        const sm = document.createElement('small');
+        sm.textContent = m.label || `+${m.bonusMinutes}m Ad-Free Pass`;
+        grow.appendChild(b);
+        grow.appendChild(sm);
+        row.appendChild(grow);
+
         const matched = rewardList.find((r) => Number(r.milestoneDay) === Number(m.day) && r.status !== 'revoked');
-        row.appendChild(left);
         if (matched && matched.status === 'pending') {
-          const claimBtn = document.createElement('button');
-          claimBtn.type = 'button';
-          claimBtn.className = 'ms-claim-btn';
-          claimBtn.textContent = `Claim ${m.label || `+${m.bonusMinutes}m`}`;
-          claimBtn.addEventListener('click', () => claimReward(matched.id));
-          row.appendChild(claimBtn);
+          const cBtn = document.createElement('button');
+          cBtn.type = 'button';
+          cBtn.className = 'cta compact-cta';
+          cBtn.textContent = 'Claim';
+          cBtn.addEventListener('click', () => claimReward(matched.id));
+          row.appendChild(cBtn);
         } else {
-          const right = document.createElement('strong');
-          const lbl = m.label || `+${m.bonusMinutes}m Ad-Free`;
-          right.textContent = matched && matched.status === 'claimed' ? `${lbl} ✓` : lbl;
-          row.appendChild(right);
+          const pill = document.createElement('span');
+          pill.className = matched && matched.status === 'claimed' ? 'badge' : 'badge warn';
+          pill.textContent = matched && matched.status === 'claimed' ? 'CLAIMED' : (cur >= m.day ? 'ELIGIBLE' : `${m.day - cur}d left`);
+          row.appendChild(pill);
         }
-        msWrap.appendChild(row);
+        msBox.appendChild(row);
       }
     }
   }
@@ -1331,50 +1360,25 @@
     }
   }
 
-  function showVerifiedUser(user, modeLabel = 'VERIFIED') {
-    const lbl = document.getElementById('auth-status-label');
-    const pill = document.getElementById('auth-status-pill');
-    const greeting = document.getElementById('user-greeting');
-    const btn = document.getElementById('btn-tg-login');
-    const subMeta = document.getElementById('account-sub-meta');
-    if (!user) return;
-    const display = user.firstName || (user.username ? `@${user.username}` : user.uid || 'User');
-    if (lbl) lbl.textContent = user.username ? `${display} (@${user.username})` : display;
-    if (pill) {
-      pill.textContent = modeLabel;
-      pill.className = 'edge-pill ok';
-    }
-    if (subMeta && user.uid) subMeta.textContent = `Account ID: ${String(user.uid).slice(0, 18)}…`;
-    if (greeting) greeting.textContent = `${String(display).slice(0, 22)}${user.username ? ` • @${user.username}` : ''}`;
-    if (btn) {
-      btn.dataset.verified = '1';
-      btn.textContent = t('reverify_tg');
-    }
-    updateUserAvatarDisplay({ name: display, photoUrl: user.photoUrl, online: true });
-  }
-
   async function signInWithTelegramMiniApp({ silent = false } = {}) {
     if (!silent) haptic('light');
-    const lbl = document.getElementById('auth-status-label');
-    const pill = document.getElementById('auth-status-pill');
-    const btn = document.getElementById('btn-tg-login');
+    const badge = document.getElementById('accountBadge');
+    const pSub = document.getElementById('profileSub');
+    const btn = document.getElementById('btnTgSignIn');
 
     if (!tg || !tg.initData) {
       if (!silent) {
-        if (lbl) lbl.textContent = 'Open inside Telegram for auto-login (or use Email / Google below).';
-        if (pill) {
-          pill.textContent = 'BROWSER';
-          pill.className = 'edge-pill warn';
+        if (badge) {
+          badge.textContent = 'BROWSER';
+          badge.className = 'badge warn';
         }
+        notify('Open inside Telegram for instant login, or use Email / Google.');
       }
       return;
     }
+
     if (btn) btn.disabled = true;
-    if (pill) {
-      pill.textContent = silent ? 'AUTO-LOGIN' : 'VERIFYING';
-      pill.className = 'edge-pill';
-    }
-    if (lbl && silent) lbl.textContent = 'Auto-signing in with Telegram…';
+    if (badge) badge.textContent = silent ? 'AUTO-LOGIN' : 'VERIFYING';
 
     try {
       const res = await fetch(`${API_BASE}/auth/telegram`, {
@@ -1388,49 +1392,20 @@
       }
       const fbSynced = await signIntoFirebaseWithCustomToken(data.customToken, data.user);
       try { sessionStorage.setItem('admxtv_tg_user', JSON.stringify(data.user)); } catch (_) {}
-      showVerifiedUser(data.user, fbSynced ? 'SYNCED' : (silent ? 'VERIFIED' : 'VERIFIED'));
-      if (!silent) haptic('success');
-    } catch (err) {
-      if (lbl) lbl.textContent = (err && err.message) || 'Auto-login failed. Tap Sign In to retry.';
-      if (pill) {
-        pill.textContent = 'RETRY';
-        pill.className = 'edge-pill err';
+      showVerifiedUser(data.user, fbSynced ? 'SYNCED' : 'TELEGRAM');
+      if (!silent) {
+        haptic('success');
+        notify('Telegram session verified!');
       }
-      if (!silent) haptic('error');
+    } catch (err) {
+      if (badge) {
+        badge.textContent = 'RETRY';
+        badge.className = 'badge err';
+      }
+      if (pSub && !silent) pSub.textContent = (err && err.message) || 'Tap to retry Telegram login';
     } finally {
       if (btn) btn.disabled = false;
     }
-  }
-
-  function switchTab(tabId) {
-    const valid = ['tv', 'apps', 'streak'].includes(tabId) ? tabId : 'tv';
-    activeTab = valid;
-    document.querySelectorAll('.tab-panel').forEach((p) => {
-      p.classList.toggle('active', p.dataset.tab === valid);
-    });
-    document.querySelectorAll('.nav-btn').forEach((b) => {
-      b.classList.toggle('active', b.dataset.target === valid);
-    });
-    syncBackButton();
-    if (valid === 'apps') initDeviceSpotlight();
-    if (valid === 'streak') pingServers();
-  }
-
-  function shareMiniApp() {
-    haptic('light');
-    if (tg && typeof tg.openTelegramLink === 'function') {
-      tg.openTelegramLink(MINI_APP_SHARE_URL);
-      return;
-    }
-    if (navigator.share) {
-      navigator.share({
-        title: 'ADMxTV — Live TV Mini App',
-        text: 'Watch Live TV, Sports & Movies inside Telegram.',
-        url: 'https://axtv.xup.workers.dev/TG/',
-      }).catch(() => {});
-      return;
-    }
-    openExternalUrl(MINI_APP_SHARE_URL, true);
   }
 
   document.addEventListener('DOMContentLoaded', async () => {
@@ -1442,20 +1417,11 @@
       tg.onEvent('themeChanged', applyTelegramChrome);
       if (tg.BackButton) {
         tg.onEvent('backButtonClicked', () => {
-          const searchEl = document.getElementById('channel-search');
-          if (searchEl && searchEl.value.trim()) {
-            searchEl.value = '';
-            renderChannels();
-            return;
-          }
-          if (activeTab !== 'tv') {
-            switchTab('tv');
-          }
+          if (activePage !== 'home') go('home');
         });
       }
     }
 
-    // Restore persisted language, favorites, recents, and playlist
     const [savedLang, savedFavs, savedRecent, savedPlaylist] = await Promise.all([
       storageGet(STORAGE_KEYS.lang),
       storageGet(STORAGE_KEYS.favs),
@@ -1470,122 +1436,79 @@
     }
 
     try {
-      const parsedFavs = JSON.parse(savedFavs || '[]');
-      if (Array.isArray(parsedFavs)) favorites = parsedFavs.filter((f) => f && safeUrl(f.url));
+      const pf = JSON.parse(savedFavs || '[]');
+      if (Array.isArray(pf)) favorites = pf.filter((f) => f && safeUrl(f.url));
     } catch (_) {}
 
     try {
-      const parsedRecent = JSON.parse(savedRecent || '[]');
-      if (Array.isArray(parsedRecent)) recentChannels = parsedRecent.filter((r) => r && safeUrl(r.url));
+      const pr = JSON.parse(savedRecent || '[]');
+      if (Array.isArray(pr)) recentHistory = pr.filter((r) => r && safeUrl(r.url));
     } catch (_) {}
 
-    updateFavoriteBadge();
+    updateFavMetrics();
     applyTranslations();
 
     try {
       const cached = sessionStorage.getItem('admxtv_tg_user');
-      if (cached) showVerifiedUser(JSON.parse(cached), 'VERIFIED');
+      if (cached) showVerifiedUser(JSON.parse(cached), 'TELEGRAM');
     } catch (_) {}
 
-    // Navigation & actions
-    document.querySelectorAll('.nav-btn').forEach((btn) => {
+    // Bottom Navigation & Quick Tiles
+    document.querySelectorAll('.nav').forEach((btn) => {
       btn.addEventListener('click', () => {
         haptic('light');
-        switchTab(btn.dataset.target);
+        go(btn.dataset.page);
       });
     });
 
-    const streakMiniPill = document.getElementById('tv-streak-pill');
-    if (streakMiniPill) {
-      streakMiniPill.addEventListener('click', () => {
+    document.getElementById('btnHeroWatch')?.addEventListener('click', () => { haptic('light'); go('live'); });
+    document.getElementById('btnViewAllPopular')?.addEventListener('click', () => { haptic('light'); go('live'); });
+    document.getElementById('tileSaved')?.addEventListener('click', () => { haptic('light'); go('saved'); });
+    document.getElementById('tileStreak')?.addEventListener('click', () => { haptic('light'); go('rewards'); });
+    document.getElementById('btnHomeStreakAction')?.addEventListener('click', () => { haptic('light'); go('rewards'); });
+    document.getElementById('topAdFreeBtn')?.addEventListener('click', () => { haptic('light'); go('rewards'); });
+    document.getElementById('tileApps')?.addEventListener('click', () => { haptic('light'); go('profile', 'appsHub'); });
+    document.getElementById('tileStatus')?.addEventListener('click', () => { haptic('light'); go('profile', 'statusHub'); });
+    document.getElementById('topServerPill')?.addEventListener('click', () => { haptic('light'); go('profile', 'statusHub'); });
+
+    document.getElementById('btn-lang-toggle')?.addEventListener('click', () => {
+      haptic('light');
+      lang = lang === 'en' ? 'bn' : 'en';
+      storageSet(STORAGE_KEYS.lang, lang);
+      applyTranslations();
+    });
+
+    // Live TV controls
+    document.querySelectorAll('#playlistBar .filter').forEach((b) => {
+      b.addEventListener('click', () => {
         haptic('light');
-        switchTab('streak');
-      });
-    }
-
-    const langBtn = document.getElementById('btn-lang-toggle');
-    if (langBtn) {
-      langBtn.addEventListener('click', () => {
-        haptic('light');
-        lang = lang === 'en' ? 'bn' : 'en';
-        storageSet(STORAGE_KEYS.lang, lang);
-        applyTranslations();
-        renderGroupBar();
-        renderChannels();
-      });
-    }
-
-    const shareTop = document.getElementById('btn-share-app');
-    const shareBot = document.getElementById('btn-share-bot');
-    if (shareTop) shareTop.addEventListener('click', shareMiniApp);
-    if (shareBot) shareBot.addEventListener('click', shareMiniApp);
-
-    const communityLink = document.getElementById('btn-community-link');
-    if (communityLink) {
-      communityLink.addEventListener('click', (ev) => {
-        if (tg) {
-          ev.preventDefault();
-          openExternalUrl(COMMUNITY_URL, true);
-        }
-      });
-    }
-
-    document.querySelectorAll('.chip').forEach((chip) => {
-      chip.addEventListener('click', () => {
-        haptic('light');
-        loadPlaylist(chip.dataset.playlist);
+        loadPlaylist(b.dataset.playlist);
       });
     });
 
-    const search = document.getElementById('channel-search');
-    if (search) search.addEventListener('input', renderChannels);
-
-    const clearBtn = document.getElementById('btn-clear-search');
-    if (clearBtn && search) {
-      clearBtn.addEventListener('click', () => {
-        haptic('light');
-        search.value = '';
-        renderChannels();
-      });
-    }
-
-    const refresh = document.getElementById('btn-refresh-channels');
-    if (refresh) refresh.addEventListener('click', () => {
+    document.getElementById('search')?.addEventListener('input', renderChannels);
+    document.getElementById('btnRefreshChannels')?.addEventListener('click', () => {
       haptic('light');
       loadPlaylist(activePlaylist);
     });
+    document.getElementById('btnLoadMore')?.addEventListener('click', () => {
+      haptic('light');
+      renderLimit += PAGE_SIZE;
+      renderChannels();
+    });
 
-    const loadMoreBtn = document.getElementById('btn-load-more');
-    if (loadMoreBtn) {
-      loadMoreBtn.addEventListener('click', () => {
-        haptic('light');
-        renderLimit += PAGE_SIZE;
-        renderChannels();
-      });
-    }
+    document.getElementById('btnResumeRecent')?.addEventListener('click', () => {
+      if (recentHistory.length > 0) playChannel(recentHistory[0]);
+    });
+    document.getElementById('btnPrevCh')?.addEventListener('click', () => zapChannel(-1));
+    document.getElementById('btnNextCh')?.addEventListener('click', () => zapChannel(1));
+    document.getElementById('btnFavCurrent')?.addEventListener('click', () => {
+      if (currentChannel) toggleFav(currentChannel);
+      else notify('Select a channel first');
+    });
 
-    // Player controls
-    const resumeBtn = document.getElementById('btn-resume-last');
-    if (resumeBtn) {
-      resumeBtn.addEventListener('click', () => {
-        if (recentChannels.length > 0) playChannel(recentChannels[0]);
-      });
-    }
-
-    const prevBtn = document.getElementById('btn-prev-channel');
-    const nextBtn = document.getElementById('btn-next-channel');
-    if (prevBtn) prevBtn.addEventListener('click', () => zapChannel(-1));
-    if (nextBtn) nextBtn.addEventListener('click', () => zapChannel(1));
-
-    const favCurrentBtn = document.getElementById('btn-fav-current');
-    if (favCurrentBtn) {
-      favCurrentBtn.addEventListener('click', () => {
-        if (currentChannel) toggleFavorite(currentChannel);
-      });
-    }
-
-    const muteBtn = document.getElementById('btn-mute');
     const videoEl = document.getElementById('video-player');
+    const muteBtn = document.getElementById('btnMute');
     if (muteBtn && videoEl) {
       muteBtn.addEventListener('click', () => {
         haptic('light');
@@ -1593,51 +1516,50 @@
         muteBtn.classList.toggle('is-muted', videoEl.muted);
       });
     }
+    document.getElementById('btnPip')?.addEventListener('click', async () => {
+      haptic('light');
+      try {
+        if (document.pictureInPictureElement) await document.exitPictureInPicture();
+        else if (videoEl && typeof videoEl.requestPictureInPicture === 'function') await videoEl.requestPictureInPicture();
+      } catch (_) {}
+    });
+    document.getElementById('btnFullscreen')?.addEventListener('click', () => {
+      haptic('light');
+      if (videoEl && videoEl.requestFullscreen) videoEl.requestFullscreen().catch(() => {});
+      else if (videoEl && videoEl.webkitEnterFullscreen) videoEl.webkitEnterFullscreen();
+    });
 
-    const pipBtn = document.getElementById('btn-pip');
-    if (pipBtn && videoEl) {
-      pipBtn.addEventListener('click', async () => {
-        haptic('light');
-        try {
-          if (document.pictureInPictureElement) {
-            await document.exitPictureInPicture();
-          } else if (document.pictureInPictureEnabled && typeof videoEl.requestPictureInPicture === 'function') {
-            await videoEl.requestPictureInPicture();
+    document.getElementById('btnClearHistory')?.addEventListener('click', () => {
+      haptic('light');
+      recentHistory = [];
+      storageSet(STORAGE_KEYS.recent, '[]');
+      renderSaved();
+      updateResumeButton();
+    });
+
+    // Streak, Auth & Server actions
+    document.getElementById('btnTgSignIn')?.addEventListener('click', () => signInWithTelegramMiniApp({ silent: false }));
+    document.getElementById('btnVerifyCheckIn')?.addEventListener('click', performCheckIn);
+    document.getElementById('btnModeAuto')?.addEventListener('click', () => setClaimMode('auto'));
+    document.getElementById('btnModeManual')?.addEventListener('click', () => setClaimMode('manual'));
+    document.getElementById('btnPingServers')?.addEventListener('click', () => {
+      haptic('light');
+      pingServers();
+    });
+
+    for (const [elId, href] of [['linkCommunity', COMMUNITY_URL], ['linkCreator', CREATOR_URL], ['footerCreatorLink', CREATOR_URL]]) {
+      const el = document.getElementById(elId);
+      if (el) {
+        el.addEventListener('click', (ev) => {
+          if (tg) {
+            ev.preventDefault();
+            openExternalUrl(href, true);
           }
-        } catch (_) {}
-      });
+        });
+      }
     }
 
-    const fsBtn = document.getElementById('btn-fullscreen');
-    if (fsBtn && videoEl) {
-      fsBtn.addEventListener('click', () => {
-        haptic('light');
-        if (videoEl.requestFullscreen) videoEl.requestFullscreen().catch(() => {});
-        else if (videoEl.webkitEnterFullscreen) videoEl.webkitEnterFullscreen();
-      });
-    }
-
-    // Auth, Streak & Server Ping controls
-    const tgLoginBtn = document.getElementById('btn-tg-login');
-    if (tgLoginBtn) tgLoginBtn.addEventListener('click', () => signInWithTelegramMiniApp({ silent: false }));
-
-    const verifyBtn = document.getElementById('btn-verify-checkin');
-    if (verifyBtn) verifyBtn.addEventListener('click', performCheckIn);
-
-    const modeAuto = document.getElementById('btn-mode-auto');
-    const modeManual = document.getElementById('btn-mode-manual');
-    if (modeAuto) modeAuto.addEventListener('click', () => setClaimMode('auto'));
-    if (modeManual) modeManual.addEventListener('click', () => setClaimMode('manual'));
-
-    const pingBtn = document.getElementById('btn-ping-servers');
-    if (pingBtn) {
-      pingBtn.addEventListener('click', () => {
-        haptic('light');
-        pingServers();
-      });
-    }
-
-    // 1-second timer & 30-second streak heartbeat
+    // 1-second session & countdown tick
     setInterval(() => {
       if (!document.hidden) {
         const reqSec = Number(streakConfig.minSessionSeconds || 300);
@@ -1652,13 +1574,19 @@
 
     setInterval(sendStreakHeartbeat, 30000);
 
+    // Handle Bot deep-links (?tab=tv, ?tab=apps, ?tab=streak, or ?page=...)
     const params = new URLSearchParams(window.location.search);
-    const initialTab = params.get('tab') || 'tv';
-    switchTab(initialTab);
+    const tabParam = (params.get('tab') || params.get('page') || '').toLowerCase();
+    if (tabParam === 'tv' || tabParam === 'live') go('live');
+    else if (tabParam === 'apps') go('profile', 'appsHub');
+    else if (tabParam === 'streak' || tabParam === 'rewards') go('rewards');
+    else if (tabParam === 'saved') go('saved');
+    else if (tabParam === 'profile') go('profile');
+    else go('home');
 
     const startPlaylist = PLAYLISTS[savedPlaylist] ? savedPlaylist : 'main';
     loadPlaylist(startPlaylist);
-
+    pingServers();
     ensureFirebase();
 
     if (tg && typeof tg.initData === 'string' && tg.initData.length > 0) {
