@@ -131,6 +131,22 @@ These `.svg` telemetry cards are rendered dynamically at the edge by [`axtv.xup.
   <img src="https://axtv.xup.workers.dev/live/endpoints.svg" alt="ADMxTV Live Endpoint Health and Latency Matrix SVG" width="100%">
 </a>
 
+<br>
+
+<a href="https://axtv.xup.workers.dev/live/interactive">
+  <img src="https://axtv.xup.workers.dev/live/architecture.svg" alt="ADMxTV Interactive Live Ecosystem Architecture SVG with Animated Data Flow" width="100%">
+</a>
+
+<p>
+  <sub>
+    <strong>Interactive Explorer:</strong> GitHub sanitizes JavaScript inside README images, so click the map above or open
+    <a href="https://axtv.xup.workers.dev/live/interactive"><strong>axtv.xup.workers.dev/live/interactive</strong></a>
+    (or the <a href="https://axtv.xup.workers.dev/Status/"><strong>Status Hub</strong></a>) for full <strong>hover glow</strong>,
+    <strong>smart viewport-clamped tooltips</strong>, <strong>connected highlighting</strong>, <strong>click-for-details drawer</strong>,
+    <strong>touch tap support</strong>, <strong>keyboard navigation</strong>, and <strong>reduced-motion controls</strong>.
+  </sub>
+</p>
+
 </div>
 
 ---
@@ -411,6 +427,9 @@ Runtime Firebase resolution uses `axtv`'s `/firebase-config.json` (`no-store`) a
 | `GET` | `/live/stream-health.svg` | None | Live IPTV channel health summary SVG (`live` / `offline` / `maintenance`) |
 | `GET` | `/live/platform-downloads.svg` | None | Live combined user & per-platform download breakdown SVG |
 | `GET` | `/live/endpoints.svg` | None | Live endpoint availability & latency bar matrix SVG |
+| `GET` | `/live/architecture.svg` | None | Animated ecosystem topology SVG with pulsing nodes & data-flow particles (`no-store`) |
+| `GET` | `/live/interactive` | None | Full interactive animated SVG explorer (hover glow, smart tooltips, connected highlight, details drawer, touch/keyboard) |
+| `GET` | `/live/telemetry.json` | None | Live merged JSON telemetry & graph topology powering the interactive map (CORS `*`, `no-store`) |
 | `GET` | `/live/badge.svg?metric=...` | None | Dynamic pill SVG (`status`, `uptime`, `streams`, `plays`, `views`, `users`, `downloads`, `release`) |
 | `GET` | `/firebase-config.json` | None | Serves dynamic Firebase Web config (`no-store`) when `FIREBASE_WEB_API_KEY` is set |
 | `GET` | `/TG/*` | None | Adds `Content-Security-Policy: frame-ancestors` for Telegram WebApp embedding |
@@ -526,7 +545,7 @@ IPTV/
 ├── desktop/                     # Electron desktop app (Windows, macOS, Linux packaging)
 ├── ios/                         # SwiftUI / WKWebView iOS project
 ├── workers/
-│   ├── homepage-worker/         # axtv.xup.workers.dev edge portal, live SVGs (liveSvg.js), CORS & CSP
+│   ├── homepage-worker/         # axtv.xup.workers.dev edge portal, live/interactive SVGs (liveSvg.js, interactiveSvg.js), CORS & CSP
 │   ├── streak-worker/           # ipxtv.xup.workers.dev API, Telegram Bot, auth & Watch Streak engine
 │   └── admin-worker/            # ipstv.xup.workers.dev RBAC admin portal
 ├── functions/                   # Firebase Cloud Functions

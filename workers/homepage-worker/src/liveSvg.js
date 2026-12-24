@@ -1,3 +1,5 @@
+import { buildTopologyModel, renderArchitectureSvg, renderInteractivePageHtml } from './interactiveSvg.js';
+
 const DEFAULT_PROJECT_ID = 'gen-lang-client-0569752142';
 const DEFAULT_DB_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';
 const DEFAULT_API_URL = 'https://ipxtv.xup.workers.dev';
@@ -293,7 +295,23 @@ export function renderStatusDashboardSvg(data) {
       <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.34"/>
       <stop offset="100%" stop-color="#22d3ee" stop-opacity="0.0"/>
     </linearGradient>
+    <filter id="kpiGlow" x="-15%" y="-25%" width="130%" height="150%">
+      <feGaussianBlur stdDeviation="3.5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
   </defs>
+  <style>
+    .kpi-card { cursor: pointer; transition: transform 200ms ease; transform-box: fill-box; transform-origin: center; }
+    .kpi-card rect { transition: stroke 200ms ease, fill 200ms ease, filter 200ms ease; }
+    .kpi-card:hover rect, .kpi-card:focus-visible rect { fill: #122342; stroke: #22d3ee; stroke-width: 1.8; filter: url(#kpiGlow); }
+    .kpi-card:hover, .kpi-card:focus-visible { transform: translateY(-2px); outline: none; }
+    .spark-line { stroke-dasharray: 950; animation: drawDash 1.4s ease-out both; }
+    @keyframes drawDash { from { stroke-dashoffset: 950; } to { stroke-dashoffset: 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      .spark-line, animate { animation: none !important; }
+      .kpi-card, .kpi-card rect { transition: none !important; }
+    }
+  </style>
 
   <rect x="1" y="1" width="878" height="268" rx="16" fill="url(#bgDash)" stroke="url(#borderGlow)" stroke-width="1.5"/>
 
@@ -310,28 +328,40 @@ export function renderStatusDashboardSvg(data) {
   <!-- 4 KPI Cards -->
   <g font-family="ui-sans-serif,-apple-system,Segoe UI,sans-serif">
     <!-- Card 1 -->
-    <rect x="24" y="60" width="198" height="94" rx="12" fill="#0d182d" stroke="#1e293b"/>
-    <text x="38" y="82" fill="#94a3b8" font-size="10.5" font-weight="700" letter-spacing="0.6">UPTIME &amp; LATENCY</text>
-    <text x="38" y="116" fill="#10b981" font-size="25" font-weight="800">${escXml(uptimeStr)}</text>
-    <text x="38" y="138" fill="#cbd5e1" font-size="11.5">Avg latency: ${escXml(String(data.avgLatencyMs))} ms</text>
+    <g class="kpi-card" tabindex="0" aria-label="Uptime and Latency">
+      <title>Uptime: ${escXml(uptimeStr)} · Average probe latency: ${escXml(String(data.avgLatencyMs))} ms</title>
+      <rect x="24" y="60" width="198" height="94" rx="12" fill="#0d182d" stroke="#1e293b"/>
+      <text x="38" y="82" fill="#94a3b8" font-size="10.5" font-weight="700" letter-spacing="0.6">UPTIME &amp; LATENCY</text>
+      <text x="38" y="116" fill="#10b981" font-size="25" font-weight="800">${escXml(uptimeStr)}</text>
+      <text x="38" y="138" fill="#cbd5e1" font-size="11.5">Avg latency: ${escXml(String(data.avgLatencyMs))} ms</text>
+    </g>
 
     <!-- Card 2 -->
-    <rect x="234" y="60" width="198" height="94" rx="12" fill="#0d182d" stroke="#1e293b"/>
-    <text x="248" y="82" fill="#94a3b8" font-size="10.5" font-weight="700" letter-spacing="0.6">LIVE TV CHANNELS</text>
-    <text x="248" y="116" fill="#22d3ee" font-size="25" font-weight="800">${escXml(fmtNum(data.streams.live))} <tspan fill="#64748b" font-size="15">/ ${escXml(fmtNum(data.streams.total))}</tspan></text>
-    <text x="248" y="138" fill="#cbd5e1" font-size="11.5">${escXml(livePct)} healthy · ${escXml(fmtNum(data.streams.offline))} offline</text>
+    <g class="kpi-card" tabindex="0" aria-label="Live TV Channels">
+      <title>Live TV Channels: ${escXml(fmtNum(data.streams.live))} live of ${escXml(fmtNum(data.streams.total))} (${escXml(livePct)} healthy)</title>
+      <rect x="234" y="60" width="198" height="94" rx="12" fill="#0d182d" stroke="#1e293b"/>
+      <text x="248" y="82" fill="#94a3b8" font-size="10.5" font-weight="700" letter-spacing="0.6">LIVE TV CHANNELS</text>
+      <text x="248" y="116" fill="#22d3ee" font-size="25" font-weight="800">${escXml(fmtNum(data.streams.live))} <tspan fill="#64748b" font-size="15">/ ${escXml(fmtNum(data.streams.total))}</tspan></text>
+      <text x="248" y="138" fill="#cbd5e1" font-size="11.5">${escXml(livePct)} healthy · ${escXml(fmtNum(data.streams.offline))} offline</text>
+    </g>
 
     <!-- Card 3 -->
-    <rect x="444" y="60" width="198" height="94" rx="12" fill="#0d182d" stroke="#1e293b"/>
-    <text x="458" y="82" fill="#94a3b8" font-size="10.5" font-weight="700" letter-spacing="0.6">STREAM PLAYS</text>
-    <text x="458" y="116" fill="#a78bfa" font-size="25" font-weight="800">${escXml(fmtNum(data.traffic.streamPlays))}</text>
-    <text x="458" y="138" fill="#cbd5e1" font-size="11.5">${escXml(usersLabel)} · ${escXml(fmtNum(data.traffic.totalEvents))} events</text>
+    <g class="kpi-card" tabindex="0" aria-label="Stream Plays">
+      <title>Stream Plays: ${escXml(fmtNum(data.traffic.streamPlays))} · ${escXml(usersLabel)} · ${escXml(fmtNum(data.traffic.totalEvents))} total events</title>
+      <rect x="444" y="60" width="198" height="94" rx="12" fill="#0d182d" stroke="#1e293b"/>
+      <text x="458" y="82" fill="#94a3b8" font-size="10.5" font-weight="700" letter-spacing="0.6">STREAM PLAYS</text>
+      <text x="458" y="116" fill="#a78bfa" font-size="25" font-weight="800">${escXml(fmtNum(data.traffic.streamPlays))}</text>
+      <text x="458" y="138" fill="#cbd5e1" font-size="11.5">${escXml(usersLabel)} · ${escXml(fmtNum(data.traffic.totalEvents))} events</text>
+    </g>
 
     <!-- Card 4 -->
-    <rect x="654" y="60" width="202" height="94" rx="12" fill="#0d182d" stroke="#1e293b"/>
-    <text x="668" y="82" fill="#94a3b8" font-size="10.5" font-weight="700" letter-spacing="0.6">VIEWS &amp; DOWNLOADS</text>
-    <text x="668" y="116" fill="#f472b6" font-size="25" font-weight="800">${escXml(fmtNum(data.traffic.pageViews))} <tspan fill="#64748b" font-size="13.5">views</tspan></text>
-    <text x="668" y="138" fill="#cbd5e1" font-size="11.5">${escXml(fmtNum(data.combinedDownloads))} downloads · ${escXml(data.latestTag)}</text>
+    <g class="kpi-card" tabindex="0" aria-label="Views and Downloads">
+      <title>Page Views: ${escXml(fmtNum(data.traffic.pageViews))} · Downloads: ${escXml(fmtNum(data.combinedDownloads))} (${escXml(data.latestTag)})</title>
+      <rect x="654" y="60" width="202" height="94" rx="12" fill="#0d182d" stroke="#1e293b"/>
+      <text x="668" y="82" fill="#94a3b8" font-size="10.5" font-weight="700" letter-spacing="0.6">VIEWS &amp; DOWNLOADS</text>
+      <text x="668" y="116" fill="#f472b6" font-size="25" font-weight="800">${escXml(fmtNum(data.traffic.pageViews))} <tspan fill="#64748b" font-size="13.5">views</tspan></text>
+      <text x="668" y="138" fill="#cbd5e1" font-size="11.5">${escXml(fmtNum(data.combinedDownloads))} downloads · ${escXml(data.latestTag)}</text>
+    </g>
   </g>
 
   <!-- Sparkline Panel -->
@@ -340,8 +370,13 @@ export function renderStatusDashboardSvg(data) {
   <text x="842" y="184" text-anchor="end" fill="#64748b" font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="10.5">Synced: ${escXml(data.updatedLabel)}</text>
 
   <path d="${spark.areaD}" fill="url(#sparkFill)"/>
-  <path d="${spark.lineD}" fill="none" stroke="#22d3ee" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="${spark.lastX}" cy="${spark.lastY}" r="4" fill="#22d3ee" stroke="#070c18" stroke-width="1.5"/>
+  <path class="spark-line" id="dashSparkPath" d="${spark.lineD}" fill="none" stroke="#22d3ee" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle r="3.2" fill="#67e8f9">
+    <animateMotion dur="4.2s" repeatCount="indefinite">
+      <mpath href="#dashSparkPath"/>
+    </animateMotion>
+  </circle>
+  <circle cx="${spark.lastX}" cy="${spark.lastY}" r="4.5" fill="#22d3ee" stroke="#070c18" stroke-width="1.5"/>
 </svg>`;
 }
 
@@ -364,7 +399,18 @@ export function renderStreamHealthSvg(data) {
     <clipPath id="streamBarClip">
       <rect x="24" y="106" width="${barW}" height="14" rx="7"/>
     </clipPath>
+    <filter id="stGlow" x="-20%" y="-30%" width="140%" height="160%">
+      <feGaussianBlur stdDeviation="2.6" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
   </defs>
+  <style>
+    .st-pill { cursor: pointer; }
+    .st-pill rect { transition: stroke 180ms ease, fill 180ms ease, filter 180ms ease; }
+    .st-pill:hover rect, .st-pill:focus-visible rect { fill: #132544; filter: url(#stGlow); }
+    .st-pill:focus-visible { outline: none; }
+    @media (prefers-reduced-motion: reduce) { animate { animation: none !important; } .st-pill rect { transition: none !important; } }
+  </style>
   <rect x="1" y="1" width="428" height="218" rx="14" fill="url(#bgStream)" stroke="#1f3556" stroke-width="1.4"/>
 
   <g font-family="ui-sans-serif,-apple-system,Segoe UI,sans-serif">
@@ -379,6 +425,7 @@ export function renderStreamHealthSvg(data) {
 
     <!-- Stacked progress bar -->
     <g clip-path="url(#streamBarClip)">
+      <title>Live: ${escXml(fmtNum(s.live))} · Maintenance: ${escXml(fmtNum(s.maintenance))} · Offline: ${escXml(fmtNum(s.offline))}</title>
       <rect x="24" y="106" width="${barW}" height="14" fill="#1e293b"/>
       <rect x="24" y="106" width="${liveW}" height="14" fill="#10b981"/>
       ${maintW > 0 ? `<rect x="${24 + liveW}" y="106" width="${maintW}" height="14" fill="#f59e0b"/>` : ''}
@@ -386,17 +433,26 @@ export function renderStreamHealthSvg(data) {
     </g>
 
     <!-- Stat pills -->
-    <rect x="24" y="138" width="120" height="44" rx="9" fill="#0b182c" stroke="#1b3a36"/>
-    <text x="36" y="156" fill="#6ee7b7" font-size="10" font-weight="700">LIVE</text>
-    <text x="36" y="174" fill="#f8fafc" font-size="15" font-weight="800">${escXml(fmtNum(s.live))}</text>
+    <g class="st-pill" tabindex="0" aria-label="Live streams">
+      <title>${escXml(fmtNum(s.live))} channels currently reachable and live (${escXml(livePct)}%)</title>
+      <rect x="24" y="138" width="120" height="44" rx="9" fill="#0b182c" stroke="#1b3a36"/>
+      <text x="36" y="156" fill="#6ee7b7" font-size="10" font-weight="700">LIVE</text>
+      <text x="36" y="174" fill="#f8fafc" font-size="15" font-weight="800">${escXml(fmtNum(s.live))}</text>
+    </g>
 
-    <rect x="155" y="138" width="120" height="44" rx="9" fill="#0b182c" stroke="#4c2330"/>
-    <text x="167" y="156" fill="#fda4af" font-size="10" font-weight="700">OFFLINE</text>
-    <text x="167" y="174" fill="#f8fafc" font-size="15" font-weight="800">${escXml(fmtNum(s.offline))}</text>
+    <g class="st-pill" tabindex="0" aria-label="Offline streams">
+      <title>${escXml(fmtNum(s.offline))} channels failed latest probe check</title>
+      <rect x="155" y="138" width="120" height="44" rx="9" fill="#0b182c" stroke="#4c2330"/>
+      <text x="167" y="156" fill="#fda4af" font-size="10" font-weight="700">OFFLINE</text>
+      <text x="167" y="174" fill="#f8fafc" font-size="15" font-weight="800">${escXml(fmtNum(s.offline))}</text>
+    </g>
 
-    <rect x="286" y="138" width="120" height="44" rx="9" fill="#0b182c" stroke="#4b3b1c"/>
-    <text x="298" y="156" fill="#fcd34d" font-size="10" font-weight="700">MAINTENANCE</text>
-    <text x="298" y="174" fill="#f8fafc" font-size="15" font-weight="800">${escXml(fmtNum(s.maintenance))}</text>
+    <g class="st-pill" tabindex="0" aria-label="Maintenance streams">
+      <title>${escXml(fmtNum(s.maintenance))} channels flagged in maintenance</title>
+      <rect x="286" y="138" width="120" height="44" rx="9" fill="#0b182c" stroke="#4b3b1c"/>
+      <text x="298" y="156" fill="#fcd34d" font-size="10" font-weight="700">MAINTENANCE</text>
+      <text x="298" y="174" fill="#f8fafc" font-size="15" font-weight="800">${escXml(fmtNum(s.maintenance))}</text>
+    </g>
 
     <text x="24" y="203" fill="#64748b" font-size="10">Source: /Status/ stream probes · ${escXml(data.updatedLabel)}</text>
   </g>
@@ -416,11 +472,15 @@ export function renderPlatformDownloadsSvg(data) {
   const barsSvg = rows.map((r, i) => {
     const y = 78 + i * 20;
     const w = Math.max(r.val > 0 ? 6 : 0, Math.round((r.val / maxVal) * 230));
+    const share = data.combinedDownloads > 0 ? `${((r.val / data.combinedDownloads) * 100).toFixed(1)}%` : '0%';
     return `
-    <text x="24" y="${y + 10}" fill="#cbd5e1" font-size="11" font-weight="600">${escXml(r.label)}</text>
-    <rect x="92" y="${y + 2}" width="230" height="8" rx="4" fill="#1e293b"/>
-    <rect x="92" y="${y + 2}" width="${w}" height="8" rx="4" fill="${r.color}"/>
-    <text x="406" y="${y + 10}" text-anchor="end" fill="#f8fafc" font-size="11" font-weight="700">${escXml(fmtNum(r.val))}</text>`;
+    <g class="plat-row" tabindex="0" aria-label="${escXml(r.label)} downloads: ${escXml(fmtNum(r.val))}">
+      <title>${escXml(r.label)}: ${escXml(fmtNum(r.val))} downloads (${escXml(share)} of total)</title>
+      <text x="24" y="${y + 10}" fill="#cbd5e1" font-size="11" font-weight="600">${escXml(r.label)}</text>
+      <rect x="92" y="${y + 2}" width="230" height="8" rx="4" fill="#1e293b"/>
+      <rect class="plat-bar" x="92" y="${y + 2}" width="${w}" height="8" rx="4" fill="${r.color}"/>
+      <text x="406" y="${y + 10}" text-anchor="end" fill="#f8fafc" font-size="11" font-weight="700">${escXml(fmtNum(r.val))}</text>
+    </g>`;
   }).join('');
 
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -430,7 +490,19 @@ export function renderPlatformDownloadsSvg(data) {
       <stop offset="0%" stop-color="#070c18"/>
       <stop offset="100%" stop-color="#111630"/>
     </linearGradient>
+    <filter id="platGlow" x="-20%" y="-60%" width="140%" height="220%">
+      <feGaussianBlur stdDeviation="2.4" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
   </defs>
+  <style>
+    .plat-row { cursor: pointer; }
+    .plat-bar { transition: filter 180ms ease, opacity 180ms ease; }
+    .plat-row:hover .plat-bar, .plat-row:focus-visible .plat-bar { filter: url(#platGlow); }
+    .plat-row:hover text, .plat-row:focus-visible text { fill: #ffffff; }
+    .plat-row:focus-visible { outline: none; }
+    @media (prefers-reduced-motion: reduce) { .plat-bar { transition: none !important; } }
+  </style>
   <rect x="1" y="1" width="428" height="218" rx="14" fill="url(#bgPlat)" stroke="#312e81" stroke-width="1.4"/>
 
   <g font-family="ui-sans-serif,-apple-system,Segoe UI,sans-serif">
@@ -462,12 +534,15 @@ export function renderEndpointsSvg(data) {
     const shortName = ep.name.length > 30 ? `${ep.name.slice(0, 29)}…` : ep.name;
     const barW = Math.max(6, Math.round(((ep.latencyMs || 1) / maxLat) * 90));
     return `
-    <rect x="${x}" y="${y}" width="408" height="28" rx="8" fill="#0b1528" stroke="#1e293b"/>
-    <circle cx="${x + 14}" cy="${y + 14}" r="4" fill="${color}"/>
-    <text x="${x + 26}" y="${y + 18}" fill="#e2e8f0" font-size="11.5" font-weight="600">${escXml(shortName)}</text>
-    <rect x="${x + 260}" y="${y + 11}" width="90" height="6" rx="3" fill="#1e293b"/>
-    <rect x="${x + 260}" y="${y + 11}" width="${barW}" height="6" rx="3" fill="${color}"/>
-    <text x="${x + 396}" y="${y + 18}" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="10.5">${escXml(ep.latencyMs > 0 ? `${ep.latencyMs}ms` : String(ep.httpCode || 'OK'))}</text>`;
+    <g class="ep-row" tabindex="0" aria-label="${escXml(ep.name)}: ${escXml(ep.status.toUpperCase())}">
+      <title>${escXml(ep.name)} · Status: ${escXml(ep.status.toUpperCase())} · HTTP ${escXml(String(ep.httpCode || 200))} · Latency: ${escXml(String(ep.latencyMs || 0))} ms</title>
+      <rect x="${x}" y="${y}" width="408" height="28" rx="8" fill="#0b1528" stroke="#1e293b"/>
+      <circle cx="${x + 14}" cy="${y + 14}" r="4" fill="${color}"/>
+      <text x="${x + 26}" y="${y + 18}" fill="#e2e8f0" font-size="11.5" font-weight="600">${escXml(shortName)}</text>
+      <rect x="${x + 260}" y="${y + 11}" width="90" height="6" rx="3" fill="#1e293b"/>
+      <rect x="${x + 260}" y="${y + 11}" width="${barW}" height="6" rx="3" fill="${color}"/>
+      <text x="${x + 396}" y="${y + 18}" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="10.5">${escXml(ep.latencyMs > 0 ? `${ep.latencyMs}ms` : String(ep.httpCode || 'OK'))}</text>
+    </g>`;
   }).join('');
 
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -477,7 +552,18 @@ export function renderEndpointsSvg(data) {
       <stop offset="0%" stop-color="#070c18"/>
       <stop offset="100%" stop-color="#0d172b"/>
     </linearGradient>
+    <filter id="epGlow" x="-10%" y="-30%" width="120%" height="160%">
+      <feGaussianBlur stdDeviation="2.8" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
   </defs>
+  <style>
+    .ep-row { cursor: pointer; }
+    .ep-row rect:first-of-type { transition: stroke 180ms ease, fill 180ms ease, filter 180ms ease; }
+    .ep-row:hover rect:first-of-type, .ep-row:focus-visible rect:first-of-type { fill: #122342; stroke: #22d3ee; filter: url(#epGlow); }
+    .ep-row:focus-visible { outline: none; }
+    @media (prefers-reduced-motion: reduce) { .ep-row rect:first-of-type { transition: none !important; } }
+  </style>
   <rect x="1" y="1" width="878" height="${height - 2}" rx="14" fill="url(#bgEp)" stroke="#1e3a5f" stroke-width="1.4"/>
   <g font-family="ui-sans-serif,-apple-system,Segoe UI,sans-serif">
     <text x="24" y="34" fill="#f8fafc" font-size="13.5" font-weight="800">ENDPOINT HEALTH &amp; LATENCY MATRIX</text>
@@ -549,7 +635,12 @@ export async function handleLiveSvgRoute(path, request, env, options = {}) {
     '/live/stream-health.svg',
     '/live/platform-downloads.svg',
     '/live/endpoints.svg',
+    '/live/architecture.svg',
     '/live/badge.svg',
+    '/live/telemetry.json',
+    '/live/interactive',
+    '/live/interactive/',
+    '/live/interactive.html',
   ]);
   if (!routes.has(lower)) return null;
 
@@ -559,16 +650,25 @@ export async function handleLiveSvgRoute(path, request, env, options = {}) {
 
   const data = await collectLiveStatusData(request, env, options);
   const reqUrl = new URL(request.url);
-  let svg = '';
+  let body = '';
+  let contentType = 'image/svg+xml; charset=utf-8';
 
-  if (lower === '/live/status-dashboard.svg') svg = renderStatusDashboardSvg(data);
-  else if (lower === '/live/stream-health.svg') svg = renderStreamHealthSvg(data);
-  else if (lower === '/live/platform-downloads.svg') svg = renderPlatformDownloadsSvg(data);
-  else if (lower === '/live/endpoints.svg') svg = renderEndpointsSvg(data);
-  else if (lower === '/live/badge.svg') svg = renderLiveBadgeSvg(data, reqUrl.searchParams.get('metric'));
+  if (lower === '/live/status-dashboard.svg') body = renderStatusDashboardSvg(data);
+  else if (lower === '/live/stream-health.svg') body = renderStreamHealthSvg(data);
+  else if (lower === '/live/platform-downloads.svg') body = renderPlatformDownloadsSvg(data);
+  else if (lower === '/live/endpoints.svg') body = renderEndpointsSvg(data);
+  else if (lower === '/live/architecture.svg') body = renderArchitectureSvg(data);
+  else if (lower === '/live/badge.svg') body = renderLiveBadgeSvg(data, reqUrl.searchParams.get('metric'));
+  else if (lower === '/live/telemetry.json') {
+    contentType = 'application/json; charset=utf-8';
+    body = JSON.stringify({ ...data, topology: buildTopologyModel(data) });
+  } else {
+    contentType = 'text/html; charset=utf-8';
+    body = renderInteractivePageHtml(data);
+  }
 
   const headers = {
-    'Content-Type': 'image/svg+xml; charset=utf-8',
+    'Content-Type': contentType,
     'Cache-Control': 'no-cache, no-store, must-revalidate, max-age=0, s-maxage=0',
     Pragma: 'no-cache',
     Expires: '0',
@@ -579,5 +679,5 @@ export async function handleLiveSvgRoute(path, request, env, options = {}) {
   if (request.method === 'HEAD') {
     return new Response(null, { status: 200, headers });
   }
-  return new Response(svg, { status: 200, headers });
+  return new Response(body, { status: 200, headers });
 }

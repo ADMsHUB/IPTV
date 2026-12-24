@@ -414,6 +414,104 @@ test('/live/*.svg degrades gracefully when ASSETS and remote telemetry fail', as
   const svg = await res.text();
   assert.ok(svg.includes('<svg'));
   assert.ok(svg.includes('ADMxTV LIVE SYSTEM STATUS'));
+  assert.ok(svg.includes('<title>'));
+  assert.ok(svg.includes('prefers-reduced-motion: reduce'));
+});
+
+test('/live/architecture.svg, /live/telemetry.json, and /live/interactive deliver animated interactive SVG with glow, tooltips, connected highlight & accessibility', async () => {
+  const mockAssets = {
+    fetch: async (req) => {
+      const p = new URL(req.url).pathname;
+      if (p === '/data/status.json') {
+        return new Response(JSON.stringify({
+          generatedAt: '2026-12-24T00:00:00.000Z',
+          overallStatus: 'operational',
+          uptimePercent: 99.5,
+          endpoints: [
+            { id: 'gh_web', name: 'GitHub Pages WEB', status: 'up', httpCode: 200, latencyMs: 74 },
+            { id: 'hls_proxy', name: 'HLS Proxy Worker', status: 'degraded', httpCode: 400, latencyMs: 210 }
+          ],
+          github: { latestTag: 'v1.1.06.5', totalReleaseDownloads: 90, perPlatformDownloads: { android: 30, windows: 20, linux: 15, web: 10, macos: 10, ios: 5 } },
+          analytics: { traffic: { pageViews: 800, streamPlays: 4500, totalEvents: 5400 } }
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (p === '/data/stream-status.json') {
+        return new Response(JSON.stringify({
+          summary: { total: 420, live: 260, offline: 159, maintenance: 1 }
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response('Not Found', { status: 404 });
+    }
+  };
+  const env = { ASSETS: mockAssets };
+  const opts = { skipRemote: true };
+
+  // 1) Standalone animated architecture SVG
+  const archRes = await handleHomepageRequest(new Request('https://axtv.xup.workers.dev/live/architecture.svg'), env, opts);
+  assert.equal(archRes.status, 200);
+  assert.equal(archRes.headers.get('content-type'), 'image/svg+xml; charset=utf-8');
+  assert.ok(String(archRes.headers.get('cache-control')).includes('no-store'));
+  const archSvg = await archRes.text();
+  assert.ok(archSvg.includes('<svg'));
+  assert.ok(archSvg.includes('animateMotion'), 'Must include live moving data-flow particles');
+  assert.ok(archSvg.includes('nodeGlow'), 'Must include SVG glow filter');
+  assert.ok(archSvg.includes('prefers-reduced-motion: reduce'), 'Must respect reduced-motion preference');
+  assert.ok(archSvg.includes('<title>'), 'Must include native SVG hover tooltips');
+  assert.ok(archSvg.includes('data-status="degraded"'), 'Must dynamically reflect degraded HLS Proxy status');
+
+  // 2) Live telemetry JSON
+  const jsonRes = await handleHomepageRequest(new Request('https://axtv.xup.workers.dev/live/telemetry.json'), env, opts);
+  assert.equal(jsonRes.status, 200);
+  assert.equal(jsonRes.headers.get('content-type'), 'application/json; charset=utf-8');
+  assert.equal(jsonRes.headers.get('access-control-allow-origin'), '*');
+  const payload = await jsonRes.json();
+  assert.ok(Array.isArray(payload.topology.nodes) && payload.topology.nodes.length >= 10);
+  assert.ok(Array.isArray(payload.topology.edges) && payload.topology.edges.length >= 12);
+  const hlsNode = payload.topology.nodes.find((n) => n.id === 'hls_proxy');
+  assert.equal(hlsNode.statusKey, 'degraded');
+
+  // 3) Full interactive HTML explorer
+  const htmlRes = await handleHomepageRequest(new Request('https://axtv.xup.workers.dev/live/interactive'), env, opts);
+  assert.equal(htmlRes.status, 200);
+  assert.equal(htmlRes.headers.get('content-type'), 'text/html; charset=utf-8');
+  const html = await htmlRes.text();
+  for (const token of [
+    'smartTooltip',
+    'detailDrawer',
+    'toggleMotionBtn',
+    'refreshBtn',
+    'positionTooltip',
+    'getConnected',
+    'ArrowRight',
+    'Escape',
+    'prefers-reduced-motion',
+    'is-pinned'
+  ]) {
+    assert.ok(html.includes(token), `Interactive HTML missing ${token}`);
+  }
+  const scriptMatches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  assert.ok(scriptMatches.length > 0, 'Expected inline interactive script');
+  new Function(scriptMatches[scriptMatches.length - 1][1]);
+});
+
+test('public/interactive-map.js and Status/index.html stay in sync with Android web assets and have valid syntax', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const pubJs = fs.readFileSync(path.resolve('public/interactive-map.js'), 'utf8');
+  const appJs = fs.readFileSync(path.resolve('app/src/main/assets/web/interactive-map.js'), 'utf8');
+  assert.equal(pubJs, appJs, 'interactive-map.js must match Android web asset');
+  new Function(pubJs);
+
+  const pubCss = fs.readFileSync(path.resolve('public/interactive-map.css'), 'utf8');
+  const appCss = fs.readFileSync(path.resolve('app/src/main/assets/web/interactive-map.css'), 'utf8');
+  assert.equal(pubCss, appCss, 'interactive-map.css must match Android web asset');
+
+  const pubStatus = fs.readFileSync(path.resolve('public/Status/index.html'), 'utf8');
+  const appStatus = fs.readFileSync(path.resolve('app/src/main/assets/web/Status/index.html'), 'utf8');
+  assert.equal(pubStatus, appStatus, 'Status/index.html must match Android web asset');
+  assert.ok(pubStatus.includes('interactiveArchitectureMount'));
+  assert.ok(pubStatus.includes('interactive-map.js'));
+  assert.ok(pubStatus.includes('interactive-map.css'));
 });
 
 

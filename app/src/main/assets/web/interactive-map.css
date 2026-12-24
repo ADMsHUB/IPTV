@@ -1,0 +1,175 @@
+/* ADMxTV Interactive Animated SVG Ecosystem Map — shared stylesheet */
+.imap-section { margin-top: 22px; }
+.imap-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.imap-btn, .imap-chip {
+  appearance: none;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(11, 20, 39, 0.88);
+  color: #f8fafc;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+  transition: border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
+}
+.imap-btn:hover, .imap-chip:hover, .imap-btn:focus-visible, .imap-chip:focus-visible {
+  border-color: #22d3ee;
+  background: #122342;
+  box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.18);
+  outline: none;
+}
+.imap-chip[aria-pressed="true"] {
+  border-color: #22d3ee;
+  background: rgba(34, 211, 238, 0.16);
+  color: #cffafe;
+}
+.imap-stage {
+  position: relative;
+  margin-top: 12px;
+  background: #060c1a;
+  border: 1px solid rgba(34, 211, 238, 0.22);
+  border-radius: 16px;
+  padding: 10px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.imap-svg { width: 100%; min-width: 780px; height: auto; display: block; }
+.imap-edge-flow { animation: imapFlow linear infinite; }
+@keyframes imapFlow { to { stroke-dashoffset: -26; } }
+.imap-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: imapPulse 2.2s ease-out infinite;
+}
+@keyframes imapPulse {
+  0% { transform: scale(0.75); opacity: 0.78; }
+  70% { transform: scale(1.65); opacity: 0; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+.imap-node {
+  cursor: pointer;
+  outline: none;
+  transition: opacity 200ms ease, transform 200ms ease;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.imap-node .imap-node-bg {
+  transition: stroke 200ms ease, fill 200ms ease, stroke-width 200ms ease, filter 200ms ease;
+}
+.imap-node:hover .imap-node-bg,
+.imap-node:focus-visible .imap-node-bg,
+.imap-node.is-active .imap-node-bg,
+.imap-node.is-connected .imap-node-bg {
+  fill: #122342;
+  stroke: var(--imap-accent, #22d3ee);
+  stroke-width: 2.1;
+  filter: url(#imapNodeGlow);
+}
+.imap-node:hover, .imap-node:focus-visible, .imap-node.is-active {
+  transform: translateY(-2px) scale(1.018);
+}
+.imap-node.is-dimmed { opacity: 0.24; }
+.imap-edge { transition: opacity 200ms ease; }
+.imap-edge.is-dimmed { opacity: 0.12; }
+.imap-edge.is-highlighted .imap-edge-halo { stroke-opacity: 0.5; stroke-width: 5.5; }
+.imap-edge.is-highlighted .imap-edge-flow { stroke-opacity: 1; stroke-width: 2.4; }
+.imap-svg.is-paused .imap-edge-flow,
+.imap-svg.is-paused .imap-pulse { animation-play-state: paused !important; }
+.imap-svg.is-paused .imap-particle { display: none; }
+
+.imap-tooltip {
+  position: fixed;
+  z-index: 1200;
+  width: min(310px, calc(100vw - 24px));
+  background: rgba(9, 17, 34, 0.96);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(34, 211, 238, 0.52);
+  border-radius: 14px;
+  padding: 13px 14px;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.6), 0 0 24px rgba(34, 211, 238, 0.16);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(6px) scale(0.98);
+  transition: opacity 140ms ease, transform 140ms ease;
+  color: #f8fafc;
+}
+.imap-tooltip.is-visible { opacity: 1; transform: translateY(0) scale(1); }
+.imap-tooltip.is-pinned { pointer-events: auto; }
+.imap-tt-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.imap-tt-title { font-size: 13.5px; font-weight: 800; margin: 0; }
+.imap-badge { font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 999px; letter-spacing: 0.06em; white-space: nowrap; }
+.imap-tt-role { font-size: 12px; color: #cbd5e1; margin: 7px 0 8px; line-height: 1.45; }
+.imap-tt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.imap-tt-cell { background: rgba(15, 29, 54, 0.9); border: 1px solid #1f3251; border-radius: 8px; padding: 6px 8px; }
+.imap-tt-k { font-size: 10px; color: #94a3b8; }
+.imap-tt-v { font-size: 12px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.imap-tt-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: #22d3ee; font-weight: 700; }
+.imap-tt-btn { border: 1px solid #22d3ee; background: rgba(34, 211, 238, 0.16); color: #cffafe; border-radius: 8px; padding: 5px 10px; font-size: 11px; font-weight: 700; cursor: pointer; }
+
+.imap-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1290;
+  background: rgba(2, 6, 18, 0.56);
+  backdrop-filter: blur(4px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+.imap-backdrop.is-open { opacity: 1; pointer-events: auto; }
+.imap-drawer {
+  position: fixed;
+  top: 0; right: 0; bottom: 0;
+  z-index: 1300;
+  width: min(410px, 100vw);
+  background: #081022;
+  border-left: 1px solid #1e2f4d;
+  padding: 20px;
+  overflow-y: auto;
+  transform: translateX(100%);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: -20px 0 50px rgba(0, 0, 0, 0.55);
+  color: #f8fafc;
+}
+.imap-drawer.is-open { transform: translateX(0); }
+.imap-drawer-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.imap-drawer-title { margin: 5px 0 0; font-size: 20px; font-weight: 800; }
+.imap-drawer-close { min-width: 44px; min-height: 44px; border-radius: 12px; border: 1px solid #1e2f4d; background: #0d1830; color: #f8fafc; font-size: 20px; cursor: pointer; }
+.imap-drawer-desc { font-size: 13.5px; color: #cbd5e1; line-height: 1.6; margin: 12px 0 16px; }
+.imap-drawer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-bottom: 16px; }
+.imap-drawer-stat { background: #0d1830; border: 1px solid #1e2f4d; border-radius: 12px; padding: 10px 12px; }
+.imap-drawer-stat span { display: block; font-size: 10.5px; color: #94a3b8; font-weight: 700; text-transform: uppercase; }
+.imap-drawer-stat strong { display: block; font-size: 15px; margin-top: 3px; }
+.imap-drawer-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #94a3b8; font-weight: 800; margin: 16px 0 8px; }
+.imap-conn-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.imap-conn-chip { border: 1px solid #1e2f4d; background: #0e1c36; color: #f8fafc; padding: 7px 11px; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.imap-conn-chip:hover, .imap-conn-chip:focus-visible { border-color: #22d3ee; outline: none; }
+.imap-drawer-cta {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 100%; min-height: 46px; margin-top: 18px; border-radius: 12px;
+  background: linear-gradient(135deg, #06b6d4, #6366f1); color: #fff;
+  font-weight: 800; text-decoration: none; font-size: 13.5px;
+}
+.imap-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .imap-edge-flow, .imap-pulse { animation: none !important; }
+  .imap-particle { display: none; }
+  .imap-node, .imap-node .imap-node-bg, .imap-edge, .imap-tooltip, .imap-drawer, .imap-backdrop, .imap-btn, .imap-chip { transition: none !important; }
+}
+@media (max-width: 640px) {
+  .imap-drawer {
+    top: auto; left: 0; right: 0; bottom: 0;
+    width: 100vw; max-height: 82vh;
+    border-left: none; border-top: 1px solid #1e2f4d;
+    border-radius: 20px 20px 0 0;
+    transform: translateY(100%);
+  }
+  .imap-drawer.is-open { transform: translateY(0); }
+}
