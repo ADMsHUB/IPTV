@@ -31,6 +31,8 @@ import {
   normalizeVaultCategory,
   isBotHealthy,
   selectNextBot,
+  resolveTopicForEvent,
+  resolveThreadIdWithFallback,
   resolveDestinationTarget,
   resolveAllTargets,
   verifyBotToken,
@@ -257,38 +259,276 @@ export async function loadNotificationConfig(fs) {
  * Resolves the active Telegram Notification Channel + Bot for operational alerts.
  * Respects Admin UI configuration first, falling back to Worker secrets.
  */
-export async function resolveAlertDispatchConfig(fs, env, alertType = 'system', { ignoreEventFilter = false } = {}) {
+export async function resolveAlertDispatchConfig(
+  fs,
+  env,
+  alertType = 'system',
+  { ignoreEventFilter = false, category = '' } = {}
+) {
   const notifCfg = fs && fs.configured ? await loadNotificationConfig(fs) : { ...DEFAULT_NOTIFICATION_CONFIG };
   if (!ignoreEventFilter && notifCfg.enabled === false) {
     return { shouldSend: false, reason: 'notifications_disabled' };
   }
   const t = String(alertType || 'system').toLowerCase();
+  const topicCategory = normalizeVaultCategory(category) || resolveTopicForEvent(t);
   const ev = notifCfg.events || {};
   if (!ignoreEventFilter) {
-    if ((t === 'auth' || t === 'sign_in') && ev.auth === false) return { shouldSend: false, reason: 'event_filtered' };
+    if ((t === 'auth' || t === 'sign_in' || t.includes('auth')) && ev.auth === false) return { shouldSend: false, reason: 'event_filtered' };
     if (t.includes('config') && ev.config === false) return { shouldSend: false, reason: 'event_filtered' };
     if ((t.includes('health') || t.includes('probe')) && ev.health === false) return { shouldSend: false, reason: 'event_filtered' };
     if (t.includes('vault') && ev.vault === false) return { shouldSend: false, reason: 'event_filtered' };
     if ((t.includes('fraud') || t.includes('rate') || t.includes('revoke')) && ev.fraud === false) return { shouldSend: false, reason: 'event_filtered' };
   }
 
+  let runtimeBots = null;
+  const getBots = async () => {
+    if (!runtimeBots) {
+      runtimeBots = fs && fs.configured ? await resolveRuntimeBots(fs, env).catch(() => []) : [];
+    }
+    return runtimeBots;
+  };
+
   let botToken = String((env && env.TELEGRAM_BOT_TOKEN) || '').trim();
+  let botUsername = String((env && env.TELEGRAM_BOT_USERNAME) || '').replace(/^@/, '');
   const pref = String(notifCfg.preferredBotId || 'auto').trim();
   if (pref && pref !== 'auto' && pref !== 'env_default_bot' && fs && fs.configured) {
-    const bots = await resolveRuntimeBots(fs, env).catch(() => []);
-    const chosen = bots.find((b) => b.id === pref && b.token);
-    if (chosen) botToken = chosen.token;
+    const bots = await getBots();
+    const chosen = bots.find((b) => b.id === pref && b.token) || bots.find((b) => isBotHealthy(b));
+    if (chosen) {
+      botToken = chosen.token;
+      botUsername = chosen.username || chosen.id;
+    }
   } else if (!botToken && fs && fs.configured) {
-    const bots = await resolveRuntimeBots(fs, env).catch(() => []);
-    if (bots[0] && bots[0].token) botToken = bots[0].token;
+    const bots = await getBots();
+    const healthy = bots.find((b) => isBotHealthy(b)) || bots[0];
+    if (healthy && healthy.token) {
+      botToken = healthy.token;
+      botUsername = healthy.username || healthy.id;
+    }
   }
 
-  const chatId = String(notifCfg.chatId || (env && env.TELEGRAM_CHAT_ID) || '').trim();
-  const threadId = Number(notifCfg.threadId || 0);
-  if (!botToken || !chatId) {
-    return { shouldSend: false, reason: 'telegram_not_configured' };
+  let chatId = String(notifCfg.chatId || (env && env.TELEGRAM_CHAT_ID) || '').trim();
+  let threadId = Math.max(0, Math.floor(Number(notifCfg.threadId || 0)));
+  let matchedCategory = topicCategory;
+  let source = notifCfg.chatId ? 'notification_config' : (env && env.TELEGRAM_CHAT_ID ? 'env_secret' : '');
+
+  // Route into active Multi-Supergroup destinations & matching Topic Threads when chatId or threadId is unset
+  if (fs && fs.configured && (!chatId || threadId === 0)) {
+    const dests = await loadVaultDestinations(fs).catch(() => []);
+    const enabledDests = dests.filter((d) => d && d.enabled !== false && d.chatId);
+    if (!chatId && enabledDests.length > 0) {
+      const target = resolveDestinationTarget(enabledDests, topicCategory);
+      if (target) {
+        chatId = target.chatId;
+        threadId = target.threadId;
+        matchedCategory = target.matchedCategory || topicCategory;
+        source = 'vault_destination';
+      }
+    } else if (chatId && threadId === 0 && enabledDests.length > 0) {
+      const matchingDest = enabledDests.find((d) => String(d.chatId).trim() === chatId);
+      if (matchingDest && matchingDest.threads) {
+        const resolvedTopic = resolveThreadIdWithFallback(matchingDest.threads, topicCategory);
+        if (resolvedTopic.threadId > 0) {
+          threadId = resolvedTopic.threadId;
+          matchedCategory = resolvedTopic.matchedCategory;
+          source = `${source || 'chat'}+topic`;
+        }
+      }
+    }
   }
-  return { shouldSend: true, botToken, chatId, threadId };
+
+  if (!botToken || !chatId) {
+    return { shouldSend: false, reason: 'telegram_not_configured', topicCategory };
+  }
+  return {
+    shouldSend: true,
+    botToken,
+    botUsername,
+    chatId,
+    threadId,
+    topicCategory,
+    matchedCategory,
+    source: source || 'notification_config'
+  };
+}
+
+/**
+ * Dispatches an operational alert or audit event to Telegram with automatic bot failover
+ * and Topic Thread routing across configured Vault destinations.
+ */
+export async function dispatchTelegramEvent(
+  fs,
+  env,
+  {
+    severity = 'info',
+    type = 'system',
+    category = '',
+    title,
+    message,
+    targetUid = '',
+    ignoreEventFilter = false
+  }
+) {
+  const dispatch = await resolveAlertDispatchConfig(fs, env, type, { ignoreEventFilter, category }).catch(() => ({
+    shouldSend: false,
+    reason: 'resolve_failed'
+  }));
+  if (!dispatch.shouldSend) {
+    return { sent: false, reason: dispatch.reason || 'telegram_not_configured', topicCategory: dispatch.topicCategory || '' };
+  }
+
+  const first = await sendTelegramAlert(env, {
+    severity,
+    title,
+    message,
+    targetUid,
+    botToken: dispatch.botToken,
+    chatId: dispatch.chatId,
+    threadId: dispatch.threadId
+  });
+  if (first.sent) {
+    return {
+      ...first,
+      topicCategory: dispatch.topicCategory,
+      matchedCategory: dispatch.matchedCategory,
+      source: dispatch.source
+    };
+  }
+
+  // Fail over across remaining healthy pool bots if primary bot fails (e.g. not in group or HTTP 429)
+  if (fs && fs.configured && first.reason !== 'telegram_not_configured') {
+    const bots = await resolveRuntimeBots(fs, env).catch(() => []);
+    for (const b of bots) {
+      if (!b.token || b.token === dispatch.botToken || !isBotHealthy(b)) continue;
+      const retry = await sendTelegramAlert(env, {
+        severity,
+        title,
+        message,
+        targetUid,
+        botToken: b.token,
+        chatId: dispatch.chatId,
+        threadId: dispatch.threadId
+      });
+      if (retry.sent) {
+        return {
+          ...retry,
+          botId: b.id,
+          botUsername: b.username || b.id,
+          topicCategory: dispatch.topicCategory,
+          matchedCategory: dispatch.matchedCategory,
+          source: dispatch.source,
+          failoverUsed: true
+        };
+      }
+    }
+  }
+
+  return {
+    ...first,
+    topicCategory: dispatch.topicCategory,
+    matchedCategory: dispatch.matchedCategory,
+    source: dispatch.source
+  };
+}
+
+/**
+ * Lightweight operational status & telemetry snapshot collector (safe for Cloudflare Cron & manual trigger).
+ * Collects zero secrets — strictly counts, timestamps, and routing health — and uploads JSON into Telegram.
+ */
+export async function runScheduledTelegramSnapshot(fs, env, { trigger = 'scheduled' } = {}) {
+  const nowMs = Date.now();
+  const [bots, destinations, archives, auditSample] = await Promise.all([
+    resolveRuntimeBots(fs, env).catch(() => []),
+    resolveRuntimeDestinations(fs, env).catch(() => []),
+    loadVaultArchives(fs, 25).catch(() => []),
+    safeSettled(
+      fs.runQuery({
+        structuredQuery: {
+          from: [{ collectionId: 'auditLogs' }],
+          limit: 50
+        }
+      }),
+      []
+    )
+  ]);
+
+  const healthyBots = bots.filter((b) => isBotHealthy(b));
+  if (healthyBots.length === 0) {
+    const err = 'No healthy Telegram bots available for snapshot collection.';
+    await safeSettled(fs.setDocument('vaultConfig/collector', { lastRunAtMs: nowMs, lastOk: false, lastError: err, trigger }), null);
+    return { ok: false, error: err };
+  }
+
+  const target = resolveDestinationTarget(destinations, 'status');
+  if (!target) {
+    const err = 'No active Telegram destination configured in Vault & Quota or TELEGRAM_CHAT_ID secret.';
+    await safeSettled(fs.setDocument('vaultConfig/collector', { lastRunAtMs: nowMs, lastOk: false, lastError: err, trigger }), null);
+    return { ok: false, error: err };
+  }
+
+  const snapshot = {
+    schema: 'admxtv.ipstv.telemetry.v1',
+    generatedAt: new Date(nowMs).toISOString(),
+    trigger: String(trigger || 'scheduled').slice(0, 80),
+    bots: {
+      total: bots.length,
+      healthy: healthyBots.length,
+      cooling: bots.length - healthyBots.length
+    },
+    destinations: {
+      total: destinations.length,
+      enabled: destinations.filter((d) => d.enabled !== false && d.chatId).length
+    },
+    vaultArchivesCount: archives.length,
+    recentAuditLogsCount: Array.isArray(auditSample) ? auditSample.length : 0,
+    routedTopic: target.matchedCategory || 'status',
+    threadId: target.threadId || 0
+  };
+
+  const bytes = new TextEncoder().encode(JSON.stringify(snapshot, null, 2));
+  const filename = `ipstv_status_${new Date(nowMs).toISOString().replace(/[:.]/g, '-')}.json`;
+  const caption = `📡 IPSTV Live Snapshot • Bots: ${healthyBots.length}/${bots.length} • Dests: ${snapshot.destinations.enabled} • Audits: ${snapshot.recentAuditLogsCount} • Archives: ${snapshot.vaultArchivesCount} • trigger=${snapshot.trigger}`;
+
+  const up = await uploadChunkWithFailover({
+    bots: healthyBots,
+    target,
+    filename,
+    bytes,
+    caption
+  });
+
+  await safeSettled(
+    fs.setDocument(
+      'vaultConfig/collector',
+      {
+        lastRunAtMs: nowMs,
+        lastOk: Boolean(up.ok),
+        lastError: up.ok ? '' : String(up.error || 'upload_failed').slice(0, 180),
+        lastChatId: up.ok ? String(up.chatId || target.chatId) : String(target.chatId || ''),
+        lastThreadId: up.ok ? Number(up.threadId || 0) : Number(target.threadId || 0),
+        lastMessageId: up.ok ? Number(up.messageId || 0) : 0,
+        lastBotUsername: up.ok ? String(up.botUsername || up.botId || '') : '',
+        lastTopic: String(target.matchedCategory || 'status'),
+        trigger: String(trigger || 'scheduled').slice(0, 80)
+      },
+      { serverTimestampFields: ['updatedAt'] }
+    ),
+    null
+  );
+
+  if (!up.ok) {
+    return { ok: false, error: up.error || 'Snapshot upload failed.', chatId: target.chatId, threadId: target.threadId };
+  }
+  return {
+    ok: true,
+    chatId: up.chatId,
+    threadId: up.threadId,
+    matchedCategory: target.matchedCategory || 'status',
+    messageId: up.messageId,
+    botId: up.botId,
+    botUsername: up.botUsername || '',
+    filename
+  };
 }
 
 export async function loadVaultBotDocs(fs) {
@@ -936,14 +1176,15 @@ export async function handleVaultRoute({
     const denied = requireRole('admin');
     if (denied) return denied;
     const nowMs = Date.now();
-    const [settings, botDocs, destinations, rawArchives, appCredSnap, notificationConfig, activeMk] = await Promise.all([
+    const [settings, botDocs, destinations, rawArchives, appCredSnap, notificationConfig, activeMk, collectorSnap] = await Promise.all([
       loadVaultSettings(fs),
       loadVaultBotDocs(fs),
       loadVaultDestinations(fs),
       loadVaultArchives(fs, 60),
       safeSettled(fs.getDocument('vaultConfig/appCreds'), null),
       loadNotificationConfig(fs),
-      resolveActiveMasterKeyPair(fs, env)
+      resolveActiveMasterKeyPair(fs, env),
+      safeSettled(fs.getDocument('vaultConfig/collector'), null)
     ]);
 
     const archives = rawArchives.map((a) => ({
@@ -1047,6 +1288,7 @@ export async function handleVaultRoute({
           accountLabel: String(appCredsData.accountLabel || ''),
           updatedAtMs: Number(appCredsData.updatedAtMs || 0)
         },
+        collectorStatus: collectorSnap && collectorSnap.exists ? (collectorSnap.data() || null) : null,
         categories: VAULT_CATEGORIES
       },
       200,
@@ -1950,19 +2192,27 @@ export async function handleVaultRoute({
   if (request.method === 'POST' && route === '/admin/vault/notifications/test') {
     const denied = requireRole('admin');
     if (denied) return denied;
-    const resolved = await resolveAlertDispatchConfig(fs, env, 'vault', { ignoreEventFilter: true });
-    if (!resolved.shouldSend) {
-      return jsonResponse({ ok: false, error: `Cannot send alert: ${resolved.reason}` }, 400, corsHeaders);
-    }
-    const sent = await sendTelegramAlert(env, {
+    const sent = await dispatchTelegramEvent(fs, env, {
       severity: 'info',
+      type: 'vault',
+      category: 'notifications',
       title: 'IPSTV Vault Notification Channel Test',
-      message: `Operational alert test sent by ${decoded.email || uid} to chat ${resolved.chatId}${resolved.threadId ? ` (topic #${resolved.threadId})` : ''}.`,
-      botToken: resolved.botToken,
-      chatId: resolved.chatId,
-      threadId: resolved.threadId
+      message: `Operational alert test sent by ${decoded.email || uid}.`,
+      ignoreEventFilter: true
     });
-    return jsonResponse({ ok: sent.sent, ...sent }, sent.sent ? 200 : 400, corsHeaders);
+    return jsonResponse(
+      { ok: sent.sent, error: sent.error || sent.reason || '', ...sent },
+      sent.sent ? 200 : 400,
+      corsHeaders
+    );
+  }
+
+  // POST /admin/vault/collect-now (Role >= admin — immediately collect & upload live status snapshot into Telegram)
+  if (request.method === 'POST' && route === '/admin/vault/collect-now') {
+    const denied = requireRole('admin');
+    if (denied) return denied;
+    const collected = await runScheduledTelegramSnapshot(fs, env, { trigger: decoded.email || uid });
+    return jsonResponse(collected, collected.ok ? 200 : 400, corsHeaders);
   }
 
   // POST /admin/vault/app-creds (Owner only — optional encrypted api_id / api_hash for external CLI backup tool)

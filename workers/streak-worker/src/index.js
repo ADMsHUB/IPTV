@@ -37,7 +37,11 @@ import {
   writeEdgeCache,
   applyCorsToCachedResponse
 } from './edgeCache.js';
-import { resolveAlertDispatchConfig } from './vaultRoutes.js';
+import {
+  resolveAlertDispatchConfig,
+  dispatchTelegramEvent,
+  runScheduledTelegramSnapshot
+} from './vaultRoutes.js';
 import {
   shouldServeHtmlStatus,
   buildHealthPayload,
@@ -148,23 +152,25 @@ async function loadStreakConfig(fs) {
   return normalizeConfig(snap.data());
 }
 
-async function emitAdminAlert(fs, env, { severity = 'info', type = 'system', title, message, targetUid = '', notifyTelegram = false }) {
+async function emitAdminAlert(fs, env, { severity = 'info', type = 'system', category = '', title, message, targetUid = '', notifyTelegram = false }) {
   let telegramSent = false;
+  let telegramError = '';
+  let telegramTopic = '';
   if (notifyTelegram) {
     const platform = await loadPlatformConfig(fs).catch(() => ({ telegramAlertsEnabled: true }));
     if (platform.telegramAlertsEnabled !== false) {
-      const dispatch = await resolveAlertDispatchConfig(fs, env, type).catch(() => ({ shouldSend: false }));
-      if (dispatch.shouldSend) {
-        const tg = await sendTelegramAlert(env, {
-          severity,
-          title,
-          message,
-          targetUid,
-          botToken: dispatch.botToken,
-          chatId: dispatch.chatId,
-          threadId: dispatch.threadId
-        });
-        telegramSent = tg.sent === true;
+      const tg = await dispatchTelegramEvent(fs, env, {
+        severity,
+        type,
+        category,
+        title,
+        message,
+        targetUid
+      }).catch((err) => ({ sent: false, reason: 'exception', error: String((err && err.message) || err).slice(0, 120) }));
+      telegramSent = tg.sent === true;
+      telegramTopic = String(tg.matchedCategory || tg.topicCategory || '');
+      if (!telegramSent) {
+        telegramError = String(tg.error || tg.reason || '').slice(0, 180);
       }
     }
   }
@@ -178,14 +184,16 @@ async function emitAdminAlert(fs, env, { severity = 'info', type = 'system', tit
       message: String(message || '').slice(0, 500),
       targetUid: String(targetUid || '').slice(0, 128),
       read: false,
-      telegramSent
+      telegramSent,
+      ...(telegramTopic ? { telegramTopic } : {}),
+      ...(telegramError ? { telegramError } : {})
     },
     { serverTimestampFields: ['createdAt'] }
   );
-  return { id, telegramSent };
+  return { id, telegramSent, telegramError, telegramTopic };
 }
 
-async function writeAuditLog(fs, { actorUid, actorEmail = '', action, targetUid = '', reason = '', detail = '' }) {
+async function writeAuditLog(fs, { actorUid, actorEmail = '', action, targetUid = '', reason = '', detail = '' }, env = null, ctx = null) {
   const id = `au_${Date.now()}_${randomHex(3)}`;
   await fs.setDocument(
     `auditLogs/${id}`,
@@ -199,6 +207,34 @@ async function writeAuditLog(fs, { actorUid, actorEmail = '', action, targetUid 
     },
     { serverTimestampFields: ['createdAt'] }
   );
+
+  // Automatically mirror audit/system events to matching Telegram Topic Thread (non-blocking)
+  if (env) {
+    const forwardPromise = (async () => {
+      const platform = await loadPlatformConfig(fs).catch(() => ({ telegramAlertsEnabled: true }));
+      if (platform.telegramAlertsEnabled === false) return;
+      const lines = [
+        `Action: ${String(action || 'unknown').slice(0, 80)}`,
+        `Actor: ${String(actorEmail || actorUid || 'system').slice(0, 120)}`
+      ];
+      if (targetUid) lines.push(`Target: ${String(targetUid).slice(0, 100)}`);
+      if (reason) lines.push(`Reason: ${String(reason).slice(0, 180)}`);
+      if (detail) lines.push(`Detail: ${String(detail).slice(0, 320)}`);
+      await dispatchTelegramEvent(fs, env, {
+        severity: /error|fail|revoke|removed|deleted/i.test(String(action || '')) ? 'warning' : 'info',
+        type: String(action || 'audit_logs'),
+        title: `Audit: ${String(action || 'event').slice(0, 80)}`,
+        message: lines.join('\n'),
+        targetUid: String(targetUid || '')
+      });
+    })().catch(() => {});
+
+    if (ctx && typeof ctx.waitUntil === 'function') {
+      ctx.waitUntil(forwardPromise);
+    } else {
+      await forwardPromise;
+    }
+  }
 }
 
 async function pushUserNotification(fs, uid, { type, title, message }) {
@@ -1048,18 +1084,24 @@ export async function handleRequest(request, env = {}, ctx = null) {
           await fs.batchDelete(docs.map((d) => d.name));
         }
       }
-      await writeAuditLog(fs, {
-        actorUid: uid,
-        actorEmail: decoded.email || '',
-        action: 'user_streak_data_deleted',
-        targetUid: uid,
-        detail: 'Deleted user Watch Streak subcollections on request.'
-      }).catch(() => {});
+      await writeAuditLog(
+        fs,
+        {
+          actorUid: uid,
+          actorEmail: decoded.email || '',
+          action: 'user_streak_data_deleted',
+          targetUid: uid,
+          detail: 'Deleted user Watch Streak subcollections on request.'
+        },
+        env,
+        ctx
+      ).catch(() => {});
       return jsonResponse({ ok: true }, 200, corsHeaders);
     }
 
     // --- Admin Endpoints (delegated to modular RBAC adminRoutes.js) ---
     if (route.startsWith('/admin/')) {
+      const boundWriteAuditLog = (fsArg, entry) => writeAuditLog(fsArg, entry, env, ctx);
       return handleAdminRoute({
         route,
         request,
@@ -1074,7 +1116,7 @@ export async function handleRequest(request, env = {}, ctx = null) {
         telegramConfigured,
         loadStreakConfig,
         emitAdminAlert,
-        writeAuditLog,
+        writeAuditLog: boundWriteAuditLog,
         pushUserNotification
       });
     }
@@ -1089,5 +1131,24 @@ export async function handleRequest(request, env = {}, ctx = null) {
 export default {
   fetch(request, env, ctx) {
     return handleRequest(request, env, ctx);
+  },
+  scheduled(event, env, ctx) {
+    const projectId = String(env.FIREBASE_PROJECT_ID || DEFAULT_PROJECT_ID).trim();
+    const databaseId = String(env.FIRESTORE_DATABASE_ID || DEFAULT_DB_ID).trim();
+    const fs = createFirestoreClient({
+      projectId,
+      databaseId,
+      serviceAccountRaw: env.FIREBASE_SERVICE_ACCOUNT
+    });
+    const job = runScheduledTelegramSnapshot(fs, env, {
+      trigger: `cron:${String((event && event.cron) || 'scheduled')}`
+    }).catch((err) => {
+      console.error('scheduled snapshot error:', err && err.message ? err.message : err);
+    });
+    if (ctx && typeof ctx.waitUntil === 'function') {
+      ctx.waitUntil(job);
+      return;
+    }
+    return job;
   }
 };

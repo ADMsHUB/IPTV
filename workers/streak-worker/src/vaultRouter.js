@@ -184,18 +184,110 @@ export function computeCooldownFromResponse(httpStatus, jsonBody, nowMs = Date.n
   return null;
 }
 
+export const TOPIC_FALLBACK_CHAIN = {
+  audit_logs: ['logs', 'system_events'],
+  admin_activity: ['audit_logs', 'logs'],
+  security_alerts: ['rate_limits', 'logs', 'incidents'],
+  rate_limits: ['security_alerts', 'logs'],
+  abuse_reports: ['security_alerts', 'user_reports', 'logs'],
+  moderation: ['admin_activity', 'audit_logs', 'logs'],
+  access_control: ['admin_activity', 'security_alerts', 'configs'],
+  recovery: ['vault_security', 'vault', 'logs'],
+  authentication: ['security_alerts', 'users', 'logs'],
+  system_errors: ['incidents', 'logs'],
+  system_events: ['logs', 'general'],
+  health_checks: ['status', 'logs'],
+  incidents: ['system_errors', 'status', 'logs'],
+  maintenance: ['announcements', 'status', 'logs'],
+  notifications: ['general', 'logs'],
+  announcements: ['general', 'status'],
+  vault: ['custom_files', 'manifests', 'logs'],
+  vault_security: ['vault', 'security_alerts', 'logs'],
+  vault_backup: ['vault', 'manifests', 'firestore', 'logs'],
+  quota: ['vault', 'status', 'logs'],
+  storage: ['vault', 'custom_files', 'logs'],
+  file_uploads: ['custom_files', 'vault', 'logs'],
+  file_downloads: ['custom_files', 'vault', 'logs'],
+  file_sharing: ['custom_files', 'vault', 'logs'],
+  file_integrity: ['vault_security', 'manifests', 'logs'],
+  encryption: ['vault_security', 'vault', 'configs'],
+  bot_activity: ['logs', 'system_events'],
+  bot_errors: ['system_errors', 'bot_activity', 'logs'],
+  bot_commands: ['bot_activity', 'logs'],
+  bot_sync: ['bot_activity', 'configs', 'logs'],
+  api_requests: ['logs', 'system_events'],
+  webhooks: ['bot_activity', 'system_events', 'logs'],
+  database: ['firestore', 'logs'],
+  cloudflare: ['status', 'system_events', 'logs'],
+  integrations: ['configs', 'system_events', 'logs'],
+  users: ['users_rewards', 'logs'],
+  user_activity: ['users', 'users_rewards', 'logs'],
+  user_reports: ['support', 'users', 'logs'],
+  support: ['users', 'general'],
+  bug_reports: ['system_errors', 'support', 'logs'],
+  feature_requests: ['feedback', 'general'],
+  feedback: ['support', 'general'],
+  faq: ['support', 'general'],
+  configs: ['vault', 'logs'],
+  status: ['health_checks', 'logs'],
+  firestore: ['vault_backup', 'database', 'logs'],
+  users_rewards: ['users', 'logs'],
+  custom_files: ['vault', 'logs'],
+  manifests: ['vault', 'logs'],
+  logs: ['general']
+};
+
+export function resolveTopicForEvent(rawType) {
+  const t = String(rawType || '').trim().toLowerCase();
+  if (!t) return 'system_events';
+  if (VAULT_CATEGORIES.includes(t)) return t;
+  if (t.includes('auth') || t.includes('login') || t.includes('sign_in') || t.includes('oidc')) return 'authentication';
+  if (t.includes('rate_limit') || t.includes('fraud') || t.includes('check_in_error')) return 'rate_limits';
+  if (t.includes('revoke') || t.includes('security') || t.includes('master_key') || t.includes('recovery')) return 'security_alerts';
+  if (t.includes('ads_config') || t.includes('platform_config') || t.includes('config')) return 'configs';
+  if (t.includes('health') || t.includes('probe') || t.includes('monitor')) return 'health_checks';
+  if (t.includes('maintenance')) return 'maintenance';
+  if (t.includes('status') || t.includes('snapshot')) return 'status';
+  if (t.includes('firestore') || t.includes('database')) return 'firestore';
+  if (t.includes('vault_bot') || t.includes('webhook') || t.includes('bot_')) return 'bot_activity';
+  if (t.includes('vault_backup') || t.includes('large_file_archived') || t.includes('archive')) return 'vault_backup';
+  if (t.includes('vault_destination') || t.includes('vault_')) return 'vault';
+  if (t.includes('admin_role') || t.includes('admin_removed')) return 'access_control';
+  if (t.includes('reward') || t.includes('streak') || t.includes('user_')) return 'users_rewards';
+  if (t.includes('error') || t.includes('incident') || t.includes('fail')) return 'system_errors';
+  if (t.includes('audit')) return 'audit_logs';
+  if (t.includes('log')) return 'logs';
+  return 'system_events';
+}
+
+export function resolveThreadIdWithFallback(threads, category) {
+  const map = threads && typeof threads === 'object' ? threads : {};
+  const cat = normalizeVaultCategory(category) || 'logs';
+  const direct = Math.floor(Number(map[cat] || 0));
+  if (Number.isFinite(direct) && direct > 0) return { threadId: direct, matchedCategory: cat };
+  const fallbacks = TOPIC_FALLBACK_CHAIN[cat] || ['logs'];
+  for (const fb of fallbacks) {
+    const tid = Math.floor(Number(map[fb] || 0));
+    if (Number.isFinite(tid) && tid > 0) return { threadId: tid, matchedCategory: fb };
+  }
+  return { threadId: 0, matchedCategory: cat };
+}
+
+function hasPositiveThread(dest, cat) {
+  const n = Math.floor(Number(dest && dest.threads ? dest.threads[cat] : 0));
+  return Number.isFinite(n) && n > 0;
+}
+
 function toTargetObj(dest, cat) {
-  const rawThread = dest.threads ? dest.threads[cat] : null;
-  const threadId = rawThread !== null && rawThread !== undefined && rawThread !== ''
-    ? Math.floor(Number(rawThread))
-    : 0;
+  const resolved = resolveThreadIdWithFallback(dest.threads, cat);
   return {
     destId: dest.id || 'default',
     label: dest.label || 'Archive Channel',
     syncMode: dest.syncMode === 'mirror' ? 'mirror' : 'primary',
     chatId: String(dest.chatId).trim(),
     backupChatId: String(dest.backupChatId || '').trim(),
-    threadId: Number.isFinite(threadId) && threadId > 0 ? threadId : 0
+    threadId: resolved.threadId,
+    matchedCategory: resolved.matchedCategory
   };
 }
 
@@ -204,8 +296,8 @@ export function resolveDestinationTarget(destinations, category) {
   const list = Array.isArray(destinations) ? destinations : [];
   const enabledList = list.filter((d) => d && d.enabled !== false && d.chatId);
   const primary =
-    enabledList.find((d) => d.syncMode !== 'mirror' && d.threads && d.threads[cat] !== undefined && d.threads[cat] !== null && String(d.threads[cat]) !== '') ||
-    enabledList.find((d) => d.threads && d.threads[cat] !== undefined && d.threads[cat] !== null && String(d.threads[cat]) !== '') ||
+    enabledList.find((d) => d.syncMode !== 'mirror' && hasPositiveThread(d, cat)) ||
+    enabledList.find((d) => hasPositiveThread(d, cat)) ||
     enabledList.find((d) => d.syncMode !== 'mirror') ||
     enabledList[0];
   return primary ? toTargetObj(primary, cat) : null;

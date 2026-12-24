@@ -379,6 +379,23 @@ function renderVault() {
     botSel.innerHTML = opts.join('');
     botSel.value = nCfg.preferredBotId || 'auto';
   }
+  const colHint = $('vCollectorStatusHint');
+  if (colHint) {
+    const cs = d.collectorStatus || null;
+    if (!cs || !cs.lastRunAtMs) {
+      colHint.style.color = 'var(--muted)';
+      colHint.textContent = 'Auto-collector: every 6h cron + live audit log forwarding to matching Telegram topic threads.';
+    } else if (cs.lastOk) {
+      const when = new Date(Number(cs.lastRunAtMs)).toLocaleString();
+      const topicTxt = cs.lastThreadId ? `${cs.lastTopic || 'status'}:#${cs.lastThreadId}` : (cs.lastTopic || 'main');
+      colHint.style.color = 'var(--emerald)';
+      colHint.textContent = `✓ Last snapshot sent ${when} → ${cs.lastChatId || '—'} (${topicTxt})${cs.lastBotUsername ? ` via @${cs.lastBotUsername}` : ''}`;
+    } else {
+      const when = new Date(Number(cs.lastRunAtMs)).toLocaleString();
+      colHint.style.color = 'var(--amber)';
+      colHint.textContent = `⚠ Last snapshot failed ${when}: ${cs.lastError || 'unknown_error'}`;
+    }
+  }
 
   // Multi-Destinations table
   const destBody = $('vaultDestinationsBody');
@@ -1929,10 +1946,35 @@ function bindVaultEvents() {
     });
   }
 
+  if ($('vaultCollectNowBtn')) {
+    $('vaultCollectNowBtn').onclick = async () => {
+      const btn = $('vaultCollectNowBtn');
+      btn.disabled = true;
+      btn.textContent = 'Collecting...';
+      try {
+        const r = await vs.apiFetch('/admin/vault/collect-now', { method: 'POST', body: {} });
+        if (r.ok && r.data.ok) {
+          const topicTxt = r.data.threadId ? `${r.data.matchedCategory || 'status'}:#${r.data.threadId}` : (r.data.matchedCategory || 'main');
+          vs.toast(`Snapshot uploaded to ${r.data.chatId} (${topicTxt}).`);
+        } else {
+          vs.toast(r.data?.error || 'Snapshot collection failed.');
+        }
+        loadVaultOverview({ silent: true });
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Collect Now';
+      }
+    };
+  }
+
   if ($('vaultNotifTestBtn')) {
     $('vaultNotifTestBtn').onclick = async () => {
       const r = await vs.apiFetch('/admin/vault/notifications/test', { method: 'POST', body: {} });
-      vs.toast(r.ok && r.data.ok ? `Test alert sent to ${r.data.chatId}` : (r.data?.error || r.data?.reason || 'Notification test failed.'));
+      vs.toast(
+        r.ok && r.data.ok
+          ? `Test alert sent to ${r.data.chatId}${r.data.threadId ? ` (#${r.data.threadId})` : ''}${r.data.threadFallback ? ' (fallback to main chat)' : ''}`
+          : (r.data?.error || r.data?.reason || 'Notification test failed.')
+      );
     };
   }
 

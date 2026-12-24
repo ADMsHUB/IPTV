@@ -7,7 +7,7 @@ import {
 import { sendTelegramAlert } from './telegram.js';
 import { registerTelegramWebhook } from './telegramBot.js';
 import { purgePublicEdgeCache } from './edgeCache.js';
-import { handleVaultRoute, resolveAlertDispatchConfig } from './vaultRoutes.js';
+import { handleVaultRoute, resolveAlertDispatchConfig, dispatchTelegramEvent } from './vaultRoutes.js';
 
 export const ROLE_LEVEL = {
   analyst: 1,
@@ -978,19 +978,15 @@ export async function handleAdminRoute({
   if (request.method === 'POST' && route === '/admin/test-telegram') {
     const denied = requireRole('admin');
     if (denied) return denied;
-    const dispatch = await resolveAlertDispatchConfig(fs, env, 'system', { ignoreEventFilter: true });
-    if (!dispatch.shouldSend) {
-      return jsonResponse({ ok: false, sent: false, reason: dispatch.reason || 'telegram_not_configured' }, 400, corsHeaders);
-    }
-    const tg = await sendTelegramAlert(env, {
+    const tg = await dispatchTelegramEvent(fs, env, {
       severity: 'info',
+      type: 'system',
+      category: 'notifications',
       title: 'IPSTV CORE Telegram Test',
       message: `Test alert triggered by ${decoded.email || uid} via ipstv.xup.workers.dev.`,
-      botToken: dispatch.botToken,
-      chatId: dispatch.chatId,
-      threadId: dispatch.threadId
+      ignoreEventFilter: true
     });
-    return jsonResponse({ ok: tg.sent, ...tg }, tg.sent ? 200 : 400, corsHeaders);
+    return jsonResponse({ ok: tg.sent, error: tg.error || tg.reason || '', ...tg }, tg.sent ? 200 : 400, corsHeaders);
   }
 
   if (request.method === 'POST' && route === '/admin/setup-telegram-webhook') {

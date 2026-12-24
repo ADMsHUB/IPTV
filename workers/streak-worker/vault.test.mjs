@@ -1229,6 +1229,137 @@ test('POST /admin/vault/destinations/auto-topics batches creation cleanly and re
   }
 });
 
+test('resolveAlertDispatchConfig falls back to vaultDestinations topic threads and ignores zero thread IDs', async () => {
+  const { resolveTopicForEvent, resolveThreadIdWithFallback } = await import('./src/vaultRouter.js');
+  assert.equal(resolveTopicForEvent('platform_config_updated'), 'configs');
+  assert.equal(resolveTopicForEvent('vault_bot_added'), 'bot_activity');
+  assert.equal(resolveTopicForEvent('vault_backup_created'), 'vault_backup');
+  assert.equal(resolveTopicForEvent('reward_revoked'), 'security_alerts');
+  assert.equal(resolveTopicForEvent('rate_limit'), 'rate_limits');
+  assert.equal(resolveTopicForEvent('unknown_event'), 'system_events');
+
+  const fb = resolveThreadIdWithFallback({ logs: 26, audit_logs: 0 }, 'audit_logs');
+  assert.deepEqual(fb, { threadId: 26, matchedCategory: 'logs' });
+
+  const docs = new Map([
+    ['vaultConfig/notifications', { enabled: true, chatId: '', threadId: 0, preferredBotId: 'auto', events: { auth: true, config: true, health: true, vault: true, fraud: true } }],
+    ['vaultDestinations/dest_main', { label: '@ABsTV Data Group', chatId: '-1005944116929', syncMode: 'primary', enabled: true, threads: { configs: 25, logs: 26, status: 27, audit_logs: 0 } }]
+  ]);
+  const fs = {
+    configured: true,
+    getDocument: async (p) => ({ exists: docs.has(p), id: p.split('/').pop(), data: () => docs.get(p) }),
+    runQuery: async ({ structuredQuery }) => {
+      const col = structuredQuery.from[0].collectionId;
+      return [...docs.entries()]
+        .filter(([k]) => k.startsWith(`${col}/`))
+        .map(([k, v]) => ({ name: `projects/p/databases/d/documents/${k}`, id: k.split('/').pop(), data: () => v }));
+    }
+  };
+  const env = { TELEGRAM_BOT_TOKEN: '123456:TESTTOKENVALUE123456789' };
+
+  const cfgDispatch = await resolveAlertDispatchConfig(fs, env, 'platform_config_updated');
+  assert.equal(cfgDispatch.shouldSend, true);
+  assert.equal(cfgDispatch.chatId, '-1005944116929');
+  assert.equal(cfgDispatch.threadId, 25);
+  assert.equal(cfgDispatch.source, 'vault_destination');
+
+  const auditDispatch = await resolveAlertDispatchConfig(fs, env, 'audit_logs');
+  assert.equal(auditDispatch.shouldSend, true);
+  assert.equal(auditDispatch.threadId, 26);
+  assert.equal(auditDispatch.matchedCategory, 'logs');
+});
+
+test('sendTelegramAlert returns Telegram description error and retries without threadId if topic is missing', async () => {
+  const origFetch = globalThis.fetch;
+  const bodies = [];
+  globalThis.fetch = async (_url, opts) => {
+    const b = JSON.parse(opts.body);
+    bodies.push(b);
+    if (b.message_thread_id === 999) {
+      return new Response(JSON.stringify({ ok: false, error_code: 400, description: 'Bad Request: message thread not found' }), { status: 400 });
+    }
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 42 } }), { status: 200 });
+  };
+  try {
+    const res = await sendTelegramAlert(
+      {},
+      {
+        severity: 'info',
+        title: 'Fallback Test',
+        message: 'Testing missing thread fallback',
+        botToken: '123456:TESTTOKENVALUE123456789',
+        chatId: '-1005944116929',
+        threadId: 999
+      }
+    );
+    assert.equal(res.sent, true);
+    assert.equal(res.threadFallback, true);
+    assert.equal(res.threadId, 0);
+    assert.equal(bodies.length, 2);
+    assert.equal(bodies[0].message_thread_id, 999);
+    assert.equal(bodies[1].message_thread_id, undefined);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ ok: false, error_code: 403, description: 'Forbidden: bot is not a member of the supergroup chat' }), { status: 403 });
+  try {
+    const fail = await sendTelegramAlert(
+      {},
+      { severity: 'warning', title: 'Perm Test', message: 'Check error text', botToken: '123456:TESTTOKENVALUE123456789', chatId: '-1005944116929' }
+    );
+    assert.equal(fail.sent, false);
+    assert.equal(fail.reason, 'http_403');
+    assert.match(fail.error, /not a member/i);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('runScheduledTelegramSnapshot uploads telemetry JSON to status topic and persists collector status', async () => {
+  const { runScheduledTelegramSnapshot } = await import('./src/vaultRoutes.js');
+  const docs = new Map([
+    ['vaultDestinations/dest_1', { label: '@ABsTV Data Group', chatId: '-1005944116929', syncMode: 'primary', enabled: true, threads: { status: 27 } }]
+  ]);
+  const fs = {
+    configured: true,
+    getDocument: async (p) => ({ exists: docs.has(p), id: p.split('/').pop(), data: () => docs.get(p) }),
+    setDocument: async (p, data) => { docs.set(p, { ...data }); },
+    updateDocument: async (p, data) => { docs.set(p, { ...(docs.get(p) || {}), ...data }); },
+    runQuery: async ({ structuredQuery }) => {
+      const col = structuredQuery.from[0].collectionId;
+      return [...docs.entries()]
+        .filter(([k]) => k.startsWith(`${col}/`))
+        .map(([k, v]) => ({ name: `projects/p/databases/d/documents/${k}`, id: k.split('/').pop(), data: () => v }));
+    }
+  };
+  let uploadThread = 0;
+  let uploadChat = '';
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, opts) => {
+    uploadChat = opts.body.get('chat_id');
+    uploadThread = Number(opts.body.get('message_thread_id') || 0);
+    return new Response(
+      JSON.stringify({ ok: true, result: { message_id: 777, chat: { id: -1005944116929 }, message_thread_id: 27, document: { file_id: 'f1', file_unique_id: 'u1', file_size: 120 } } }),
+      { status: 200 }
+    );
+  };
+  try {
+    const res = await runScheduledTelegramSnapshot(fs, { TELEGRAM_BOT_TOKEN: '123456:TESTTOKENVALUE123456789', TELEGRAM_BOT_USERNAME: 'ADMxTVBot' }, { trigger: 'cron' });
+    assert.equal(res.ok, true);
+    assert.equal(uploadChat, '-1005944116929');
+    assert.equal(uploadThread, 27);
+    assert.equal(res.messageId, 777);
+    const colDoc = docs.get('vaultConfig/collector');
+    assert.equal(colDoc.lastOk, true);
+    assert.equal(colDoc.lastThreadId, 27);
+    assert.equal(colDoc.lastMessageId, 777);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 
 
 
