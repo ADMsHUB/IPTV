@@ -399,35 +399,91 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
+          # Detect existing Pages project & its real production_branch so deploys always hit axtv.pages.dev
+          PROJ_RES=$(curl -sS "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/axtv" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            -H "Content-Type: application/json" || true)
+          PROD_BRANCH=$(printf '%s' "$PROJ_RES" | node -e "
+            const fs = require('fs');
+            try {
+              const j = JSON.parse(fs.readFileSync(0, 'utf8'));
+              if (j.success && j.result && j.result.production_branch) {
+                process.stdout.write(String(j.result.production_branch));
+              }
+            } catch (_) {}
+          ")
+          API_ERR=$(printf '%s' "$PROJ_RES" | node -e "
+            const fs = require('fs');
+            try {
+              const j = JSON.parse(fs.readFileSync(0, 'utf8'));
+              if (!j.success && Array.isArray(j.errors) && j.errors.length) {
+                process.stdout.write(j.errors.map(e => e.code + ': ' + e.message).join(' | '));
+              }
+            } catch (_) {}
+          ")
+
+          if [ -n "$PROD_BRANCH" ]; then
+            echo "ℹ️ Detected existing Pages project 'axtv' with production_branch='${PROD_BRANCH}'"
+          else
+            PROD_BRANCH="main"
+            if [ -n "$API_ERR" ]; then
+              echo "ℹ️ Pages project lookup returned: ${API_ERR}"
+            fi
+          fi
+
+          # Deploy public/ straight to the detected production branch
           set +e
-          OUT=$(npx --yes wrangler@4 pages deploy public --project-name=axtv --branch=main --commit-dirty=true 2>&1)
+          OUT=$(npx --yes wrangler@4 pages deploy public --project-name=axtv --branch="${PROD_BRANCH}" --commit-dirty=true 2>&1)
           STATUS=$?
           set -e
           printf '%s\n' "$OUT"
+
           if [ "$STATUS" -ne 0 ] && printf '%s' "$OUT" | grep -qE '8000007|Project not found'; then
-            echo "ℹ️ Pages project 'axtv' not found — creating automatically..."
+            echo "ℹ️ Pages project 'axtv' not found — creating automatically with production-branch=main..."
             set +e
             CREATE_OUT=$(npx --yes wrangler@4 pages project create axtv --production-branch=main 2>&1)
             CREATE_STATUS=$?
             set -e
             printf '%s\n' "$CREATE_OUT"
             if [ "$CREATE_STATUS" -eq 0 ]; then
+              PROD_BRANCH="main"
               set +e
-              OUT=$(npx --yes wrangler@4 pages deploy public --project-name=axtv --branch=main --commit-dirty=true 2>&1)
+              OUT=$(npx --yes wrangler@4 pages deploy public --project-name=axtv --branch="${PROD_BRANCH}" --commit-dirty=true 2>&1)
               STATUS=$?
               set -e
               printf '%s\n' "$OUT"
+            else
+              echo "::error::Failed to create Cloudflare Pages project 'axtv'. Check CLOUDFLARE_API_TOKEN ('Account → Cloudflare Pages → Edit') and CLOUDFLARE_ACCOUNT_ID."
+              echo "note=Project create failed (see workflow log)" >> "$GITHUB_OUTPUT"
+              exit "$CREATE_STATUS"
             fi
           fi
+
           if [ "$STATUS" -ne 0 ]; then
             if printf '%s' "$OUT" | grep -qE 'Authentication error|code: 10000|10000'; then
-              echo "::warning::CLOUDFLARE_API_TOKEN lacks 'Account → Cloudflare Pages → Edit' permission (code 10000). Skipping optional axtv.pages.dev mirror; primary portal axtv.xup.workers.dev deploys via WEB MATRIX."
-              echo "note=Skipped (add Cloudflare Pages:Edit permission to CLOUDFLARE_API_TOKEN)" >> "$GITHUB_OUTPUT"
-              exit 0
+              echo "::error::CLOUDFLARE_API_TOKEN lacks 'Account → Cloudflare Pages → Edit' permission for this Account ID (code 10000). Verify Account Resources includes your account, click Update Token, and re-run this workflow."
+              echo "note=Auth error 10000 (check Cloudflare Pages:Edit + Account Resources)" >> "$GITHUB_OUTPUT"
+            else
+              echo "::error::Cloudflare Pages deploy failed for axtv.pages.dev (branch=${PROD_BRANCH})."
+              echo "note=Deploy failed (branch=${PROD_BRANCH})" >> "$GITHUB_OUTPUT"
             fi
             exit "$STATUS"
           fi
-          echo "note=Deployed cleanly to axtv.pages.dev" >> "$GITHUB_OUTPUT"
+
+          # Verify live production URL responds with 2xx/3xx
+          HTTP_CODE="000"
+          for i in 1 2 3 4; do
+            HTTP_CODE=$(curl -s -o /dev/null -w '%{http_code}' "https://axtv.pages.dev/" || echo "000")
+            if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "301" ] || [ "$HTTP_CODE" = "302" ]; then
+              break
+            fi
+            sleep 3
+          done
+          echo "ℹ️ Post-deploy probe https://axtv.pages.dev/ → HTTP ${HTTP_CODE} (branch=${PROD_BRANCH})"
+          if [ "$HTTP_CODE" != "200" ] && [ "$HTTP_CODE" != "301" ] && [ "$HTTP_CODE" != "302" ]; then
+            echo "::warning::Deployed to axtv.pages.dev (branch=${PROD_BRANCH}), but live probe returned HTTP ${HTTP_CODE}. Check Cloudflare Pages → Settings → Production branch & Builds."
+          fi
+          echo "note=Deployed to axtv.pages.dev (branch=${PROD_BRANCH}, HTTP ${HTTP_CODE})" >> "$GITHUB_OUTPUT"
 
       - name: 🧹 Clean staged Pages config
         if: ${{ always() }}
