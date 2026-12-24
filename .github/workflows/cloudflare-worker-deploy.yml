@@ -398,6 +398,8 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
+          GITHUB_SHA: ${{ github.sha }}
         run: |
           # Detect existing Pages project & its real production_branch so deploys always hit axtv.pages.dev
           PROJ_RES=$(curl -sS "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/axtv" \
@@ -431,9 +433,12 @@ jobs:
             fi
           fi
 
-          # Deploy public/ straight to the detected production branch
+          # Fresh clean build using dedicated workers/pages-site/ builder
+          PAGES_BRANCH="${PROD_BRANCH}" node workers/pages-site/build.mjs
+
+          # Deploy workers/pages-site/dist straight to the detected production branch
           set +e
-          OUT=$(npx --yes wrangler@4 pages deploy public --project-name=axtv --branch="${PROD_BRANCH}" --commit-dirty=true 2>&1)
+          OUT=$(npx --yes wrangler@4 pages deploy workers/pages-site/dist --project-name=axtv --branch="${PROD_BRANCH}" --commit-dirty=true 2>&1)
           STATUS=$?
           set -e
           printf '%s\n' "$OUT"
@@ -447,8 +452,9 @@ jobs:
             printf '%s\n' "$CREATE_OUT"
             if [ "$CREATE_STATUS" -eq 0 ]; then
               PROD_BRANCH="main"
+              PAGES_BRANCH="main" node workers/pages-site/build.mjs
               set +e
-              OUT=$(npx --yes wrangler@4 pages deploy public --project-name=axtv --branch="${PROD_BRANCH}" --commit-dirty=true 2>&1)
+              OUT=$(npx --yes wrangler@4 pages deploy workers/pages-site/dist --project-name=axtv --branch="${PROD_BRANCH}" --commit-dirty=true 2>&1)
               STATUS=$?
               set -e
               printf '%s\n' "$OUT"
@@ -487,7 +493,7 @@ jobs:
 
       - name: 🧹 Clean staged Pages config
         if: ${{ always() }}
-        run: rm -f public/firebase-config.json
+        run: rm -rf public/firebase-config.json workers/pages-site/dist
 
       - name: 📊 Publish Pages Matrix progress card
         if: ${{ always() }}

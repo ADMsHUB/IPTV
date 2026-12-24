@@ -1,0 +1,151 @@
+# Dedicated Cloudflare Pages Rebuild & Deploy for axtv.pages.dev
+# Uses standalone builder in workers/pages-site/ to stage dist/ with _worker.js & _routes.json
+name: "📄 ADMxTV // Cloudflare Pages Rebuild (axtv.pages.dev)"
+run-name: "📄 PAGES REBUILD • ${{ github.ref_name }} • axtv.pages.dev"
+
+on:
+  push:
+    branches:
+      - AB
+      - main
+      - master
+    paths:
+      - "workers/pages-site/**"
+      - "public/**"
+      - ".github/workflows/cloudflare-pages-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "cf-pages-axtv-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  pages_rebuild:
+    name: "📄 Build & Deploy axtv.pages.dev"
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Checkout repository
+        uses: actions/checkout@v4
+
+      - name: 🟢 Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 🧪 Verify Pages builder & edge router
+        run: |
+          node --check workers/pages-site/_worker.js
+          node --check workers/pages-site/build.mjs
+          node --test workers/pages-site/build.test.mjs
+
+      - name: 🔎 Check Cloudflare deploy secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID in GitHub Repository Secrets."
+            exit 1
+          fi
+
+      - name: 📄 Detect axtv project & deploy fresh dist/ to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          # 1. Detect real production_branch of existing 'axtv' Pages project
+          PROJ_RES=$(curl -sS "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/axtv" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            -H "Content-Type: application/json" || true)
+          PROD_BRANCH=$(printf '%s' "$PROJ_RES" | node -e "
+            const fs = require('fs');
+            try {
+              const j = JSON.parse(fs.readFileSync(0, 'utf8'));
+              if (j.success && j.result && j.result.production_branch) {
+                process.stdout.write(String(j.result.production_branch));
+              }
+            } catch (_) {}
+          ")
+          API_ERR=$(printf '%s' "$PROJ_RES" | node -e "
+            const fs = require('fs');
+            try {
+              const j = JSON.parse(fs.readFileSync(0, 'utf8'));
+              if (!j.success && Array.isArray(j.errors) && j.errors.length) {
+                process.stdout.write(j.errors.map(e => e.code + ': ' + e.message).join(' | '));
+              }
+            } catch (_) {}
+          ")
+
+          if [ -n "$PROD_BRANCH" ]; then
+            echo "ℹ️ Found Pages project 'axtv' with production_branch='${PROD_BRANCH}'"
+          else
+            PROD_BRANCH="main"
+            if [ -n "$API_ERR" ]; then
+              echo "ℹ️ Pages project lookup returned: ${API_ERR}"
+            fi
+          fi
+
+          # 2. Fresh clean build into workers/pages-site/dist/
+          PAGES_BRANCH="${PROD_BRANCH}" node workers/pages-site/build.mjs
+
+          # 3. Deploy fresh bundle (create project automatically if missing)
+          set +e
+          OUT=$(npx --yes wrangler@4 pages deploy workers/pages-site/dist --project-name=axtv --branch="${PROD_BRANCH}" --commit-dirty=true 2>&1)
+          STATUS=$?
+          set -e
+          printf '%s\n' "$OUT"
+
+          if [ "$STATUS" -ne 0 ] && printf '%s' "$OUT" | grep -qE '8000007|Project not found'; then
+            echo "ℹ️ Project 'axtv' missing — creating with --production-branch=main..."
+            set +e
+            CREATE_OUT=$(npx --yes wrangler@4 pages project create axtv --production-branch=main 2>&1)
+            CREATE_STATUS=$?
+            set -e
+            printf '%s\n' "$CREATE_OUT"
+            if [ "$CREATE_STATUS" -ne 0 ]; then
+              echo "::error::Could not create Cloudflare Pages project 'axtv'. Verify token has Account → Cloudflare Pages → Edit for this Account ID."
+              exit "$CREATE_STATUS"
+            fi
+            PROD_BRANCH="main"
+            PAGES_BRANCH="main" node workers/pages-site/build.mjs
+            set +e
+            OUT=$(npx --yes wrangler@4 pages deploy workers/pages-site/dist --project-name=axtv --branch="main" --commit-dirty=true 2>&1)
+            STATUS=$?
+            set -e
+            printf '%s\n' "$OUT"
+          fi
+
+          if [ "$STATUS" -ne 0 ]; then
+            if printf '%s' "$OUT" | grep -qE 'Authentication error|code: 10000|10000'; then
+              echo "::error::CLOUDFLARE_API_TOKEN lacks 'Account → Cloudflare Pages → Edit' for Account ID (code 10000). Check Account Resources, click Update Token, and re-run."
+            fi
+            exit "$STATUS"
+          fi
+
+          # 4. Live verification on axtv.pages.dev
+          ROOT_CODE="000"
+          HEALTH_CODE="000"
+          for i in 1 2 3 4 5; do
+            ROOT_CODE=$(curl -s -o /dev/null -w '%{http_code}' "https://axtv.pages.dev/" || echo "000")
+            HEALTH_CODE=$(curl -s -o /dev/null -w '%{http_code}' "https://axtv.pages.dev/__edge-health" || echo "000")
+            if [ "$ROOT_CODE" = "200" ] && [ "$HEALTH_CODE" = "200" ]; then
+              break
+            fi
+            sleep 3
+          done
+          echo "✅ Live probe: / → HTTP ${ROOT_CODE} | /__edge-health → HTTP ${HEALTH_CODE} (branch=${PROD_BRANCH})"
+          if [ "$ROOT_CODE" != "200" ]; then
+            echo "::error::Deploy finished but https://axtv.pages.dev/ returned HTTP ${ROOT_CODE}. Check Cloudflare Pages → Settings → Production branch."
+            exit 1
+          fi
+
+      - name: 🧹 Clean dist staging folder
+        if: ${{ always() }}
+        run: rm -rf workers/pages-site/dist
