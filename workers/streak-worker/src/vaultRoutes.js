@@ -1722,7 +1722,9 @@ export async function handleVaultRoute({
     const created = {};
     const skipped = [];
     const errors = [];
+    const maxPerBatch = Math.max(1, Math.min(15, Math.floor(Number(body.maxPerBatch) || 12)));
     let botUsed = (chatInfo && (chatInfo.botUsername || chatInfo.botId)) || '';
+    let attemptedCount = 0;
 
     for (let i = 0; i < targetCats.length; i++) {
       const cat = targetCats[i];
@@ -1730,9 +1732,13 @@ export async function handleVaultRoute({
         skipped.push(cat);
         continue;
       }
-      if (Object.keys(created).length > 0) {
-        await sleepMs(250);
+      if (attemptedCount >= maxPerBatch) {
+        continue;
       }
+      if (attemptedCount > 0) {
+        await sleepMs(220);
+      }
+      attemptedCount++;
 
       const def = VAULT_TOPIC_DEFAULTS[cat] || { name: `ADMxTV ${cat}`, iconColor: 7322096 };
       const topicName = String(topicNamesIn[cat] || def.name || cat).trim().slice(0, 128) || def.name;
@@ -1794,6 +1800,10 @@ export async function handleVaultRoute({
       }
     }
 
+    const remainingMissing = targetCats.filter(
+      (c) => !created[c] && !(Number(mergedThreads[c] || 0) > 0)
+    ).length;
+
     const createdCount = Object.keys(created).length;
     let persisted = false;
     if (existingDest && destId && createdCount > 0) {
@@ -1811,7 +1821,7 @@ export async function handleVaultRoute({
         actorEmail: decoded.email || '',
         action: 'vault_topics_auto_created',
         targetUid: destId || chatId,
-        detail: `chatId=${chatId}, created=${createdCount}, skipped=${skipped.length}, persisted=${persisted}`
+        detail: `chatId=${chatId}, created=${createdCount}, skipped=${skipped.length}, remaining=${remainingMissing}, persisted=${persisted}`
       }).catch(() => {});
     }
 
@@ -1829,6 +1839,8 @@ export async function handleVaultRoute({
         created,
         skipped,
         errors,
+        batchLimit: maxPerBatch,
+        remainingMissing,
         error: !ok && errors[0] ? errors[0].error : '',
         threads: mergedThreads,
         persisted

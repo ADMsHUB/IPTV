@@ -21,6 +21,7 @@ import {
   sha256Hex,
   wrapDekInnerWithPassphrase
 } from './vaultCrypto.js';
+import { TOPIC_GROUPS, ALL_TOPIC_FIELDS, ALL_TOPIC_KEYS } from './vaultTopics.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -390,9 +391,10 @@ function renderVault() {
         .map((dest) => {
           const threads = dest.threads || {};
           const threadEntries = Object.entries(threads).filter(([, v]) => Number(v) > 0);
-          const threadChips = threadEntries
-            .map(([k, v]) => `<span class="state muted" style="font-size:10px">${esc(k)}:#${Number(v)}</span>`)
-            .join(' ');
+          const previewEntries = threadEntries.slice(0, 5);
+          const previewChips = previewEntries
+            .map(([k, v]) => `<span class="vq-topic-chip">${esc(k)}:#${Number(v)}</span>`)
+            .join('');
           const modeBadge = dest.syncMode === 'mirror'
             ? '<span class="state purple">Mirror (All)</span>'
             : '<span class="state">Primary</span>';
@@ -412,8 +414,9 @@ function renderVault() {
             pendingAutoDetect.push(dest);
           }
 
-          const topicKeys = ['configs', 'logs', 'status', 'firestore', 'users_rewards', 'custom_files', 'manifests'];
-          const missingTopics = topicKeys.filter((k) => !(Number(threads[k] || 0) > 0)).length;
+          const totalTopics = ALL_TOPIC_KEYS.length;
+          const configuredCount = ALL_TOPIC_KEYS.filter((k) => Number(threads[k] || 0) > 0).length;
+          const missingTopics = Math.max(0, totalTopics - configuredCount);
           const emptyThreadLabel = detectedKind === 'channel'
             ? '<span style="color:var(--muted);font-size:11px">Channel broadcast (no topics)</span>'
             : (detectedKind === 'supergroup' || detectedKind === 'group')
@@ -422,8 +425,15 @@ function renderVault() {
                 ? '<span style="color:var(--muted);font-size:11px">Direct chat (no topics)</span>'
                 : '<span style="color:var(--muted);font-size:11px">Main chat (no topics)</span>';
 
+          const showAllBtn = supportsTopics || threadEntries.length > 0
+            ? `<button type="button" class="vq-topic-more-btn" data-vdest-showtopics="${esc(dest.id)}" title="Show all ${totalTopics} recommended &amp; core topic threads">Show All (${configuredCount}/${totalTopics})</button>`
+            : '';
+          const topicsCellHtml = threadEntries.length > 0
+            ? `<div class="vq-topic-preview">${previewChips}${showAllBtn}</div>`
+            : `<div class="vq-topic-preview">${emptyThreadLabel}${showAllBtn}</div>`;
+
           const autoTopicsBtn = isOwner && missingTopics > 0 && supportsTopics
-            ? `<button type="button" class="btn sm tg" data-vdest-autotopics="${esc(dest.id)}" title="Auto-create ${missingTopics} missing Telegram forum topic(s)">⚡ Auto Topics (${missingTopics})</button>`
+            ? `<button type="button" class="btn sm tg" data-vdest-autotopics="${esc(dest.id)}" title="Auto-create next batch (up to 12) of ${missingTopics} missing Telegram forum topic(s)">⚡ Auto Topics (${missingTopics})</button>`
             : '';
           const detectBtn = `<button type="button" class="btn sm" data-vdest-detect="${esc(dest.id)}" title="Auto-detect whether this chat_id is a Channel, Group, or Topic-Based Group">Detect</button>`;
           const actions = isOwner
@@ -440,7 +450,7 @@ function renderVault() {
             <td><b>${esc(dest.label || dest.id)}</b>${metaTitle}<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:3px">${typeBadge}<span style="font-size:10px;color:var(--muted)">${esc(dest.id)}</span></div></td>
             <td><code style="font-size:11px">${esc(dest.chatId || '—')}</code>${dest.backupChatId ? `<div style="font-size:10px;color:var(--muted)">Failover: ${esc(dest.backupChatId)}</div>` : ''}</td>
             <td>${modeBadge}</td>
-            <td style="max-width:260px;white-space:normal">${threadChips || emptyThreadLabel}</td>
+            <td style="white-space:normal">${topicsCellHtml}</td>
             <td>${statusBadge}</td>
             <td style="white-space:nowrap">${actions}</td>
           </tr>`;
@@ -744,15 +754,7 @@ function openAddBotModal() {
   }
 }
 
-const TOPIC_FIELDS = [
-  { cat: 'configs', label: 'configs', inputId: 'mThConfigs', nameId: 'mTnConfigs', defaultName: '⚙️ Configs & Keys', placeholder: 'e.g. 2' },
-  { cat: 'logs', label: 'logs', inputId: 'mThLogs', nameId: 'mTnLogs', defaultName: '📜 Logs & Audit', placeholder: 'e.g. 4' },
-  { cat: 'status', label: 'status', inputId: 'mThStatus', nameId: 'mTnStatus', defaultName: '📡 Status Snapshots', placeholder: 'e.g. 6' },
-  { cat: 'firestore', label: 'firestore', inputId: 'mThFirestore', nameId: 'mTnFirestore', defaultName: '🗄️ Firestore Backups', placeholder: 'e.g. 8' },
-  { cat: 'users_rewards', label: 'users_rewards', inputId: 'mThUsers', nameId: 'mTnUsers', defaultName: '🎁 Users & Rewards', placeholder: 'e.g. 10' },
-  { cat: 'custom_files', label: 'custom_files', inputId: 'mThCustom', nameId: 'mTnCustom', defaultName: '📦 Custom Files', placeholder: 'e.g. 12' },
-  { cat: 'manifests', label: 'manifests', inputId: 'mThManifests', nameId: 'mTnManifests', defaultName: '🧾 Vault Manifests', placeholder: 'e.g. 14' }
-];
+const TOPIC_FIELDS = ALL_TOPIC_FIELDS;
 
 function collectModalThreads() {
   const out = {};
@@ -810,21 +812,238 @@ function renderNotifChatTypeHint(info) {
   }
 }
 
+function openTopicsCatalogModal(dest) {
+  if (!dest) return;
+  const isOwner = vs.roleAtLeast('owner');
+  const detectedKind = dest.chatKind || (dest.isForum === true ? 'forum_group' : '');
+  const supportsTopics = detectedKind === 'forum_group'
+    ? true
+    : (detectedKind === 'channel' || detectedKind === 'supergroup' || detectedKind === 'group' || detectedKind === 'private')
+      ? false
+      : dest.supportsTopics !== false;
+
+  const getThreads = () => dest.threads || {};
+  const countStats = () => {
+    const th = getThreads();
+    const active = ALL_TOPIC_KEYS.filter((k) => Number(th[k] || 0) > 0).length;
+    return { total: ALL_TOPIC_KEYS.length, active, missing: ALL_TOPIC_KEYS.length - active };
+  };
+
+  let mode = 'all';
+  let query = '';
+  const s0 = countStats();
+
+  vs.openModal(
+    `All Topic Threads · ${dest.label || dest.id}`,
+    `<div style="display:flex;flex-direction:column;gap:11px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          ${chatKindBadgeHtml(detectedKind, dest.chatKindLabel)}
+          <span class="pill cyan" id="tmStatBadge">${s0.active} / ${s0.total} Configured</span>
+          <code style="font-size:11px;color:var(--muted)">${esc(dest.chatId || '—')}</code>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          ${isOwner && supportsTopics ? `<button type="button" class="btn sm tg" id="tmAutoAllBtn">⚡ Auto Create (Batch 12)</button>` : ''}
+          ${isOwner ? `<button type="button" class="btn sm primary" id="tmEditBtn">Edit Topic IDs</button>` : ''}
+        </div>
+      </div>
+
+      <div class="vq-tm-toolbar">
+        <input type="search" id="tmSearchInput" class="vq-tm-search" placeholder="Search topic key or description (e.g. backup, error, bot, নিরাপত্তা)…">
+        <div class="vq-tm-pills" id="tmFilterPills">
+          <button type="button" class="vq-tm-pill active" data-tm-mode="all">All (${s0.total})</button>
+          <button type="button" class="vq-tm-pill" data-tm-mode="active">Active (${s0.active})</button>
+          <button type="button" class="vq-tm-pill" data-tm-mode="missing">Missing (${s0.missing})</button>
+        </div>
+      </div>
+
+      <div id="tmStatusLine" style="display:none;font-size:11.5px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:#091326"></div>
+      <div class="vq-tm-groups" id="tmGroupsWrap"></div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn" id="tmCloseBtn">Close</button>
+      </div>
+    </div>`
+  );
+  $('modalCard')?.classList.add('modal-wide');
+
+  const setTmStatus = (msg, ok = true) => {
+    const el = $('tmStatusLine');
+    if (!el) return;
+    el.style.display = 'block';
+    el.style.color = ok ? 'var(--green)' : 'var(--red)';
+    el.style.borderColor = ok ? '#42d6a444' : '#ff718544';
+    el.textContent = msg;
+  };
+
+  const renderGroups = () => {
+    const wrap = $('tmGroupsWrap');
+    if (!wrap) return;
+    const th = getThreads();
+    const st = countStats();
+    if ($('tmStatBadge')) $('tmStatBadge').textContent = `${st.active} / ${st.total} Configured`;
+    const pillsWrap = $('tmFilterPills');
+    if (pillsWrap) {
+      pillsWrap.querySelectorAll('[data-tm-mode]').forEach((b) => {
+        const m = b.dataset.tmMode;
+        b.classList.toggle('active', m === mode);
+        if (m === 'all') b.textContent = `All (${st.total})`;
+        if (m === 'active') b.textContent = `Active (${st.active})`;
+        if (m === 'missing') b.textContent = `Missing (${st.missing})`;
+      });
+    }
+    const q = query.trim().toLowerCase();
+    const html = TOPIC_GROUPS.map((group) => {
+      const groupSetCount = group.items.filter((it) => Number(th[it.cat] || 0) > 0).length;
+      const groupMissing = group.items.length - groupSetCount;
+      const filtered = group.items.filter((it) => {
+        const isSet = Number(th[it.cat] || 0) > 0;
+        if (mode === 'active' && !isSet) return false;
+        if (mode === 'missing' && isSet) return false;
+        if (!q) return true;
+        return (
+          it.cat.toLowerCase().includes(q) ||
+          it.defaultName.toLowerCase().includes(q) ||
+          it.desc.toLowerCase().includes(q) ||
+          group.title.toLowerCase().includes(q)
+        );
+      });
+      if (filtered.length === 0) return '';
+      const groupAutoBtn = isOwner && supportsTopics && groupMissing > 0
+        ? `<button type="button" class="btn sm tg" data-tm-autogroup="${esc(group.id)}">⚡ Auto (${groupMissing})</button>`
+        : '';
+      const itemsHtml = filtered
+        .map((it) => {
+          const tid = Number(th[it.cat] || 0);
+          const badge = tid > 0
+            ? `<span class="state">#${tid}</span>`
+            : '<span class="state muted">Unset</span>';
+          return `<div class="vq-tm-item ${tid > 0 ? 'is-set' : ''}">
+            <div class="vq-tm-item-meta">
+              <code>${esc(it.cat)}</code>
+              <small title="${esc(it.desc)}">${esc(it.desc)}</small>
+            </div>
+            ${badge}
+          </div>`;
+        })
+        .join('');
+      return `<div class="vq-tm-group">
+        <div class="vq-tm-group-head">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <b>${esc(group.title)}</b>
+            <span class="state muted" style="font-size:10px">${groupSetCount}/${group.items.length}</span>
+          </div>
+          ${groupAutoBtn}
+        </div>
+        <div class="vq-tm-grid">${itemsHtml}</div>
+      </div>`;
+    }).join('');
+    wrap.innerHTML = html || '<div style="text-align:center;color:var(--muted);padding:18px">No matching topics found.</div>';
+  };
+
+  renderGroups();
+
+  if ($('tmCloseBtn')) $('tmCloseBtn').onclick = vs.closeModal;
+  if ($('tmEditBtn')) $('tmEditBtn').onclick = () => openDestinationModal(dest);
+  if ($('tmSearchInput')) {
+    $('tmSearchInput').addEventListener('input', (e) => {
+      query = e.target.value || '';
+      renderGroups();
+    });
+  }
+  if ($('tmFilterPills')) {
+    $('tmFilterPills').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-tm-mode]');
+      if (!btn) return;
+      mode = btn.dataset.tmMode || 'all';
+      renderGroups();
+    });
+  }
+
+  const runBatchAuto = async (cats, btn) => {
+    const prev = btn ? btn.textContent : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Creating…';
+    }
+    try {
+      const r = await vs.apiFetch('/admin/vault/destinations/auto-topics', {
+        method: 'POST',
+        body: {
+          destId: dest.source !== 'worker_secret' ? dest.id : '',
+          chatId: dest.chatId,
+          categories: cats || undefined,
+          maxPerBatch: 12,
+          existingThreads: dest.threads || {}
+        }
+      });
+      if (!r.ok || !r.data?.ok) {
+        setTmStatus(r.data?.error || 'Auto-create topics failed. Check Topics ON & Bot Admin rights.', false);
+        return;
+      }
+      dest.threads = r.data.threads || dest.threads || {};
+      const createdCount = Object.keys(r.data.created || {}).length;
+      const rem = Number(r.data.remainingMissing || 0);
+      setTmStatus(
+        createdCount > 0
+          ? `Created ${createdCount} topic(s) via @${r.data.botUsed || 'bot'}.${rem > 0 ? ` ${rem} missing remaining — click Auto Create again for next batch.` : ' All requested topics are ready!'}`
+          : 'All selected topics already have IDs configured.',
+        true
+      );
+      renderGroups();
+      renderVault();
+      if (r.data.persisted) await loadVaultOverview({ silent: true });
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = prev;
+      }
+    }
+  };
+
+  if ($('tmAutoAllBtn')) {
+    $('tmAutoAllBtn').onclick = () => runBatchAuto(null, $('tmAutoAllBtn'));
+  }
+  if ($('tmGroupsWrap')) {
+    $('tmGroupsWrap').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-tm-autogroup]');
+      if (!btn) return;
+      const group = TOPIC_GROUPS.find((g) => g.id === btn.dataset.tmAutogroup);
+      if (!group) return;
+      runBatchAuto(group.items.map((it) => it.cat), btn);
+    });
+  }
+}
+
 function openDestinationModal(existing = null) {
   const t = existing?.threads || {};
-  const topicInputsHtml = TOPIC_FIELDS.map((f) => `
-    <div class="field m-dest-topic-field">
-      <label for="${f.inputId}">Topic ID: ${f.label}</label>
-      <div style="display:flex;gap:6px;align-items:center">
-        <input id="${f.inputId}" type="number" min="0" value="${esc(t[f.cat] ?? '')}" placeholder="${f.placeholder}" style="flex:1;min-width:0">
-        <button type="button" class="btn sm" data-auto-topic-cat="${f.cat}" title="Auto-create '${esc(f.defaultName)}' topic in Telegram &amp; fill ID">⚡ Auto</button>
+  const topicGroupsHtml = TOPIC_GROUPS.map((group) => {
+    const groupFields = TOPIC_FIELDS.filter((f) => f.groupId === group.id);
+    const setCount = groupFields.filter((f) => Number(t[f.cat] || 0) > 0).length;
+    const fieldsHtml = groupFields.map((f) => `
+      <div class="field m-dest-topic-field" data-topic-search="${esc(`${f.cat} ${f.defaultName} ${f.desc}`.toLowerCase())}">
+        <label for="${f.inputId}" title="${esc(f.desc)}">${esc(f.cat)} <span style="color:var(--muted);font-weight:400">· ${esc(f.desc)}</span></label>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input id="${f.inputId}" type="number" min="0" value="${esc(t[f.cat] ?? '')}" placeholder="${f.placeholder}" style="flex:1;min-width:0">
+          <button type="button" class="btn sm" data-auto-topic-cat="${f.cat}" title="Auto-create '${esc(f.defaultName)}' topic in Telegram &amp; fill ID">⚡</button>
+        </div>
       </div>
-    </div>
-  `).join('');
+    `).join('');
+    return `<details class="vq-topic-details" data-dest-group="${esc(group.id)}" ${group.defaultOpen ? 'open' : ''}>
+      <summary>
+        <span>${esc(group.title)}</span>
+        <span style="display:flex;align-items:center;gap:6px">
+          <span class="state muted" style="font-size:10px">${setCount}/${groupFields.length}</span>
+          <button type="button" class="btn sm tg" data-auto-topic-group="${esc(group.id)}" title="Auto-create missing topics in this group">⚡ Auto Group</button>
+        </span>
+      </summary>
+      <div class="form-grid">${fieldsHtml}</div>
+    </details>`;
+  }).join('');
 
   const topicNamesHtml = TOPIC_FIELDS.map((f) => `
     <div class="field">
-      <label for="${f.nameId}">Topic Name: ${f.label}</label>
+      <label for="${f.nameId}">${esc(f.cat)}</label>
       <input id="${f.nameId}" type="text" maxlength="64" value="${esc(f.defaultName)}" placeholder="${esc(f.defaultName)}">
     </div>
   `).join('');
@@ -855,21 +1074,27 @@ function openDestinationModal(existing = null) {
 
         <div id="mDestTopicsBanner" style="grid-column:1 / -1;background:#0a1423;border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
           <div id="mDestTopicsBannerText" style="font-size:11.5px;color:var(--muted);line-height:1.4;flex:1;min-width:210px">
-            <b style="color:var(--txt)">Forum Topics:</b> Click <b>⚡ Auto-Create</b> to create missing topics via Bot API (requires Group <b>Topics ON</b> + Bot Admin <b>Manage Topics</b>), or type/edit any ID manually below.
+            <b style="color:var(--txt)">Forum Topics (${ALL_TOPIC_KEYS.length}):</b> Expand any group below, click <b>⚡ Auto Group</b> or <b>⚡ Auto-Create (Batch 12)</b>, or enter Topic IDs manually.
           </div>
-          <button type="button" class="btn sm tg" id="mDestAutoTopicsBtn">⚡ Auto-Create Missing Topics</button>
+          <button type="button" class="btn sm tg" id="mDestAutoTopicsBtn">⚡ Auto-Create Missing (Batch 12)</button>
         </div>
 
-        ${topicInputsHtml}
+        <div style="grid-column:1 / -1">
+          <input id="mDestTopicSearch" type="search" class="vq-tm-search" style="width:100%" placeholder="Filter all ${ALL_TOPIC_KEYS.length} topics (e.g. vault, bot, security, support)…">
+        </div>
 
-        <div class="field" style="display:flex;align-items:flex-end">
+        <div style="grid-column:1 / -1;display:flex;flex-direction:column;gap:8px;max-height:42vh;overflow-y:auto;padding-right:4px" id="mDestGroupsContainer">
+          ${topicGroupsHtml}
+        </div>
+
+        <div class="field" style="grid-column:1 / -1;display:flex;align-items:center">
           <label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input id="mDestEnabled" type="checkbox" ${existing?.enabled !== false ? 'checked' : ''}> Destination Enabled</label>
         </div>
       </div>
 
       <details style="font-size:11.5px;color:var(--muted)">
-        <summary style="cursor:pointer">Customize Topic Names (used when clicking ⚡ Auto-Create)</summary>
-        <div class="form-grid" style="margin-top:8px">${topicNamesHtml}</div>
+        <summary style="cursor:pointer">Customize Topic Names (${ALL_TOPIC_KEYS.length} topics — used when clicking ⚡ Auto-Create)</summary>
+        <div class="form-grid" style="margin-top:8px;max-height:220px;overflow-y:auto">${topicNamesHtml}</div>
       </details>
 
       <div id="mDestTopicStatus" style="display:none;font-size:11.5px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:#0a1423"></div>
@@ -880,6 +1105,7 @@ function openDestinationModal(existing = null) {
       </div>
     </form>`
   );
+  $('modalCard')?.classList.add('modal-wide');
 
   if ($('mDestCancel')) $('mDestCancel').onclick = vs.closeModal;
 
@@ -1036,6 +1262,7 @@ function openDestinationModal(existing = null) {
           destId: existing?.id && existing.source !== 'worker_secret' ? existing.id : '',
           chatId,
           categories: categories || undefined,
+          maxPerBatch: 12,
           overwriteExisting,
           existingThreads: collectModalThreads(),
           topicNames: collectModalTopicNames()
@@ -1060,12 +1287,14 @@ function openDestinationModal(existing = null) {
       }
       const createdNames = Object.entries(createdMap).map(([c, info]) => `${c} (#${info.threadId})`);
       const errCount = Array.isArray(res.data.errors) ? res.data.errors.length : 0;
+      const rem = Number(res.data.remainingMissing || 0);
       if (createdNames.length > 0) {
         const saveNote = res.data.persisted
-          ? 'Saved to destination! You can still edit any ID manually.'
-          : 'IDs filled below — edit manually if needed & click Save Destination.';
+          ? 'Saved to destination!'
+          : 'IDs filled below — click Save Destination.';
+        const remNote = rem > 0 ? ` (${rem} missing remaining — click again for next batch.)` : '';
         setTopicStatus(
-          `Created ${createdNames.length} topic(s) via @${res.data.botUsed || 'bot'}: ${createdNames.join(', ')}. ${saveNote}`,
+          `Created ${createdNames.length} topic(s) via @${res.data.botUsed || 'bot'}: ${createdNames.join(', ')}. ${saveNote}${remNote}`,
           errCount === 0
         );
         if (res.data.persisted) await loadVaultOverview({ silent: true });
@@ -1083,9 +1312,34 @@ function openDestinationModal(existing = null) {
   if ($('mDestAutoTopicsBtn')) {
     $('mDestAutoTopicsBtn').onclick = () => runAutoCreate(null, false, $('mDestAutoTopicsBtn'));
   }
+  if ($('mDestTopicSearch')) {
+    $('mDestTopicSearch').addEventListener('input', (e) => {
+      const q = String(e.target.value || '').trim().toLowerCase();
+      document.querySelectorAll('#mDestGroupsContainer [data-dest-group]').forEach((det) => {
+        let matched = 0;
+        det.querySelectorAll('.m-dest-topic-field').forEach((fld) => {
+          const hay = fld.dataset.topicSearch || '';
+          const show = !q || hay.includes(q);
+          fld.style.display = show ? '' : 'none';
+          if (show) matched++;
+        });
+        det.style.display = matched > 0 ? '' : 'none';
+        if (q && matched > 0) det.open = true;
+      });
+    });
+  }
 
   const form = $('vDestModalForm');
   if (form) {
+    form.querySelectorAll('[data-auto-topic-group]').forEach((btn) => {
+      btn.onclick = (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const grp = TOPIC_GROUPS.find((g) => g.id === btn.dataset.autoTopicGroup);
+        if (!grp) return;
+        runAutoCreate(grp.items.map((it) => it.cat), false, btn);
+      };
+    });
     form.querySelectorAll('[data-auto-topic-cat]').forEach((btn) => {
       btn.onclick = () => {
         const cat = btn.dataset.autoTopicCat;
@@ -1771,7 +2025,10 @@ function bindVaultEvents() {
     destBody.addEventListener('click', async (e) => {
       const btn = e.target.closest('button');
       if (!btn) return;
-      if (btn.dataset.vdestEdit) {
+      if (btn.dataset.vdestShowtopics) {
+        const d = (vs.data?.destinations || []).find((x) => x.id === btn.dataset.vdestShowtopics);
+        if (d) openTopicsCatalogModal(d);
+      } else if (btn.dataset.vdestEdit) {
         const d = (vs.data?.destinations || []).find((x) => x.id === btn.dataset.vdestEdit);
         if (d) openDestinationModal(d);
       } else if (btn.dataset.vdestDetect) {
@@ -1820,6 +2077,7 @@ function bindVaultEvents() {
             body: {
               destId: d.source !== 'worker_secret' ? d.id : '',
               chatId: d.chatId,
+              maxPerBatch: 12,
               existingThreads: d.threads || {}
             }
           });
@@ -1828,9 +2086,10 @@ function bindVaultEvents() {
             return;
           }
           const createdCount = Object.keys(r.data.created || {}).length;
+          const rem = Number(r.data.remainingMissing || 0);
           vs.toast(
             createdCount > 0
-              ? `Auto-created ${createdCount} Telegram topic(s) for ${d.label || d.chatId}.`
+              ? `Auto-created ${createdCount} Telegram topic(s) for ${d.label || d.chatId}.${rem > 0 ? ` ${rem} remaining.` : ''}`
               : 'All topics already configured.'
           );
           if (!r.data.persisted && createdCount > 0) {

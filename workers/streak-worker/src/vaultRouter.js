@@ -6,24 +6,104 @@
  * Strictly uses Telegram Bot API over HTTPS (safe on Cloudflare Workers — zero Durable Objects).
  */
 
-export const VAULT_CATEGORIES = [
-  'configs',
-  'logs',
-  'status',
-  'firestore',
-  'users_rewards',
-  'custom_files',
-  'manifests'
+export const VAULT_TOPIC_GROUPS = [
+  {
+    id: 'archive_core',
+    title: 'Archive Core (Legacy Vault)',
+    categories: ['configs', 'logs', 'status', 'firestore', 'users_rewards', 'custom_files', 'manifests']
+  },
+  {
+    id: 'core_system',
+    title: '1. Core System — অত্যাবশ্যক',
+    categories: ['general', 'announcements', 'notifications', 'system_events', 'system_errors', 'maintenance', 'incidents', 'health_checks']
+  },
+  {
+    id: 'users_support',
+    title: '2. Users & Support',
+    categories: ['users', 'user_activity', 'user_reports', 'support', 'bug_reports', 'feature_requests', 'feedback', 'faq']
+  },
+  {
+    id: 'vault_quota',
+    title: '3. Vault & Quota',
+    categories: ['vault', 'vault_security', 'vault_backup', 'quota', 'storage', 'file_uploads', 'file_downloads', 'file_sharing', 'file_integrity', 'encryption']
+  },
+  {
+    id: 'bot_infra',
+    title: '4. Bot & Infrastructure',
+    categories: ['bot_activity', 'bot_errors', 'bot_commands', 'bot_sync', 'api_requests', 'webhooks', 'database', 'cloudflare', 'integrations', 'authentication']
+  },
+  {
+    id: 'admin_security',
+    title: '5. Administration & Security',
+    categories: ['admin_activity', 'audit_logs', 'security_alerts', 'access_control', 'rate_limits', 'abuse_reports', 'moderation', 'recovery']
+  }
 ];
 
+export const VAULT_CATEGORIES = VAULT_TOPIC_GROUPS.flatMap((g) => g.categories);
+
 export const VAULT_TOPIC_DEFAULTS = {
-  configs: { name: '⚙️ Configs & Keys', iconColor: 7322096 },
-  logs: { name: '📜 Logs & Audit', iconColor: 16766590 },
-  status: { name: '📡 Status Snapshots', iconColor: 9367192 },
-  firestore: { name: '🗄️ Firestore Backups', iconColor: 13338331 },
-  users_rewards: { name: '🎁 Users & Rewards', iconColor: 16749490 },
-  custom_files: { name: '📦 Custom Files', iconColor: 7322096 },
-  manifests: { name: '🧾 Vault Manifests', iconColor: 16478047 }
+  // Archive Core (existing 7 — preserved for backwards compatibility)
+  configs: { name: '⚙️ Configs & Keys', iconColor: 7322096, desc: 'কনফিগারেশন ও কী ব্যাকআপ' },
+  logs: { name: '📜 Logs & Audit', iconColor: 16766590, desc: 'সিস্টেম লগ আর্কাইভ' },
+  status: { name: '📡 Status Snapshots', iconColor: 9367192, desc: 'লাইভ স্ট্যাটাস স্ন্যাপশট' },
+  firestore: { name: '🗄️ Firestore Backups', iconColor: 13338331, desc: 'ফায়ারস্টোর ডাটাবেস ব্যাকআপ' },
+  users_rewards: { name: '🎁 Users & Rewards', iconColor: 16749490, desc: 'ইউজার ও রিওয়ার্ড স্ন্যাপশট' },
+  custom_files: { name: '📦 Custom Files', iconColor: 7322096, desc: 'বড় ফাইল ও কাস্টম আর্কাইভ' },
+  manifests: { name: '🧾 Vault Manifests', iconColor: 16478047, desc: 'এনক্রিপ্টেড ম্যানিফেস্ট ইনডেক্স' },
+
+  // 1. Core System — অত্যাবশ্যক
+  general: { name: '💬 General', iconColor: 7322096, desc: 'সাধারণ আলোচনা' },
+  announcements: { name: '📢 Announcements', iconColor: 16766590, desc: 'গুরুত্বপূর্ণ ঘোষণা' },
+  notifications: { name: '🔔 Notifications', iconColor: 9367192, desc: 'স্বয়ংক্রিয় নোটিফিকেশন' },
+  system_events: { name: '⚡ System Events', iconColor: 13338331, desc: 'সিস্টেমের ইভেন্ট' },
+  system_errors: { name: '🚨 System Errors', iconColor: 16478047, desc: 'সিস্টেমের ত্রুটি' },
+  maintenance: { name: '🛠️ Maintenance', iconColor: 16749490, desc: 'মেইনটেন্যান্স আপডেট' },
+  incidents: { name: '🔥 Incidents', iconColor: 16478047, desc: 'সার্ভার বা সার্ভিস সমস্যা' },
+  health_checks: { name: '💓 Health Checks', iconColor: 9367192, desc: 'সার্ভিস হেলথ চেক' },
+
+  // 2. Users & Support
+  users: { name: '👥 Users', iconColor: 7322096, desc: 'ব্যবহারকারীর তথ্যসংক্রান্ত ইভেন্ট' },
+  user_activity: { name: '📊 User Activity', iconColor: 9367192, desc: 'ব্যবহারকারীর কার্যক্রম' },
+  user_reports: { name: '🚩 User Reports', iconColor: 16749490, desc: 'ব্যবহারকারীর রিপোর্ট' },
+  support: { name: '🎧 Support', iconColor: 7322096, desc: 'কাস্টমার সাপোর্ট' },
+  bug_reports: { name: '🐛 Bug Reports', iconColor: 16478047, desc: 'বাগ রিপোর্ট' },
+  feature_requests: { name: '💡 Feature Requests', iconColor: 16766590, desc: 'নতুন ফিচারের অনুরোধ' },
+  feedback: { name: '📝 Feedback', iconColor: 13338331, desc: 'ব্যবহারকারীর মতামত' },
+  faq: { name: '❓ FAQ', iconColor: 9367192, desc: 'সাধারণ প্রশ্ন ও উত্তর' },
+
+  // 3. Vault & Quota
+  vault: { name: '🏦 Vault', iconColor: 7322096, desc: 'Vault সংক্রান্ত কার্যক্রম' },
+  vault_security: { name: '🛡️ Vault Security', iconColor: 16478047, desc: 'Vault নিরাপত্তা' },
+  vault_backup: { name: '💾 Vault Backup', iconColor: 13338331, desc: 'ব্যাকআপ কার্যক্রম' },
+  quota: { name: '📏 Quota', iconColor: 16766590, desc: 'Quota ব্যবস্থাপনা' },
+  storage: { name: '💽 Storage', iconColor: 7322096, desc: 'স্টোরেজ ব্যবস্থাপনা' },
+  file_uploads: { name: '⬆️ File Uploads', iconColor: 9367192, desc: 'ফাইল আপলোড' },
+  file_downloads: { name: '⬇️ File Downloads', iconColor: 7322096, desc: 'ফাইল ডাউনলোড' },
+  file_sharing: { name: '🔗 File Sharing', iconColor: 13338331, desc: 'ফাইল শেয়ারিং' },
+  file_integrity: { name: '✅ File Integrity', iconColor: 9367192, desc: 'ফাইল যাচাই' },
+  encryption: { name: '🔐 Encryption', iconColor: 16749490, desc: 'এনক্রিপশন ইভেন্ট' },
+
+  // 4. Bot & Infrastructure
+  bot_activity: { name: '🤖 Bot Activity', iconColor: 7322096, desc: 'বটের কার্যক্রম' },
+  bot_errors: { name: '⚠️ Bot Errors', iconColor: 16478047, desc: 'বটের ত্রুটি' },
+  bot_commands: { name: '⌨️ Bot Commands', iconColor: 13338331, desc: 'কমান্ড কার্যক্রম' },
+  bot_sync: { name: '🔄 Bot Sync', iconColor: 9367192, desc: 'বট সিঙ্ক' },
+  api_requests: { name: '🌐 API Requests', iconColor: 7322096, desc: 'API কার্যক্রম' },
+  webhooks: { name: '🪝 Webhooks', iconColor: 16766590, desc: 'Webhook ইভেন্ট' },
+  database: { name: '🗃️ Database', iconColor: 13338331, desc: 'ডেটাবেস কার্যক্রম' },
+  cloudflare: { name: '☁️ Cloudflare', iconColor: 16749490, desc: 'Cloudflare কার্যক্রম' },
+  integrations: { name: '🧩 Integrations', iconColor: 9367192, desc: 'External integrations' },
+  authentication: { name: '🔑 Authentication', iconColor: 16766590, desc: 'লগইন ও Authentication' },
+
+  // 5. Administration & Security
+  admin_activity: { name: '🧑‍💼 Admin Activity', iconColor: 13338331, desc: 'অ্যাডমিন কার্যক্রম' },
+  audit_logs: { name: '📋 Audit Logs', iconColor: 16766590, desc: 'কার্যক্রমের অডিট রেকর্ড' },
+  security_alerts: { name: '🚨 Security Alerts', iconColor: 16478047, desc: 'নিরাপত্তা সতর্কতা' },
+  access_control: { name: '🛂 Access Control', iconColor: 7322096, desc: 'Access Permission' },
+  rate_limits: { name: '⏱️ Rate Limits', iconColor: 16749490, desc: 'API Rate Limit' },
+  abuse_reports: { name: '⛔ Abuse Reports', iconColor: 16478047, desc: 'অপব্যবহারের রিপোর্ট' },
+  moderation: { name: '⚖️ Moderation', iconColor: 13338331, desc: 'মডারেশন' },
+  recovery: { name: '🛟 Recovery', iconColor: 9367192, desc: 'Recovery কার্যক্রম' }
 };
 
 export const VALID_TELEGRAM_TOPIC_COLORS = [

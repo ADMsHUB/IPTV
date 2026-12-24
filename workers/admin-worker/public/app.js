@@ -131,6 +131,7 @@ function openModal(title, htmlContent) {
 }
 function closeModal() {
   $('modalBg').classList.remove('open');
+  $('modalCard')?.classList.remove('modal-wide');
   $('modalBody').innerHTML = '';
 }
 

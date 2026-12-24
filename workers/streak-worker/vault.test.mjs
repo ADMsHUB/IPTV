@@ -899,11 +899,12 @@ test('POST /admin/vault/destinations/auto-topics checks forum status, auto-creat
     assert.equal(blocked.status, 400);
     assert.match(blockedJson.error, /Forum Topics/i);
 
-    // 2. Enable Forum Topics -> auto-creates ONLY the 6 missing topics while preserving manual configs=55
+    // 2. Enable Forum Topics -> auto-creates ONLY the 6 missing core topics while preserving manual configs=55
     isForumEnabled = true;
     const res = await callAutoTopics({
       destId: 'dest_sg1',
       chatId: '-1005914118929',
+      categories: ['configs', 'logs', 'status', 'firestore', 'users_rewards', 'custom_files', 'manifests'],
       topicNames: { logs: 'Custom Logs Topic' }
     });
     const json = await res.json();
@@ -913,6 +914,7 @@ test('POST /admin/vault/destinations/auto-topics checks forum status, auto-creat
     assert.equal(json.threads.configs, 55); // Manual ID preserved!
     assert.deepEqual(json.skipped, ['configs']);
     assert.equal(Object.keys(json.created).length, 6);
+    assert.equal(json.remainingMissing, 0);
     assert.equal(createdNames.includes('Custom Logs Topic'), true);
     assert.equal(store.get('vaultDestinations/dest_sg1').threads.configs, 55);
     assert.ok(store.get('vaultDestinations/dest_sg1').threads.manifests > 100);
@@ -1142,6 +1144,91 @@ test('POST /admin/vault/destinations/detect enforces RBAC, classifies live chats
     globalThis.fetch = origFetch;
   }
 });
+
+test('51-topic catalog matches identically between backend vaultRouter and frontend vaultTopics', async () => {
+  const {
+    VAULT_CATEGORIES,
+    VAULT_TOPIC_DEFAULTS,
+    VALID_TELEGRAM_TOPIC_COLORS,
+    normalizeVaultCategory
+  } = await import('./src/vaultRouter.js');
+  const { ALL_TOPIC_KEYS, TOPIC_GROUPS } = await import('../admin-worker/public/vaultTopics.js');
+
+  assert.equal(VAULT_CATEGORIES.length, 51);
+  assert.equal(new Set(VAULT_CATEGORIES).size, 51);
+  assert.deepEqual(ALL_TOPIC_KEYS, VAULT_CATEGORIES);
+  assert.equal(TOPIC_GROUPS.length, 6);
+
+  for (const key of VAULT_CATEGORIES) {
+    assert.equal(normalizeVaultCategory(key), key);
+    const def = VAULT_TOPIC_DEFAULTS[key];
+    assert.ok(def && def.name, `Missing topic default name for ${key}`);
+    assert.ok(def.desc, `Missing topic description for ${key}`);
+    assert.ok(VALID_TELEGRAM_TOPIC_COLORS.includes(def.iconColor), `Invalid iconColor for ${key}`);
+  }
+});
+
+test('POST /admin/vault/destinations/auto-topics batches creation cleanly and reports remainingMissing', async () => {
+  const origFetch = globalThis.fetch;
+  let createCalls = 0;
+  let nextThread = 100;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.endsWith('/getChat')) {
+      return new Response(JSON.stringify({ ok: true, result: { id: -100999888777, type: 'supergroup', is_forum: true, title: 'Batch Test Forum' } }), { status: 200 });
+    }
+    if (u.endsWith('/createForumTopic')) {
+      createCalls++;
+      return new Response(JSON.stringify({ ok: true, result: { message_thread_id: ++nextThread, name: `T${createCalls}`, icon_color: 7322096 } }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+
+  try {
+    const docs = new Map([
+      ['vaultDestinations/dest_batch', { label: 'Batch Forum', chatId: '-100999888777', syncMode: 'primary', threads: { configs: 25 }, enabled: true }]
+    ]);
+    const fs = {
+      async getDocument(p) {
+        const d = docs.get(p);
+        return d ? { exists: true, id: p.split('/').pop(), data: () => ({ ...d }) } : { exists: false, data: () => null };
+      },
+      async setDocument(p, data) { docs.set(p, { ...data }); },
+      async updateDocument(p, data) { docs.set(p, { ...(docs.get(p) || {}), ...data }); },
+      async deleteDocument(p) { docs.delete(p); },
+      async listCollection() { return []; },
+      async runQuery() { return []; }
+    };
+    const req = new Request('https://ipxtv.xup.workers.dev/admin/vault/destinations/auto-topics', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ destId: 'dest_batch', chatId: '-100999888777', maxPerBatch: 5 })
+    });
+    const res = await handleVaultRoute({
+      request: req,
+      env: { TELEGRAM_BOT_TOKEN: '123456:TESTTOKENVALUE123456789' },
+      fs,
+      route: '/admin/vault/destinations/auto-topics',
+      body: { destId: 'dest_batch', chatId: '-100999888777', maxPerBatch: 5 },
+      corsHeaders: {},
+      jsonResponse: (d, st = 200) => new Response(JSON.stringify(d), { status: st }),
+      decoded: { uid: 'owner1', email: 'owner@example.com' },
+      uid: 'owner1',
+      requireRole: () => null,
+      writeAuditLog: async () => {}
+    });
+    const json = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(json.ok, true);
+    assert.equal(createCalls, 5);
+    assert.equal(Object.keys(json.created).length, 5);
+    assert.equal(json.remainingMissing, 45);
+    assert.equal(json.persisted, true);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 
 
 
