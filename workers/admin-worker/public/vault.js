@@ -312,6 +312,9 @@ function renderVault() {
     }
   }
 
+  // Chat type auto-detection helpers
+  if (!vs.autoDetectedIds) vs.autoDetectedIds = new Set();
+
   // Notification channel form
   const nCfg = d.notificationConfig || {};
   const ev = nCfg.events || {};
@@ -323,6 +326,7 @@ function renderVault() {
   if ($('vNotifEvHealth')) $('vNotifEvHealth').checked = ev.health !== false;
   if ($('vNotifEvVault')) $('vNotifEvVault').checked = ev.vault !== false;
   if ($('vNotifEvFraud')) $('vNotifEvFraud').checked = ev.fraud !== false;
+  renderNotifChatTypeHint(nCfg.chatKind ? nCfg : null);
   const botSel = $('vNotifBotSelect');
   if (botSel) {
     const opts = ['<option value="auto">Auto (Default Worker Bot / First Healthy)</option>'];
@@ -335,6 +339,7 @@ function renderVault() {
 
   // Multi-Destinations table
   const destBody = $('vaultDestinationsBody');
+  const pendingAutoDetect = [];
   if (destBody) {
     if (destinations.length === 0) {
       destBody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted)">No supergroups or private channels added yet. Click "+ Add Supergroup / Channel".</td></tr>';
@@ -342,8 +347,8 @@ function renderVault() {
       destBody.innerHTML = destinations
         .map((dest) => {
           const threads = dest.threads || {};
-          const threadChips = Object.entries(threads)
-            .filter(([, v]) => Number(v) > 0)
+          const threadEntries = Object.entries(threads).filter(([, v]) => Number(v) > 0);
+          const threadChips = threadEntries
             .map(([k, v]) => `<span class="state muted" style="font-size:10px">${esc(k)}:#${Number(v)}</span>`)
             .join(' ');
           const modeBadge = dest.syncMode === 'mirror'
@@ -352,25 +357,87 @@ function renderVault() {
           const statusBadge = dest.enabled !== false
             ? '<span class="state">Active</span>'
             : '<span class="state muted">Disabled</span>';
+          const detectedKind = dest.chatKind || (dest.isForum === true ? 'forum_group' : '');
+          const typeBadge = chatKindBadgeHtml(detectedKind, dest.chatKindLabel);
+          const supportsTopics = detectedKind === 'forum_group'
+            ? true
+            : (detectedKind === 'channel' || detectedKind === 'supergroup' || detectedKind === 'group' || detectedKind === 'private')
+              ? false
+              : dest.supportsTopics !== false;
+
+          if (!detectedKind && dest.chatId && /^\-?\d{5,20}$/.test(String(dest.chatId).trim()) && !vs.autoDetectedIds.has(dest.id)) {
+            vs.autoDetectedIds.add(dest.id);
+            pendingAutoDetect.push(dest);
+          }
+
           const topicKeys = ['configs', 'logs', 'status', 'firestore', 'users_rewards', 'custom_files', 'manifests'];
           const missingTopics = topicKeys.filter((k) => !(Number(threads[k] || 0) > 0)).length;
+          const emptyThreadLabel = detectedKind === 'channel'
+            ? '<span style="color:var(--muted);font-size:11px">Channel broadcast (no topics)</span>'
+            : (detectedKind === 'supergroup' || detectedKind === 'group')
+              ? '<span style="color:var(--muted);font-size:11px">Main chat (Topics OFF)</span>'
+              : detectedKind === 'private'
+                ? '<span style="color:var(--muted);font-size:11px">Direct chat (no topics)</span>'
+                : '<span style="color:var(--muted);font-size:11px">Main chat (no topics)</span>';
+
+          const autoTopicsBtn = isOwner && missingTopics > 0 && supportsTopics
+            ? `<button type="button" class="btn sm tg" data-vdest-autotopics="${esc(dest.id)}" title="Auto-create ${missingTopics} missing Telegram forum topic(s)">⚡ Auto Topics (${missingTopics})</button>`
+            : '';
+          const detectBtn = `<button type="button" class="btn sm" data-vdest-detect="${esc(dest.id)}" title="Auto-detect whether this chat_id is a Channel, Group, or Topic-Based Group">Detect</button>`;
           const actions = isOwner
-            ? `${missingTopics > 0 ? `<button type="button" class="btn sm tg" data-vdest-autotopics="${esc(dest.id)}" title="Auto-create ${missingTopics} missing Telegram forum topic(s)">⚡ Auto Topics (${missingTopics})</button>` : ''}
+            ? `${autoTopicsBtn}
+               ${detectBtn}
                <button type="button" class="btn sm" data-vdest-test="${esc(dest.id)}">Test</button>
                <button type="button" class="btn sm" data-vdest-edit="${esc(dest.id)}">Edit</button>
                ${dest.source !== 'worker_secret' ? `<button type="button" class="btn sm danger" data-vdest-del="${esc(dest.id)}">✕</button>` : ''}`
-            : `<button type="button" class="btn sm" data-vdest-test="${esc(dest.id)}">Test</button>`;
+            : `${detectBtn}<button type="button" class="btn sm" data-vdest-test="${esc(dest.id)}">Test</button>`;
+          const metaTitle = dest.chatTitle && dest.chatTitle !== dest.label
+            ? `<div style="font-size:10px;color:var(--cyan)">${esc(dest.chatTitle)}${dest.chatUsername ? ` (@${esc(dest.chatUsername)})` : ''}</div>`
+            : '';
           return `<tr>
-            <td><b>${esc(dest.label || dest.id)}</b><div style="font-size:10.5px;color:var(--muted)">${esc(dest.id)}</div></td>
+            <td><b>${esc(dest.label || dest.id)}</b>${metaTitle}<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:3px">${typeBadge}<span style="font-size:10px;color:var(--muted)">${esc(dest.id)}</span></div></td>
             <td><code style="font-size:11px">${esc(dest.chatId || '—')}</code>${dest.backupChatId ? `<div style="font-size:10px;color:var(--muted)">Failover: ${esc(dest.backupChatId)}</div>` : ''}</td>
             <td>${modeBadge}</td>
-            <td style="max-width:260px;white-space:normal">${threadChips || '<span style="color:var(--muted);font-size:11px">Main chat (no topics)</span>'}</td>
+            <td style="max-width:260px;white-space:normal">${threadChips || emptyThreadLabel}</td>
             <td>${statusBadge}</td>
             <td style="white-space:nowrap">${actions}</td>
           </tr>`;
         })
         .join('');
     }
+  }
+
+  // Silently auto-detect legacy destination rows that don't have chatKind persisted yet
+  if (pendingAutoDetect.length > 0 && vs.apiFetch) {
+    Promise.allSettled(
+      pendingAutoDetect.slice(0, 4).map((dest) =>
+        vs.apiFetch('/admin/vault/destinations/detect', {
+          method: 'POST',
+          body: {
+            chatId: dest.chatId,
+            destId: dest.source !== 'worker_secret' ? dest.id : '',
+            persist: Boolean(isOwner && dest.source !== 'worker_secret')
+          }
+        })
+      )
+    ).then((results) => {
+      let updated = false;
+      results.forEach((r, idx) => {
+        if (r.status === 'fulfilled' && r.value.ok && r.value.data?.ok) {
+          const dest = pendingAutoDetect[idx];
+          const info = r.value.data;
+          dest.chatType = info.type;
+          dest.chatKind = info.chatKind;
+          dest.chatKindLabel = info.chatKindLabel;
+          dest.isForum = info.isForum;
+          dest.supportsTopics = info.supportsTopics;
+          dest.chatTitle = info.title;
+          dest.chatUsername = info.username;
+          updated = true;
+        }
+      });
+      if (updated) renderVault();
+    });
   }
 
   // Policy settings
@@ -636,10 +703,49 @@ function collectModalTopicNames() {
   return out;
 }
 
+function chatKindMeta(kind, fallbackLabel = '') {
+  switch (String(kind || '').toLowerCase()) {
+    case 'forum_group':
+      return { cls: '', icon: '🧵', label: 'Topic-Based Group', hint: 'Forum Topics ON — supports per-category Topic IDs & ⚡ Auto-Create.' };
+    case 'channel':
+      return { cls: 'purple', icon: '📢', label: 'Channel', hint: 'Broadcast Channel — Forum Topics are not supported; messages post directly to main channel.' };
+    case 'supergroup':
+      return { cls: 'pending', icon: '👥', label: 'Supergroup', hint: 'Standard Supergroup (Topics OFF). Enable "Topics" in Telegram Group Info to use Forum Threads.' };
+    case 'group':
+      return { cls: 'pending', icon: '👥', label: 'Group', hint: 'Basic Telegram Group — Forum Topics are not supported.' };
+    case 'private':
+      return { cls: 'cyan', icon: '👤', label: 'Private Chat', hint: 'Direct User / Bot chat — Forum Topics are not supported.' };
+    default:
+      return { cls: 'muted', icon: '❔', label: fallbackLabel || 'Unverified ID', hint: 'Click Detect to inspect this chat_id via Telegram Bot API.' };
+  }
+}
+
+function chatKindBadgeHtml(kind, fallbackLabel = '') {
+  const m = chatKindMeta(kind, fallbackLabel);
+  return `<span class="state ${m.cls}" title="${esc(m.hint)}">${m.icon} ${esc(m.label)}</span>`;
+}
+
+function renderNotifChatTypeHint(info) {
+  const el = $('vNotifChatTypeHint');
+  const threadInput = $('vNotifThreadId');
+  if (!el) return;
+  if (!info || !info.chatKind) {
+    el.innerHTML = '';
+    if (threadInput) threadInput.placeholder = '0 = main channel/chat';
+    return;
+  }
+  const m = chatKindMeta(info.chatKind, info.chatKindLabel);
+  const titlePart = info.chatTitle || info.title ? ` · <b style="color:var(--txt)">${esc(info.chatTitle || info.title)}</b>` : '';
+  el.innerHTML = `${chatKindBadgeHtml(info.chatKind, info.chatKindLabel)}${titlePart} <span style="margin-left:4px">${info.supportsTopics ? 'Topics supported' : 'No topics (use 0)'}</span>`;
+  if (threadInput) {
+    threadInput.placeholder = info.supportsTopics ? 'Enter Forum Topic ID (optional)' : '0 (no topics for this chat)';
+  }
+}
+
 function openDestinationModal(existing = null) {
   const t = existing?.threads || {};
   const topicInputsHtml = TOPIC_FIELDS.map((f) => `
-    <div class="field">
+    <div class="field m-dest-topic-field">
       <label for="${f.inputId}">Topic ID: ${f.label}</label>
       <div style="display:flex;gap:6px;align-items:center">
         <input id="${f.inputId}" type="number" min="0" value="${esc(t[f.cat] ?? '')}" placeholder="${f.placeholder}" style="flex:1;min-width:0">
@@ -666,11 +772,21 @@ function openDestinationModal(existing = null) {
             <option value="mirror" ${existing?.syncMode === 'mirror' ? 'selected' : ''}>Mirror (Always Fan-Out Copy)</option>
           </select>
         </div>
-        <div class="field"><label for="mDestChatId">Supergroup / Channel chat_id</label><input id="mDestChatId" required value="${esc(existing?.chatId || '')}" placeholder="-1001234567890"></div>
+        <div class="field">
+          <label for="mDestChatId">Channel / Group / Topic Group chat_id</label>
+          <div style="display:flex;gap:6px;align-items:center">
+            <input id="mDestChatId" required value="${esc(existing?.chatId || '')}" placeholder="-1001234567890" style="flex:1;min-width:0">
+            <button type="button" class="btn sm" id="mDestDetectBtn" title="Auto-detect whether this chat_id is a Channel, Group, or Topic-Based Group">Detect</button>
+          </div>
+        </div>
         <div class="field"><label for="mDestBackupChatId">Failover chat_id (optional)</label><input id="mDestBackupChatId" value="${esc(existing?.backupChatId || '')}" placeholder="-1009876543210"></div>
 
-        <div style="grid-column:1 / -1;background:#0a1423;border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-          <div style="font-size:11.5px;color:var(--muted);line-height:1.4;flex:1;min-width:210px">
+        <div id="mDestDetectCard" style="grid-column:1 / -1;background:#091326;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:11.5px;color:var(--muted);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <span>Enter a numeric <code>chat_id</code> to auto-detect whether it is a <b>Channel</b>, <b>Group</b>, or <b>Topic-Based Forum Group</b>.</span>
+        </div>
+
+        <div id="mDestTopicsBanner" style="grid-column:1 / -1;background:#0a1423;border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <div id="mDestTopicsBannerText" style="font-size:11.5px;color:var(--muted);line-height:1.4;flex:1;min-width:210px">
             <b style="color:var(--txt)">Forum Topics:</b> Click <b>⚡ Auto-Create</b> to create missing topics via Bot API (requires Group <b>Topics ON</b> + Bot Admin <b>Manage Topics</b>), or type/edit any ID manually below.
           </div>
           <button type="button" class="btn sm tg" id="mDestAutoTopicsBtn">⚡ Auto-Create Missing Topics</button>
@@ -707,6 +823,127 @@ function openDestinationModal(existing = null) {
     el.style.borderColor = ok ? '#42d6a444' : '#ff718544';
     el.textContent = msg;
   };
+
+  let detectTimer = null;
+  let detectSeq = 0;
+
+  const applyDetectedChatState = (info, errorMsg = '', inferred = null) => {
+    const card = $('mDestDetectCard');
+    const bannerText = $('mDestTopicsBannerText');
+    const autoBtn = $('mDestAutoTopicsBtn');
+    const topicFields = document.querySelectorAll('.m-dest-topic-field');
+    if (!card) return;
+
+    if (!info) {
+      card.style.borderColor = errorMsg ? '#f7bd6155' : 'var(--line)';
+      const inferredLine = inferred && inferred.chatKindLabel
+        ? `<div style="margin-top:4px;color:var(--txt)">Format hint: ${esc(inferred.chatKindLabel)} — ${esc(inferred.hint || '')}</div>`
+        : '';
+      card.innerHTML = `<div style="line-height:1.45">${errorMsg ? `<span style="color:#fcd34d">⚠ ${esc(errorMsg)}</span>` : 'Enter a numeric <code>chat_id</code> to auto-detect type.'}${inferredLine}</div>`;
+      if (autoBtn) {
+        autoBtn.disabled = false;
+        autoBtn.title = 'Auto-create missing Telegram Forum Topics';
+      }
+      if (bannerText) {
+        bannerText.innerHTML = '<b style="color:var(--txt)">Forum Topics:</b> Click <b>⚡ Auto-Create</b> to create missing topics via Bot API (requires Group <b>Topics ON</b> + Bot Admin <b>Manage Topics</b>), or type/edit any ID manually below.';
+      }
+      topicFields.forEach((f) => { f.style.opacity = '1'; });
+      return;
+    }
+
+    const m = chatKindMeta(info.chatKind, info.chatKindLabel);
+    const supportsTopics = info.supportsTopics !== undefined ? Boolean(info.supportsTopics) : info.chatKind === 'forum_group';
+    const titleStr = info.title || info.chatTitle || info.chatId || '';
+    const userPart = info.username || info.chatUsername ? ` (@${esc(info.username || info.chatUsername)})` : '';
+    const viaBot = info.botUsername ? ` · Verified via @${esc(info.botUsername)}` : '';
+    card.style.borderColor = supportsTopics ? '#42d6a455' : info.chatKind === 'channel' ? '#a78bfa55' : '#f7bd6155';
+    card.innerHTML = `<div style="display:flex;flex-direction:column;gap:4px;flex:1">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        ${chatKindBadgeHtml(info.chatKind, info.chatKindLabel)}
+        <b style="color:var(--txt)">${esc(titleStr)}${userPart}</b>
+        <span style="font-size:10.5px;color:var(--muted)">ID: <code>${esc(info.chatId)}</code>${viaBot}</span>
+      </div>
+      <div style="font-size:11px;color:var(--muted)">${esc(m.hint)}</div>
+    </div>`;
+
+    const labelEl = $('mDestLabel');
+    if (labelEl && !labelEl.value.trim() && (info.title || info.chatTitle)) {
+      labelEl.value = String(info.title || info.chatTitle).slice(0, 64);
+    }
+
+    if (autoBtn) {
+      autoBtn.disabled = !supportsTopics;
+      autoBtn.title = supportsTopics
+        ? 'Auto-create missing Telegram Forum Topics'
+        : `Disabled: ${m.label} does not support Forum Topics`;
+    }
+    if (bannerText) {
+      bannerText.innerHTML = supportsTopics
+        ? `<b style="color:var(--green)">Topic-Based Group Detected:</b> Forum Topics are <b>ON</b>. Click <b>⚡ Auto-Create</b> or edit per-category Topic IDs below.`
+        : `<b style="color:var(--amber)">${m.icon} ${esc(m.label)} Detected:</b> ${esc(m.hint)} Topic IDs are optional/unused for this chat type.`;
+    }
+    topicFields.forEach((f) => {
+      f.style.opacity = supportsTopics ? '1' : '0.58';
+    });
+  };
+
+  const runDetectChat = async (manualTrigger = false) => {
+    const chatId = $('mDestChatId')?.value.trim() || '';
+    if (!/^-?\d{5,20}$/.test(chatId)) {
+      applyDetectedChatState(null, manualTrigger ? 'Enter a valid numeric Telegram chat_id first (e.g. -1001234567890).' : '');
+      return;
+    }
+    const seq = ++detectSeq;
+    const btn = $('mDestDetectBtn');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '…';
+    }
+    const card = $('mDestDetectCard');
+    if (card) {
+      card.style.borderColor = '#22d3ee55';
+      card.innerHTML = '<span style="color:var(--cyan)">Auto-detecting Telegram chat type (Channel / Group / Topic Group)…</span>';
+    }
+    try {
+      const res = await vs.apiFetch('/admin/vault/destinations/detect', {
+        method: 'POST',
+        body: {
+          chatId,
+          destId: existing?.id && existing.source !== 'worker_secret' ? existing.id : '',
+          persist: Boolean(existing?.id && existing.source !== 'worker_secret' && vs.roleAtLeast('owner'))
+        }
+      });
+      if (seq !== detectSeq) return;
+      if (res.ok && res.data?.ok) {
+        applyDetectedChatState(res.data);
+        if (manualTrigger) vs.toast(`Detected: ${res.data.chatKindLabel}${res.data.title ? ` (${res.data.title})` : ''}`);
+      } else {
+        applyDetectedChatState(null, res.data?.error || 'Could not detect chat type.', res.data?.inferred || null);
+      }
+    } catch (e) {
+      if (seq === detectSeq) applyDetectedChatState(null, e.message || 'Auto-detect request failed.');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Detect';
+      }
+    }
+  };
+
+  if ($('mDestDetectBtn')) {
+    $('mDestDetectBtn').onclick = () => runDetectChat(true);
+  }
+  if ($('mDestChatId')) {
+    $('mDestChatId').addEventListener('input', () => {
+      if (detectTimer) clearTimeout(detectTimer);
+      detectTimer = setTimeout(() => runDetectChat(false), 650);
+    });
+  }
+  if (existing?.chatKind) {
+    applyDetectedChatState(existing);
+  } else if (existing?.chatId && /^\-?\d{5,20}$/.test(String(existing.chatId).trim())) {
+    runDetectChat(false);
+  }
 
   const runAutoCreate = async (categories = null, overwriteExisting = false, triggerBtn = null) => {
     const chatId = $('mDestChatId')?.value.trim() || '';
@@ -1330,6 +1567,46 @@ function bindVaultEvents() {
     };
   }
 
+  // Operational Notification Channel auto-detect
+  const runNotifDetect = async (manual = false) => {
+    const chatId = $('vNotifChatId')?.value.trim() || '';
+    const hint = $('vNotifChatTypeHint');
+    if (!/^-?\d{5,20}$/.test(chatId)) {
+      if (hint) {
+        hint.textContent = manual ? 'Enter a valid numeric chat_id first (e.g. -1001234567890).' : '';
+        hint.style.color = 'var(--amber)';
+      }
+      return;
+    }
+    const btn = $('vNotifDetectBtn');
+    if (btn) { btn.disabled = true; btn.textContent = '…'; }
+    if (hint) { hint.style.color = 'var(--cyan)'; hint.textContent = 'Detecting chat type…'; }
+    try {
+      const r = await vs.apiFetch('/admin/vault/destinations/detect', {
+        method: 'POST',
+        body: { chatId }
+      });
+      if (r.ok && r.data?.ok) {
+        renderNotifChatTypeHint(r.data);
+        if (manual) vs.toast(`Detected: ${r.data.chatKindLabel}${r.data.title ? ` (${r.data.title})` : ''}`);
+      } else if (hint) {
+        const inf = r.data?.inferred?.chatKindLabel ? ` (${r.data.inferred.chatKindLabel})` : '';
+        hint.style.color = 'var(--amber)';
+        hint.textContent = `⚠ ${r.data?.error || 'Could not detect chat type.'}${inf}`;
+      }
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Detect'; }
+    }
+  };
+  let notifDetectTimer = null;
+  if ($('vNotifDetectBtn')) $('vNotifDetectBtn').onclick = () => runNotifDetect(true);
+  if ($('vNotifChatId')) {
+    $('vNotifChatId').addEventListener('input', () => {
+      if (notifDetectTimer) clearTimeout(notifDetectTimer);
+      notifDetectTimer = setTimeout(() => runNotifDetect(false), 700);
+    });
+  }
+
   if ($('vaultNotifTestBtn')) {
     $('vaultNotifTestBtn').onclick = async () => {
       const r = await vs.apiFetch('/admin/vault/notifications/test', { method: 'POST', body: {} });
@@ -1429,6 +1706,40 @@ function bindVaultEvents() {
       if (btn.dataset.vdestEdit) {
         const d = (vs.data?.destinations || []).find((x) => x.id === btn.dataset.vdestEdit);
         if (d) openDestinationModal(d);
+      } else if (btn.dataset.vdestDetect) {
+        const d = (vs.data?.destinations || []).find((x) => x.id === btn.dataset.vdestDetect);
+        if (!d) return;
+        const origLabel = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '…';
+        try {
+          const r = await vs.apiFetch('/admin/vault/destinations/detect', {
+            method: 'POST',
+            body: {
+              chatId: d.chatId,
+              destId: d.source !== 'worker_secret' ? d.id : '',
+              persist: Boolean(vs.roleAtLeast('owner') && d.source !== 'worker_secret')
+            }
+          });
+          if (!r.ok || !r.data?.ok) {
+            const inf = r.data?.inferred?.chatKindLabel ? ` (${r.data.inferred.chatKindLabel})` : '';
+            vs.toast((r.data?.error || 'Could not detect chat type.') + inf);
+            return;
+          }
+          const info = r.data;
+          d.chatType = info.type;
+          d.chatKind = info.chatKind;
+          d.chatKindLabel = info.chatKindLabel;
+          d.isForum = info.isForum;
+          d.supportsTopics = info.supportsTopics;
+          d.chatTitle = info.title;
+          d.chatUsername = info.username;
+          renderVault();
+          vs.toast(`Detected ${info.chatKindLabel}${info.title ? ` — ${info.title}` : ''}${info.persisted ? ' (saved)' : ''}`);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = origLabel;
+        }
       } else if (btn.dataset.vdestAutotopics) {
         const d = (vs.data?.destinations || []).find((x) => x.id === btn.dataset.vdestAutotopics);
         if (!d) return;

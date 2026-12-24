@@ -14,7 +14,10 @@ import {
   computeCooldownFromResponse,
   resolveDestinationTarget,
   resolveAllTargets,
-  uploadChunkWithFailover
+  uploadChunkWithFailover,
+  classifyTelegramChat,
+  inferChatKindFromId,
+  getTelegramChatInfo
 } from './src/vaultRouter.js';
 import {
   readEdgeCache,
@@ -917,5 +920,228 @@ test('POST /admin/vault/destinations/auto-topics checks forum status, auto-creat
     globalThis.fetch = origFetch;
   }
 });
+
+test('classifyTelegramChat and inferChatKindFromId distinguish channel, supergroup, topic-based forum group, group, and private chat', () => {
+  assert.deepEqual(classifyTelegramChat({ type: 'channel' }), {
+    type: 'channel',
+    isForum: false,
+    chatKind: 'channel',
+    chatKindLabel: 'Channel',
+    supportsTopics: false
+  });
+  assert.deepEqual(classifyTelegramChat({ type: 'supergroup', is_forum: true }), {
+    type: 'supergroup',
+    isForum: true,
+    chatKind: 'forum_group',
+    chatKindLabel: 'Topic-Based Group',
+    supportsTopics: true
+  });
+  assert.deepEqual(classifyTelegramChat({ type: 'supergroup', is_forum: false }), {
+    type: 'supergroup',
+    isForum: false,
+    chatKind: 'supergroup',
+    chatKindLabel: 'Supergroup',
+    supportsTopics: false
+  });
+  assert.deepEqual(classifyTelegramChat({ type: 'group' }), {
+    type: 'group',
+    isForum: false,
+    chatKind: 'group',
+    chatKindLabel: 'Group',
+    supportsTopics: false
+  });
+  assert.deepEqual(classifyTelegramChat({ type: 'private' }), {
+    type: 'private',
+    isForum: false,
+    chatKind: 'private',
+    chatKindLabel: 'Private Chat',
+    supportsTopics: false
+  });
+  assert.equal(classifyTelegramChat({ type: 'mystery' }).chatKind, 'unknown');
+
+  assert.equal(inferChatKindFromId('-1005944116929').chatKind, 'supergroup_or_channel');
+  assert.equal(inferChatKindFromId('-987654321').chatKind, 'group');
+  assert.equal(inferChatKindFromId('123456789').chatKind, 'private');
+  assert.equal(inferChatKindFromId('not-an-id').chatKind, 'invalid');
+});
+
+test('getTelegramChatInfo extracts username and full name for private chats cleanly', async () => {
+  const mockFetch = async () =>
+    new Response(
+      JSON.stringify({
+        ok: true,
+        result: { id: 42424242, type: 'private', first_name: 'Alice', last_name: 'Dev', username: 'alicedev' }
+      }),
+      { status: 200 }
+    );
+  const info = await getTelegramChatInfo({ token: '123:ABC', chatId: '42424242', fetchFn: mockFetch });
+  assert.equal(info.ok, true);
+  assert.equal(info.title, 'Alice Dev');
+  assert.equal(info.username, 'alicedev');
+  assert.equal(info.chatKind, 'private');
+  assert.equal(info.supportsTopics, false);
+});
+
+test('POST /admin/vault/destinations/detect enforces RBAC, classifies live chats, persists metadata for owner, and returns inferred hint on failure', async () => {
+  const store = new Map();
+  store.set('vaultDestinations/dest_1', {
+    label: 'Old Label',
+    chatId: '-1005944116929',
+    syncMode: 'primary',
+    enabled: true,
+    threads: {}
+  });
+  const fs = {
+    configured: true,
+    getDocument: async (path) => ({ exists: store.has(path), data: () => (store.has(path) ? structuredClone(store.get(path)) : null) }),
+    setDocument: async (path, doc) => { store.set(path, structuredClone(doc)); },
+    updateDocument: async (path, patch) => { store.set(path, { ...(store.get(path) || {}), ...structuredClone(patch) }); },
+    runQuery: async () => []
+  };
+  const env = { TELEGRAM_BOT_TOKEN: '123456:TEST_DETECT_BOT_TOKEN_ABCDEFGHIJKLM', TELEGRAM_BOT_USERNAME: 'ADMxTVDetectBot' };
+  const jsonResponse = (d, st = 200) => new Response(JSON.stringify(d), { status: st });
+
+  const makeReq = (role, route, body) =>
+    handleVaultRoute({
+      route,
+      request: new Request(`https://ipxtv.xup.workers.dev${route}`, { method: 'POST' }),
+      body,
+      decoded: { uid: 'u1', email: 'test@admxtv.app' },
+      uid: 'u1',
+      env,
+      fs,
+      corsHeaders: {},
+      jsonResponse,
+      requireRole: (needed) => {
+        const order = { analyst: 1, moderator: 2, admin: 3, owner: 4 };
+        return (order[role] || 0) >= (order[needed] || 99) ? null : jsonResponse({ ok: false, error: 'forbidden' }, 403);
+      },
+      writeAuditLog: async () => {}
+    });
+
+  // RBAC: moderator cannot probe /detect
+  const denied = await makeReq('moderator', '/admin/vault/destinations/detect', { chatId: '-1005944116929' });
+  assert.equal(denied.status, 403);
+
+  // Invalid ID returns inferred: invalid
+  const invalid = await makeReq('admin', '/admin/vault/destinations/detect', { chatId: 'abc' });
+  assert.equal(invalid.status, 400);
+  assert.equal((await invalid.json()).inferred.chatKind, 'invalid');
+
+  const origFetch = globalThis.fetch;
+  let mode = 'forum';
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/getChat')) {
+      if (mode === 'fail') {
+        return new Response(JSON.stringify({ ok: false, description: 'Bad Request: chat not found' }), { status: 400 });
+      }
+      if (mode === 'channel') {
+        return new Response(
+          JSON.stringify({ ok: true, result: { id: -100111222333, type: 'channel', title: 'ADMxTV Mirror Ch', username: 'admxtv_ch' } }),
+          { status: 200 }
+        );
+      }
+      if (mode === 'supergroup') {
+        return new Response(
+          JSON.stringify({ ok: true, result: { id: -100222333444, type: 'supergroup', title: 'Plain SG', is_forum: false } }),
+          { status: 200 }
+        );
+      }
+      return new Response(
+        JSON.stringify({ ok: true, result: { id: -1005944116929, type: 'supergroup', title: '@ABsTV Data Group', is_forum: true } }),
+        { status: 200 }
+      );
+    }
+    return new Response(JSON.stringify({ ok: false }), { status: 404 });
+  };
+
+  try {
+    // 1. Admin detects Topic-Based Forum Group (even with persist:true, admin does NOT persist)
+    const adminForumRes = await makeReq('admin', '/admin/vault/destinations/detect', { chatId: '-1005944116929', destId: 'dest_1', persist: true });
+    const adminForumJson = await adminForumRes.json();
+    assert.equal(adminForumRes.status, 200);
+    assert.equal(adminForumJson.chatKind, 'forum_group');
+    assert.equal(adminForumJson.chatKindLabel, 'Topic-Based Group');
+    assert.equal(adminForumJson.supportsTopics, true);
+    assert.equal(adminForumJson.persisted, false);
+    assert.equal(store.get('vaultDestinations/dest_1').chatKind, undefined);
+
+    // 2. Owner persists detection result onto dest_1
+    const ownerForumRes = await makeReq('owner', '/admin/vault/destinations/detect', { chatId: '-1005944116929', destId: 'dest_1', persist: true });
+    const ownerForumJson = await ownerForumRes.json();
+    assert.equal(ownerForumJson.ok, true);
+    assert.equal(ownerForumJson.persisted, true);
+    assert.equal(store.get('vaultDestinations/dest_1').chatKind, 'forum_group');
+    assert.equal(store.get('vaultDestinations/dest_1').supportsTopics, true);
+
+    // 3. Channel detection + upsert auto-fills blank label with channel title
+    mode = 'channel';
+    const upsertRes = await makeReq('owner', '/admin/vault/destinations/upsert', {
+      id: 'dest_ch',
+      label: '',
+      chatId: '-100111222333',
+      syncMode: 'mirror',
+      threads: {}
+    });
+    const upsertJson = await upsertRes.json();
+    assert.equal(upsertRes.status, 200);
+    assert.equal(upsertJson.destination.chatKind, 'channel');
+    assert.equal(upsertJson.destination.supportsTopics, false);
+    assert.equal(upsertJson.destination.label, 'ADMxTV Mirror Ch');
+    assert.equal(upsertJson.destination.chatUsername, 'admxtv_ch');
+
+    // 4. Supergroup (no topics) auto-detection on notifications save
+    mode = 'supergroup';
+    const notifRes = await makeReq('owner', '/admin/vault/notifications', {
+      enabled: true,
+      chatId: '-100222333444',
+      threadId: 0
+    });
+    const notifJson = await notifRes.json();
+    assert.equal(notifRes.status, 200);
+    assert.equal(notifJson.notificationConfig.chatKind, 'supergroup');
+    assert.equal(notifJson.notificationConfig.supportsTopics, false);
+    assert.equal(notifJson.notificationConfig.chatTitle, 'Plain SG');
+
+    // 5. Transient Telegram failure preserves existing metadata on upsert/notifications and returns inferred hint on /detect
+    mode = 'fail';
+    const failRes = await makeReq('admin', '/admin/vault/destinations/detect', { chatId: '-1005944116929' });
+    const failJson = await failRes.json();
+    assert.equal(failRes.status, 400);
+    assert.equal(failJson.verified, false);
+    assert.equal(failJson.inferred.chatKind, 'supergroup_or_channel');
+
+    const keepRes = await makeReq('owner', '/admin/vault/destinations/upsert', {
+      id: 'dest_1',
+      label: 'Renamed Label',
+      chatId: '-1005944116929',
+      syncMode: 'primary',
+      threads: {}
+    });
+    assert.equal((await keepRes.json()).destination.chatKind, 'forum_group');
+
+    const keepNotifRes = await makeReq('owner', '/admin/vault/notifications', {
+      enabled: true,
+      chatId: '-100222333444',
+      threadId: 0
+    });
+    assert.equal((await keepNotifRes.json()).notificationConfig.chatKind, 'supergroup');
+
+    // 6. Auto-topics gives channel-specific error for Broadcast Channel
+    mode = 'channel';
+    const chTopicRes = await makeReq('owner', '/admin/vault/destinations/auto-topics', {
+      destId: 'dest_ch',
+      chatId: '-100111222333'
+    });
+    const chTopicJson = await chTopicRes.json();
+    assert.equal(chTopicRes.status, 400);
+    assert.equal(chTopicJson.chatKind, 'channel');
+    assert.equal(chTopicJson.supportsTopics, false);
+    assert.match(chTopicJson.error, /Channel/i);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 
 

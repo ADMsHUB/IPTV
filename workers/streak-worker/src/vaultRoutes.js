@@ -35,6 +35,7 @@ import {
   resolveAllTargets,
   verifyBotToken,
   getTelegramChatInfo,
+  inferChatKindFromId,
   createTelegramForumTopic,
   uploadDocumentChunk,
   uploadChunkWithFailover,
@@ -1467,12 +1468,98 @@ export async function handleVaultRoute({
     return jsonResponse({ ok: true, cleared }, 200, corsHeaders);
   }
 
+  async function probeTelegramChatAcrossBots(healthyBots, chatId) {
+    let lastInfo = null;
+    const excluded = [];
+    while (excluded.length < healthyBots.length) {
+      const b = selectNextBot(healthyBots, { excludeBotIds: excluded });
+      if (!b) break;
+      excluded.push(b.id);
+      const info = await getTelegramChatInfo({ token: b.token, chatId });
+      lastInfo = { ...info, botId: b.id, botUsername: b.username || '' };
+      if (info.ok) return lastInfo;
+    }
+    return lastInfo;
+  }
+
+  function buildChatDetectionPatch(info) {
+    if (!info || !info.ok) return {};
+    return {
+      chatType: info.type || '',
+      chatKind: info.chatKind || 'unknown',
+      chatKindLabel: info.chatKindLabel || 'Unknown',
+      isForum: Boolean(info.isForum),
+      supportsTopics: Boolean(info.supportsTopics),
+      chatTitle: String(info.title || '').slice(0, 128),
+      chatUsername: String(info.username || '').slice(0, 64),
+      detectedAtMs: Date.now()
+    };
+  }
+
+  // POST /admin/vault/destinations/detect (Role >= admin — auto-detect Channel vs Group vs Topic-Based Forum Group)
+  if (request.method === 'POST' && route === '/admin/vault/destinations/detect') {
+    const denied = requireRole('admin');
+    if (denied) return denied;
+    const chatId = String(body.chatId || '').trim();
+    if (!/^-?\d{5,20}$/.test(chatId)) {
+      return jsonResponse({ ok: false, verified: false, error: 'Valid numeric Telegram chat_id required (e.g. -1001234567890).', inferred: inferChatKindFromId(chatId) }, 400, corsHeaders);
+    }
+    const bots = await resolveRuntimeBots(fs, env);
+    const healthyBots = bots.filter((b) => isBotHealthy(b));
+    if (healthyBots.length === 0) {
+      return jsonResponse({
+        ok: false,
+        verified: false,
+        error: 'No healthy Telegram bots available in pool to inspect this chat_id.',
+        inferred: inferChatKindFromId(chatId)
+      }, 400, corsHeaders);
+    }
+    const chatInfo = await probeTelegramChatAcrossBots(healthyBots, chatId);
+    if (!chatInfo || !chatInfo.ok) {
+      return jsonResponse({
+        ok: false,
+        verified: false,
+        chatId,
+        error: (chatInfo && chatInfo.error) || 'Could not inspect chat_id. Ensure a pool bot is added to this group/channel.',
+        inferred: inferChatKindFromId(chatId)
+      }, 400, corsHeaders);
+    }
+
+    const patch = buildChatDetectionPatch(chatInfo);
+    let persisted = false;
+    const destId = String(body.destId || body.id || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+    if (body.persist === true && destId && !requireRole('owner')) {
+      const snap = await safeSettled(fs.getDocument(`vaultDestinations/${destId}`), null);
+      if (snap && snap.exists) {
+        await safeSettled(fs.updateDocument(`vaultDestinations/${destId}`, patch), null);
+        persisted = true;
+      }
+    }
+
+    return jsonResponse({
+      ok: true,
+      verified: true,
+      chatId: chatInfo.id || chatId,
+      type: chatInfo.type,
+      isForum: Boolean(chatInfo.isForum),
+      chatKind: chatInfo.chatKind,
+      chatKindLabel: chatInfo.chatKindLabel,
+      supportsTopics: Boolean(chatInfo.supportsTopics),
+      title: chatInfo.title || '',
+      username: chatInfo.username || '',
+      botId: chatInfo.botId || '',
+      botUsername: chatInfo.botUsername || '',
+      detectedAtMs: patch.detectedAtMs,
+      persisted
+    }, 200, corsHeaders);
+  }
+
   // POST /admin/vault/destinations/upsert (Owner only)
   if (request.method === 'POST' && route === '/admin/vault/destinations/upsert') {
     const denied = requireRole('owner');
     if (denied) return denied;
     const rawId = String(body.id || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || randomId('dest');
-    const label = String(body.label || 'Archive Supergroup').trim().slice(0, 64);
+    const label = String(body.label || '').trim().slice(0, 64);
     const chatId = String(body.chatId || '').trim();
     const backupChatId = String(body.backupChatId || '').trim();
     const syncMode = body.syncMode === 'mirror' ? 'mirror' : 'primary';
@@ -1494,12 +1581,42 @@ export async function handleVaultRoute({
         threads[cat] = n;
       }
     }
+
+    // Best-effort live auto-detection of chat type (Channel vs Group vs Topic-Based Group)
+    let detectPatch = {};
+    try {
+      const bots = await resolveRuntimeBots(fs, env);
+      const healthyBots = bots.filter((b) => isBotHealthy(b));
+      if (healthyBots.length > 0) {
+        const info = await probeTelegramChatAcrossBots(healthyBots, chatId);
+        if (info && info.ok) detectPatch = buildChatDetectionPatch(info);
+      }
+    } catch (_) {}
+
+    if (Object.keys(detectPatch).length === 0) {
+      const existingSnap = await safeSettled(fs.getDocument(`vaultDestinations/${rawId}`), null);
+      const prev = existingSnap && existingSnap.exists ? (existingSnap.data() || {}) : null;
+      if (prev && String(prev.chatId || '').trim() === chatId && prev.chatKind) {
+        detectPatch = {
+          chatType: prev.chatType || '',
+          chatKind: prev.chatKind,
+          chatKindLabel: prev.chatKindLabel || '',
+          isForum: Boolean(prev.isForum),
+          supportsTopics: Boolean(prev.supportsTopics),
+          chatTitle: prev.chatTitle || '',
+          chatUsername: prev.chatUsername || '',
+          detectedAtMs: Number(prev.detectedAtMs || 0)
+        };
+      }
+    }
+
     const doc = {
-      label,
+      label: label || detectPatch.chatTitle || 'Archive Destination',
       chatId,
       backupChatId,
       syncMode,
       threads,
+      ...detectPatch,
       enabled: body.enabled !== false,
       updatedBy: decoded.email || uid,
       updatedAtMs: Date.now()
@@ -1510,7 +1627,7 @@ export async function handleVaultRoute({
       actorEmail: decoded.email || '',
       action: 'vault_destination_updated',
       targetUid: rawId,
-      detail: `chatId=${chatId}, syncMode=${syncMode}, threads=${Object.keys(threads).length}`
+      detail: `chatId=${chatId}, kind=${doc.chatKind || 'unverified'}, syncMode=${syncMode}, threads=${Object.keys(threads).length}`
     }).catch(() => {});
     return jsonResponse({ ok: true, destination: { id: rawId, ...doc } }, 200, corsHeaders);
   }
@@ -1577,22 +1694,24 @@ export async function handleVaultRoute({
     const topicNamesIn = body.topicNames && typeof body.topicNames === 'object' ? body.topicNames : {};
 
     // Check forum capability via getChat (failover across healthy bots if a bot isn't a member)
-    let chatInfo = null;
-    const chatProbeExcluded = [];
-    while (chatProbeExcluded.length < healthyBots.length) {
-      const b = selectNextBot(healthyBots, { excludeBotIds: chatProbeExcluded });
-      if (!b) break;
-      chatProbeExcluded.push(b.id);
-      const info = await getTelegramChatInfo({ token: b.token, chatId });
-      chatInfo = { ...info, botId: b.id, botUsername: b.username || '' };
-      if (info.ok) break;
+    const chatInfo = await probeTelegramChatAcrossBots(healthyBots, chatId);
+    const chatDetectPatch = buildChatDetectionPatch(chatInfo);
+    if (existingDest && destId && chatInfo && chatInfo.ok) {
+      await safeSettled(fs.updateDocument(`vaultDestinations/${destId}`, chatDetectPatch), null);
     }
     if (chatInfo && chatInfo.ok && !chatInfo.isForum) {
+      const kindDesc = chatInfo.chatKind === 'channel'
+        ? `Channel "${chatInfo.title || chatId}" does not support Forum Topics. Uploads will go directly to the main channel.`
+        : `Group "${chatInfo.title || chatId}" does not have Forum Topics enabled. Turn ON "Topics" in Telegram Group Info → Edit → Topics, or enter manual Topic IDs instead.`;
       return jsonResponse(
         {
           ok: false,
-          error: `Group "${chatInfo.title || chatId}" does not have Forum Topics enabled. Turn ON "Topics" in Telegram Group Info → Edit → Topics, or enter manual Topic IDs instead.`,
+          error: kindDesc,
           chatTitle: chatInfo.title || '',
+          chatType: chatInfo.type || '',
+          chatKind: chatInfo.chatKind || 'supergroup',
+          chatKindLabel: chatInfo.chatKindLabel || 'Group',
+          supportsTopics: false,
           isForum: false
         },
         400,
@@ -1703,6 +1822,9 @@ export async function handleVaultRoute({
         chatId,
         destId: existingDest ? destId : '',
         chatTitle: (chatInfo && chatInfo.title) || '',
+        chatKind: (chatInfo && chatInfo.chatKind) || '',
+        chatKindLabel: (chatInfo && chatInfo.chatKindLabel) || '',
+        supportsTopics: Boolean(chatInfo && chatInfo.supportsTopics),
         botUsed,
         created,
         skipped,
@@ -1756,11 +1878,42 @@ export async function handleVaultRoute({
     const threadId = Math.max(0, Math.floor(Number(body.threadId || 0)));
     const preferredBotId = String(body.preferredBotId || 'auto').trim().slice(0, 64) || 'auto';
     const evIn = body.events && typeof body.events === 'object' ? body.events : {};
+    // Best-effort live auto-detection for notification destination
+    let notifDetect = {};
+    if (chatId) {
+      try {
+        const bots = await resolveRuntimeBots(fs, env);
+        const healthyBots = bots.filter((b) => isBotHealthy(b));
+        if (healthyBots.length > 0) {
+          const info = await probeTelegramChatAcrossBots(healthyBots, chatId);
+          if (info && info.ok) notifDetect = buildChatDetectionPatch(info);
+        }
+      } catch (_) {}
+
+      if (Object.keys(notifDetect).length === 0) {
+        const prevSnap = await safeSettled(fs.getDocument('vaultConfig/notifications'), null);
+        const prev = prevSnap && prevSnap.exists ? (prevSnap.data() || {}) : null;
+        if (prev && String(prev.chatId || '').trim() === chatId && prev.chatKind) {
+          notifDetect = {
+            chatType: prev.chatType || '',
+            chatKind: prev.chatKind,
+            chatKindLabel: prev.chatKindLabel || '',
+            isForum: Boolean(prev.isForum),
+            supportsTopics: Boolean(prev.supportsTopics),
+            chatTitle: prev.chatTitle || '',
+            chatUsername: prev.chatUsername || '',
+            detectedAtMs: Number(prev.detectedAtMs || 0)
+          };
+        }
+      }
+    }
+
     const next = {
       enabled: body.enabled !== false,
       chatId,
       threadId: Number.isFinite(threadId) ? threadId : 0,
       preferredBotId,
+      ...notifDetect,
       events: {
         auth: evIn.auth !== false,
         config: evIn.config !== false,
@@ -1776,7 +1929,7 @@ export async function handleVaultRoute({
       actorUid: uid,
       actorEmail: decoded.email || '',
       action: 'vault_notifications_updated',
-      detail: `enabled=${next.enabled}, chatId=${chatId || 'env_default'}, thread=${next.threadId}, bot=${preferredBotId}`
+      detail: `enabled=${next.enabled}, chatId=${chatId || 'env_default'}, kind=${next.chatKind || 'unverified'}, thread=${next.threadId}, bot=${preferredBotId}`
     }).catch(() => {});
     return jsonResponse({ ok: true, notificationConfig: next }, 200, corsHeaders);
   }

@@ -203,6 +203,91 @@ export async function verifyBotToken(token, fetchFn = fetch) {
   }
 }
 
+export function classifyTelegramChat(chatResult) {
+  const r = chatResult && typeof chatResult === 'object' ? chatResult : {};
+  const type = String(r.type || '').trim().toLowerCase();
+  const isForum = Boolean(r.is_forum);
+
+  if (type === 'channel') {
+    return {
+      type: 'channel',
+      isForum: false,
+      chatKind: 'channel',
+      chatKindLabel: 'Channel',
+      supportsTopics: false
+    };
+  }
+  if (type === 'supergroup' && isForum) {
+    return {
+      type: 'supergroup',
+      isForum: true,
+      chatKind: 'forum_group',
+      chatKindLabel: 'Topic-Based Group',
+      supportsTopics: true
+    };
+  }
+  if (type === 'supergroup') {
+    return {
+      type: 'supergroup',
+      isForum: false,
+      chatKind: 'supergroup',
+      chatKindLabel: 'Supergroup',
+      supportsTopics: false
+    };
+  }
+  if (type === 'group') {
+    return {
+      type: 'group',
+      isForum: false,
+      chatKind: 'group',
+      chatKindLabel: 'Group',
+      supportsTopics: false
+    };
+  }
+  if (type === 'private') {
+    return {
+      type: 'private',
+      isForum: false,
+      chatKind: 'private',
+      chatKindLabel: 'Private Chat',
+      supportsTopics: false
+    };
+  }
+  return {
+    type,
+    isForum,
+    chatKind: 'unknown',
+    chatKindLabel: type ? type : 'Unknown',
+    supportsTopics: false
+  };
+}
+
+export function inferChatKindFromId(chatId) {
+  const s = String(chatId || '').trim();
+  if (!/^-?\d{5,20}$/.test(s)) {
+    return { chatKind: 'invalid', chatKindLabel: 'Invalid ID', hint: 'Use a numeric Telegram chat_id (e.g. -1001234567890).' };
+  }
+  if (s.startsWith('-100')) {
+    return {
+      chatKind: 'supergroup_or_channel',
+      chatKindLabel: 'Channel / Supergroup / Topic Group',
+      hint: 'ID starts with -100 (could be a Channel, Supergroup, or Topic-Based Group). Add a bot as member/admin to verify exact type.'
+    };
+  }
+  if (s.startsWith('-')) {
+    return {
+      chatKind: 'group',
+      chatKindLabel: 'Basic Group',
+      hint: 'Negative ID without -100 prefix usually indicates a Basic Group (no forum topics).'
+    };
+  }
+  return {
+    chatKind: 'private',
+    chatKindLabel: 'Private User / Bot Chat',
+    hint: 'Positive ID usually indicates a Private chat (no forum topics).'
+  };
+}
+
 export async function getTelegramChatInfo({ token, chatId, fetchFn = fetch }) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 7000);
@@ -221,12 +306,18 @@ export async function getTelegramChatInfo({ token, chatId, fetchFn = fetch }) {
       };
     }
     const r = json.result;
+    const cls = classifyTelegramChat(r);
+    const fullName = [r.first_name, r.last_name].filter(Boolean).join(' ').trim();
     return {
       ok: true,
       id: String(r.id || chatId),
-      type: String(r.type || ''),
-      title: String(r.title || r.username || ''),
-      isForum: Boolean(r.is_forum)
+      type: cls.type,
+      title: String(r.title || fullName || r.username || ''),
+      username: String(r.username || '').replace(/^@/, ''),
+      isForum: cls.isForum,
+      chatKind: cls.chatKind,
+      chatKindLabel: cls.chatKindLabel,
+      supportsTopics: cls.supportsTopics
     };
   } catch (err) {
     return {
