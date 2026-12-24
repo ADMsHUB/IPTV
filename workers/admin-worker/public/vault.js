@@ -36,7 +36,9 @@ const vs = {
   loading: false,
   selectedFile: null,
   collectorAbort: null,
-  uploading: false
+  uploading: false,
+  archiveFilter: 'all',
+  archiveExpanded: false
 };
 
 function fmtBytes(n) {
@@ -127,12 +129,14 @@ function renderQuotaMeters(d) {
     cfPct > 80 ? 'err' : cfPct > 55 ? 'warn' : 'ok'
   );
 
+  const doUsed = Number(cf.durableObjectsUsed || 0);
+  const kvPaid = Number(cf.paidKvUsed || 0);
   setMeter(
     'qmCfDoTxt',
     'qmCfDoBar',
-    `${Number(cf.durableObjectsUsed || 0)} DO · ${Number(cf.paidKvUsed || 0)} Paid KV`,
-    100,
-    'ok'
+    `${doUsed} DO · ${kvPaid} Paid KV`,
+    doUsed === 0 && kvPaid === 0 ? 100 : Math.min(100, Math.max(20, (doUsed + kvPaid) * 15)),
+    doUsed === 0 && kvPaid === 0 ? 'violet' : 'warn'
   );
 
   const chunkBytes = Number(tg.chunkBytes || d.settings?.chunkBytes || 1048576);
@@ -155,7 +159,7 @@ function renderQuotaMeters(d) {
     'qmTgPoolBar',
     `${msgPerMin} msg/min (${healthyBots}/${totalBots} bots healthy)`,
     poolPct,
-    healthyBots === 0 ? 'err' : healthyBots < totalBots ? 'warn' : 'ok'
+    healthyBots === 0 ? 'err' : healthyBots < totalBots ? 'warn' : 'amber'
   );
 
   const archCount = Number(fsQ.archiveIndexCount || 0);
@@ -168,9 +172,14 @@ function renderQuotaMeters(d) {
     'ok'
   );
 
+  if ($('vaultOptBadge')) {
+    const optOk = doUsed === 0 && kvPaid === 0;
+    $('vaultOptBadge').textContent = optOk ? 'Real-Time · Live' : 'Check Usage';
+    $('vaultOptBadge').className = optOk ? 'vq-live-chip' : 'state warn';
+  }
   if ($('vaultGhState')) {
     $('vaultGhState').textContent = d.githubDispatchConfigured ? 'TOKEN ARMED' : 'MANUAL WORKFLOW';
-    $('vaultGhState').className = d.githubDispatchConfigured ? 'state' : 'state warn';
+    $('vaultGhState').className = d.githubDispatchConfigured ? 'state vq-badge-green' : 'state warn';
   }
 }
 
@@ -257,10 +266,28 @@ function renderVault() {
   const totalEncBytes = archives.reduce((s, a) => s + Number(a.totalEncryptedBytes || 0), 0);
   const mk = d.masterKeyInfo || {};
 
+  const doCount = Number(d.quota?.cloudflare?.durableObjectsUsed || 0);
+  if ($('vaultDoCount')) $('vaultDoCount').textContent = String(doCount);
+  if ($('vaultDoCheck')) {
+    const ok = doCount === 0;
+    $('vaultDoCheck').className = `vq-check ${ok ? 'ok' : 'warn'}`;
+    $('vaultDoCheck').textContent = ok ? '✓' : '!';
+  }
+
   if ($('vaultBotCount')) $('vaultBotCount').textContent = String(bots.length);
   if ($('vaultBotHealthSub')) $('vaultBotHealthSub').textContent = `${healthyBots} healthy · ${coolingBots} cooldown`;
+  if ($('vaultBotCheck')) {
+    const tone = healthyBots === 0 ? 'err' : (coolingBots > 0 || healthyBots < bots.length) ? 'warn' : 'ok';
+    $('vaultBotCheck').className = `vq-check ${tone}`;
+    $('vaultBotCheck').textContent = tone === 'ok' ? '✓' : '!';
+  }
+
   if ($('vaultArchiveCount')) $('vaultArchiveCount').textContent = String(archives.length);
   if ($('vaultArchiveBytesSub')) $('vaultArchiveBytesSub').textContent = `${fmtBytes(totalEncBytes)} encrypted in Telegram`;
+  if ($('vaultArchCheck')) {
+    $('vaultArchCheck').className = 'vq-check ok';
+    $('vaultArchCheck').textContent = '✓';
+  }
 
   if ($('vaultKeyStatus')) {
     $('vaultKeyStatus').textContent = mk.sealedLocked
@@ -269,6 +296,11 @@ function renderVault() {
         ? `ARMED · v${mk.currentVersion || 1}`
         : 'NEEDS INIT';
     $('vaultKeyStatus').style.color = mk.sealedLocked ? '#ef4444' : d.masterKeyConfigured ? '#10b981' : '#f59e0b';
+  }
+  if ($('vaultKeyCheck')) {
+    const tone = mk.sealedLocked ? 'err' : d.masterKeyConfigured ? 'ok' : 'warn';
+    $('vaultKeyCheck').className = `vq-check ${tone}`;
+    $('vaultKeyCheck').textContent = tone === 'ok' ? '✓' : '!';
   }
   if ($('vaultKeySub')) {
     const parts = [
@@ -301,7 +333,17 @@ function renderVault() {
                <button type="button" class="btn sm danger" data-vbot-del="${esc(b.id)}">✕</button>`
             : `<button type="button" class="btn sm" data-vbot-test="${esc(b.id)}">Test</button>`;
           return `<tr>
-            <td><b>${esc(b.label)}</b><div style="font-size:11px;color:var(--muted)">@${esc(b.username || 'bot')} · ${esc(b.maskedToken)}</div></td>
+            <td>
+              <div class="vq-bot-cell">
+                <span class="vq-tg-badge" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M21.8 4.6c.2-.9-.6-1.6-1.5-1.3L2.8 10.1c-.9.3-.9 1.6 0 1.9l4.5 1.4 1.7 5.2c.2.8 1.2 1 1.8.4l2.5-2.5 4.8 3.5c.8.6 1.9.1 2.1-.8l1.6-14.6zM8.7 13.1l9.2-5.8-7.4 7.1-.3 3.2-1.5-4.5z"/></svg>
+                </span>
+                <div>
+                  <b>${esc(b.label)}</b>
+                  <div style="font-size:11px;color:var(--muted)">@${esc(b.username || 'bot')} · ${esc(b.maskedToken)}</div>
+                </div>
+              </div>
+            </td>
             <td><span class="state ${b.role === 'primary' ? '' : 'purple'}">${esc(b.role)}</span></td>
             <td>${healthBadge}${b.lastError ? `<div style="font-size:10px;color:#fca5a5">${esc(b.lastError.slice(0, 48))}</div>` : ''}</td>
             <td>${Number(b.dailyRequests || 0)}</td>
@@ -461,13 +503,39 @@ function renderVault() {
       : 'No external CLI credentials stored';
   }
 
-  // Archives catalog
+  // Archives catalog (category filter + collapse/expand)
+  const filterSel = $('vaultArchiveFilter');
+  if (filterSel && filterSel.value !== vs.archiveFilter) {
+    filterSel.value = vs.archiveFilter || 'all';
+  }
+  const activeFilter = vs.archiveFilter || 'all';
+  const filteredArchives = activeFilter === 'all'
+    ? archives
+    : archives.filter((a) => String(a.category || 'logs').toLowerCase() === activeFilter.toLowerCase());
+  const visibleArchives = vs.archiveExpanded ? filteredArchives : filteredArchives.slice(0, 8);
+
+  const expandBtn = $('vaultArchiveExpandBtn');
+  if (expandBtn) {
+    if (filteredArchives.length <= 8) {
+      expandBtn.textContent = filteredArchives.length === 0 ? 'No Archives' : `${filteredArchives.length} Total`;
+      expandBtn.disabled = true;
+    } else {
+      expandBtn.disabled = false;
+      expandBtn.textContent = vs.archiveExpanded
+        ? 'Show Latest 8'
+        : `View All Archives (${filteredArchives.length}) →`;
+    }
+  }
+
   const archBody = $('vaultArchivesBody');
   if (archBody) {
-    if (archives.length === 0) {
-      archBody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted)">No encrypted Telegram archives created yet. Upload a large file or click "System Snapshot" above.</td></tr>';
+    if (filteredArchives.length === 0) {
+      const emptyMsg = activeFilter === 'all'
+        ? 'No encrypted Telegram archives created yet. Upload a large file or click "System Snapshot" above.'
+        : `No archives found under "${esc(activeFilter)}". Switch category filter to view other archives.`;
+      archBody.innerHTML = `<tr><td colspan="8"><div class="vq-empty-catalog"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg><span>${emptyMsg}</span></div></td></tr>`;
     } else {
-      archBody.innerHTML = archives
+      archBody.innerHTML = visibleArchives
         .map((a) => {
           const mirrorCount = Array.isArray(a.mirrorPointers) ? a.mirrorPointers.length : 0;
           const title = a.originalFilename || a.archiveId || a.id;
@@ -1810,6 +1878,22 @@ function bindVaultEvents() {
           loadVaultOverview({ silent: true });
         }
       }
+    });
+  }
+
+  const archFilter = $('vaultArchiveFilter');
+  if (archFilter) {
+    archFilter.addEventListener('change', () => {
+      vs.archiveFilter = archFilter.value || 'all';
+      vs.archiveExpanded = false;
+      renderVault();
+    });
+  }
+  const archExpandBtn = $('vaultArchiveExpandBtn');
+  if (archExpandBtn) {
+    archExpandBtn.addEventListener('click', () => {
+      vs.archiveExpanded = !vs.archiveExpanded;
+      renderVault();
     });
   }
 }
