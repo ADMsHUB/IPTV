@@ -294,6 +294,19 @@ test('/TG/ Telegram Mini App uses @ABsUP design with live TV, streak, auth, zero
   assert.ok(tgJs.includes('/session/heartbeat'), 'TG/app.js must sync real Watch Streak heartbeats');
   assert.ok(tgCss.includes('.player-overlay.hidden'), 'TG/styles.css must hide .player-overlay.hidden');
   assert.ok(tgJs.includes('overlay.hidden = true'), 'TG/app.js must set overlay.hidden = true when playing');
+  assert.ok(tgJs.includes('LIVE_SPORTS_URL') && tgJs.includes('MAIN_URL') && tgJs.includes('MOVIES_URL'), 'TG/app.js must use /WEB/ unified channel catalog');
+  assert.ok(tgJs.includes('fetchTextWithProxyFallback'), 'TG/app.js must use proxy fallback like /WEB/');
+  assert.ok(tgHtml.includes('data-web-cat="live"') && tgHtml.includes('data-web-cat="movies"') && tgHtml.includes('data-web-cat="Bangla"'), 'TG/index.html must expose /WEB/ categories');
+
+  const webHtml = fs.readFileSync(path.resolve('public/WEB/index.html'), 'utf8');
+  const webCss = fs.readFileSync(path.resolve('public/styles.css'), 'utf8');
+  const webJs = fs.readFileSync(path.resolve('public/app.js'), 'utf8');
+  assert.ok(webHtml.includes('id="webBottomNav"'), 'WEB/index.html must include floating 5-tab bottom nav');
+  assert.equal(webHtml.includes('class="top-nav-pills"'), false, 'WEB/index.html must use bottom tabs only (no top-nav-pills)');
+  assert.ok(webHtml.includes('id="minimalPlayerToggle"'), 'WEB/index.html Settings must include Minimal Player Mode toggle');
+  assert.ok(webHtml.includes('id="webRewardsView"') && webHtml.includes('id="webProfileView"'), 'WEB/index.html must include Rewards and Profile tab views');
+  assert.ok(webCss.includes('.video-player-container.minimal-player'), 'styles.css must style .minimal-player mode');
+  assert.ok(webJs.includes('sf_minimal_player') && webJs.includes('initWebFiveTabShell'), 'app.js must wire Minimal Player toggle and 5-tab shell');
 });
 
 test('/live/*.svg endpoints serve dynamic no-cache SVG cards from live Status JSON + Firestore + ipxtv data', async () => {

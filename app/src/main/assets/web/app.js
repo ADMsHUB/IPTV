@@ -5032,6 +5032,7 @@ function setupEvents() {
     sf_watermark: 'true',
     sf_lowdata: 'false',
     sf_clock: 'false',
+    sf_minimal_player: 'false',
     sf_lock: 'false',
     sf_preview_mode: 'logo',
   };
@@ -5053,11 +5054,15 @@ function setupEvents() {
     updateSettingBadge('watermarkStatus', 'sf_watermark');
     updateSettingBadge('lowDataStatus', 'sf_lowdata');
     updateSettingBadge('clockStatus', 'sf_clock');
+    updateSettingBadge('minimalPlayerStatus', 'sf_minimal_player');
+    updateSettingBadge('profileMinimalPlayerStatus', 'sf_minimal_player');
     updateSettingBadge('lockStatus', 'sf_lock');
     const upNextAuto = document.getElementById('upNextAutoPlayToggle');
     if (upNextAuto) upNextAuto.checked = localStorage.getItem('sf_autoplay') === 'true';
     document.getElementById('watermark').style.display = localStorage.getItem('sf_watermark') === 'true' ? '' : 'none';
     document.getElementById('playerClock').classList.toggle('show', localStorage.getItem('sf_clock') === 'true');
+    const pCont = document.getElementById('playerContainer');
+    if (pCont) pCont.classList.toggle('minimal-player', localStorage.getItem('sf_minimal_player') === 'true');
   }
   updateAllSettings();
   renderSidebarPreview();
@@ -5074,6 +5079,10 @@ function setupEvents() {
   document.getElementById('autoPlayToggle').onclick = () => toggleKey('sf_autoplay', 'Auto-play');
   document.getElementById('watermarkToggle').onclick = () => toggleKey('sf_watermark', 'Watermark');
   document.getElementById('clockToggle').onclick = () => toggleKey('sf_clock', 'Player clock');
+  const minPlayerToggle = document.getElementById('minimalPlayerToggle');
+  if (minPlayerToggle) minPlayerToggle.onclick = () => toggleKey('sf_minimal_player', 'Minimal player mode');
+  const profMinToggle = document.getElementById('profileMinimalPlayerToggle');
+  if (profMinToggle) profMinToggle.onclick = () => toggleKey('sf_minimal_player', 'Minimal player mode');
   const upNextAutoEl = document.getElementById('upNextAutoPlayToggle');
   if (upNextAutoEl) {
     upNextAutoEl.onchange = () => {
@@ -7392,10 +7401,202 @@ async function init() {
   await loadPlaylists();
   renderUpNextQueue();
   startPeriodicStreamPolling();
+  initWebFiveTabShell();
   setTimeout(() => {
     document.getElementById('preloader').style.display = 'none';
     document.getElementById('mainApp').style.display = 'flex';
   }, 350);
+}
+
+function initWebFiveTabShell() {
+  const nav = document.getElementById('webBottomNav');
+  if (!nav || !document.body.classList.contains('web-five-tab')) return;
+
+  const VALID_TABS = new Set(['home', 'live', 'saved', 'rewards', 'profile']);
+  let savedSubMode = 'favorites';
+
+  const fmtWebSec = (total) => {
+    const s = Math.max(0, Math.floor(Number(total) || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = s % 60;
+    if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
+    return `${m}:${String(sec).padStart(2, '0')}`;
+  };
+
+  const syncWebRewardsAndProfile = () => {
+    const favCount = (typeof fbUser !== 'undefined' && fbUser && typeof fbSyncState !== 'undefined' && fbSyncState === 'synced' && typeof cloudFavoriteChannels !== 'undefined' && cloudFavoriteChannels.length > 0)
+      ? cloudFavoriteChannels.length
+      : (typeof favorites !== 'undefined' ? favorites.length : 0);
+
+    const favBadge = document.getElementById('webProfileFavBadge');
+    if (favBadge) favBadge.textContent = `${favCount} Favorites`;
+
+    const activeUser = (typeof fbUser !== 'undefined' && fbUser) || window.__ADMXTV_FB_USER__ || null;
+    const pName = document.getElementById('webProfileName');
+    const pSub = document.getElementById('webProfileSub');
+    const pBadge = document.getElementById('webProfileAccountBadge');
+    const pAvatar = document.getElementById('webProfileAvatar');
+    if (activeUser) {
+      const display = activeUser.displayName || activeUser.email || 'Member';
+      if (pName) pName.textContent = display;
+      if (pSub) pSub.textContent = activeUser.email || `Synced · ${String(activeUser.uid || '').slice(0, 14)}`;
+      if (pBadge) {
+        pBadge.textContent = 'SYNCED';
+        pBadge.className = 'web-status-pill';
+      }
+      if (pAvatar && activeUser.photoURL) {
+        pAvatar.innerHTML = `<img src="${escapeHtml(activeUser.photoURL)}" alt="${escapeHtml(display)}">`;
+      }
+    } else {
+      if (pName) pName.textContent = 'Guest Viewer';
+      if (pSub) pSub.textContent = 'Sign in with Google, Email, or Telegram to sync Favorites & Watch Streak.';
+      if (pBadge) {
+        pBadge.textContent = 'GUEST';
+        pBadge.className = 'web-status-pill warn';
+      }
+      if (pAvatar) pAvatar.innerHTML = '<i class="fas fa-user"></i>';
+    }
+
+    const now = new Date();
+    const nextMid = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+    const rem = Math.max(0, Math.floor((nextMid - now.getTime()) / 1000));
+    const utcClock = document.getElementById('webUtcClock');
+    if (utcClock) {
+      utcClock.textContent = `UTC ${String(Math.floor(rem / 3600)).padStart(2, '0')}:${String(Math.floor((rem % 3600) / 60)).padStart(2, '0')}:${String(rem % 60).padStart(2, '0')}`;
+    }
+
+    let guestSec = 0;
+    try {
+      const raw = localStorage.getItem('admxtv_streak_guest_timer_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const today = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(now.getUTCDate()).padStart(2, '0')}`;
+        if (parsed && parsed.utcDate === today) guestSec = Math.max(0, Number(parsed.seconds) || 0);
+      }
+    } catch (_) {}
+
+    const stkFabNum = document.getElementById('stkFabNum');
+    const streakVal = stkFabNum ? String(stkFabNum.textContent || '0').trim() : '0';
+    const countEl = document.getElementById('webStreakCount');
+    if (countEl) countEl.textContent = streakVal || '0';
+
+    const adFreeEl = document.getElementById('webAdFreeStatus');
+    if (adFreeEl && window.ADMxTVStreak && typeof window.ADMxTVStreak.isAdFreeActive === 'function') {
+      if (window.ADMxTVStreak.isAdFreeActive()) {
+        adFreeEl.textContent = fmtWebSec((window.ADMxTVStreak.getRemainingAdFreeMs?.() || 0) / 1000);
+      } else {
+        adFreeEl.textContent = 'STANDARD';
+      }
+    }
+
+    const fillEl = document.getElementById('webSessionFill');
+    const timerEl = document.getElementById('webSessionTimer');
+    const hintEl = document.getElementById('webStreakSyncHint');
+    if (fillEl) fillEl.style.width = `${Math.min(100, Math.round((guestSec / 300) * 100))}%`;
+    if (timerEl) timerEl.textContent = `${fmtWebSec(Math.min(300, guestSec))} / 5:00`;
+    if (hintEl) hintEl.textContent = activeUser ? 'Cloud Sync Active' : 'Guest Mode · Sign in to Save';
+  };
+
+  let webPingBusy = false;
+  const pingOneWeb = async (pillId, dotId, url) => {
+    const pill = document.getElementById(pillId);
+    const dot = document.getElementById(dotId);
+    if (pill) { pill.textContent = 'Checking…'; pill.className = 'web-status-pill'; }
+    const t0 = Date.now();
+    try {
+      const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+      const ms = Date.now() - t0;
+      if (res.ok) {
+        if (pill) { pill.textContent = `ONLINE · ${ms}ms`; pill.className = 'web-status-pill'; }
+        if (dot) dot.className = 'web-server-dot';
+      } else {
+        if (pill) { pill.textContent = `HTTP ${res.status}`; pill.className = 'web-status-pill warn'; }
+        if (dot) dot.className = 'web-server-dot warn';
+      }
+    } catch (_) {
+      if (pill) { pill.textContent = 'OFFLINE'; pill.className = 'web-status-pill err'; }
+      if (dot) dot.className = 'web-server-dot err';
+    }
+  };
+
+  const pingWebServers = async () => {
+    if (webPingBusy) return;
+    webPingBusy = true;
+    await Promise.all([
+      pingOneWeb('webStAxtv', 'webDotAxtv', 'https://axtv.xup.workers.dev/__edge-health'),
+      pingOneWeb('webStIpxtv', 'webDotIpxtv', 'https://ipxtv.xup.workers.dev/health'),
+      pingOneWeb('webStIpstv', 'webDotIpstv', 'https://ipstv.xup.workers.dev/__edge-health'),
+    ]);
+    webPingBusy = false;
+  };
+
+  const setActiveWebTab = (rawTab, { skipScroll = false } = {}) => {
+    const tab = VALID_TABS.has(rawTab) ? rawTab : 'home';
+    document.body.setAttribute('data-web-tab', tab);
+    nav.querySelectorAll('.web-nav-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.webTab === tab);
+    });
+
+    if (tab === 'saved') {
+      document.querySelectorAll('[data-saved-mode]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.savedMode === savedSubMode);
+      });
+      if (typeof filterChannels === 'function') filterChannels(savedSubMode, 1);
+    } else if ((tab === 'home' || tab === 'live') && (currentCategory === 'favorites' || currentCategory === 'history')) {
+      if (typeof filterChannels === 'function') filterChannels('live', 1);
+    } else if (tab === 'rewards') {
+      syncWebRewardsAndProfile();
+    } else if (tab === 'profile') {
+      syncWebRewardsAndProfile();
+      pingWebServers();
+    }
+
+    if (!skipScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  nav.querySelectorAll('.web-nav-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setActiveWebTab(btn.dataset.webTab));
+  });
+
+  document.querySelectorAll('[data-saved-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      savedSubMode = btn.dataset.savedMode === 'history' ? 'history' : 'favorites';
+      document.querySelectorAll('[data-saved-mode]').forEach((b) => b.classList.toggle('active', b === btn));
+      if (typeof filterChannels === 'function') filterChannels(savedSubMode, 1);
+    });
+  });
+
+  document.getElementById('webOpenStreakModalBtn')?.addEventListener('click', () => {
+    if (window.ADMxTVStreak && typeof window.ADMxTVStreak.openDashboard === 'function') {
+      window.ADMxTVStreak.openDashboard();
+    }
+  });
+  document.getElementById('webProfileSyncBtn')?.addEventListener('click', () => {
+    document.getElementById('cloudSyncBtn')?.click();
+  });
+  document.getElementById('webProfileSettingsBtn')?.addEventListener('click', () => {
+    document.getElementById('headerSettingsBtn')?.click();
+  });
+  document.getElementById('profileOpenEpgBtn')?.addEventListener('click', () => {
+    document.getElementById('openEpgGuideBtn')?.click();
+  });
+  document.getElementById('profileAddPlaylistBtn')?.addEventListener('click', () => {
+    document.getElementById('addPlaylistBtn')?.click();
+  });
+  document.getElementById('webPingServersBtn')?.addEventListener('click', pingWebServers);
+
+  window.addEventListener('admxtv:auth-state', syncWebRewardsAndProfile);
+  setInterval(syncWebRewardsAndProfile, 1000);
+
+  const params = new URLSearchParams(window.location.search);
+  const tabParam = (params.get('tab') || '').toLowerCase();
+  if (VALID_TABS.has(tabParam)) {
+    setActiveWebTab(tabParam, { skipScroll: true });
+  } else {
+    setActiveWebTab('home', { skipScroll: true });
+  }
+  syncWebRewardsAndProfile();
 }
 
 init();

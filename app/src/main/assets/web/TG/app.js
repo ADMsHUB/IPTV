@@ -7,22 +7,15 @@
   const COMMUNITY_URL = 'https://t.me/s/ABWEBS';
   const CREATOR_URL = 'https://t.me/ABsUPs';
 
+  const PROXY_URL = 'https://white-meadow-5b0f.sksuruj345.workers.dev';
+  const LIVE_SPORTS_URL = 'https://gist.githubusercontent.com/albatr0ssss/3cff7a26be49b1d352c15f615067e7cd/raw/tapmad_bd.m3u';
+  const MAIN_URL = 'https://raw.githubusercontent.com/abusaeeidx/Mrgify-BDIX-IPTV/refs/heads/main/playlist.m3u';
+  const MOVIES_URL = 'https://raw.githubusercontent.com/abusaeeidx/IPTV-Scraper-Zilla/main/combined-playlist.m3u';
+
   const PLAYLISTS = {
-    main: {
-      en: 'All Channels',
-      bn: 'সব চ্যানেল',
-      url: 'https://raw.githubusercontent.com/abusaeeidx/Mrgify-BDIX-IPTV/refs/heads/main/playlist.m3u',
-    },
-    sports: {
-      en: 'Live Sports',
-      bn: 'লাইভ স্পোর্টস',
-      url: 'https://gist.githubusercontent.com/albatr0ssss/3cff7a26be49b1d352c15f615067e7cd/raw/tapmad_bd.m3u',
-    },
-    movies: {
-      en: 'Movies & TV',
-      bn: 'মুভি ও টিভি',
-      url: 'https://raw.githubusercontent.com/abusaeeidx/IPTV-Scraper-Zilla/main/combined-playlist.m3u',
-    },
+    live: { en: 'Live', bn: 'লাইভ', url: MAIN_URL },
+    sports: { en: 'Sports', bn: 'স্পোর্টস', url: LIVE_SPORTS_URL },
+    movies: { en: 'Movies', bn: 'মুভি', url: MOVIES_URL },
   };
 
   const DEFAULT_MILESTONES = [
@@ -63,6 +56,15 @@
       pl_all: 'All Channels',
       pl_sports: 'Live Sports',
       pl_movies: 'Movies & TV',
+      cat_live: 'Live',
+      cat_movies: 'Movies',
+      cat_sports: 'Sports',
+      cat_news: 'News',
+      cat_ent: 'Entertainment',
+      cat_kids: 'Kids',
+      cat_regional: 'Regional',
+      cat_favs: 'Favorites',
+      cat_history: 'History',
       load_more: 'Show More Channels',
       saved_channels: 'Saved Channels',
       recently_watched: 'Recently Watched',
@@ -115,6 +117,15 @@
       pl_all: 'সব চ্যানেল',
       pl_sports: 'লাইভ স্পোর্টস',
       pl_movies: 'মুভি ও টিভি',
+      cat_live: 'লাইভ',
+      cat_movies: 'মুভি',
+      cat_sports: 'স্পোর্টস',
+      cat_news: 'সংবাদ',
+      cat_ent: 'বিনোদন',
+      cat_kids: 'শিশুদের',
+      cat_regional: 'বাংলা',
+      cat_favs: 'পছন্দ',
+      cat_history: 'হিস্ট্রি',
       load_more: 'আরও চ্যানেল দেখুন',
       saved_channels: 'পছন্দের চ্যানেল',
       recently_watched: 'সম্প্রতি দেখা',
@@ -153,8 +164,13 @@
   const PAGE_SIZE = 75;
   let renderLimit = PAGE_SIZE;
   let activePage = 'home';
-  let activePlaylist = 'main';
+  let activePlaylist = 'live';
+  let activeWebCategory = 'live';
   let activeCategory = 'ALL';
+  let liveChannels = [];
+  let mainChannels = [];
+  let movieChannels = [];
+  let moviesLoaded = false;
   let allChannels = [];
   let filteredChannels = [];
   let currentChannel = null;
@@ -689,12 +705,60 @@
     pop.appendChild(frag);
   }
 
+  async function fetchTextWithProxyFallback(url) {
+    try {
+      const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+      if (res.ok) return await res.text();
+    } catch (_) {}
+    if (!PROXY_URL) return '';
+    try {
+      const proxied = await fetch(`${PROXY_URL}?url=${encodeURIComponent(url)}`, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+      if (proxied.ok) return await proxied.text();
+    } catch (_) {}
+    return '';
+  }
+
+  function dedupeChannelsByUrl(list) {
+    const seen = new Set();
+    const out = [];
+    for (const ch of list) {
+      if (!ch || !ch.url || seen.has(ch.url)) continue;
+      seen.add(ch.url);
+      out.push(ch);
+    }
+    return out;
+  }
+
+  function getWebCategoryChannels(cat) {
+    const c = String(cat || 'live');
+    if (c === 'live') return allChannels;
+    if (c === 'movies') return movieChannels;
+    if (c === 'favorites') return favorites;
+    if (c === 'history') return recentHistory;
+    const key = c.trim().toLowerCase();
+    return allChannels.filter((ch) => {
+      const g = String(ch.group || '').toLowerCase();
+      const n = String(ch.name || '').toLowerCase();
+      if (g.includes(key)) return true;
+      if (key === 'bangla') {
+        return n.includes('bangla') || g.includes('bd') || n.includes('somoy') || n.includes('jamuna') || n.includes('channel i');
+      }
+      return false;
+    });
+  }
+
   function renderCategoryFilters() {
     const wrap = document.getElementById('filters');
     if (!wrap) return;
     wrap.textContent = '';
+    const basePool = getWebCategoryChannels(activeWebCategory);
+    if (activeWebCategory === 'favorites' || activeWebCategory === 'history') {
+      wrap.style.display = 'none';
+      return;
+    }
+    wrap.style.display = '';
     const counts = new Map();
-    for (const c of allChannels) {
+    for (const c of basePool) {
       const g = c.group || 'Live TV';
       counts.set(g, (counts.get(g) || 0) + 1);
     }
@@ -715,7 +779,7 @@
       return b;
     };
 
-    wrap.appendChild(makeFilterBtn('ALL', `All (${allChannels.length})`));
+    wrap.appendChild(makeFilterBtn('ALL', `All (${basePool.length})`));
     for (const [grp, cnt] of topGroups) {
       wrap.appendChild(makeFilterBtn(grp, `${grp} (${cnt})`));
     }
@@ -732,14 +796,22 @@
       heroTag.textContent = `● ${allChannels.length} Live Channels`;
     }
 
-    filteredChannels = allChannels.filter((c) => {
-      if (activeCategory !== 'ALL' && c.group !== activeCategory) return false;
+    const basePool = query && activeWebCategory !== 'favorites' && activeWebCategory !== 'history'
+      ? dedupeChannelsByUrl([...allChannels, ...movieChannels])
+      : getWebCategoryChannels(activeWebCategory);
+
+    filteredChannels = basePool.filter((c) => {
+      if (!query && activeCategory !== 'ALL' && c.group !== activeCategory) return false;
       if (!query) return true;
-      return c.name.toLowerCase().includes(query) || c.group.toLowerCase().includes(query);
+      return c.name.toLowerCase().includes(query) || String(c.group || '').toLowerCase().includes(query);
     });
 
     if (pill) {
-      pill.textContent = `${filteredChannels.length} live`;
+      if (activeWebCategory === 'movies' && !moviesLoaded && !query) {
+        pill.textContent = 'Loading movies…';
+      } else {
+        pill.textContent = `${filteredChannels.length} ${activeWebCategory === 'movies' ? 'movies' : 'live'}`;
+      }
     }
     if (!list) return;
 
@@ -750,7 +822,11 @@
       const empty = document.createElement('p');
       empty.className = 'muted';
       empty.style.gridColumn = '1 / -1';
-      empty.textContent = allChannels.length === 0 ? 'Loading live channels…' : 'No matching channels found.';
+      if (activeWebCategory === 'movies' && !moviesLoaded) empty.textContent = 'Loading movie library…';
+      else if (activeWebCategory === 'favorites') empty.textContent = 'No saved channels yet. Tap the heart on any channel.';
+      else if (activeWebCategory === 'history') empty.textContent = 'No watch history yet. Play a channel to see it here.';
+      else if (allChannels.length === 0) empty.textContent = 'Loading live channels…';
+      else empty.textContent = 'No matching channels found.';
       list.appendChild(empty);
     } else {
       const frag = document.createDocumentFragment();
@@ -818,27 +894,61 @@
     updateFavMetrics();
   }
 
-  async function loadPlaylist(key) {
-    activePlaylist = PLAYLISTS[key] ? key : 'main';
+  function setWebCategory(cat) {
+    activeWebCategory = cat || 'live';
+    activePlaylist = activeWebCategory;
     activeCategory = 'ALL';
     renderLimit = PAGE_SIZE;
-    storageSet(STORAGE_KEYS.playlist, activePlaylist);
+    storageSet(STORAGE_KEYS.playlist, activeWebCategory);
 
     document.querySelectorAll('#playlistBar .filter').forEach((b) => {
-      b.classList.toggle('active', b.dataset.playlist === activePlaylist);
+      b.classList.toggle('active', b.dataset.webCat === activeWebCategory);
+    });
+
+    renderCategoryFilters();
+    renderChannels();
+  }
+
+  async function loadMoviesInBackground() {
+    try {
+      const moviesText = await fetchTextWithProxyFallback(MOVIES_URL);
+      movieChannels = parseM3u(moviesText).map((c) => ({ ...c, isMovie: true, isLive: false }));
+      moviesLoaded = true;
+      if (activeWebCategory === 'movies' || String((document.getElementById('search') || {}).value || '').trim()) {
+        renderCategoryFilters();
+        renderChannels();
+      }
+    } catch (_) {
+      moviesLoaded = true;
+    }
+  }
+
+  async function loadPlaylist(initialCat = 'live') {
+    const validCats = ['live', 'movies', 'Sports', 'News', 'Entertainment', 'Kids', 'Bangla', 'favorites', 'history'];
+    activeWebCategory = validCats.includes(initialCat) ? initialCat : 'live';
+    activePlaylist = activeWebCategory;
+    activeCategory = 'ALL';
+    renderLimit = PAGE_SIZE;
+
+    document.querySelectorAll('#playlistBar .filter').forEach((b) => {
+      b.classList.toggle('active', b.dataset.webCat === activeWebCategory);
     });
 
     const pill = document.getElementById('liveCountPill');
-    if (pill) pill.textContent = 'Loading…';
+    if (pill) pill.textContent = 'Syncing…';
 
     try {
-      const res = await fetch(PLAYLISTS[activePlaylist].url, { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const text = await res.text();
-      allChannels = parseM3u(text);
+      const [sportsText, mainText] = await Promise.all([
+        fetchTextWithProxyFallback(LIVE_SPORTS_URL),
+        fetchTextWithProxyFallback(MAIN_URL),
+      ]);
+      liveChannels = parseM3u(sportsText).map((c) => ({ ...c, isLive: true, isMovie: false }));
+      mainChannels = parseM3u(mainText).map((c) => ({ ...c, isLive: true, isMovie: false }));
+      allChannels = dedupeChannelsByUrl([...liveChannels, ...mainChannels]);
       renderCategoryFilters();
       renderPopular();
       renderChannels();
+      loadMoviesInBackground();
     } catch (_) {
       allChannels = [];
       renderCategoryFilters();
@@ -1481,18 +1591,18 @@
       applyTranslations();
     });
 
-    // Live TV controls
+    // Unified /WEB/ Category Switcher inside Live TV
     document.querySelectorAll('#playlistBar .filter').forEach((b) => {
       b.addEventListener('click', () => {
         haptic('light');
-        loadPlaylist(b.dataset.playlist);
+        setWebCategory(b.dataset.webCat || 'live');
       });
     });
 
     document.getElementById('search')?.addEventListener('input', renderChannels);
     document.getElementById('btnRefreshChannels')?.addEventListener('click', () => {
       haptic('light');
-      loadPlaylist(activePlaylist);
+      loadPlaylist(activeWebCategory);
     });
     document.getElementById('btnLoadMore')?.addEventListener('click', () => {
       haptic('light');
@@ -1599,7 +1709,7 @@
     else if (tabParam === 'profile') go('profile');
     else go('home');
 
-    const startPlaylist = PLAYLISTS[savedPlaylist] ? savedPlaylist : 'main';
+    const startPlaylist = savedPlaylist || 'live';
     loadPlaylist(startPlaylist);
     pingServers();
     ensureFirebase();

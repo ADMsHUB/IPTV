@@ -22,11 +22,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="../styles.css?v=1.1.43">
+  <link rel="stylesheet" href="../styles.css?v=1.1.44">
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/flv.js@1.6.2/dist/flv.min.js"></script>
 </head>
-<body class="neon-dashboard-body">
+<body class="neon-dashboard-body web-five-tab" data-web-tab="home">
 
 <div id="preloader">
   <span class="loader"></span>
@@ -48,15 +48,6 @@
       </div>
       <span class="header-badge">WEB</span>
     </a>
-
-    <nav class="top-nav-pills" aria-label="Quick stream sections">
-      <button type="button" class="top-nav-pill active" data-top-category="live"><i class="fas fa-home"></i> Live TV</button>
-      <button type="button" class="top-nav-pill" data-top-category="movies"><i class="fas fa-film"></i> Movies</button>
-      <button type="button" class="top-nav-pill" data-top-category="Sports"><i class="fas fa-trophy"></i> Sports</button>
-      <button type="button" class="top-nav-pill" data-top-category="News"><i class="fas fa-newspaper"></i> News</button>
-      <button type="button" class="top-nav-pill" data-top-category="favorites"><i class="fas fa-star"></i> Favorites</button>
-      <button type="button" class="top-nav-pill" data-top-category="history"><i class="fas fa-history"></i> History</button>
-    </nav>
 
     <div class="header-right">
       <div class="header-search-wrap" id="headerSearchWrap">
@@ -500,6 +491,186 @@
     </div>
   </section>
 
+  <!-- TAB 3 (Saved) Header Strip -->
+  <section class="web-tab-panel web-saved-hero glass-panel" id="webSavedHeader" aria-label="Saved channels and history">
+    <div class="web-tab-head-row">
+      <div>
+        <span class="web-eyebrow"><i class="fas fa-heart"></i> SAVED LIBRARY</span>
+        <h2>Saved Channels &amp; Watch History</h2>
+        <p class="web-muted">Quick access to your Favorites, Continue Watching queue, and custom M3U playlists.</p>
+      </div>
+      <div class="web-saved-switch" role="group" aria-label="Saved view switcher">
+        <button type="button" class="web-pill-btn active" id="webSavedFavsBtn" data-saved-mode="favorites"><i class="fas fa-heart"></i> Favorites</button>
+        <button type="button" class="web-pill-btn" id="webSavedHistoryBtn" data-saved-mode="history"><i class="fas fa-history"></i> History</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: REWARDS (Watch Streak & Ad-Free Passes) -->
+  <section class="web-tab-panel web-rewards-view" id="webRewardsView" aria-label="Watch Streak and Rewards">
+    <div class="web-panel-card glass-panel">
+      <div class="web-rewards-flame"><i class="fas fa-fire"></i></div>
+      <h2>Daily Watch Streak</h2>
+      <p class="web-muted" id="webRewardsSub">Watch actively for 5 minutes daily (UTC) to stack Ad-Free Passes across Web, Mobile &amp; Telegram.</p>
+      <div class="web-stat-grid">
+        <div class="web-stat-box">
+          <strong id="webStreakCount">0</strong>
+          <span>Day Streak</span>
+        </div>
+        <div class="web-stat-box">
+          <strong id="webStreakLongest">0</strong>
+          <span>Longest</span>
+        </div>
+        <div class="web-stat-box">
+          <strong id="webAdFreeStatus">STANDARD</strong>
+          <span>Ad-Free Pass</span>
+        </div>
+      </div>
+      <div class="web-session-box">
+        <div class="web-session-row">
+          <span id="webSessionLabel">Today's 5-Min Session</span>
+          <span class="web-utc-clock" id="webUtcClock">UTC --:--:--</span>
+        </div>
+        <div class="web-progress-track"><span id="webSessionFill" style="width:0%"></span></div>
+        <div class="web-session-row muted">
+          <span id="webSessionTimer">0:00 / 5:00</span>
+          <span id="webStreakSyncHint">Live Streak Sync</span>
+        </div>
+      </div>
+      <div class="web-panel-actions">
+        <button type="button" class="web-cta-btn" id="webOpenStreakModalBtn"><i class="fas fa-gift"></i> Open Streak &amp; Claim Rewards</button>
+        <a href="../auth.html?next=/WEB/" class="web-sec-btn" id="webRewardsAuthBtn"><i class="fas fa-user-shield"></i> Sign In to Sync</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 5: PROFILE, PLAYER MODE, APPS & SERVER STATUS -->
+  <section class="web-tab-panel web-profile-view" id="webProfileView" aria-label="Profile, Apps and Server Status">
+    <div class="web-panel-card glass-panel web-profile-card">
+      <div class="web-profile-avatar" id="webProfileAvatar"><i class="fas fa-user"></i></div>
+      <h2 id="webProfileName">Guest Viewer</h2>
+      <p class="web-muted" id="webProfileSub">Sign in with Google, Email, or Telegram to sync Favorites &amp; Watch Streak.</p>
+      <div class="web-profile-badges">
+        <span class="web-status-pill" id="webProfileAccountBadge">GUEST</span>
+        <span class="web-status-pill cyan" id="webProfileFavBadge">0 Favorites</span>
+      </div>
+      <div class="web-panel-actions">
+        <button type="button" class="web-cta-btn" id="webProfileSyncBtn"><i class="fas fa-cloud"></i> Cloud Sync / Account</button>
+        <button type="button" class="web-sec-btn" id="webProfileSettingsBtn"><i class="fas fa-sliders-h"></i> Open Full Settings</button>
+      </div>
+    </div>
+
+    <div class="web-profile-grid">
+      <div class="web-panel-card glass-panel web-list-card">
+        <div class="web-list-head">
+          <h3><i class="fas fa-sliders-h"></i> Player &amp; Quick Controls</h3>
+          <span class="web-status-pill cyan">DEFAULT FULL</span>
+        </div>
+        <button type="button" class="web-list-row" id="profileMinimalPlayerToggle">
+          <span class="web-row-ico cyan"><i class="fas fa-compress-alt"></i></span>
+          <span class="web-row-copy">
+            <strong>Minimal / Slim Player Mode</strong>
+            <small>Hide advanced buttons for a clean, minimal player</small>
+          </span>
+          <span class="setting-badge" id="profileMinimalPlayerStatus">OFF</span>
+        </button>
+        <button type="button" class="web-list-row" id="profileOpenEpgBtn">
+          <span class="web-row-ico purple"><i class="fas fa-calendar-alt"></i></span>
+          <span class="web-row-copy">
+            <strong>XMLTV Program Guide</strong>
+            <small>Open schedule timeline &amp; show reminders</small>
+          </span>
+          <span class="web-row-chev"><i class="fas fa-chevron-right"></i></span>
+        </button>
+        <button type="button" class="web-list-row" id="profileAddPlaylistBtn">
+          <span class="web-row-ico green"><i class="fas fa-plus"></i></span>
+          <span class="web-row-copy">
+            <strong>Add M3U Playlist / Play URL</strong>
+            <small>Import custom streams or direct HLS/FLV/MP4 links</small>
+          </span>
+          <span class="web-row-chev"><i class="fas fa-chevron-right"></i></span>
+        </button>
+      </div>
+
+      <div class="web-panel-card glass-panel web-list-card">
+        <div class="web-list-head">
+          <h3><i class="fas fa-download"></i> Apps &amp; Platforms</h3>
+          <span class="web-status-pill">OFFICIAL</span>
+        </div>
+        <a class="web-list-row" href="../TG/">
+          <span class="web-row-ico cyan"><i class="fab fa-telegram-plane"></i></span>
+          <span class="web-row-copy">
+            <strong>Telegram Mini App (/TG/)</strong>
+            <small>Synced channel catalog right inside Telegram</small>
+          </span>
+          <span class="web-row-chev"><i class="fas fa-chevron-right"></i></span>
+        </a>
+        <a class="web-list-row" href="../APPs/">
+          <span class="web-row-ico green"><i class="fab fa-android"></i></span>
+          <span class="web-row-copy">
+            <strong>Android, TV &amp; Desktop Apps</strong>
+            <small>APK, Windows, macOS, Linux &amp; iOS PWA</small>
+          </span>
+          <span class="web-row-chev"><i class="fas fa-chevron-right"></i></span>
+        </a>
+        <a class="web-list-row" href="../Status/">
+          <span class="web-row-ico purple"><i class="fas fa-wave-square"></i></span>
+          <span class="web-row-copy">
+            <strong>System Status Page</strong>
+            <small>View edge uptime &amp; stream diagnostics</small>
+          </span>
+          <span class="web-row-chev"><i class="fas fa-chevron-right"></i></span>
+        </a>
+      </div>
+    </div>
+
+    <div class="web-panel-card glass-panel web-list-card">
+      <div class="web-list-head">
+        <h3><i class="fas fa-server"></i> Live Server Status</h3>
+        <button type="button" class="web-link-btn" id="webPingServersBtn"><i class="fas fa-sync-alt"></i> Refresh</button>
+      </div>
+      <div class="web-server-list">
+        <div class="web-server-row">
+          <i class="web-server-dot" id="webDotAxtv"></i>
+          <div class="web-row-copy"><strong>axtv Portal</strong><small>Main Web &amp; Mini App edge</small></div>
+          <span class="web-status-pill" id="webStAxtv">Checking…</span>
+        </div>
+        <div class="web-server-row">
+          <i class="web-server-dot" id="webDotIpxtv"></i>
+          <div class="web-row-copy"><strong>ipxtv API</strong><small>Auth, Bot &amp; Watch Streak API</small></div>
+          <span class="web-status-pill" id="webStIpxtv">Checking…</span>
+        </div>
+        <div class="web-server-row">
+          <i class="web-server-dot" id="webDotIpstv"></i>
+          <div class="web-row-copy"><strong>ipstv Admin</strong><small>Control &amp; Status Console</small></div>
+          <span class="web-status-pill" id="webStIpstv">Checking…</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="web-panel-card glass-panel web-list-card">
+      <div class="web-list-head">
+        <h3><i class="fas fa-users"></i> Community &amp; Credits</h3>
+      </div>
+      <a class="web-list-row" href="https://t.me/s/ABWEBS" target="_blank" rel="noopener noreferrer">
+        <span class="web-row-ico purple"><i class="fab fa-telegram-plane"></i></span>
+        <span class="web-row-copy">
+          <strong>ADMxTV Community</strong>
+          <small>t.me/s/ABWEBS · Sports schedules &amp; updates</small>
+        </span>
+        <span class="web-row-chev"><i class="fas fa-chevron-right"></i></span>
+      </a>
+      <a class="web-list-row" href="https://t.me/ABsUPs" target="_blank" rel="noopener noreferrer">
+        <span class="web-row-ico cyan"><i class="fas fa-star"></i></span>
+        <span class="web-row-copy">
+          <strong>UI Design by @ABsUP</strong>
+          <small>Telegram: @ABsUPs · Unified /TG/ + /WEB/ Experience</small>
+        </span>
+        <span class="web-row-chev"><i class="fas fa-chevron-right"></i></span>
+      </a>
+    </div>
+  </section>
+
   <!-- Bottom Feature Bar -->
   <section class="feature-trust-strip glass-panel" aria-label="ADMxTV Core Features">
     <div class="fts-item"><i class="fas fa-bolt"></i> Buffer-optimized playback</div>
@@ -593,6 +764,10 @@
       <div class="setting-toggle" id="clockToggle">
         <span><i class="fas fa-clock" style="margin-right:8px;color:#a855f7"></i> Show clock on player</span>
         <span class="setting-badge" id="clockStatus">OFF</span>
+      </div>
+      <div class="setting-toggle" id="minimalPlayerToggle">
+        <span><i class="fas fa-compress-alt" style="margin-right:8px;color:#22d3ee"></i> Minimal / Slim Player Mode</span>
+        <span class="setting-badge" id="minimalPlayerStatus">OFF</span>
       </div>
       <div class="setting-toggle" id="lockToggle">
         <span><i class="fas fa-lock" style="margin-right:8px;color:#a855f7"></i> Parental PIN lock</span>
@@ -900,9 +1075,33 @@
   </div>
 </div>
 
+<!-- Floating 5-Tab Bottom Navigation Capsule (All Devices) -->
+<nav class="web-bottom-nav" id="webBottomNav" aria-label="Main navigation">
+  <button type="button" class="web-nav-btn active" data-web-tab="home">
+    <i class="fas fa-home" aria-hidden="true"></i>
+    <span>Home</span>
+  </button>
+  <button type="button" class="web-nav-btn" data-web-tab="live">
+    <i class="fas fa-tv" aria-hidden="true"></i>
+    <span>Live TV</span>
+  </button>
+  <button type="button" class="web-nav-btn" data-web-tab="saved">
+    <i class="fas fa-heart" aria-hidden="true"></i>
+    <span>Saved</span>
+  </button>
+  <button type="button" class="web-nav-btn" data-web-tab="rewards">
+    <i class="fas fa-fire" aria-hidden="true"></i>
+    <span>Rewards</span>
+  </button>
+  <button type="button" class="web-nav-btn" data-web-tab="profile">
+    <i class="fas fa-user" aria-hidden="true"></i>
+    <span>Profile</span>
+  </button>
+</nav>
+
 <div id="toastBox"></div>
 
-<script src="../app.js?v=1.1.44"></script>
+<script src="../app.js?v=1.1.45"></script>
 <script src="../streak-client.js?v=1.0.1"></script>
 <script src="../runtime-config.js?v=1.0.0" defer></script>
 </body>
