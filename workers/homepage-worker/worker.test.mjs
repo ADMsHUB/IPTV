@@ -307,6 +307,17 @@ test('/TG/ Telegram Mini App uses @ABsUP design with live TV, streak, auth, zero
   assert.ok(webHtml.includes('id="webRewardsView"') && webHtml.includes('id="webProfileView"'), 'WEB/index.html must include Rewards and Profile tab views');
   assert.ok(webCss.includes('.video-player-container.minimal-player'), 'styles.css must style .minimal-player mode');
   assert.ok(webJs.includes('sf_minimal_player') && webJs.includes('initWebFiveTabShell'), 'app.js must wire Minimal Player toggle and 5-tab shell');
+
+  for (const rel of ['home-dashboard.css', 'home-dashboard.js']) {
+    const pub = fs.readFileSync(path.resolve('public', rel), 'utf8');
+    const app = fs.readFileSync(path.resolve('app/src/main/assets/web', rel), 'utf8');
+    assert.equal(pub, app, `public/${rel} and app/src/main/assets/web/${rel} must stay in sync`);
+  }
+  const hdJs = fs.readFileSync(path.resolve('public/home-dashboard.js'), 'utf8');
+  new Function(hdJs);
+  assert.equal(/\bdemo\b/i.test(hdJs), false, 'home-dashboard.js must not contain mock/demo labels');
+  assert.ok(webHtml.includes('id="webHomeDashboard"'), 'WEB/index.html must mount #webHomeDashboard');
+  assert.ok(tgHtml.includes('id="tgHomeDashboard"'), 'TG/index.html must mount #tgHomeDashboard');
 });
 
 test('/live/*.svg endpoints serve dynamic no-cache SVG cards from live Status JSON + Firestore + ipxtv data', async () => {

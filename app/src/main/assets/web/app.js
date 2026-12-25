@@ -7589,6 +7589,37 @@ function initWebFiveTabShell() {
   window.addEventListener('admxtv:auth-state', syncWebRewardsAndProfile);
   setInterval(syncWebRewardsAndProfile, 1000);
 
+  let homeDash = null;
+  if (window.ADMxTVHomeDashboard && typeof window.ADMxTVHomeDashboard.create === 'function') {
+    homeDash = window.ADMxTVHomeDashboard.create({
+      container: 'webHomeDashboard',
+      compact: false,
+      dataPrefix: '../data/',
+      getChannels: () => ({
+        all: typeof allChannels !== 'undefined' ? allChannels : [],
+        movies: typeof movieChannels !== 'undefined' ? movieChannels : [],
+        favorites: typeof favorites !== 'undefined' ? favorites : [],
+        recent: typeof continueWatching !== 'undefined' ? continueWatching : [],
+      }),
+      onOpenLive: () => setActiveWebTab('live'),
+      onPlayChannel: (ch) => {
+        setActiveWebTab('live');
+        if (ch && ch.url && typeof playChannelFromList === 'function') {
+          playChannelFromList(ch, 0, true);
+        }
+      },
+    });
+    window.__ADMXTV_HOME_DASH__ = homeDash;
+    // Refresh once background movies finish loading
+    setTimeout(() => homeDash && homeDash.refresh(), 2200);
+    setTimeout(() => homeDash && homeDash.refresh(), 5500);
+  }
+
+  const origHomeTabBtn = nav.querySelector('.web-nav-btn[data-web-tab="home"]');
+  origHomeTabBtn?.addEventListener('click', () => {
+    if (homeDash) homeDash.refresh();
+  });
+
   const params = new URLSearchParams(window.location.search);
   const tabParam = (params.get('tab') || '').toLowerCase();
   if (VALID_TABS.has(tabParam)) {
