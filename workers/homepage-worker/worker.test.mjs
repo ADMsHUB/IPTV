@@ -314,8 +314,11 @@ test('/TG/ Telegram Mini App uses @ABsUP design with live TV, streak, auth, zero
     assert.equal(pub, app, `public/${rel} and app/src/main/assets/web/${rel} must stay in sync`);
   }
   const hdJs = fs.readFileSync(path.resolve('public/home-dashboard.js'), 'utf8');
+  const hdCss = fs.readFileSync(path.resolve('public/home-dashboard.css'), 'utf8');
   new Function(hdJs);
   assert.equal(/\bdemo\b/i.test(hdJs), false, 'home-dashboard.js must not contain mock/demo labels');
+  assert.equal(hdJs.includes('root.className ='), false, 'home-dashboard.js must preserve host classes (use classList.add)');
+  assert.ok(hdCss.includes('body.web-five-tab:not([data-web-tab="home"]) #webHomeDashboard'), 'home-dashboard.css must hide #webHomeDashboard on non-Home tabs');
   assert.ok(webHtml.includes('id="webHomeDashboard"'), 'WEB/index.html must mount #webHomeDashboard');
   assert.ok(tgHtml.includes('id="tgHomeDashboard"'), 'TG/index.html must mount #tgHomeDashboard');
 });

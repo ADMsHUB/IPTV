@@ -175,7 +175,8 @@
     let chartMode = 'hourly';
     let topFilter = 'all';
 
-    root.className = `hd-root${isCompact ? ' hd-compact' : ''}`;
+    root.classList.add('hd-root');
+    root.classList.toggle('hd-compact', isCompact);
     root.innerHTML = `
       <div class="hd-layout">
         <div class="hd-main-col">
