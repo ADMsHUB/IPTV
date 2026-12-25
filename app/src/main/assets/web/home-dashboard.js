@@ -165,6 +165,7 @@
     if (!root) return null;
 
     const isCompact = Boolean(opts.compact);
+    const hideLivePulseCard = Boolean(opts.hideLivePulseCard);
     const dataPrefix = opts.dataPrefix || '../data/';
     const onPlayChannel = typeof opts.onPlayChannel === 'function' ? opts.onPlayChannel : () => {};
     const onOpenLive = typeof opts.onOpenLive === 'function' ? opts.onOpenLive : () => {};
@@ -240,7 +241,7 @@
         </div>
 
         <aside class="hd-side-col">
-          <div class="hd-live-pulse-card">
+          ${hideLivePulseCard ? '' : `<div class="hd-live-pulse-card">
             <span class="hd-pulse-badge"><span class="hd-pulse-dot"></span> LIVE STREAM HUB</span>
             <h3 class="hd-pulse-title" data-hd-pulse-title>ADMxTV Live Ready</h3>
             <p class="hd-pulse-desc" data-hd-pulse-desc>Syncing live channels, sports feeds &amp; stream health telemetry.</p>
@@ -248,7 +249,7 @@
               <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>
               <span>Open Live Player</span>
             </button>
-          </div>
+          </div>`}
 
           <div class="hd-card">
             <div class="hd-card-head"><h3 class="hd-card-title">Engagement &amp; Edge Map</h3></div>

@@ -179,6 +179,7 @@
   let lang = 'en';
   let hlsInstance = null;
   let ghLoaded = false;
+  let tgHomeDash = null;
 
   // Firebase + Streak state
   let fbInitPromise = null;
@@ -305,7 +306,7 @@
   }
 
   function go(pageId, scrollTargetId = '') {
-    const valid = ['live', 'saved', 'rewards', 'profile'].includes(pageId) ? pageId : 'live';
+    const valid = ['home', 'live', 'saved', 'rewards', 'profile'].includes(pageId) ? pageId : 'live';
     activePage = valid;
     document.querySelectorAll('.page').forEach((p) => {
       p.classList.toggle('active', p.dataset.page === valid);
@@ -314,6 +315,7 @@
       n.classList.toggle('active', n.dataset.page === valid);
     });
     syncBackButton();
+    if (valid === 'home' && tgHomeDash) tgHomeDash.refresh();
     if (valid === 'saved') renderSaved();
     if (valid === 'live') renderChannels();
     if (valid === 'profile') {
@@ -914,6 +916,7 @@
       const moviesText = await fetchTextWithProxyFallback(MOVIES_URL);
       movieChannels = parseM3u(moviesText).map((c) => ({ ...c, isMovie: true, isLive: false }));
       moviesLoaded = true;
+      if (tgHomeDash) tgHomeDash.refresh();
       if (activeWebCategory === 'movies' || String((document.getElementById('search') || {}).value || '').trim()) {
         renderCategoryFilters();
         renderChannels();
@@ -948,6 +951,7 @@
       renderCategoryFilters();
       renderPopular();
       renderChannels();
+      if (tgHomeDash) tgHomeDash.refresh();
       loadMoviesInBackground();
     } catch (_) {
       allChannels = [];
@@ -1699,10 +1703,26 @@
 
     setInterval(sendStreakHeartbeat, 30000);
 
+    if (window.ADMxTVHomeDashboard && typeof window.ADMxTVHomeDashboard.create === 'function') {
+      tgHomeDash = window.ADMxTVHomeDashboard.create({
+        container: 'tgHomeDashboard',
+        compact: true,
+        hideLivePulseCard: true,
+        dataPrefix: '../data/',
+        getChannels: () => ({ all: allChannels, movies: movieChannels, favorites, recent: recentHistory }),
+        onPlayChannel: (ch) => {
+          go('live');
+          playChannel(ch);
+        },
+        onOpenLive: () => go('live'),
+      });
+    }
+
     // Handle Bot deep-links (?tab=tv, ?tab=apps, ?tab=streak, or ?page=...)
     const params = new URLSearchParams(window.location.search);
     const tabParam = (params.get('tab') || params.get('page') || '').toLowerCase();
-    if (tabParam === 'tv' || tabParam === 'live') go('live');
+    if (tabParam === 'home') go('home');
+    else if (tabParam === 'tv' || tabParam === 'live') go('live');
     else if (tabParam === 'apps') go('profile', 'appsHub');
     else if (tabParam === 'streak' || tabParam === 'rewards') go('rewards');
     else if (tabParam === 'saved') go('saved');

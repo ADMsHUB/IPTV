@@ -319,13 +319,14 @@ test('/TG/ Telegram Mini App uses @ABsUP design with live TV, streak, auth, zero
   assert.equal(/\bdemo\b/i.test(hdJs), false, 'home-dashboard.js must not contain mock/demo labels');
   assert.equal(hdJs.includes('root.className ='), false, 'home-dashboard.js must preserve host classes (use classList.add)');
   assert.ok(hdCss.includes('body.web-five-tab:not([data-web-tab="home"]) #webHomeDashboard'), 'home-dashboard.css must hide #webHomeDashboard on non-Home tabs');
+  assert.ok(hdJs.includes('hideLivePulseCard'), 'home-dashboard.js must support hideLivePulseCard option');
   assert.ok(webHtml.includes('data-web-tab="live"'), 'WEB/index.html must default to live tab');
   assert.ok(webHtml.includes('id="webHomeDashboard"'), 'WEB/index.html must mount #webHomeDashboard');
-  assert.equal(tgHtml.includes('id="tgHomeDashboard"'), false, 'TG/index.html must not include removed Home dashboard');
-  assert.equal(tgHtml.includes('data-page="home"'), true, 'TG/index.html hidden legacy #home container may stay inert');
-  assert.equal(/<button[^>]*class="nav[^"]*"[^>]*data-page="home"/.test(tgHtml), false, 'TG/index.html must remove Home tab from bottom nav');
+  assert.ok(tgHtml.includes('id="tgHomeDashboard"'), 'TG/index.html must mount #tgHomeDashboard inside Home tab');
+  assert.ok(tgHtml.includes('<button type="button" class="nav" data-page="home">'), 'TG/index.html must include inactive Home tab button');
   assert.ok(tgHtml.includes('class="page active" id="live" data-page="live"'), 'TG/index.html must default to Live TV page');
   assert.ok(tgJs.includes("let activePage = 'live';"), 'TG/app.js must default activePage to live');
+  assert.ok(tgJs.includes('hideLivePulseCard: true'), 'TG/app.js must omit Live Stream Hub card on /TG/ Home tab');
 });
 
 test('/live/*.svg endpoints serve dynamic no-cache SVG cards from live Status JSON + Firestore + ipxtv data', async () => {
