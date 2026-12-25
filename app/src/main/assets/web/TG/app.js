@@ -163,7 +163,7 @@
 
   const PAGE_SIZE = 75;
   let renderLimit = PAGE_SIZE;
-  let activePage = 'home';
+  let activePage = 'live';
   let activePlaylist = 'live';
   let activeWebCategory = 'live';
   let activeCategory = 'ALL';
@@ -179,7 +179,6 @@
   let lang = 'en';
   let hlsInstance = null;
   let ghLoaded = false;
-  let tgHomeDash = null;
 
   // Firebase + Streak state
   let fbInitPromise = null;
@@ -297,7 +296,7 @@
   function syncBackButton() {
     if (!tg || !tg.BackButton) return;
     try {
-      if (activePage !== 'home') {
+      if (activePage !== 'live') {
         tg.BackButton.show();
       } else {
         tg.BackButton.hide();
@@ -306,7 +305,7 @@
   }
 
   function go(pageId, scrollTargetId = '') {
-    const valid = ['home', 'live', 'saved', 'rewards', 'profile'].includes(pageId) ? pageId : 'home';
+    const valid = ['live', 'saved', 'rewards', 'profile'].includes(pageId) ? pageId : 'live';
     activePage = valid;
     document.querySelectorAll('.page').forEach((p) => {
       p.classList.toggle('active', p.dataset.page === valid);
@@ -315,7 +314,6 @@
       n.classList.toggle('active', n.dataset.page === valid);
     });
     syncBackButton();
-    if (valid === 'home' && tgHomeDash) tgHomeDash.refresh();
     if (valid === 'saved') renderSaved();
     if (valid === 'live') renderChannels();
     if (valid === 'profile') {
@@ -473,7 +471,6 @@
     renderPopular();
     renderChannels();
     renderSaved();
-    if (tgHomeDash) tgHomeDash.refresh();
   }
 
   function pushRecent(ch) {
@@ -917,7 +914,6 @@
       const moviesText = await fetchTextWithProxyFallback(MOVIES_URL);
       movieChannels = parseM3u(moviesText).map((c) => ({ ...c, isMovie: true, isLive: false }));
       moviesLoaded = true;
-      if (tgHomeDash) tgHomeDash.refresh();
       if (activeWebCategory === 'movies' || String((document.getElementById('search') || {}).value || '').trim()) {
         renderCategoryFilters();
         renderChannels();
@@ -952,7 +948,6 @@
       renderCategoryFilters();
       renderPopular();
       renderChannels();
-      if (tgHomeDash) tgHomeDash.refresh();
       loadMoviesInBackground();
     } catch (_) {
       allChannels = [];
@@ -1535,7 +1530,7 @@
       tg.onEvent('themeChanged', applyTelegramChrome);
       if (tg.BackButton) {
         tg.onEvent('backButtonClicked', () => {
-          if (activePage !== 'home') go('home');
+          if (activePage !== 'live') go('live');
         });
       }
     }
@@ -1712,26 +1707,7 @@
     else if (tabParam === 'streak' || tabParam === 'rewards') go('rewards');
     else if (tabParam === 'saved') go('saved');
     else if (tabParam === 'profile') go('profile');
-    else go('home');
-
-    if (window.ADMxTVHomeDashboard && typeof window.ADMxTVHomeDashboard.create === 'function') {
-      tgHomeDash = window.ADMxTVHomeDashboard.create({
-        container: 'tgHomeDashboard',
-        compact: true,
-        dataPrefix: '../data/',
-        getChannels: () => ({
-          all: allChannels,
-          movies: movieChannels,
-          favorites,
-          recent: recentHistory,
-        }),
-        onOpenLive: () => {
-          haptic('light');
-          go('live');
-        },
-        onPlayChannel: (ch) => playChannel(ch),
-      });
-    }
+    else go('live');
 
     const startPlaylist = savedPlaylist || 'live';
     loadPlaylist(startPlaylist);

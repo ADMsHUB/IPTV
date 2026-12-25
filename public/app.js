@@ -7625,7 +7625,7 @@ function initWebFiveTabShell() {
   if (VALID_TABS.has(tabParam)) {
     setActiveWebTab(tabParam, { skipScroll: true });
   } else {
-    setActiveWebTab('home', { skipScroll: true });
+    setActiveWebTab('live', { skipScroll: true });
   }
   syncWebRewardsAndProfile();
 }
