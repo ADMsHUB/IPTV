@@ -591,7 +591,10 @@
 
     if (npName) npName.textContent = ch.name;
     if (npMeta) npMeta.textContent = `${ch.group} · Loading stream…`;
-    if (overlay) overlay.classList.add('hidden');
+    if (overlay) {
+      overlay.classList.add('hidden');
+      overlay.hidden = true;
+    }
     if (statePill) {
       statePill.textContent = 'BUFFERING';
       statePill.className = 'stream-pill';
@@ -1508,6 +1511,18 @@
     });
 
     const videoEl = document.getElementById('video-player');
+    const overlayEl = document.getElementById('player-overlay');
+    const hidePlayerOverlay = () => {
+      if (overlayEl) {
+        overlayEl.classList.add('hidden');
+        overlayEl.hidden = true;
+      }
+    };
+    if (videoEl) {
+      ['play', 'playing', 'loadeddata'].forEach((evName) => {
+        videoEl.addEventListener(evName, hidePlayerOverlay);
+      });
+    }
     const muteBtn = document.getElementById('btnMute');
     if (muteBtn && videoEl) {
       muteBtn.addEventListener('click', () => {

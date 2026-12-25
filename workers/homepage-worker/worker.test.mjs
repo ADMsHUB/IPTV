@@ -290,7 +290,10 @@ test('/TG/ Telegram Mini App uses @ABsUP design with live TV, streak, auth, zero
   assert.ok(tgJs.includes('CloudStorage'), 'TG/app.js must support Telegram CloudStorage');
   assert.ok(tgJs.includes('BackButton'), 'TG/app.js must support Telegram BackButton');
   assert.ok(tgJs.includes('/auth/telegram'), 'TG/app.js must authenticate via /auth/telegram');
+  const tgCss = fs.readFileSync(path.resolve('public/TG/styles.css'), 'utf8');
   assert.ok(tgJs.includes('/session/heartbeat'), 'TG/app.js must sync real Watch Streak heartbeats');
+  assert.ok(tgCss.includes('.player-overlay.hidden'), 'TG/styles.css must hide .player-overlay.hidden');
+  assert.ok(tgJs.includes('overlay.hidden = true'), 'TG/app.js must set overlay.hidden = true when playing');
 });
 
 test('/live/*.svg endpoints serve dynamic no-cache SVG cards from live Status JSON + Firestore + ipxtv data', async () => {
