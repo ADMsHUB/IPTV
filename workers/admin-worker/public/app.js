@@ -40,6 +40,10 @@ import {
   initVault,
   onVaultShown
 } from './vault.js';
+import {
+  initSupport,
+  onSupportShown
+} from './support.js';
 
 const DEFAULT_API_URL = 'https://ipxtv.xup.workers.dev';
 const ROLE_LEVEL = { analyst: 1, moderator: 2, admin: 3, owner: 4 };
@@ -122,6 +126,7 @@ function showPage(id) {
   if (id === 'overview' && state.data) renderActivityChart(state.data.buckets || [], $('chartRange').value);
   if (id === 'statuslogs') onStatusLogsShown();
   if (id === 'vault') onVaultShown();
+  if (id === 'support') onSupportShown();
 }
 
 function openModal(title, htmlContent) {
@@ -872,6 +877,11 @@ async function bootstrap() {
     toast,
     openModal,
     closeModal,
+    roleAtLeast
+  });
+  initSupport({
+    apiFetch,
+    toast,
     roleAtLeast
   });
 

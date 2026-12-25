@@ -1083,3 +1083,130 @@ test('ipxtv serves @ABsUP public status Web View for browsers while keeping /, /
   }
 });
 
+test('Telegram Bot Support button saves ticket, dispatches to Support topic with inline buttons, and syncs Admin replies', async () => {
+  const { handleSupportRoute } = await import('./src/supportRoutes.js');
+  assert.ok(BOT_COMMANDS.some((c) => c.command === 'support'));
+  assert.ok(REPLY_BTN_LABELS.bn.support && REPLY_BTN_LABELS.en.support);
+  assert.ok(buildMainMenuKeyboard('bn').inline_keyboard.flat().some((b) => b.callback_data === 'cmd:support:bn'));
+  assert.ok(buildPersistentReplyKeyboard(false, 'bn').keyboard.flat().some((b) => b.text === REPLY_BTN_LABELS.bn.support));
+
+  const docs = new Map([
+    ['vaultDestinations/dest_sup', { label: '@ABsTV Support Group', chatId: '-1005944116929', syncMode: 'primary', enabled: true, threads: { support: 43 } }]
+  ]);
+  const fs = {
+    configured: true,
+    getDocument: async (p) => ({ exists: docs.has(p), id: p.split('/').pop(), data: () => docs.get(p) }),
+    setDocument: async (p, d) => { docs.set(p, { ...d }); },
+    updateDocument: async (p, d) => { docs.set(p, { ...(docs.get(p) || {}), ...d }); },
+    deleteDocument: async (p) => { docs.delete(p); },
+    runQuery: async ({ structuredQuery }) => {
+      const col = structuredQuery.from[0].collectionId;
+      return [...docs.entries()]
+        .filter(([k]) => k.startsWith(`${col}/`))
+        .map(([k, v]) => ({ name: `projects/p/databases/d/documents/${k}`, id: k.split('/').pop(), data: () => v }));
+    }
+  };
+  const env = { TELEGRAM_BOT_TOKEN: '123456:TESTTOKENVALUE123456789', TELEGRAM_CHAT_ID: '-1005944116929' };
+  const tgCalls = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const method = String(url).split('/').pop();
+    const payload = JSON.parse(init.body || '{}');
+    tgCalls.push({ method, payload });
+    if (method === 'getChatMember') {
+      return new Response(JSON.stringify({ ok: true, result: { status: payload.user_id === 999 ? 'member' : 'administrator' } }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 500 + tgCalls.length, message_thread_id: payload.message_thread_id || 0 } }), { status: 200 });
+  };
+
+  try {
+    // 1. User taps Bengali Support reply button
+    const step1 = await handleTelegramUpdate(
+      { message: { chat: { id: 12345, type: 'private' }, from: { id: 12345, first_name: 'Karim', username: 'karim_tv' }, text: REPLY_BTN_LABELS.bn.support } },
+      env,
+      fs
+    );
+    assert.equal(step1.ok, true);
+    assert.equal(docs.get('telegramUserStates/12345').mode, 'awaiting_support');
+
+    // 2. User writes their support issue (with HTML characters to verify escaping)
+    const step2 = await handleTelegramUpdate(
+      { message: { chat: { id: 12345, type: 'private' }, from: { id: 12345, first_name: 'Karim', username: 'karim_tv' }, text: 'লাইভ চ্যানেল <b>বাফার</b> করছে' } },
+      env,
+      fs
+    );
+    assert.equal(step2.handled, 'support_submitted');
+    const ticketId = step2.ticketId;
+    assert.ok(ticketId && ticketId.startsWith('st_'));
+
+    const groupMsg = tgCalls.find((c) => c.method === 'sendMessage' && String(c.payload.chat_id) === '-1005944116929');
+    assert.ok(groupMsg, 'Expected ticket card sent to Support group');
+    assert.equal(groupMsg.payload.message_thread_id, 43);
+    assert.ok(groupMsg.payload.text.includes('&lt;b&gt;বাফার&lt;/b&gt;'));
+    const flatBtns = groupMsg.payload.reply_markup.inline_keyboard.flat();
+    assert.ok(flatBtns.some((b) => b.callback_data === `sup:reply:${ticketId}`));
+    assert.ok(flatBtns.some((b) => b.callback_data === `sup:close:${ticketId}`));
+    assert.ok(flatBtns.some((b) => b.url === 'https://ipstv.xup.workers.dev/'));
+
+    // 3. Admin lists ticket in Support Desk API
+    const jsonResponse = (d, st = 200) => new Response(JSON.stringify(d), { status: st });
+    const listRes = await handleSupportRoute({
+      route: '/admin/support/tickets',
+      request: new Request('https://ipxtv.xup.workers.dev/admin/support/tickets?status=all'),
+      body: {},
+      decoded: { email: 'admin@admxtv.app' },
+      uid: 'admin1',
+      env,
+      fs,
+      corsHeaders: {},
+      jsonResponse,
+      requireRole: () => null,
+      writeAuditLog: async () => {}
+    });
+    const listJson = await listRes.json();
+    assert.equal(listRes.status, 200);
+    assert.equal(listJson.counts.open, 1);
+    assert.equal(listJson.tickets[0].id, ticketId);
+
+    // 4. Admin replies via Admin Support Desk -> delivers DM & updates group card
+    const replyRes = await handleSupportRoute({
+      route: '/admin/support/reply',
+      request: new Request('https://ipxtv.xup.workers.dev/admin/support/reply', { method: 'POST' }),
+      body: { ticketId, message: 'সমস্যাটি চেক করা হচ্ছে, ধন্যবাদ!' },
+      decoded: { email: 'admin@admxtv.app' },
+      uid: 'admin1',
+      env,
+      fs,
+      corsHeaders: {},
+      jsonResponse,
+      requireRole: () => null,
+      writeAuditLog: async () => {}
+    });
+    const replyJson = await replyRes.json();
+    assert.equal(replyJson.ok, true);
+    assert.equal(replyJson.ticket.status, 'replied');
+    assert.ok(tgCalls.some((c) => c.method === 'sendMessage' && String(c.payload.chat_id) === '12345' && c.payload.text.includes('সমস্যাটি চেক করা হচ্ছে')));
+    assert.ok(tgCalls.some((c) => c.method === 'editMessageText' && String(c.payload.chat_id) === '-1005944116929' && c.payload.text.includes('REPLIED')));
+
+    // 5. Non-admin member cannot close ticket from group inline button
+    const nonAdminEnv = { TELEGRAM_BOT_TOKEN: '123456:TESTTOKENVALUE123456789' };
+    const deniedCb = await handleTelegramUpdate(
+      { callback_query: { id: 'cq1', from: { id: 999, first_name: 'Member' }, data: `sup:close:${ticketId}`, message: { chat: { id: -1005944116929, type: 'supergroup' }, message_id: 501 } } },
+      nonAdminEnv,
+      fs
+    );
+    assert.equal(deniedCb.denied, true);
+
+    // 6. Authorized admin closes ticket from group inline button
+    const closeCb = await handleTelegramUpdate(
+      { callback_query: { id: 'cq2', from: { id: 777, first_name: 'Boss' }, data: `sup:close:${ticketId}`, message: { chat: { id: -1005944116929, type: 'supergroup' }, message_id: 501 } } },
+      env,
+      fs
+    );
+    assert.equal(closeCb.ok, true);
+    assert.equal(docs.get(`supportTickets/${ticketId}`).status, 'closed');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+

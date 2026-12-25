@@ -6,6 +6,18 @@ import {
   sanitizeBotForAdminView,
   runEncryptedVaultBackup
 } from './vaultRoutes.js';
+import {
+  getUserBotState,
+  setSupportAwaitingState,
+  clearSupportAwaitingState,
+  setAdminPendingReply,
+  getAdminPendingReply,
+  clearAdminPendingReply,
+  isAuthorizedSupportResponder,
+  submitSupportTicket,
+  applySupportReply,
+  applySupportStatus
+} from './supportRoutes.js';
 
 export const MINI_APP_URL = 'https://axtv.xup.workers.dev/TG/';
 const MINI_APP_TV_URL = 'https://axtv.xup.workers.dev/TG/?tab=tv';
@@ -45,6 +57,7 @@ export const BOT_COMMANDS = [
   { command: 'status', description: 'Check live server status & latency' },
   { command: 'streak', description: 'Daily Watch Streak & Ad-Free rewards' },
   { command: 'lang', description: 'Switch language (বাংলা / English)' },
+  { command: 'support', description: 'Contact Support (send message to team)' },
   { command: 'help', description: 'View all commands & guide' },
   { command: 'id', description: 'Show your Telegram Chat ID' },
 ];
@@ -56,6 +69,7 @@ export const REPLY_BTN_LABELS = {
     apps: '📱 অ্যাপস',
     status: '📡 সার্ভার স্ট্যাটাস',
     streak: '🔥 স্ট্রিক রিওয়ার্ড',
+    support: '🎧 সাপোর্ট',
     lang: '🌐 ভাষা / Language',
     help: '❓ সাহায্য',
     admin: '🛡️ অ্যাডমিন প্যানেল',
@@ -66,6 +80,7 @@ export const REPLY_BTN_LABELS = {
     apps: '📱 Apps',
     status: '📡 Server Status',
     streak: '🔥 Streak Rewards',
+    support: '🎧 Support',
     lang: '🌐 Language / ভাষা',
     help: '❓ Help',
     admin: '🛡️ Admin Panel',
@@ -105,7 +120,8 @@ export function buildPersistentReplyKeyboard(isAdmin = false, lang = 'bn') {
     [{ text: L.miniApp, web_app: { url: MINI_APP_URL } }],
     [{ text: L.tv }, { text: L.apps }],
     [{ text: L.status }, { text: L.streak }],
-    [{ text: L.lang }, { text: L.help }],
+    [{ text: L.support }, { text: L.help }],
+    [{ text: L.lang }],
   ];
   if (isAdmin) {
     keyboard.push([{ text: L.admin }]);
@@ -136,10 +152,11 @@ export function buildMainMenuKeyboard(lang = 'bn') {
         { text: isEn ? '🔥 Streak Rewards' : '🔥 স্ট্রিক রিওয়ার্ড', callback_data: `cmd:streak:${lang}` },
       ],
       [
+        { text: isEn ? '🎧 Support' : '🎧 সাপোর্ট', callback_data: `cmd:support:${lang}` },
         { text: isEn ? '📢 Community' : '📢 কমিউনিটি', url: COMMUNITY_URL },
-        { text: isEn ? '❓ Help' : '❓ সাহায্য', callback_data: `cmd:help:${lang}` },
       ],
       [
+        { text: isEn ? '❓ Help' : '❓ সাহায্য', callback_data: `cmd:help:${lang}` },
         { text: isEn ? '🌐 Change language (বাংলা)' : '🌐 Change language (English)', callback_data: `cmd:lang:${nextLang}` },
       ],
     ],
@@ -222,6 +239,7 @@ export function buildHelpMessage(isAdmin = false, lang = 'bn') {
       `/apps — Android, Desktop &amp; iOS downloads`,
       `/status — Live status &amp; latency check`,
       `/streak — Daily Watch Streak &amp; Ad-Free rules`,
+      `/support — Send a message to the ADMxTV Support Team`,
       `/lang — Switch language (English / বাংলা)`,
       `/id — Show your Telegram Chat ID`,
       `/help — Show this command guide`,
@@ -240,6 +258,7 @@ export function buildHelpMessage(isAdmin = false, lang = 'bn') {
     `/apps — Android, Desktop ও iOS অ্যাপ ডাউনলোড`,
     `/status — সব সার্ভারের লাইভ স্ট্যাটাস ও লেটেন্সি`,
     `/streak — Daily Watch Streak ও Ad-Free রিওয়ার্ড নিয়ম`,
+    `/support — সাপোর্ট টিমে সরাসরি মেসেজ পাঠান`,
     `/lang — ভাষা পরিবর্তন (বাংলা / English)`,
     `/id — আপনার Telegram Chat ID দেখুন`,
     `/help — এই নির্দেশিকা বার্তাটি`,
@@ -248,6 +267,29 @@ export function buildHelpMessage(isAdmin = false, lang = 'bn') {
     lines.push(`/admin — অ্যাডমিন ওভারভিউ ও Control Center (শুধু অ্যাডমিন)`);
   }
   return lines.join('\n');
+}
+
+export function buildSupportPromptMessage(lang = 'bn') {
+  if (lang === 'en') {
+    return [
+      `🎧 <b>ADMxTV Support Desk</b>`,
+      `━━━━━━━━━━━━━━━━━━━━━━`,
+      `Please type your question, bug report, or feedback below. Our team will receive it immediately in the <b>Admin Support Desk</b> and <b>Support Group</b>, and reply right here.`,
+    ].join('\n');
+  }
+  return [
+    `🎧 <b>ADMxTV সাপোর্ট ডেস্ক</b>`,
+    `━━━━━━━━━━━━━━━━━━━━━━`,
+    `আপনার সমস্যা, প্রশ্ন বা মতামত নিচে লিখুন। আপনার মেসেজটি সাথে সাথে <b>অ্যাডমিন সাপোর্ট সেকশন</b> এবং <b>সাপোর্ট গ্রুপে</b> পৌঁছে যাবে এবং আমরা এখানেই উত্তর দেব।`,
+  ].join('\n');
+}
+
+function buildSupportCancelKeyboard(lang = 'bn') {
+  return {
+    inline_keyboard: [[
+      { text: lang === 'en' ? '❌ Cancel' : '❌ বাতিল করুন', callback_data: `cmd:cancel_support:${lang}` }
+    ]]
+  };
 }
 
 export function buildWatchMessage(lang = 'bn') {
@@ -512,6 +554,7 @@ function resolveReplyButton(rawText) {
     if (rawText === L.apps) return { action: '/apps', lang: langKey };
     if (rawText === L.status) return { action: '/status', lang: langKey };
     if (rawText === L.streak) return { action: '/streak', lang: langKey };
+    if (rawText === L.support) return { action: '/support', lang: langKey };
     if (rawText === L.lang) return { action: '/lang', lang: langKey };
     if (rawText === L.help) return { action: '/help', lang: langKey };
     if (rawText === L.admin) return { action: '/admin', lang: langKey };
@@ -585,6 +628,53 @@ export async function handleTelegramUpdate(update, env, fs) {
     const chatId = msg.chat && msg.chat.id;
     const messageId = msg.message_id;
     const firstName = (cq.from && cq.from.first_name) || (lang === 'en' ? 'User' : 'বন্ধু');
+    const clickUserId = (cq.from && cq.from.id) || chatId;
+
+    // Handle Support Group Admin Inline Actions (sup:reply:<id>, sup:close:<id>, sup:reopen:<id>)
+    if (parts[0] === 'sup' && parts[2]) {
+      const supAction = parts[1];
+      const ticketId = parts.slice(2).join(':');
+      const authorized = await isAuthorizedSupportResponder(env, fs, chatId, clickUserId);
+      if (!authorized) {
+        await tgApi(env, 'answerCallbackQuery', {
+          callback_query_id: cq.id,
+          text: '⛔ Only authorized admins can manage support tickets.',
+          show_alert: true
+        });
+        return { ok: true, denied: true };
+      }
+
+      if (supAction === 'reply') {
+        await setAdminPendingReply(fs, chatId, clickUserId, ticketId);
+        await tgApi(env, 'answerCallbackQuery', { callback_query_id: cq.id, text: 'Type your reply message below.' });
+        const promptPayload = {
+          chat_id: chatId,
+          text: `💬 <b>Reply to Ticket <code>#${escHtml(ticketId)}</code></b>\nReply directly to this message to send your answer to the user.`,
+          parse_mode: 'HTML',
+          reply_markup: { force_reply: true, selective: true }
+        };
+        if (msg.message_thread_id) promptPayload.message_thread_id = msg.message_thread_id;
+        await tgApi(env, 'sendMessage', promptPayload);
+        return { ok: true, handled: rawData };
+      }
+
+      if (supAction === 'close' || supAction === 'reopen') {
+        const nextStatus = supAction === 'close' ? 'closed' : 'open';
+        const res = await applySupportStatus(fs, env, {
+          ticketId,
+          status: nextStatus,
+          actorLabel: (cq.from && (cq.from.username ? `@${cq.from.username}` : cq.from.first_name)) || 'Telegram Admin'
+        });
+        await tgApi(env, 'answerCallbackQuery', {
+          callback_query_id: cq.id,
+          text: res.ok
+            ? (nextStatus === 'closed' ? '✅ Ticket resolved & closed.' : '🔓 Ticket reopened.')
+            : `⚠️ ${res.error || 'Update failed.'}`
+        });
+        return { ok: res.ok, handled: rawData };
+      }
+      return { ok: true, ignored: true };
+    }
 
     const toast = action === 'cmd:lang'
       ? (lang === 'en' ? 'Language switched to English' : 'ভাষা বাংলায় পরিবর্তন হয়েছে')
@@ -595,6 +685,18 @@ export async function handleTelegramUpdate(update, env, fs) {
     let text = '';
     let markup = buildBackToMenuKeyboard(lang);
     if (action === 'cmd:home' || action === 'cmd:lang') {
+      text = withMaintenanceBanner(buildWelcomeMessage(firstName, lang), platformFlags, lang);
+      markup = buildMainMenuKeyboard(lang);
+    } else if (action === 'cmd:support') {
+      if (msg.chat && msg.chat.type === 'private') {
+        await setSupportAwaitingState(fs, chatId, lang);
+      }
+      text = buildSupportPromptMessage(lang);
+      markup = buildSupportCancelKeyboard(lang);
+    } else if (action === 'cmd:cancel_support') {
+      if (msg.chat && msg.chat.type === 'private') {
+        await clearSupportAwaitingState(fs, chatId);
+      }
       text = withMaintenanceBanner(buildWelcomeMessage(firstName, lang), platformFlags, lang);
       markup = buildMainMenuKeyboard(lang);
     } else if (action === 'cmd:status') {
@@ -639,6 +741,7 @@ export async function handleTelegramUpdate(update, env, fs) {
   }
 
   const chatId = message.chat.id;
+  const senderId = (message.from && message.from.id) || chatId;
   const firstName = (message.from && message.from.first_name) || 'বন্ধু';
   const rawText = message.text.trim();
   const mapped = resolveReplyButton(rawText);
@@ -646,6 +749,34 @@ export async function handleTelegramUpdate(update, env, fs) {
   const lang = mapped ? mapped.lang : 'bn';
   const admin = isAdminChat(chatId, env);
   const isPrivateChat = message.chat.type === 'private';
+
+  // Intercept Admin replies in the Support Group after tapping "Reply User" inline button
+  if (!isPrivateChat && !rawText.startsWith('/') && fs && fs.configured) {
+    const pendingReply = await getAdminPendingReply(fs, chatId, senderId);
+    if (pendingReply && pendingReply.ticketId) {
+      const authorized = await isAuthorizedSupportResponder(env, fs, chatId, senderId);
+      if (authorized) {
+        const senderLabel = (message.from && (message.from.username ? `@${message.from.username}` : message.from.first_name)) || 'Telegram Admin';
+        const replyRes = await applySupportReply(fs, env, {
+          ticketId: pendingReply.ticketId,
+          text: rawText,
+          senderLabel,
+          via: 'telegram_group'
+        });
+        await clearAdminPendingReply(fs, chatId, senderId);
+        const ackPayload = {
+          chat_id: chatId,
+          text: replyRes.ok
+            ? `✅ Reply sent to user for ticket <code>#${escHtml(pendingReply.ticketId)}</code>.`
+            : `⚠️ Could not send reply: ${escHtml(replyRes.error || 'failed')}`,
+          parse_mode: 'HTML'
+        };
+        if (message.message_thread_id) ackPayload.message_thread_id = message.message_thread_id;
+        await tgApi(env, 'sendMessage', ackPayload);
+        return { ok: replyRes.ok, handled: 'support_group_reply' };
+      }
+    }
+  }
 
   let text = '';
   let replyMarkup = buildMainMenuKeyboard(lang);
@@ -705,6 +836,12 @@ export async function handleTelegramUpdate(update, env, fs) {
       text = withMaintenanceBanner(await buildLiveStatusMessage(lang), platformFlags, lang);
     }
     replyMarkup = buildBackToMenuKeyboard(lang);
+  } else if (rawCmd === '/support') {
+    if (isPrivateChat) {
+      await setSupportAwaitingState(fs, chatId, lang);
+    }
+    text = buildSupportPromptMessage(lang);
+    replyMarkup = buildSupportCancelKeyboard(lang);
   } else if (rawCmd === '/id') {
     text = `🆔 <b>আপনার Telegram Chat ID:</b> <code>${escHtml(String(chatId))}</code>`;
     replyMarkup = buildBackToMenuKeyboard(lang);
@@ -805,6 +942,47 @@ export async function handleTelegramUpdate(update, env, fs) {
       replyMarkup = buildBackToMenuKeyboard(lang);
     }
   } else if (isPrivateChat) {
+    // Check if the user is currently submitting a Support ticket
+    const userState = fs && fs.configured ? await getUserBotState(fs, String(chatId)) : null;
+    if (
+      userState &&
+      userState.mode === 'awaiting_support' &&
+      Number(userState.expiresAtMs || 0) > Date.now() &&
+      !rawText.startsWith('/')
+    ) {
+      const sLang = userState.lang === 'en' ? 'en' : 'bn';
+      const submitted = await submitSupportTicket(fs, env, {
+        chatId,
+        from: message.from || { id: senderId, first_name: firstName },
+        message: rawText,
+        lang: sLang
+      });
+      if (submitted.ok && submitted.ticket) {
+        const shortId = submitted.ticket.id.slice(-6);
+        text = sLang === 'en'
+          ? `✅ <b>Support Request Received!</b>\nTicket: <code>#${escHtml(shortId)}</code>\n\nOur team has received your message in both the <b>Admin Support Desk</b> and the <b>Support Group</b>. We will reply right here shortly.`
+          : `✅ <b>আপনার সাপোর্ট মেসেজ পাঠানো হয়েছে!</b>\nটিকিট নম্বর: <code>#${escHtml(shortId)}</code>\n\nআপনার মেসেজটি <b>অ্যাডমিন সাপোর্ট সেকশন</b> ও <b>সাপোর্ট গ্রুপে</b> জমা হয়েছে। আমাদের টিম খুব দ্রুত এখানেই উত্তর দেবে।`;
+        replyMarkup = buildMainMenuKeyboard(sLang);
+      } else if (submitted.error === 'rate_limited') {
+        text = sLang === 'en'
+          ? '⏳ Please wait a few seconds before sending another support message.'
+          : '⏳ দয়া করে নতুন সাপোর্ট মেসেজ পাঠানোর আগে কয়েক সেকেন্ড অপেক্ষা করুন।';
+        replyMarkup = buildSupportCancelKeyboard(sLang);
+      } else {
+        text = sLang === 'en'
+          ? '⚠️ Could not send your message. Please try again.'
+          : '⚠️ মেসেজ পাঠানো যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।';
+        replyMarkup = buildSupportCancelKeyboard(sLang);
+      }
+      const resSup = await tgApi(env, 'sendMessage', {
+        chat_id: chatId,
+        text,
+        parse_mode: 'HTML',
+        disable_web_page_preview: true,
+        reply_markup: replyMarkup,
+      });
+      return { ok: resSup.ok, handled: 'support_submitted', ticketId: submitted.ticket ? submitted.ticket.id : '' };
+    }
     text = buildWelcomeMessage(firstName, lang);
     attachPersistentBar = true;
   } else {

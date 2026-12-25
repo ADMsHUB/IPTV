@@ -8,6 +8,7 @@ import { sendTelegramAlert } from './telegram.js';
 import { registerTelegramWebhook } from './telegramBot.js';
 import { purgePublicEdgeCache } from './edgeCache.js';
 import { handleVaultRoute, resolveAlertDispatchConfig, dispatchTelegramEvent } from './vaultRoutes.js';
+import { handleSupportRoute } from './supportRoutes.js';
 
 export const ROLE_LEVEL = {
   analyst: 1,
@@ -351,6 +352,22 @@ export async function handleAdminRoute({
 
   if (route.startsWith('/admin/vault/')) {
     return handleVaultRoute({
+      route,
+      request,
+      body,
+      decoded,
+      uid,
+      env,
+      fs,
+      corsHeaders,
+      jsonResponse,
+      requireRole,
+      writeAuditLog
+    });
+  }
+
+  if (route.startsWith('/admin/support/')) {
+    return handleSupportRoute({
       route,
       request,
       body,
