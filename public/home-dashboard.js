@@ -2,11 +2,15 @@
    ADMxTV Reference Home Dashboard Engine (Zero Mock Data)
    Reads real live telemetry from ../data/status.json, ../data/stream-status.json,
    and live loaded channels in /WEB/ and /TG/.
+   Optimized with 60s sessionStorage cache, signature diffing & interactive charts.
    ========================================================================== */
 (() => {
   'use strict';
 
   const CARD_PALETTES = ['#1d4ed8', '#6d28d9', '#0e7490', '#be123c', '#047857', '#4338ca'];
+  const CACHE_KEY = 'admxtv_hd_telemetry_v2';
+  const CACHE_TTL_MS = 60 * 1000;
+  let instanceCounter = 0;
 
   function esc(val) {
     return String(val == null ? '' : val)
@@ -23,6 +27,19 @@
     if (v >= 1000000) return `${(v / 1000000).toFixed(1)}M`;
     if (v >= 10000) return `${(v / 1000).toFixed(1)}K`;
     return Math.round(v).toLocaleString();
+  }
+
+  function fmtRelTime(iso) {
+    if (!iso) return 'Just synced';
+    const ts = Date.parse(iso);
+    if (Number.isNaN(ts)) return 'Live feed';
+    const sec = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    if (sec < 60) return 'Updated just now';
+    const min = Math.round(sec / 60);
+    if (min < 60) return `Updated ${min}m ago`;
+    const hr = Math.round(min / 60);
+    if (hr < 48) return `Updated ${hr}h ago`;
+    return `Updated ${Math.round(hr / 24)}d ago`;
   }
 
   function colorFor(name) {
@@ -51,10 +68,32 @@
     }
   }
 
-  function buildLineSvg(seriesList, labels, { height = 190, showArea = false } = {}) {
+  function readCache() {
+    try {
+      const raw = sessionStorage.getItem(CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.savedAt || (Date.now() - parsed.savedAt) > CACHE_TTL_MS) return null;
+      return parsed;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeCache(statusData, streamData) {
+    try {
+      sessionStorage.setItem(CACHE_KEY, JSON.stringify({
+        savedAt: Date.now(),
+        statusData: statusData || null,
+        streamData: streamData || null,
+      }));
+    } catch (_) {}
+  }
+
+  function buildLineSvg(seriesList, labels, { height = 196, showArea = false, uid = 'g' } = {}) {
     const W = 560;
     const H = height;
-    const padL = 34;
+    const padL = 38;
     const padR = 14;
     const padT = 16;
     const padB = 26;
@@ -74,7 +113,7 @@
       const val = (maxVal / 4) * g;
       const y = yAt(val).toFixed(1);
       gridSvg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(148,163,184,0.12)" stroke-width="1"/>`;
-      gridSvg += `<text x="${padL - 6}" y="${Number(y) + 3}" text-anchor="end" fill="#64748b" font-size="9.5">${fmtNum(val)}</text>`;
+      gridSvg += `<text x="${padL - 7}" y="${Number(y) + 3}" text-anchor="end" fill="#64748b" font-size="9.5">${fmtNum(val)}</text>`;
     }
 
     let xLabelsSvg = '';
@@ -97,39 +136,39 @@
         d += ` C ${cx} ${pts[i - 1].y.toFixed(1)}, ${cx} ${pts[i].y.toFixed(1)}, ${pts[i].x.toFixed(1)} ${pts[i].y.toFixed(1)}`;
       }
       if (showArea || idx === 0) {
-        const gid = `hdGrad_${idx}_${Math.random().toString(36).slice(2, 6)}`;
-        defs += `<linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${s.color}" stop-opacity="0.34"/><stop offset="100%" stop-color="${s.color}" stop-opacity="0"/></linearGradient>`;
+        const gid = `hdG_${uid}_${idx}`;
+        const op = idx === 0 ? '0.32' : '0.16';
+        defs += `<linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${s.color}" stop-opacity="${op}"/><stop offset="100%" stop-color="${s.color}" stop-opacity="0"/></linearGradient>`;
         const areaD = `${d} L ${pts[pts.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${pts[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`;
         pathsSvg += `<path d="${areaD}" fill="url(#${gid})"/>`;
       }
       pathsSvg += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.2" stroke-linecap="round"/>`;
       const peakIdx = vals.reduce((bi, v, i, arr) => (v >= arr[bi] ? i : bi), 0);
-      pathsSvg += `<circle cx="${pts[peakIdx].x.toFixed(1)}" cy="${pts[peakIdx].y.toFixed(1)}" r="3.6" fill="${s.color}" stroke="#0e1629" stroke-width="1.5"/>`;
+      pathsSvg += `<circle cx="${pts[peakIdx].x.toFixed(1)}" cy="${pts[peakIdx].y.toFixed(1)}" r="3.8" fill="${s.color}" stroke="#0d1528" stroke-width="1.6"/>`;
     });
 
     return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs>${defs}</defs>${gridSvg}${pathsSvg}${xLabelsSvg}</svg>`;
   }
 
   function buildDonutSvg(segments) {
-    const R = 38;
+    const R = 40;
     const C = 2 * Math.PI * R;
     const total = Math.max(1, segments.reduce((s, x) => s + Math.max(0, x.value), 0));
     let offset = 0;
-    let rings = `<circle cx="52" cy="52" r="${R}" fill="none" stroke="rgba(148,163,184,0.12)" stroke-width="14"/>`;
+    let rings = `<circle cx="54" cy="54" r="${R}" fill="none" stroke="rgba(148,163,184,0.12)" stroke-width="14"/>`;
     segments.forEach((seg) => {
       const frac = Math.max(0, seg.value) / total;
       const dash = frac * C;
       if (dash > 0.4) {
-        rings += `<circle cx="52" cy="52" r="${R}" fill="none" stroke="${seg.color}" stroke-width="14" stroke-dasharray="${dash.toFixed(2)} ${(C - dash).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 52 52)"/>`;
+        rings += `<circle cx="54" cy="54" r="${R}" fill="none" stroke="${seg.color}" stroke-width="14" stroke-dasharray="${dash.toFixed(2)} ${(C - dash).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 54 54)"/>`;
       }
       offset += dash;
     });
-    return `<svg class="hd-donut-svg" viewBox="0 0 104 104">${rings}</svg>`;
+    return `<svg class="hd-donut-svg" viewBox="0 0 108 108">${rings}</svg>`;
   }
 
   function buildEdgeMapSvg(endpoints) {
     const dots = [];
-    // Stylized dot-grid world silhouette coordinates (compact SVG matrix)
     const rows = [
       '0000111000000000111111000000',
       '0001111100000111111111110000',
@@ -149,36 +188,119 @@
           const hot = ((ry === 3 || ry === 4) && rx >= 18 && rx <= 22) || (ry === 2 && rx >= 4 && rx <= 7);
           const mid = ((ry === 2 || ry === 3) && rx >= 13 && rx <= 17) || (ry === 5 && rx >= 19 && rx <= 21);
           const col = hot ? '#a78bfa' : (mid ? '#7c3aed' : 'rgba(139,92,246,0.34)');
-          dots.push(`<circle cx="${cx}" cy="${cy}" r="${hot ? 3.2 : 2.5}" fill="${col}"/>`);
+          dots.push(`<circle cx="${cx}" cy="${cy}" r="${hot ? 3.1 : 2.4}" fill="${col}"/>`);
         }
       }
     });
     const activeNodes = Array.isArray(endpoints) ? endpoints.filter((e) => e && e.status === 'up').length : 0;
     const pulse = activeNodes > 0
-      ? `<circle cx="190" cy="48" r="5" fill="#22d3ee" opacity="0.85"/><circle cx="190" cy="48" r="10" fill="none" stroke="#22d3ee" stroke-opacity="0.45" stroke-width="1.4"/>`
+      ? `<circle class="hd-map-pulse" cx="190" cy="48" r="7" fill="none" stroke="#22d3ee" stroke-width="1.6"/>
+         <circle cx="190" cy="48" r="4.5" fill="#22d3ee"/>`
       : '';
     return `<svg viewBox="0 0 264 118" aria-label="Regional edge pulse map">${dots.join('')}${pulse}</svg>`;
+  }
+
+  function bindChartTooltip(box, seriesList, labels, unit = '') {
+    if (!box || !labels || labels.length < 2) return;
+    let tip = box.querySelector('.hd-chart-tip');
+    let cross = box.querySelector('.hd-chart-cross');
+    if (!tip) {
+      tip = document.createElement('div');
+      tip.className = 'hd-chart-tip';
+      tip.hidden = true;
+      box.appendChild(tip);
+    }
+    if (!cross) {
+      cross = document.createElement('div');
+      cross.className = 'hd-chart-cross';
+      cross.hidden = true;
+      box.appendChild(cross);
+    }
+
+    const hide = () => {
+      tip.hidden = true;
+      cross.hidden = true;
+    };
+
+    const showAt = (clientX) => {
+      const rect = box.getBoundingClientRect();
+      if (!rect.width) return;
+      const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const idx = Math.min(labels.length - 1, Math.max(0, Math.round(frac * (labels.length - 1))));
+      const xPx = Math.max(30, Math.min(rect.width - 14, frac * rect.width));
+      cross.style.left = `${xPx}px`;
+      cross.hidden = false;
+
+      const lines = seriesList.map((s) => {
+        const val = Number(s.values[idx] || 0);
+        return `<div><span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:${s.color};margin-right:5px"></span>${esc(s.label)}: <strong>${fmtNum(val)}${esc(unit)}</strong></div>`;
+      }).join('');
+      tip.innerHTML = `<div style="color:#94a3b8;font-weight:700;margin-bottom:2px">${esc(labels[idx] || `Point ${idx + 1}`)}</div>${lines}`;
+      tip.hidden = false;
+      const preferLeft = frac > 0.56;
+      tip.style.left = preferLeft ? '10px' : `${Math.min(rect.width - 165, Math.max(10, xPx + 10))}px`;
+    };
+
+    box.onpointermove = (ev) => showAt(ev.clientX);
+    box.onpointerleave = hide;
+    box.onpointercancel = hide;
   }
 
   function createHomeDashboard(opts = {}) {
     const root = typeof opts.container === 'string' ? document.getElementById(opts.container) : opts.container;
     if (!root) return null;
 
+    const instId = `hd${++instanceCounter}`;
     const isCompact = Boolean(opts.compact);
     const hideLivePulseCard = Boolean(opts.hideLivePulseCard);
     const dataPrefix = opts.dataPrefix || '../data/';
     const onPlayChannel = typeof opts.onPlayChannel === 'function' ? opts.onPlayChannel : () => {};
     const onOpenLive = typeof opts.onOpenLive === 'function' ? opts.onOpenLive : () => {};
+    const onSelectCategory = typeof opts.onSelectCategory === 'function' ? opts.onSelectCategory : null;
     const getChannels = typeof opts.getChannels === 'function' ? opts.getChannels : () => ({ all: [], movies: [], favorites: [], recent: [] });
 
-    let statusData = null;
-    let streamData = null;
+    const cached = readCache();
+    let statusData = cached && cached.statusData ? cached.statusData : null;
+    let streamData = cached && cached.streamData ? cached.streamData : null;
     let chartMode = 'hourly';
     let topFilter = 'all';
+    let lastSig = '';
+    let loading = false;
+
+    const quickCats = [
+      { key: 'live', label: 'Live TV', accent: true },
+      { key: 'Sports', label: 'Sports' },
+      { key: 'Bangla', label: 'Bangla' },
+      { key: 'News', label: 'News' },
+      { key: 'Kids', label: 'Kids' },
+      { key: 'movies', label: 'Movies' },
+    ];
 
     root.classList.add('hd-root');
     root.classList.toggle('hd-compact', isCompact);
     root.innerHTML = `
+      <div class="hd-topbar">
+        <div class="hd-status-group">
+          <span class="hd-sys-pill" data-hd-sys-pill><span class="hd-sys-dot"></span><span data-hd-sys-text>Syncing edge…</span></span>
+          <span class="hd-sync-meta" data-hd-sync-meta>Live telemetry</span>
+          <button type="button" class="hd-refresh-btn" data-hd-refresh aria-label="Refresh home telemetry">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg>
+            <span>Refresh</span>
+          </button>
+        </div>
+        <div class="hd-quick-chips" role="navigation" aria-label="Quick categories">
+          ${quickCats.map((c) => `<button type="button" class="hd-chip ${c.accent ? 'accent' : ''}" data-hd-cat="${esc(c.key)}">${esc(c.label)}</button>`).join('')}
+        </div>
+      </div>
+
+      <section class="hd-card hd-resume-shelf" data-hd-resume-shelf hidden aria-label="Continue watching and favorites">
+        <div class="hd-card-head" style="margin-bottom:0">
+          <h3 class="hd-card-title">Continue &amp; Saved <small>(Quick Resume)</small></h3>
+          <button type="button" class="hd-view-all-btn" data-hd-open-favs>Open Live</button>
+        </div>
+        <div class="hd-resume-track" data-hd-resume-track></div>
+      </section>
+
       <div class="hd-layout">
         <div class="hd-main-col">
           <div class="hd-kpi-grid" data-hd-kpis></div>
@@ -232,7 +354,11 @@
           <div class="hd-card">
             <div class="hd-card-head">
               <h3 class="hd-card-title">Trending Now</h3>
-              <button type="button" class="hd-view-all-btn" data-hd-view-all>View All</button>
+              <div class="hd-head-actions">
+                <button type="button" class="hd-scroll-btn" data-hd-scroll="-1" aria-label="Scroll trending left">‹</button>
+                <button type="button" class="hd-scroll-btn" data-hd-scroll="1" aria-label="Scroll trending right">›</button>
+                <button type="button" class="hd-view-all-btn" data-hd-view-all>View All</button>
+              </div>
             </div>
             <div class="hd-carousel-shell">
               <div class="hd-trending-track" data-hd-trending></div>
@@ -261,6 +387,8 @@
                 <span>Low</span>
               </div>
             </div>
+            <div class="hd-map-foot" data-hd-map-foot><span>Checking edge nodes…</span></div>
+            <div class="hd-health-meter" data-hd-health-meter></div>
           </div>
 
           <div class="hd-card">
@@ -289,10 +417,116 @@
     });
     root.querySelector('[data-hd-view-all]')?.addEventListener('click', onOpenLive);
     root.querySelector('[data-hd-open-live]')?.addEventListener('click', onOpenLive);
+    root.querySelector('[data-hd-open-favs]')?.addEventListener('click', onOpenLive);
+    root.querySelector('[data-hd-refresh]')?.addEventListener('click', () => loadTelemetry({ force: true }));
+
+    root.querySelectorAll('[data-hd-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-hd-cat') || 'live';
+        if (onSelectCategory) onSelectCategory(key);
+        else onOpenLive();
+      });
+    });
+
+    root.querySelectorAll('[data-hd-scroll]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const track = root.querySelector('[data-hd-trending]');
+        if (!track) return;
+        const dir = Number(btn.getAttribute('data-hd-scroll') || 1);
+        track.scrollBy({ left: dir * 390, behavior: 'smooth' });
+      });
+    });
 
     function getStreamInfo(url) {
       if (!streamData || !streamData.channels || !url) return null;
       return streamData.channels[url] || null;
+    }
+
+    function computeSig() {
+      const cat = getChannels();
+      const sTime = statusData && statusData.generatedAt ? statusData.generatedAt : '';
+      const stTime = streamData && streamData.generatedAt ? streamData.generatedAt : '';
+      const fLen = (cat.favorites || []).length;
+      const rLen = (cat.recent || []).length;
+      const rFirst = rLen > 0 && cat.recent[0] ? String(cat.recent[0].url || cat.recent[0].name || '') : '';
+      return [
+        sTime,
+        stTime,
+        (cat.all || []).length,
+        (cat.movies || []).length,
+        fLen,
+        rLen,
+        rFirst,
+        chartMode,
+        topFilter,
+      ].join('|');
+    }
+
+    function renderTopbar() {
+      const pill = root.querySelector('[data-hd-sys-pill]');
+      const text = root.querySelector('[data-hd-sys-text]');
+      const meta = root.querySelector('[data-hd-sync-meta]');
+      const overall = statusData && statusData.overallStatus ? String(statusData.overallStatus).toLowerCase() : '';
+      const eps = Array.isArray(statusData && statusData.endpoints) ? statusData.endpoints : [];
+      const upCnt = eps.filter((e) => e && e.status === 'up').length;
+
+      if (pill && text) {
+        const isOk = !overall || overall === 'operational' || upCnt === eps.length;
+        pill.classList.toggle('warn', !isOk && eps.length > 0);
+        text.textContent = eps.length > 0
+          ? (isOk ? `All Systems Operational (${upCnt}/${eps.length})` : `Degraded (${upCnt}/${eps.length})`)
+          : 'Live Edge Ready';
+      }
+      if (meta) {
+        meta.textContent = fmtRelTime((statusData && statusData.generatedAt) || (streamData && streamData.generatedAt));
+      }
+    }
+
+    function renderResumeShelf() {
+      const shelf = root.querySelector('[data-hd-resume-shelf]');
+      const track = root.querySelector('[data-hd-resume-track]');
+      if (!shelf || !track) return;
+
+      const cat = getChannels();
+      const seen = new Set();
+      const items = [];
+      (cat.recent || []).slice(0, 6).forEach((ch) => {
+        if (ch && ch.url && !seen.has(ch.url)) {
+          seen.add(ch.url);
+          items.push({ ch, kind: 'resume' });
+        }
+      });
+      (cat.favorites || []).slice(0, 6).forEach((ch) => {
+        if (ch && ch.url && !seen.has(ch.url)) {
+          seen.add(ch.url);
+          items.push({ ch, kind: 'fav' });
+        }
+      });
+
+      if (items.length === 0) {
+        shelf.hidden = true;
+        return;
+      }
+
+      shelf.hidden = false;
+      track.innerHTML = '';
+      items.slice(0, 10).forEach(({ ch, kind }) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'hd-resume-card';
+        const logo = safeUrl(ch.logo);
+        btn.innerHTML = `
+          <div class="hd-resume-logo" style="background:linear-gradient(135deg,${colorFor(ch.name)},#0a1024)">
+            ${logo ? `<img src="${esc(logo)}" alt="${esc(ch.name)}" loading="lazy" decoding="async" onerror="this.remove()">` : `<span>${esc(initialsOf(ch.name))}</span>`}
+          </div>
+          <div class="hd-resume-meta">
+            <div class="hd-resume-name">${esc(ch.name || 'Live Channel')}</div>
+            <span class="hd-resume-tag ${kind === 'fav' ? 'fav' : ''}">${kind === 'fav' ? '★ SAVED' : '▶ RESUME'}</span>
+          </div>
+        `;
+        btn.addEventListener('click', () => onPlayChannel(ch));
+        track.appendChild(btn);
+      });
     }
 
     function renderKpis() {
@@ -306,6 +540,8 @@
       const totalChCount = Number(sum.total || catalog.all.length || 0);
       const livePct = totalChCount > 0 ? Math.round((liveChCount / totalChCount) * 100) : 0;
       const uptime = statusData && typeof statusData.uptimePercent === 'number' ? `${statusData.uptimePercent.toFixed(2)}%` : '—';
+      const eps = Array.isArray(statusData && statusData.endpoints) ? statusData.endpoints : [];
+      const upEps = eps.filter((e) => e && e.status === 'up').length;
 
       const cards = [
         {
@@ -324,7 +560,7 @@
           val: fmtNum(catalog.all.length || totalChCount),
           delta: livePct > 0 ? `${livePct}% UP` : 'READY',
           deltaCls: 'cyan',
-          sub: liveChCount > 0 ? `${liveChCount} streams live` : 'Multi-source catalog',
+          sub: liveChCount > 0 ? `${liveChCount} verified live` : 'Multi-source catalog',
         },
         {
           cls: 'violet',
@@ -333,7 +569,7 @@
           val: uptime,
           delta: `${fmtNum(traffic.uniqueSessions || 0)} sess`,
           deltaCls: '',
-          sub: `${statusData && statusData.endpoints ? statusData.endpoints.filter((e) => e.status === 'up').length : 0}/${statusData && statusData.endpoints ? statusData.endpoints.length : 0} endpoints up`,
+          sub: `${upEps}/${eps.length} endpoints up`,
         },
         {
           cls: 'amber',
@@ -356,7 +592,7 @@
       ];
 
       box.innerHTML = cards.map((c) => `
-        <div class="hd-kpi-card">
+        <div class="hd-kpi-card ${c.cls}">
           <div class="hd-kpi-ico ${c.cls}" aria-hidden="true">${c.icon}</div>
           <div class="hd-kpi-body">
             <div class="hd-kpi-label">${esc(c.label)}</div>
@@ -375,7 +611,7 @@
       if (pDesc) {
         const up = liveChCount > 0 ? `${liveChCount} verified live` : 'Multi-source HLS ready';
         const mov = catalog.movies.length > 0 ? ` · ${catalog.movies.length} movies` : '';
-        pDesc.textContent = `${up}${mov}. Tap Open Live Player or pick any channel below.`;
+        pDesc.textContent = `${up}${mov}. Tap Open Live Player or jump straight into a category above.`;
       }
     }
 
@@ -388,19 +624,25 @@
       const analytics = (statusData && statusData.analytics) || {};
       const history = Array.isArray(statusData && statusData.history) ? statusData.history : [];
 
+      let series = [];
+      let labels = [];
+      let peakTxt = '';
+      let unit = '';
+      let emptyNote = '';
+
       if (chartMode === 'latency' && history.length >= 2) {
         const slice = history.slice(-24);
         const vals = slice.map((h) => Number(h.avgLatencyMs || 0));
-        const labels = slice.map((h) => {
+        labels = slice.map((h) => {
           const d = new Date(h.timestamp);
           return Number.isNaN(d.getTime()) ? '' : `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
         });
-        const peak = Math.max(...vals);
-        legend.innerHTML = `<span class="hd-legend-item"><span class="hd-legend-line" style="background:#38bdf8"></span>Avg Edge Latency (ms)</span>`;
-        box.innerHTML = `${buildLineSvg([{ color: '#38bdf8', values: vals }], labels)}<div class="hd-peak-pill">${peak} ms peak</div>`;
+        series = [{ label: 'Avg Latency', color: '#38bdf8', values: vals }];
+        peakTxt = `${Math.max(...vals)} ms peak`;
+        unit = ' ms';
       } else if (chartMode === 'recent' && Array.isArray(analytics.recentBuckets) && analytics.recentBuckets.length >= 2) {
         const b = analytics.recentBuckets;
-        const labels = b.map((x) => {
+        labels = b.map((x) => {
           const d = new Date(x.bucketIso);
           return Number.isNaN(d.getTime()) ? '' : `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
         });
@@ -408,18 +650,18 @@
         const s2 = b.map((x) => Number(x.streamPlays || 0));
         const s3 = b.map((x) => Number(x.pageViews || 0));
         const peak = Math.max(0, ...s1);
-        legend.innerHTML = `
-          <span class="hd-legend-item"><span class="hd-legend-line" style="background:#3b82f6"></span>Total Events</span>
-          <span class="hd-legend-item"><span class="hd-legend-line" style="background:#8b5cf6"></span>Stream Plays</span>
-          <span class="hd-legend-item"><span class="hd-legend-line" style="background:#22d3ee"></span>Page Views</span>`;
-        box.innerHTML = `${buildLineSvg([
-          { color: '#3b82f6', values: s1 },
-          { color: '#8b5cf6', values: s2 },
-          { color: '#22d3ee', values: s3 },
-        ], labels)}<div class="hd-peak-pill">${fmtNum(peak)} peak</div>`;
+        series = [
+          { label: 'Events', color: '#3b82f6', values: s1 },
+          { label: 'Plays', color: '#8b5cf6', values: s2 },
+          { label: 'Views', color: '#22d3ee', values: s3 },
+        ];
+        peakTxt = `${fmtNum(peak)} peak`;
+        if (peak === 0 && history.length >= 2) {
+          emptyNote = 'No events in the last hour — switch to Last 48 Hours or Edge Latency.';
+        }
       } else {
         const b = Array.isArray(analytics.hourlyBuckets) ? analytics.hourlyBuckets.slice(-24) : [];
-        const labels = b.length >= 2 ? b.map((x) => {
+        labels = b.length >= 2 ? b.map((x) => {
           const d = new Date(x.hourIso);
           return Number.isNaN(d.getTime()) ? '' : `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, '0')}h`;
         }) : ['Start', 'Now'];
@@ -427,16 +669,17 @@
         const s2 = b.length >= 2 ? b.map((x) => Number(x.streamPlays || 0)) : [0, 0];
         const s3 = b.length >= 2 ? b.map((x) => Number(x.pageViews || 0)) : [0, 0];
         const peak = Math.max(0, ...s1);
-        legend.innerHTML = `
-          <span class="hd-legend-item"><span class="hd-legend-line" style="background:#3b82f6"></span>Total Events</span>
-          <span class="hd-legend-item"><span class="hd-legend-line" style="background:#8b5cf6"></span>Stream Plays</span>
-          <span class="hd-legend-item"><span class="hd-legend-line" style="background:#22d3ee"></span>Page Views</span>`;
-        box.innerHTML = `${buildLineSvg([
-          { color: '#3b82f6', values: s1 },
-          { color: '#8b5cf6', values: s2 },
-          { color: '#22d3ee', values: s3 },
-        ], labels)}<div class="hd-peak-pill">${fmtNum(peak)} peak</div>`;
+        series = [
+          { label: 'Events', color: '#3b82f6', values: s1 },
+          { label: 'Plays', color: '#8b5cf6', values: s2 },
+          { label: 'Views', color: '#22d3ee', values: s3 },
+        ];
+        peakTxt = `${fmtNum(peak)} peak`;
       }
+
+      legend.innerHTML = series.map((s) => `<span class="hd-legend-item"><span class="hd-legend-line" style="background:${s.color}"></span>${esc(s.label)}</span>`).join('');
+      box.innerHTML = `${buildLineSvg(series, labels, { height: 196, uid: `${instId}_main` })}<div class="hd-peak-pill">${esc(peakTxt)}</div>${emptyNote ? `<div class="hd-chart-empty">${esc(emptyNote)}</div>` : ''}`;
+      bindChartTooltip(box, series, labels, unit);
 
       if (upBox) {
         const slice = history.length >= 2 ? history.slice(-18) : [{ upCount: 1, totalCount: 1 }, { upCount: 1, totalCount: 1 }];
@@ -444,9 +687,18 @@
           const tot = Math.max(1, Number(h.totalCount || 1));
           return Math.round((Number(h.upCount || 0) / tot) * 100);
         });
-        const labels = slice.map((_, idx) => (idx === 0 ? 'Start' : idx === slice.length - 1 ? 'Now' : ''));
+        const upLabels = slice.map((h, idx) => {
+          if (h && h.timestamp) {
+            const d = new Date(h.timestamp);
+            if (!Number.isNaN(d.getTime())) return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+          }
+          return idx === 0 ? 'Start' : idx === slice.length - 1 ? 'Now' : '';
+        });
+        const axisLabels = upLabels.map((lbl, idx) => (idx === 0 || idx === upLabels.length - 1 || idx === Math.floor(upLabels.length / 2) ? lbl : ''));
         const latest = upVals[upVals.length - 1] || 0;
-        upBox.innerHTML = `${buildLineSvg([{ color: '#8b5cf6', values: upVals }], labels, { height: 132, showArea: true })}<div class="hd-peak-pill violet">${latest}%</div>`;
+        const upSeries = [{ label: 'Uptime', color: '#8b5cf6', values: upVals }];
+        upBox.innerHTML = `${buildLineSvg(upSeries, axisLabels, { height: 136, showArea: true, uid: `${instId}_up` })}<div class="hd-peak-pill violet">${latest}%</div>`;
+        bindChartTooltip(upBox, upSeries, upLabels, '%');
       }
     }
 
@@ -454,6 +706,8 @@
       const devBox = root.querySelector('[data-hd-device-donut]');
       const catBox = root.querySelector('[data-hd-cat-donut]');
       const mapBox = root.querySelector('[data-hd-map]');
+      const mapFoot = root.querySelector('[data-hd-map-foot]');
+      const healthMeter = root.querySelector('[data-hd-health-meter]');
       const insBox = root.querySelector('[data-hd-insights]');
       const genBox = root.querySelector('[data-hd-genres]');
 
@@ -464,10 +718,14 @@
         { label: 'Linux', value: Number(p.linux || 0), color: '#22d3ee' },
         { label: 'Web/Other', value: Number(p.web || 0) + Number(p.macos || 0) + Number(p.ios || 0), color: '#f59e0b' },
       ];
-      const devTot = Math.max(1, devSegs.reduce((s, x) => s + x.value, 0));
+      const devRawSum = devSegs.reduce((s, x) => s + x.value, 0);
+      const devTot = Math.max(1, devRawSum);
       if (devBox) {
         devBox.innerHTML = `
-          ${buildDonutSvg(devSegs)}
+          <div class="hd-donut-stage">
+            ${buildDonutSvg(devSegs)}
+            <div class="hd-donut-center"><strong>${fmtNum(devRawSum)}</strong><small>Downloads</small></div>
+          </div>
           <div class="hd-donut-legend">
             ${devSegs.map((s) => `<div class="hd-dl-row"><span class="hd-dl-left"><span class="hd-dl-dot" style="background:${s.color}"></span>${esc(s.label)}</span><span class="hd-dl-pct">${((s.value / devTot) * 100).toFixed(1)}%</span></div>`).join('')}
           </div>`;
@@ -491,28 +749,59 @@
         { label: 'Live / Ent', value: entC, color: '#22d3ee' },
         { label: 'News', value: newsC, color: '#f59e0b' },
       ];
-      const catTot = Math.max(1, catSegs.reduce((s, x) => s + x.value, 0));
+      const catRawSum = catSegs.reduce((s, x) => s + x.value, 0);
+      const catTot = Math.max(1, catRawSum);
       if (catBox) {
         catBox.innerHTML = `
-          ${buildDonutSvg(catSegs)}
+          <div class="hd-donut-stage">
+            ${buildDonutSvg(catSegs)}
+            <div class="hd-donut-center"><strong>${fmtNum(catRawSum)}</strong><small>Titles</small></div>
+          </div>
           <div class="hd-donut-legend">
             ${catSegs.map((s) => `<div class="hd-dl-row"><span class="hd-dl-left"><span class="hd-dl-dot" style="background:${s.color}"></span>${esc(s.label)}</span><span class="hd-dl-pct">${((s.value / catTot) * 100).toFixed(1)}%</span></div>`).join('')}
           </div>`;
       }
 
-      if (mapBox) {
-        mapBox.innerHTML = buildEdgeMapSvg(statusData && statusData.endpoints);
-      }
-
       const endpoints = Array.isArray(statusData && statusData.endpoints) ? statusData.endpoints : [];
+      const upEps = endpoints.filter((e) => e && e.status === 'up').length;
       const avgLat = endpoints.length > 0
         ? Math.round(endpoints.reduce((s, e) => s + Number(e.latencyMs || 0), 0) / endpoints.length)
         : 0;
+
+      if (mapBox) {
+        mapBox.innerHTML = buildEdgeMapSvg(endpoints);
+      }
+      if (mapFoot) {
+        mapFoot.innerHTML = `<span>${upEps}/${endpoints.length} Edge Nodes UP</span><strong>${avgLat ? `${avgLat} ms avg` : 'Live'}</strong>`;
+      }
+
+      const sum = (streamData && streamData.summary) || {};
+      if (healthMeter) {
+        const sLive = Number(sum.live || 0);
+        const sMaint = Number(sum.maintenance || 0);
+        const sOff = Number(sum.offline || 0);
+        const sTot = Math.max(1, sLive + sMaint + sOff);
+        if (sLive + sMaint + sOff > 0) {
+          healthMeter.innerHTML = `
+            <div class="hd-health-bar" role="img" aria-label="${sLive} live, ${sMaint} maintenance, ${sOff} offline">
+              <span class="hd-health-seg live" style="width:${((sLive / sTot) * 100).toFixed(1)}%"></span>
+              <span class="hd-health-seg maint" style="width:${((sMaint / sTot) * 100).toFixed(1)}%"></span>
+              <span class="hd-health-seg off" style="width:${((sOff / sTot) * 100).toFixed(1)}%"></span>
+            </div>
+            <div class="hd-health-legend">
+              <span><i style="background:#10b981"></i>${sLive} Live</span>
+              <span><i style="background:#f59e0b"></i>${sMaint} Maint</span>
+              <span><i style="background:#64748b"></i>${sOff} Off</span>
+            </div>`;
+        } else {
+          healthMeter.innerHTML = '';
+        }
+      }
+
       const traffic = (statusData && statusData.analytics && statusData.analytics.traffic) || {};
       const engRate = traffic.uniqueSessions > 0
         ? `${Math.round((Number(traffic.engagedSessions || 0) / Number(traffic.uniqueSessions)) * 100)}%`
         : '—';
-      const sum = (streamData && streamData.summary) || {};
       if (insBox) {
         insBox.innerHTML = `
           <div class="hd-insight-item"><span class="hd-insight-ico">●</span><div><div class="hd-insight-lbl">Live Health</div><div class="hd-insight-val">${sum.live || 0}/${sum.total || all.length}</div></div></div>
@@ -533,9 +822,9 @@
         genBox.innerHTML = topG.length > 0
           ? topG.map(([name, cnt]) => {
             const pct = Math.max(4, Math.round((cnt / totG) * 100));
-            return `<div class="hd-genre-row"><div class="hd-genre-head"><span>${esc(name.slice(0, 13))}</span><strong>${pct}%</strong></div><div class="hd-genre-track"><div class="hd-genre-fill" style="width:${pct}%"></div></div></div>`;
+            return `<div class="hd-genre-row"><div class="hd-genre-head"><span>${esc(name.slice(0, 14))}</span><strong>${pct}%</strong></div><div class="hd-genre-track"><div class="hd-genre-fill" style="width:${pct}%"></div></div></div>`;
           }).join('')
-          : `<div class="hd-insight-lbl">Loading genres…</div>`;
+          : `<div class="hd-skel" style="margin-bottom:8px"></div><div class="hd-skel" style="width:76%;margin-bottom:8px"></div><div class="hd-skel" style="width:58%"></div>`;
       }
     }
 
@@ -579,12 +868,13 @@
         btn.className = 'hd-top-item';
         const logo = safeUrl(ch.logo);
         const isLive = st && st.status === 'live';
-        const rightTxt = isLive ? `LIVE${st.latencyMs ? ` · ${st.latencyMs}ms` : ''}` : 'PLAY';
+        const rightTxt = isLive ? `LIVE${st.latencyMs ? ` · ${st.latencyMs}ms` : ''}` : '▶ PLAY';
+        const rankCls = idx === 0 ? 'r1' : (idx === 1 ? 'r2' : (idx === 2 ? 'r3' : ''));
         btn.innerHTML = `
+          <span class="hd-top-rank ${rankCls}">${idx + 1}</span>
           <div class="hd-top-thumb" style="background:linear-gradient(135deg,${colorFor(ch.name)},#0a1024)">
-            ${logo ? `<img src="${esc(logo)}" alt="${esc(ch.name)}" loading="lazy" onerror="this.remove()">` : `<span>${esc(initialsOf(ch.name))}</span>`}
+            ${logo ? `<img src="${esc(logo)}" alt="${esc(ch.name)}" loading="lazy" decoding="async" onerror="this.remove()">` : `<span>${esc(initialsOf(ch.name))}</span>`}
           </div>
-          <span class="hd-top-rank">${idx + 1}</span>
           <div class="hd-top-meta">
             <div class="hd-top-name">${esc(ch.name)}</div>
             <div class="hd-top-sub">${esc(ch.group || (topFilter === 'movies' ? 'Movie' : 'Live TV'))}</div>
@@ -609,12 +899,15 @@
           if (al !== bl) return al - bl;
           const hasLogoA = a.ch.logo ? 0 : 1;
           const hasLogoB = b.ch.logo ? 0 : 1;
-          return hasLogoA - hasLogoB;
+          if (hasLogoA !== hasLogoB) return hasLogoA - hasLogoB;
+          const alt = a.st && a.st.latencyMs ? Number(a.st.latencyMs) : 9999;
+          const blt = b.st && b.st.latencyMs ? Number(b.st.latencyMs) : 9999;
+          return alt - blt;
         })
-        .slice(0, 12);
+        .slice(0, 14);
 
       if (picks.length === 0) {
-        track.innerHTML = `<div class="hd-insight-lbl" style="padding:18px">Loading trending live channels…</div>`;
+        track.innerHTML = `<div class="hd-skel" style="flex:0 0 180px;height:112px;border-radius:14px"></div><div class="hd-skel" style="flex:0 0 180px;height:112px;border-radius:14px"></div><div class="hd-skel" style="flex:0 0 180px;height:112px;border-radius:14px"></div>`;
         return;
       }
 
@@ -626,12 +919,18 @@
         card.style.background = `linear-gradient(145deg, ${colorFor(ch.name)}, #070d1e)`;
         const logo = safeUrl(ch.logo);
         const isLive = !st || st.status === 'live';
+        const lat = st && st.status === 'live' && st.latencyMs ? `${st.latencyMs}ms` : '';
         card.innerHTML = `
           <div class="hd-trend-art">
-            ${logo ? `<img src="${esc(logo)}" alt="${esc(ch.name)}" loading="lazy" onerror="this.style.display='none'">` : `<span class="hd-trend-initials">${esc(initialsOf(ch.name))}</span>`}
+            <div class="hd-trend-logo-wrap">
+              ${logo ? `<img src="${esc(logo)}" alt="${esc(ch.name)}" loading="lazy" decoding="async" onerror="this.parentElement.innerHTML='<span class=hd-trend-initials>${esc(initialsOf(ch.name))}</span>'">` : `<span class="hd-trend-initials">${esc(initialsOf(ch.name))}</span>`}
+            </div>
           </div>
           <div class="hd-trend-scrim"></div>
-          ${isLive ? '<span class="hd-trend-live">LIVE</span>' : ''}
+          <div class="hd-trend-badges">
+            ${isLive ? '<span class="hd-trend-live">LIVE</span>' : '<span></span>'}
+            ${lat ? `<span class="hd-trend-lat">${esc(lat)}</span>` : ''}
+          </div>
           <div class="hd-trend-info">
             <div class="hd-trend-name">${esc(ch.name)}</div>
             <div class="hd-trend-sub">${esc(ch.group || 'Live Stream')}</div>
@@ -642,7 +941,15 @@
       });
     }
 
-    function renderAll() {
+    function renderAll({ force = false } = {}) {
+      const sig = computeSig();
+      if (!force && sig === lastSig) {
+        renderTopbar();
+        return;
+      }
+      lastSig = sig;
+      renderTopbar();
+      renderResumeShelf();
       renderKpis();
       renderCharts();
       renderDonutsAndRail();
@@ -650,20 +957,34 @@
       renderTrending();
     }
 
-    async function loadTelemetry() {
-      const [sRes, stRes] = await Promise.allSettled([
-        fetch(`${dataPrefix}status.json`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
-        fetch(`${dataPrefix}stream-status.json`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
-      ]);
-      if (sRes.status === 'fulfilled' && sRes.value) statusData = sRes.value;
-      if (stRes.status === 'fulfilled' && stRes.value) streamData = stRes.value;
-      renderAll();
+    async function loadTelemetry({ force = false } = {}) {
+      if (loading) return;
+      if (!force && statusData && streamData && readCache()) {
+        renderAll();
+        return;
+      }
+      loading = true;
+      const refBtn = root.querySelector('[data-hd-refresh]');
+      if (refBtn) refBtn.classList.add('is-spinning');
+      try {
+        const [sRes, stRes] = await Promise.allSettled([
+          fetch(`${dataPrefix}status.json`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
+          fetch(`${dataPrefix}stream-status.json`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
+        ]);
+        if (sRes.status === 'fulfilled' && sRes.value) statusData = sRes.value;
+        if (stRes.status === 'fulfilled' && stRes.value) streamData = stRes.value;
+        if (statusData || streamData) writeCache(statusData, streamData);
+        renderAll({ force: true });
+      } finally {
+        loading = false;
+        if (refBtn) refBtn.classList.remove('is-spinning');
+      }
     }
 
-    renderAll();
+    renderAll({ force: true });
     loadTelemetry();
 
-    return { refresh: renderAll, reloadTelemetry: loadTelemetry };
+    return { refresh: () => renderAll(), reloadTelemetry: loadTelemetry };
   }
 
   window.ADMxTVHomeDashboard = { create: createHomeDashboard };

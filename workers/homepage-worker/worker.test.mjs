@@ -320,6 +320,8 @@ test('/TG/ Telegram Mini App uses @ABsUP design with live TV, streak, auth, zero
   assert.equal(hdJs.includes('root.className ='), false, 'home-dashboard.js must preserve host classes (use classList.add)');
   assert.ok(hdCss.includes('body.web-five-tab:not([data-web-tab="home"]) #webHomeDashboard'), 'home-dashboard.css must hide #webHomeDashboard on non-Home tabs');
   assert.ok(hdJs.includes('hideLivePulseCard'), 'home-dashboard.js must support hideLivePulseCard option');
+  assert.ok(hdJs.includes('bindChartTooltip') && hdJs.includes('hd-resume-shelf') && hdJs.includes('CACHE_KEY'), 'home-dashboard.js must include tooltips, resume shelf, and telemetry cache');
+  assert.ok(webJs.includes('onSelectCategory') && tgJs.includes('onSelectCategory'), 'WEB and TG must wire Home quick category chips');
   assert.ok(webHtml.includes('data-web-tab="live"'), 'WEB/index.html must default to live tab');
   assert.ok(webHtml.includes('id="webHomeDashboard"'), 'WEB/index.html must mount #webHomeDashboard');
   assert.ok(tgHtml.includes('id="tgHomeDashboard"'), 'TG/index.html must mount #tgHomeDashboard inside Home tab');

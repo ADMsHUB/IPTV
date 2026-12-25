@@ -7602,6 +7602,11 @@ function initWebFiveTabShell() {
         recent: typeof continueWatching !== 'undefined' ? continueWatching : [],
       }),
       onOpenLive: () => setActiveWebTab('live'),
+      onSelectCategory: (cat) => {
+        setActiveWebTab('live');
+        const target = document.querySelector(`[data-category="${cat}"]`);
+        if (target && typeof target.click === 'function') target.click();
+      },
       onPlayChannel: (ch) => {
         setActiveWebTab('live');
         if (ch && ch.url && typeof playChannelFromList === 'function') {

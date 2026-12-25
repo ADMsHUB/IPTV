@@ -1715,6 +1715,10 @@
           playChannel(ch);
         },
         onOpenLive: () => go('live'),
+        onSelectCategory: (cat) => {
+          go('live');
+          if (typeof setWebCategory === 'function') setWebCategory(cat);
+        },
       });
     }
 
