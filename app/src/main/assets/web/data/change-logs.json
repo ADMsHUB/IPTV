@@ -1,9 +1,193 @@
 {
-  "generatedAt": "2026-12-25T02:49:06.781Z",
+  "generatedAt": "2026-12-25T04:41:56.027Z",
   "repo": "ADMsHUB/IPTV",
   "branch": "AB",
   "syncedBy": "@ABsUP",
   "commits": [
+    {
+      "sha": "5640c0c567da55f385f98028e807e886217a2d2a",
+      "shortSha": "5640c0c",
+      "author": "GIRLsAB",
+      "date": "2026-12-25T10:41:09+06:00",
+      "message": "feat(support): add support desk module for telegram ticket management",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/5640c0c567da55f385f98028e807e886217a2d2a",
+      "filesCount": 8,
+      "totalAdditions": 1435,
+      "totalDeletions": 2,
+      "files": [
+        {
+          "path": "workers/admin-worker/public/app.js",
+          "status": "added",
+          "additions": 10,
+          "deletions": 0,
+          "patch": "@@ -41,4 +41,8 @@ import {\n   onVaultShown\n } from './vault.js';\n+import {\n+  initSupport,\n+  onSupportShown\n+} from './support.js';\n \n const DEFAULT_API_URL = 'https://ipxtv.xup.workers.dev';\n@@ -123,4 +127,5 @@ function showPage(id) {\n   if (id === 'statuslogs') onStatusLogsShown();\n   if (id === 'vault') onVaultShown();\n+  if (id === 'support') onSupportShown();\n }\n \n@@ -875,4 +880,9 @@ async function bootstrap() {\n     roleAtLeast\n   });\n+  initSupport({\n+    apiFetch,\n+    toast,\n+    roleAtLeast\n+  });\n \n   // Immediate guards before async config resolves so early clicks never fail silently\n"
+        },
+        {
+          "path": "workers/admin-worker/public/index.html",
+          "status": "added",
+          "additions": 74,
+          "deletions": 0,
+          "patch": "@@ -118,4 +118,9 @@\n           <span>Analytics</span>\n         </button>\n+        <button type=\"button\" data-page=\"support\">\n+          <span class=\"ico\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 18v-6a9 9 0 0 1 18 0v6\"/><path d=\"M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z\"/></svg></span>\n+          <span>Support</span>\n+          <span class=\"nav-badge hidden\" id=\"supportNavBadge\">0</span>\n+        </button>\n       </nav>\n \n@@ -1618,4 +1623,73 @@\n       </section>\n \n+      <!-- SUPPORT DESK (Telegram Bot Tickets & Replies) -->\n+      <section class=\"page\" id=\"support\">\n+        <div class=\"vq-hero\">\n+          <div class=\"vq-hero-left\">\n+            <div class=\"vq-hero-icon\" aria-hidden=\"true\">\n+              <svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.1\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 18v-6a9 9 0 0 1 18 0v6\"/><path d=\"M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z\"/></svg>\n+            </div>\n+            <div>\n+              <h1>Support Desk</h1>\n+              <p>Live Telegram Bot support messages synced with your Support Group topic &amp; inline action buttons</p>\n+            </div>\n+          </div>\n+          <div class=\"vq-hero-actions\">\n+            <button type=\"button\" class=\"btn vq-btn-glass\" id=\"supportRefreshBtn\">↻ Refresh Tickets</button>\n+          </div>\n+        </div>\n+\n+        <div class=\"vq-kpi-grid\">\n+          <div class=\"vq-kpi blue\">\n+            <div class=\"vq-kpi-body\">\n+              <div class=\"vq-kpi-label\">Open Tickets</div>\n+              <div class=\"vq-kpi-val\" id=\"supKpiOpen\">0</div>\n+              <div class=\"vq-kpi-sub\">Waiting for response</div>\n+            </div>\n+          </div>\n+          <div class=\"vq-kpi purple\">\n+            <div class=\"vq-kpi-body\">\n+              <div class=\"vq-kpi-label\">Replied</div>\n+              <div class=\"vq-kpi-val\" id=\"supKpiReplied\">0</div>\n... [43 more lines]"
+        },
+        {
+          "path": "workers/admin-worker/public/styles.css",
+          "status": "added",
+          "additions": 169,
+          "deletions": 0,
+          "patch": "@@ -2224,4 +2224,173 @@ body::after {\n }\n \n+/* Support Desk */\n+.nav-badge {\n+  margin-left: auto;\n+  min-width: 20px;\n+  height: 20px;\n+  padding: 0 6px;\n+  border-radius: 999px;\n+  background: linear-gradient(135deg, #f43f5e, #fb7185);\n+  color: #fff;\n+  font-size: 10px;\n+  font-weight: 800;\n+  display: inline-flex;\n+  align-items: center;\n+  justify-content: center;\n+  box-shadow: 0 0 10px rgba(244, 63, 94, 0.55);\n+}\n+.sup-toolbar {\n+  display: flex;\n+  gap: 10px;\n+  flex-wrap: wrap;\n+  align-items: center;\n+  margin-bottom: 12px;\n+}\n+.sup-layout {\n+  display: grid;\n+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);\n+  gap: 12px;\n+  align-items: start;\n+}\n+.sup-list {\n+  display: flex;\n+  flex-direction: column;\n+  gap: 8px;\n+  max-height: 62vh;\n+  overflow-y: auto;\n+  padding-right: 4px;\n+}\n+.sup-ticket-item {\n+  width: 100%;\n... [133 more lines]"
+        },
+        {
+          "path": "workers/admin-worker/public/support.js",
+          "status": "added",
+          "additions": 327,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,327 @@\n+/**\n+ * ADMxTV IPSTV Admin — Support Desk module.\n+ * Lists Telegram Support tickets, lets moderators/admins/owners reply directly\n+ * to users on Telegram DM, close/reopen tickets, and syncs live status with\n+ * the Telegram Support Group card.\n+ */\n+\n+const $ = (id) => document.getElementById(id);\n+\n+function esc(str) {\n+  return String(str == null ? '' : str)\n+    .replace(/&/g, '&amp;')\n+    .replace(/</g, '&lt;')\n+    .replace(/>/g, '&gt;')\n+    .replace(/\"/g, '&quot;');\n+}\n+\n+function fmtTime(ms) {\n+  const n = Number(ms || 0);\n+  if (!n) return '—';\n+  return new Date(n).toLocaleString();\n+}\n+\n+const ss = {\n+  apiFetch: null,\n+  toast: () => {},\n+  roleAtLeast: () => false,\n+  tickets: [],\n+  counts: { all: 0, open: 0, replied: 0, closed: 0 },\n+  filter: 'all',\n+  search: '',\n+  selectedId: ''\n+};\n+\n+export function initSupport({ apiFetch, toast, roleAtLeast }) {\n+  ss.apiFetch = apiFetch;\n+  if (toast) ss.toast = toast;\n+  if (roleAtLeast) ss.roleAtLeast = roleAtLeast;\n+\n+  const refreshBtn = $('supportRefreshBtn');\n+  if (refreshBtn) refreshBtn.onclick = () => loadSupportTickets();\n... [287 more lines]"
+        },
+        {
+          "path": "workers/streak-worker/src/adminRoutes.js",
+          "status": "added",
+          "additions": 17,
+          "deletions": 0,
+          "patch": "@@ -9,4 +9,5 @@ import { registerTelegramWebhook } from './telegramBot.js';\n import { purgePublicEdgeCache } from './edgeCache.js';\n import { handleVaultRoute, resolveAlertDispatchConfig, dispatchTelegramEvent } from './vaultRoutes.js';\n+import { handleSupportRoute } from './supportRoutes.js';\n \n export const ROLE_LEVEL = {\n@@ -366,4 +367,20 @@ export async function handleAdminRoute({\n   }\n \n+  if (route.startsWith('/admin/support/')) {\n+    return handleSupportRoute({\n+      route,\n+      request,\n+      body,\n+      decoded,\n+      uid,\n+      env,\n+      fs,\n+      corsHeaders,\n+      jsonResponse,\n+      requireRole,\n+      writeAuditLog\n+    });\n+  }\n+\n   if (request.method === 'GET' && route === '/admin/overview') {\n     const nowMs = Date.now();\n"
+        },
+        {
+          "path": "workers/streak-worker/src/supportRoutes.js",
+          "status": "added",
+          "additions": 531,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,531 @@\n+/**\n+ * Telegram Bot Support Ticket System + Admin Portal API (/admin/support/*).\n+ * Stores tickets in Firestore `supportTickets/{ticketId}` and per-user prompt state\n+ * in `telegramUserStates/{key}` (zero Durable Objects, zero Paid KV).\n+ */\n+import { resolveAlertDispatchConfig } from './vaultRoutes.js';\n+\n+const ADMIN_URL = 'https://ipstv.xup.workers.dev/';\n+const SUPPORT_STATE_TTL_MS = 30 * 60 * 1000; // 30 minutes\n+const REPLY_STATE_TTL_MS = 15 * 60 * 1000; // 15 minutes\n+const SUPPORT_COOLDOWN_MS = 15 * 1000; // 15s anti-spam cooldown per user\n+const MAX_TICKET_TEXT = 1500;\n+const MAX_REPLY_TEXT = 1500;\n+const TICKET_ID_RE = /^st_\\d{10,16}_[a-f0-9]{4,12}$/;\n+\n+function randomHex(byteLen = 3) {\n+  const b = new Uint8Array(byteLen);\n+  crypto.getRandomValues(b);\n+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');\n+}\n+\n+function escHtml(input) {\n+  return String(input == null ? '' : input)\n+    .replace(/&/g, '&amp;')\n+    .replace(/</g, '&lt;')\n+    .replace(/>/g, '&gt;')\n+    .replace(/\"/g, '&quot;');\n+}\n+\n+function safeSettled(p, fallback) {\n+  return Promise.resolve(p).catch(() => fallback);\n+}\n+\n+async function tgBotCall(token, method, payload) {\n+  const cleanToken = String(token || '').trim();\n+  if (!cleanToken) return { ok: false, error: 'telegram_not_configured' };\n+  const controller = new AbortController();\n+  const timer = setTimeout(() => controller.abort(), 7000);\n+  try {\n+    const res = await fetch(`https://api.telegram.org/bot${cleanToken}/${method}`, {\n+      method: 'POST',\n... [491 more lines]"
+        },
+        {
+          "path": "workers/streak-worker/src/telegramBot.js",
+          "status": "modified",
+          "additions": 180,
+          "deletions": 2,
+          "patch": "@@ -7,4 +7,16 @@ import {\n   runEncryptedVaultBackup\n } from './vaultRoutes.js';\n+import {\n+  getUserBotState,\n+  setSupportAwaitingState,\n+  clearSupportAwaitingState,\n+  setAdminPendingReply,\n+  getAdminPendingReply,\n+  clearAdminPendingReply,\n+  isAuthorizedSupportResponder,\n+  submitSupportTicket,\n+  applySupportReply,\n+  applySupportStatus\n+} from './supportRoutes.js';\n \n export const MINI_APP_URL = 'https://axtv.xup.workers.dev/TG/';\n@@ -46,4 +58,5 @@ export const BOT_COMMANDS = [\n   { command: 'streak', description: 'Daily Watch Streak & Ad-Free rewards' },\n   { command: 'lang', description: 'Switch language (বাংলা / English)' },\n+  { command: 'support', description: 'Contact Support (send message to team)' },\n   { command: 'help', description: 'View all commands & guide' },\n   { command: 'id', description: 'Show your Telegram Chat ID' },\n@@ -57,4 +70,5 @@ export const REPLY_BTN_LABELS = {\n     status: '📡 সার্ভার স্ট্যাটাস',\n     streak: '🔥 স্ট্রিক রিওয়ার্ড',\n+    support: '🎧 সাপোর্ট',\n     lang: '🌐 ভাষা / Language',\n     help: '❓ সাহায্য',\n@@ -67,4 +81,5 @@ export const REPLY_BTN_LABELS = {\n     status: '📡 Server Status',\n     streak: '🔥 Streak Rewards',\n+    support: '🎧 Support',\n     lang: '🌐 Language / ভাষা',\n     help: '❓ Help',\n@@ -106,5 +121,6 @@ export function buildPersistentReplyKeyboard(isAdmin = false, lang = 'bn') {\n     [{ text: L.tv }, { text: L.apps }],\n     [{ text: L.status }, { text: L.streak }],\n-    [{ text: L.lang }, { text: L.help }],\n+    [{ text: L.support }, { text: L.help }],\n+    [{ text: L.lang }],\n   ];\n... [224 more lines]"
+        },
+        {
+          "path": "workers/streak-worker/worker.test.mjs",
+          "status": "added",
+          "additions": 127,
+          "deletions": 0,
+          "patch": "@@ -1084,2 +1084,129 @@ test('ipxtv serves @ABsUP public status Web View for browsers while keeping /, /\n });\n \n+test('Telegram Bot Support button saves ticket, dispatches to Support topic with inline buttons, and syncs Admin replies', async () => {\n+  const { handleSupportRoute } = await import('./src/supportRoutes.js');\n+  assert.ok(BOT_COMMANDS.some((c) => c.command === 'support'));\n+  assert.ok(REPLY_BTN_LABELS.bn.support && REPLY_BTN_LABELS.en.support);\n+  assert.ok(buildMainMenuKeyboard('bn').inline_keyboard.flat().some((b) => b.callback_data === 'cmd:support:bn'));\n+  assert.ok(buildPersistentReplyKeyboard(false, 'bn').keyboard.flat().some((b) => b.text === REPLY_BTN_LABELS.bn.support));\n+\n+  const docs = new Map([\n+    ['vaultDestinations/dest_sup', { label: '@ABsTV Support Group', chatId: '-1005944116929', syncMode: 'primary', enabled: true, threads: { support: 43 } }]\n+  ]);\n+  const fs = {\n+    configured: true,\n+    getDocument: async (p) => ({ exists: docs.has(p), id: p.split('/').pop(), data: () => docs.get(p) }),\n+    setDocument: async (p, d) => { docs.set(p, { ...d }); },\n+    updateDocument: async (p, d) => { docs.set(p, { ...(docs.get(p) || {}), ...d }); },\n+    deleteDocument: async (p) => { docs.delete(p); },\n+    runQuery: async ({ structuredQuery }) => {\n+      const col = structuredQuery.from[0].collectionId;\n+      return [...docs.entries()]\n+        .filter(([k]) => k.startsWith(`${col}/`))\n+        .map(([k, v]) => ({ name: `projects/p/databases/d/documents/${k}`, id: k.split('/').pop(), data: () => v }));\n+    }\n+  };\n+  const env = { TELEGRAM_BOT_TOKEN: '123456:TESTTOKENVALUE123456789', TELEGRAM_CHAT_ID: '-1005944116929' };\n+  const tgCalls = [];\n+  const origFetch = globalThis.fetch;\n+  globalThis.fetch = async (url, init) => {\n+    const method = String(url).split('/').pop();\n+    const payload = JSON.parse(init.body || '{}');\n+    tgCalls.push({ method, payload });\n+    if (method === 'getChatMember') {\n+      return new Response(JSON.stringify({ ok: true, result: { status: payload.user_id === 999 ? 'member' : 'administrator' } }), { status: 200 });\n+    }\n+    return new Response(JSON.stringify({ ok: true, result: { message_id: 500 + tgCalls.length, message_thread_id: payload.message_thread_id || 0 } }), { status: 200 });\n+  };\n+\n+  try {\n+    // 1. User taps Bengali Support reply button\n+    const step1 = await handleTelegra\n... [diff truncated]"
+        }
+      ]
+    },
+    {
+      "sha": "ab6755728935541c5eda41a76f03d18c85d0bb35",
+      "shortSha": "ab67557",
+      "author": "ABsUP",
+      "date": "2026-12-25T04:09:27Z",
+      "message": "chore(contributors): credit @ABsUP as primary author [skip ci]",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/ab6755728935541c5eda41a76f03d18c85d0bb35",
+      "filesCount": 1,
+      "totalAdditions": 1,
+      "totalDeletions": 1,
+      "files": [
+        {
+          "path": "AUTHORS.md",
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1,
+          "patch": "@@ -5,4 +5,4 @@\n - **Upstream Origin:** [ADMsHUB/IPTV](https://github.com/ADMsHUB/IPTV)\n - **Default Branch:** `AB`\n-- **Last Attributed Commit:** `7b8b3a57fdeb429ca3b49741954d82f41479f3fb`\n+- **Last Attributed Commit:** `4b2d4814d8abe51fe8fa72c90469ee2cf1f393b1`\n - **Community Channel:** [💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️](https://t.me/s/ABWEBS)\n"
+        }
+      ]
+    },
+    {
+      "sha": "4b2d4814d8abe51fe8fa72c90469ee2cf1f393b1",
+      "shortSha": "4b2d481",
+      "author": "ABsUP",
+      "date": "2026-12-25T03:52:16Z",
+      "message": "chore(ai-knowledge): sync global zero-credit AI search index",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/4b2d4814d8abe51fe8fa72c90469ee2cf1f393b1",
+      "filesCount": 2,
+      "totalAdditions": 10,
+      "totalDeletions": 8,
+      "files": [
+        {
+          "path": "app/src/main/assets/web/data/ai-knowledge.json",
+          "status": "modified",
+          "additions": 5,
+          "deletions": 4,
+          "patch": "@@ -1,6 +1,6 @@\n {\n   \"version\": 1,\n-  \"generatedAt\": \"2026-12-24T22:20:45.096Z\",\n-  \"catalogCount\": 6750,\n+  \"generatedAt\": \"2026-12-25T03:52:16.256Z\",\n+  \"catalogCount\": 6751,\n   \"learnedCount\": 0,\n   \"synonyms\": {\n@@ -1012,9 +1012,10 @@\n     \"unknown\": [\n       \"Deshi TV (720p)\",\n-      \"Rajdhani TV (1080p)\"\n+      \"Rajdhani TV (1080p)\",\n+      \"Ekushey TV (480p)\"\n     ],\n     \"india\": [\n-      \"Pardesi TV\",\n       \"Sony TV HD\",\n+      \"Pardesi TV\",\n       \"Bhojpuri Cinema\"\n     ],\n"
+        },
+        {
+          "path": "public/data/ai-knowledge.json",
+          "status": "modified",
+          "additions": 5,
+          "deletions": 4,
+          "patch": "@@ -1,6 +1,6 @@\n {\n   \"version\": 1,\n-  \"generatedAt\": \"2026-12-24T22:20:45.096Z\",\n-  \"catalogCount\": 6750,\n+  \"generatedAt\": \"2026-12-25T03:52:16.256Z\",\n+  \"catalogCount\": 6751,\n   \"learnedCount\": 0,\n   \"synonyms\": {\n@@ -1012,9 +1012,10 @@\n     \"unknown\": [\n       \"Deshi TV (720p)\",\n-      \"Rajdhani TV (1080p)\"\n+      \"Rajdhani TV (1080p)\",\n+      \"Ekushey TV (480p)\"\n     ],\n     \"india\": [\n-      \"Pardesi TV\",\n       \"Sony TV HD\",\n+      \"Pardesi TV\",\n       \"Bhojpuri Cinema\"\n     ],\n"
+        }
+      ]
+    },
+    {
+      "sha": "1285cda7aa9060b663b59fa9cd7c718ec48f9987",
+      "shortSha": "1285cda",
+      "author": "ABsUP",
+      "date": "2026-12-25T02:56:00Z",
+      "message": "chore(stream-status): update live/offline/maintenance channel badges",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/1285cda7aa9060b663b59fa9cd7c718ec48f9987",
+      "filesCount": 2,
+      "totalAdditions": 1692,
+      "totalDeletions": 1692,
+      "files": [
+        {
+          "path": "app/src/main/assets/web/data/stream-status.json",
+          "status": "modified",
+          "additions": 846,
+          "deletions": 846,
+          "patch": "@@ -1,8 +1,8 @@\n {\n-  \"generatedAt\": \"2026-12-24T22:41:38.564Z\",\n+  \"generatedAt\": \"2026-12-25T02:55:54.189Z\",\n   \"summary\": {\n     \"total\": 420,\n-    \"live\": 250,\n-    \"offline\": 169,\n+    \"live\": 248,\n+    \"offline\": 171,\n     \"maintenance\": 1\n   },\n@@ -11,396 +11,396 @@\n       \"status\": \"live\",\n       \"code\": 200,\n-      \"latencyMs\": 78,\n-      \"checkedAt\": \"2026-12-24T22:41:18.459Z\"\n+      \"latencyMs\": 180,\n+      \"checkedAt\": \"2026-12-25T02:55:31.051Z\"\n     },\n     \"http://210.4.72.204/hls-live/livepkgr/_definst_/liveevent/livestream3.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 200,\n-      \"latencyMs\": 523,\n-      \"checkedAt\": \"2026-12-24T22:41:18.906Z\"\n+      \"latencyMs\": 483,\n+      \"checkedAt\": \"2026-12-25T02:55:31.356Z\"\n     },\n     \"https://byphdgllyk.gpcdn.net/hls/deeptotv/0_1/index.m3u8\": {\n       \"status\": \"offline\",\n       \"code\": 404,\n-      \"latencyMs\": 1092,\n-      \"checkedAt\": \"2026-12-24T22:41:19.475Z\"\n+      \"latencyMs\": 994,\n+      \"checkedAt\": \"2026-12-25T02:55:31.868Z\"\n     },\n     \"https://dbcanada.sonarbanglatv.com/deshebideshe/dbtv/index.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 200,\n-      \"latencyMs\": 144,\n-      \"checkedAt\": \"2026-12-24T22:41:18.528Z\"\n+      \"latencyMs\": 300,\n... [3335 more lines]"
+        },
+        {
+          "path": "public/data/stream-status.json",
+          "status": "modified",
+          "additions": 846,
+          "deletions": 846,
+          "patch": "@@ -1,8 +1,8 @@\n {\n-  \"generatedAt\": \"2026-12-24T22:41:38.564Z\",\n+  \"generatedAt\": \"2026-12-25T02:55:54.189Z\",\n   \"summary\": {\n     \"total\": 420,\n-    \"live\": 250,\n-    \"offline\": 169,\n+    \"live\": 248,\n+    \"offline\": 171,\n     \"maintenance\": 1\n   },\n@@ -11,396 +11,396 @@\n       \"status\": \"live\",\n       \"code\": 200,\n-      \"latencyMs\": 78,\n-      \"checkedAt\": \"2026-12-24T22:41:18.459Z\"\n+      \"latencyMs\": 180,\n+      \"checkedAt\": \"2026-12-25T02:55:31.051Z\"\n     },\n     \"http://210.4.72.204/hls-live/livepkgr/_definst_/liveevent/livestream3.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 200,\n-      \"latencyMs\": 523,\n-      \"checkedAt\": \"2026-12-24T22:41:18.906Z\"\n+      \"latencyMs\": 483,\n+      \"checkedAt\": \"2026-12-25T02:55:31.356Z\"\n     },\n     \"https://byphdgllyk.gpcdn.net/hls/deeptotv/0_1/index.m3u8\": {\n       \"status\": \"offline\",\n       \"code\": 404,\n-      \"latencyMs\": 1092,\n-      \"checkedAt\": \"2026-12-24T22:41:19.475Z\"\n+      \"latencyMs\": 994,\n+      \"checkedAt\": \"2026-12-25T02:55:31.868Z\"\n     },\n     \"https://dbcanada.sonarbanglatv.com/deshebideshe/dbtv/index.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 200,\n-      \"latencyMs\": 144,\n-      \"checkedAt\": \"2026-12-24T22:41:18.528Z\"\n+      \"latencyMs\": 300,\n... [3335 more lines]"
+        }
+      ]
+    },
+    {
+      "sha": "6e1332ba9f3f4e0693bcb484fdb6b7cbfa5c7f43",
+      "shortSha": "6e1332b",
+      "author": "ABsUP",
+      "date": "2026-12-25T02:49:07Z",
+      "message": "chore(status): sync live traffic analytics, change logs & uptime (@ABsUP)",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/6e1332ba9f3f4e0693bcb484fdb6b7cbfa5c7f43",
+      "filesCount": 4,
+      "totalAdditions": 440,
+      "totalDeletions": 470,
+      "files": [
+        {
+          "path": "app/src/main/assets/web/data/change-logs.json",
+          "status": "modified",
+          "additions": 152,
+          "deletions": 167,
+          "patch": "@@ -1,8 +1,96 @@\n {\n-  \"generatedAt\": \"2026-12-24T22:41:28.124Z\",\n+  \"generatedAt\": \"2026-12-25T02:49:06.781Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"ac834456609770dcb98901a72beeb3f29402759d\",\n+      \"shortSha\": \"ac83445\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-24T22:41:49Z\",\n+      \"message\": \"chore(contributors): credit @ABsUP as primary author [skip ci]\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/ac834456609770dcb98901a72beeb3f29402759d\",\n+      \"filesCount\": 1,\n+      \"totalAdditions\": 1,\n+      \"totalDeletions\": 1,\n+      \"files\": [\n+        {\n+          \"path\": \"AUTHORS.md\",\n+          \"status\": \"modified\",\n+          \"additions\": 1,\n+          \"deletions\": 1,\n+          \"patch\": \"@@ -5,4 +5,4 @@\\n - **Upstream Origin:** [ADMsHUB/IPTV](https://github.com/ADMsHUB/IPTV)\\n - **Default Branch:** `AB`\\n-- **Last Attributed Commit:** `69cd168349dd56db81977ad2dfe12b5b8d9a8631`\\n+- **Last Attributed Commit:** `7b8b3a57fdeb429ca3b49741954d82f41479f3fb`\\n - **Community Channel:** [💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️](https://t.me/s/ABWEBS)\\n\"\n+        }\n+      ]\n+    },\n+    {\n+      \"sha\": \"7b8b3a57fdeb429ca3b49741954d82f41479f3fb\",\n+      \"shortSha\": \"7b8b3a5\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-24T22:41:44Z\",\n+      \"message\": \"chore(stream-status): update live/offline/maintenance channel badges\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/7b8b3a57fdeb429ca3b49741954d82f41479f3fb\",\n+      \"filesCount\": 2,\n+      \"totalAdditions\": 1640,\n+      \"totalDeletions\": 1640,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/data/stream-status.json\",\n+          \"status\": \"modified\",\n... [434 more lines]"
+        },
+        {
+          "path": "app/src/main/assets/web/data/status.json",
+          "status": "modified",
+          "additions": 68,
+          "deletions": 68,
+          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-24T22:41:21.786Z\",\n+  \"generatedAt\": \"2026-12-25T02:49:00.614Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 135\n+      \"latencyMs\": 129\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 67\n+      \"latencyMs\": 118\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 108\n+      \"latencyMs\": 142\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 74\n+      \"latencyMs\": 88\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 74\n+      \"latencyMs\": 154\n     },\n     {\n@@ -50,5 +50,5 @@\n... [232 more lines]"
+        },
+        {
+          "path": "public/data/change-logs.json",
+          "status": "modified",
+          "additions": 152,
+          "deletions": 167,
+          "patch": "@@ -1,8 +1,96 @@\n {\n-  \"generatedAt\": \"2026-12-24T22:41:28.124Z\",\n+  \"generatedAt\": \"2026-12-25T02:49:06.781Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"ac834456609770dcb98901a72beeb3f29402759d\",\n+      \"shortSha\": \"ac83445\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-24T22:41:49Z\",\n+      \"message\": \"chore(contributors): credit @ABsUP as primary author [skip ci]\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/ac834456609770dcb98901a72beeb3f29402759d\",\n+      \"filesCount\": 1,\n+      \"totalAdditions\": 1,\n+      \"totalDeletions\": 1,\n+      \"files\": [\n+        {\n+          \"path\": \"AUTHORS.md\",\n+          \"status\": \"modified\",\n+          \"additions\": 1,\n+          \"deletions\": 1,\n+          \"patch\": \"@@ -5,4 +5,4 @@\\n - **Upstream Origin:** [ADMsHUB/IPTV](https://github.com/ADMsHUB/IPTV)\\n - **Default Branch:** `AB`\\n-- **Last Attributed Commit:** `69cd168349dd56db81977ad2dfe12b5b8d9a8631`\\n+- **Last Attributed Commit:** `7b8b3a57fdeb429ca3b49741954d82f41479f3fb`\\n - **Community Channel:** [💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️](https://t.me/s/ABWEBS)\\n\"\n+        }\n+      ]\n+    },\n+    {\n+      \"sha\": \"7b8b3a57fdeb429ca3b49741954d82f41479f3fb\",\n+      \"shortSha\": \"7b8b3a5\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-24T22:41:44Z\",\n+      \"message\": \"chore(stream-status): update live/offline/maintenance channel badges\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/7b8b3a57fdeb429ca3b49741954d82f41479f3fb\",\n+      \"filesCount\": 2,\n+      \"totalAdditions\": 1640,\n+      \"totalDeletions\": 1640,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/data/stream-status.json\",\n+          \"status\": \"modified\",\n... [434 more lines]"
+        },
+        {
+          "path": "public/data/status.json",
+          "status": "modified",
+          "additions": 68,
+          "deletions": 68,
+          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-24T22:41:21.786Z\",\n+  \"generatedAt\": \"2026-12-25T02:49:00.614Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 135\n+      \"latencyMs\": 129\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 67\n+      \"latencyMs\": 118\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 108\n+      \"latencyMs\": 142\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 74\n+      \"latencyMs\": 88\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 74\n+      \"latencyMs\": 154\n     },\n     {\n@@ -50,5 +50,5 @@\n... [232 more lines]"
+        }
+      ]
+    },
     {
       "sha": "ac834456609770dcb98901a72beeb3f29402759d",
       "shortSha": "ac83445",
@@ -497,42 +681,42 @@
           "status": "added",
           "additions": 151,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,151 @@\n+# Dedicated Cloudflare Pages Rebuild & Deploy for axtv.pages.dev\n+# Uses standalone builder in workers/pages-site/ to stage dist/ with _worker.js & _routes.json\n+name: \"📄 ADMxTV // Cloudflare Pages Rebuild (axtv.pages.dev)\"\n+run-name: \"📄 PAGES REBUILD • ${{ github.ref_name }} • axtv.pages.dev\"\n+\n+on:\n+  push:\n+    branches:\n+      - AB\n+      - main\n+      - master\n+    paths:\n+      - \"workers/pages-site/**\"\n+      - \"public/**\"\n+      - \".github/workflows/cloudflare-pages-deploy.yml\"\n+  workflow_dispatch:\n+\n+permissions:\n+  contents: read\n+\n+concurrency:\n+  group: \"cf-pages-axtv-${{ github.ref }}\"\n+  cancel-in-progress: true\n+\n+jobs:\n+  pages_rebuild:\n+    name: \"📄 Build & Deploy axtv.pages.dev\"\n+    runs-on: ubuntu-latest\n+    steps:\n+      - name: 📥 Checkout repository\n+        uses: actions/checkout@v4\n+\n+      - name: 🟢 Set up Node.js 20\n+        uses: actions/setup-node@v4\n+        with:\n+          node-version: \"20\"\n+\n+      - name: 🧪 Verify Pages builder & edge router\n+        run: |\n+          node --check workers/pages-site/_worker.js\n+          node --check workers/pages-site/build.mjs\n... [111 more lines]"
+          "patch": ""
         },
         {
           "path": ".github/workflows/cloudflare-worker-deploy.yml",
           "status": "modified",
           "additions": 10,
           "deletions": 4,
-          "patch": "@@ -399,4 +399,6 @@ jobs:\n           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}\n+          FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}\n+          GITHUB_SHA: ${{ github.sha }}\n         run: |\n           # Detect existing Pages project & its real production_branch so deploys always hit axtv.pages.dev\n@@ -432,7 +434,10 @@ jobs:\n           fi\n \n-          # Deploy public/ straight to the detected production branch\n+          # Fresh clean build using dedicated workers/pages-site/ builder\n+          PAGES_BRANCH=\"${PROD_BRANCH}\" node workers/pages-site/build.mjs\n+\n+          # Deploy workers/pages-site/dist straight to the detected production branch\n           set +e\n-          OUT=$(npx --yes wrangler@4 pages deploy public --project-name=axtv --branch=\"${PROD_BRANCH}\" --commit-dirty=true 2>&1)\n+          OUT=$(npx --yes wrangler@4 pages deploy workers/pages-site/dist --project-name=axtv --branch=\"${PROD_BRANCH}\" --commit-dirty=true 2>&1)\n           STATUS=$?\n           set -e\n@@ -448,6 +453,7 @@ jobs:\n             if [ \"$CREATE_STATUS\" -eq 0 ]; then\n               PROD_BRANCH=\"main\"\n+              PAGES_BRANCH=\"main\" node workers/pages-site/build.mjs\n               set +e\n-              OUT=$(npx --yes wrangler@4 pages deploy public --project-name=axtv --branch=\"${PROD_BRANCH}\" --commit-dirty=true 2>&1)\n+              OUT=$(npx --yes wrangler@4 pages deploy workers/pages-site/dist --project-name=axtv --branch=\"${PROD_BRANCH}\" --commit-dirty=true 2>&1)\n               STATUS=$?\n               set -e\n@@ -488,5 +494,5 @@ jobs:\n       - name: 🧹 Clean staged Pages config\n         if: ${{ always() }}\n-        run: rm -f public/firebase-config.json\n+        run: rm -rf public/firebase-config.json workers/pages-site/dist\n \n       - name: 📊 Publish Pages Matrix progress card\n"
+          "patch": ""
         },
         {
           "path": "workers/pages-site/_worker.js",
           "status": "added",
           "additions": 155,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,155 @@\n+/**\n+ * Dedicated Cloudflare Pages Advanced Mode router for axtv.pages.dev.\n+ * Only dynamic routes listed in _routes.json invoke this Worker; all static\n+ * HTML/CSS/JS/media assets are served directly from Cloudflare Pages CDN.\n+ */\n+const DEFAULT_ADMIN_URL = 'https://ipstv.xup.workers.dev';\n+const DEFAULT_API_URL = 'https://ipxtv.xup.workers.dev';\n+const DEFAULT_HOMEPAGE_WORKER_URL = 'https://axtv.xup.workers.dev';\n+const DEFAULT_PROJECT_ID = 'gen-lang-client-0569752142';\n+\n+function applyPublicHeaders(headers, pathname) {\n+  headers.set('X-Content-Type-Options', 'nosniff');\n+  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');\n+  headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');\n+  if (pathname === '/firebase-config.json' || pathname === '/sw.js' || pathname === '/build-info.json') {\n+    headers.set('Cache-Control', 'no-store, max-age=0');\n+  }\n+  if (String(pathname || '').toLowerCase().startsWith('/tg')) {\n+    headers.set(\n+      'Content-Security-Policy',\n+      \"frame-ancestors 'self' https://web.telegram.org https://*.telegram.org https://t.me;\"\n+    );\n+  }\n+}\n+\n+export async function handlePagesRequest(request, env = {}, fetchImpl = fetch) {\n+  const url = new URL(request.url);\n+  const path = url.pathname || '/';\n+  const lower = path.toLowerCase();\n+  const adminUrl = String(env.ADMIN_PORTAL_URL || DEFAULT_ADMIN_URL).replace(/\\/+$/, '');\n+  const homepageWorkerUrl = String(env.HOMEPAGE_WORKER_URL || DEFAULT_HOMEPAGE_WORKER_URL).replace(/\\/+$/, '');\n+\n+  // Health check endpoint for CI & IPSTV CORE live monitoring\n+  if (path === '/__edge-health') {\n+    if (request.method === 'OPTIONS') {\n+      return new Response(null, {\n+        status: 204,\n+        headers: {\n+          'Access-Control-Allow-Origin': '*',\n+          'Access-Control-Allow-Methods': 'GET,OPTIONS',\n+          'Cache-Control': 'no-store'\n... [115 more lines]"
+          "patch": ""
         },
         {
           "path": "workers/pages-site/build.mjs",
           "status": "added",
           "additions": 129,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,129 @@\n+/**\n+ * Clean standalone builder for Cloudflare Pages (axtv.pages.dev).\n+ * Stages a fresh workers/pages-site/dist/ bundle from public/ with:\n+ * - _worker.js (Advanced Mode edge router)\n+ * - _routes.json (limits Worker invocations strictly to dynamic paths)\n+ * - build-info.json (fresh build metadata stamp)\n+ * - firebase-config.json (only when valid AIza... FIREBASE_WEB_API_KEY is supplied)\n+ */\n+import fs from 'node:fs';\n+import path from 'node:path';\n+import { fileURLToPath } from 'node:url';\n+\n+const __filename = fileURLToPath(import.meta.url);\n+const __dirname = path.dirname(__filename);\n+const REPO_ROOT = path.resolve(__dirname, '..', '..');\n+const SOURCE_DIR = path.join(REPO_ROOT, 'public');\n+const DIST_DIR = path.join(__dirname, 'dist');\n+const WORKER_SRC = path.join(__dirname, '_worker.js');\n+const FIREBASE_EXAMPLE = path.join(SOURCE_DIR, 'firebase-config.example.json');\n+\n+const ROUTES_MANIFEST = {\n+  version: 1,\n+  include: [\n+    '/__edge-health',\n+    '/AB',\n+    '/AB/*',\n+    '/ab',\n+    '/ab/*',\n+    '/Status/Log',\n+    '/Status/Log/*',\n+    '/status/log',\n+    '/status/log/*',\n+    '/firebase-config.json',\n+    '/live/*'\n+  ],\n+  exclude: []\n+};\n+\n+export function buildPagesSite({\n+  sourceDir = SOURCE_DIR,\n+  distDir = DIST_DIR,\n... [89 more lines]"
+          "patch": ""
         },
         {
           "path": "workers/pages-site/build.test.mjs",
           "status": "added",
           "additions": 93,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,93 @@\n+import assert from 'node:assert/strict';\n+import fs from 'node:fs';\n+import path from 'node:path';\n+import test from 'node:test';\n+import { buildPagesSite } from './build.mjs';\n+import { handlePagesRequest } from './_worker.js';\n+\n+test('buildPagesSite creates a clean complete dist bundle for axtv.pages.dev', () => {\n+  const res = buildPagesSite({\n+    firebaseApiKey: '',\n+    commitSha: 'abcdef1234567890',\n+    branch: 'main'\n+  });\n+\n+  assert.ok(res.fileCount > 10, 'Expected >10 output files in dist');\n+  assert.ok(fs.existsSync(path.join(res.distDir, 'index.html')));\n+  assert.ok(fs.existsSync(path.join(res.distDir, '_headers')));\n+  assert.ok(fs.existsSync(path.join(res.distDir, '_redirects')));\n+  assert.ok(fs.existsSync(path.join(res.distDir, '_worker.js')));\n+  assert.ok(fs.existsSync(path.join(res.distDir, '_routes.json')));\n+  assert.ok(fs.existsSync(path.join(res.distDir, 'build-info.json')));\n+  assert.ok(fs.existsSync(path.join(res.distDir, 'WEB', 'index.html')));\n+  assert.ok(fs.existsSync(path.join(res.distDir, 'TG', 'index.html')));\n+  assert.ok(fs.existsSync(path.join(res.distDir, 'APPs', 'index.html')));\n+  assert.ok(fs.existsSync(path.join(res.distDir, 'Status', 'index.html')));\n+  assert.equal(fs.existsSync(path.join(res.distDir, 'firebase-config.json')), false);\n+\n+  const info = JSON.parse(fs.readFileSync(path.join(res.distDir, 'build-info.json'), 'utf8'));\n+  assert.equal(info.site, 'axtv.pages.dev');\n+  assert.equal(info.commit, 'abcdef123456');\n+  assert.equal(info.branch, 'main');\n+  assert.equal(info.firebaseConfigured, false);\n+\n+  const routes = JSON.parse(fs.readFileSync(path.join(res.distDir, '_routes.json'), 'utf8'));\n+  assert.equal(routes.version, 1);\n+  assert.ok(routes.include.includes('/__edge-health'));\n+  assert.ok(routes.include.includes('/live/*'));\n+});\n+\n+test('buildPagesSite stages firebase-config.json only for valid AIza keys', () => {\n+  const invalidRes = buildPagesSite({ firebaseApiKey: 'not-a-valid-key' });\n... [53 more lines]"
+          "patch": ""
         },
         {
           "path": "workers/pages-site/wrangler.toml",
           "status": "added",
           "additions": 13,
           "deletions": 0,
-          "patch": "@@ -0,0 +1,13 @@\n+name = \"axtv\"\n+compatibility_date = \"2024-11-01\"\n+pages_build_output_dir = \"./dist\"\n+\n+[vars]\n+FIREBASE_PROJECT_ID = \"gen-lang-client-0569752142\"\n+FIREBASE_AUTH_DOMAIN = \"livefyiptv.firebaseapp.com\"\n+FIREBASE_STORAGE_BUCKET = \"gen-lang-client-0569752142.firebasestorage.app\"\n+FIREBASE_MESSAGING_SENDER_ID = \"393236362373\"\n+FIREBASE_APP_ID = \"1:393236362373:web:bd930b5b9c1ff63bf725ec\"\n+STREAK_API_URL = \"https://ipxtv.xup.workers.dev\"\n+ADMIN_PORTAL_URL = \"https://ipstv.xup.workers.dev\"\n+HOMEPAGE_WORKER_URL = \"https://axtv.xup.workers.dev\"\n"
+          "patch": ""
         }
       ]
     },
@@ -552,28 +736,28 @@
           "status": "modified",
           "additions": 272,
           "deletions": 279,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-24T21:05:08.559Z\",\n+  \"generatedAt\": \"2026-12-24T21:18:55.104Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n@@ -6,10 +6,118 @@\n   \"commits\": [\n     {\n-      \"sha\": \"bad380ec2970a3566c995b0d5061c85cf9363e11\",\n-      \"shortSha\": \"bad380e\",\n+      \"sha\": \"ae37f6d19d7e8ca9962357e0bc7f36c6b311b8ca\",\n+      \"shortSha\": \"ae37f6d\",\n       \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-25T03:18:04+06:00\",\n+      \"message\": \"ci: fix Cloudflare Pages production branch detection\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/ae37f6d19d7e8ca9962357e0bc7f36c6b311b8ca\",\n+      \"filesCount\": 1,\n+      \"totalAdditions\": 63,\n+      \"totalDeletions\": 7,\n+      \"files\": [\n+        {\n+          \"path\": \".github/workflows/cloudflare-worker-deploy.yml\",\n+          \"status\": \"modified\",\n+          \"additions\": 63,\n+          \"deletions\": 7,\n+          \"patch\": \"@@ -400,11 +400,45 @@ jobs:\\n           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}\\n         run: |\\n+          # Detect existing Pages project & its real production_branch so deploys always hit axtv.pages.dev\\n+          PROJ_RES=$(curl -sS \\\"https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/axtv\\\" \\\\\\n+            -H \\\"Authorization: Bearer ${CLOUDFLARE_API_TOKEN}\\\" \\\\\\n+            -H \\\"Content-Type: application/json\\\" || true)\\n+          PROD_BRANCH=$(printf '%s' \\\"$PROJ_RES\\\" | node -e \\\"\\n+            const fs = require('fs');\\n+            try {\\n+              const j = JSON.parse(fs.readFileSync(0, 'utf8'));\\n+              if (j.success && j.result && j.result.production_branch) {\\n+                process.stdout.write(String(j.result.production_branch));\\n+              }\\n+            } catch (_) {}\\n+          \\\")\\n+          API_ERR=$(printf '%s' \\\"$PROJ_RES\\\" | node -e \\\"\\n+            const fs = require('fs');\\n+            try {\\n+              const j = JSON.parse(fs.readFileSync(0, 'utf8'));\\n+              if (!j.success && Array.isArray(j.errors) && j.errors.length) {\\n+                process.stdout.write(j.errors.map(e => e.code + ': ' + e.message).join(' | '));\\n+              }\\n+            } catch (_) {}\\n+          \\\")\\n+\\n+          if [ -n \\\"$PROD_BRANCH\\\" ]; then\\n+            echo \\\"ℹ️ Detected existing Pages project 'axtv' with production_branch='${PROD_BRANCH}'\\\"\\n+          else\\n+ \n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/data/status.json",
           "status": "modified",
           "additions": 38,
           "deletions": 38,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-24T21:05:07.767Z\",\n+  \"generatedAt\": \"2026-12-24T21:18:54.434Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 256\n+      \"latencyMs\": 212\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 180\n+      \"latencyMs\": 211\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 146\n+      \"latencyMs\": 166\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 202\n+      \"latencyMs\": 133\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 211\n+      \"latencyMs\": 131\n     },\n     {\n@@ -50,5 +50,5 @@\n... [104 more lines]"
+          "patch": ""
         },
         {
           "path": "public/data/change-logs.json",
           "status": "modified",
           "additions": 272,
           "deletions": 279,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-24T21:05:08.559Z\",\n+  \"generatedAt\": \"2026-12-24T21:18:55.104Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n@@ -6,10 +6,118 @@\n   \"commits\": [\n     {\n-      \"sha\": \"bad380ec2970a3566c995b0d5061c85cf9363e11\",\n-      \"shortSha\": \"bad380e\",\n+      \"sha\": \"ae37f6d19d7e8ca9962357e0bc7f36c6b311b8ca\",\n+      \"shortSha\": \"ae37f6d\",\n       \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-25T03:18:04+06:00\",\n+      \"message\": \"ci: fix Cloudflare Pages production branch detection\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/ae37f6d19d7e8ca9962357e0bc7f36c6b311b8ca\",\n+      \"filesCount\": 1,\n+      \"totalAdditions\": 63,\n+      \"totalDeletions\": 7,\n+      \"files\": [\n+        {\n+          \"path\": \".github/workflows/cloudflare-worker-deploy.yml\",\n+          \"status\": \"modified\",\n+          \"additions\": 63,\n+          \"deletions\": 7,\n+          \"patch\": \"@@ -400,11 +400,45 @@ jobs:\\n           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}\\n         run: |\\n+          # Detect existing Pages project & its real production_branch so deploys always hit axtv.pages.dev\\n+          PROJ_RES=$(curl -sS \\\"https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/axtv\\\" \\\\\\n+            -H \\\"Authorization: Bearer ${CLOUDFLARE_API_TOKEN}\\\" \\\\\\n+            -H \\\"Content-Type: application/json\\\" || true)\\n+          PROD_BRANCH=$(printf '%s' \\\"$PROJ_RES\\\" | node -e \\\"\\n+            const fs = require('fs');\\n+            try {\\n+              const j = JSON.parse(fs.readFileSync(0, 'utf8'));\\n+              if (j.success && j.result && j.result.production_branch) {\\n+                process.stdout.write(String(j.result.production_branch));\\n+              }\\n+            } catch (_) {}\\n+          \\\")\\n+          API_ERR=$(printf '%s' \\\"$PROJ_RES\\\" | node -e \\\"\\n+            const fs = require('fs');\\n+            try {\\n+              const j = JSON.parse(fs.readFileSync(0, 'utf8'));\\n+              if (!j.success && Array.isArray(j.errors) && j.errors.length) {\\n+                process.stdout.write(j.errors.map(e => e.code + ': ' + e.message).join(' | '));\\n+              }\\n+            } catch (_) {}\\n+          \\\")\\n+\\n+          if [ -n \\\"$PROD_BRANCH\\\" ]; then\\n+            echo \\\"ℹ️ Detected existing Pages project 'axtv' with production_branch='${PROD_BRANCH}'\\\"\\n+          else\\n+ \n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "public/data/status.json",
           "status": "modified",
           "additions": 38,
           "deletions": 38,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-24T21:05:07.767Z\",\n+  \"generatedAt\": \"2026-12-24T21:18:54.434Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 256\n+      \"latencyMs\": 212\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 180\n+      \"latencyMs\": 211\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 146\n+      \"latencyMs\": 166\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 202\n+      \"latencyMs\": 133\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 211\n+      \"latencyMs\": 131\n     },\n     {\n@@ -50,5 +50,5 @@\n... [104 more lines]"
+          "patch": ""
         }
       ]
     },
@@ -593,14 +777,14 @@
           "status": "modified",
           "additions": 836,
           "deletions": 836,
-          "patch": "@@ -1,8 +1,8 @@\n {\n-  \"generatedAt\": \"2026-12-24T21:05:13.462Z\",\n+  \"generatedAt\": \"2026-12-24T21:18:45.740Z\",\n   \"summary\": {\n     \"total\": 420,\n-    \"live\": 245,\n-    \"offline\": 174,\n+    \"live\": 246,\n+    \"offline\": 173,\n     \"maintenance\": 1\n   },\n@@ -11,66 +11,66 @@\n       \"status\": \"live\",\n       \"code\": 200,\n-      \"latencyMs\": 68,\n-      \"checkedAt\": \"2026-12-24T21:04:54.526Z\"\n+      \"latencyMs\": 141,\n+      \"checkedAt\": \"2026-12-24T21:18:24.751Z\"\n     },\n     \"http://210.4.72.204/hls-live/livepkgr/_definst_/liveevent/livestream3.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 200,\n-      \"latencyMs\": 535,\n-      \"checkedAt\": \"2026-12-24T21:04:54.994Z\"\n+      \"latencyMs\": 530,\n+      \"checkedAt\": \"2026-12-24T21:18:25.141Z\"\n     },\n     \"https://byphdgllyk.gpcdn.net/hls/deeptotv/0_1/index.m3u8\": {\n       \"status\": \"offline\",\n       \"code\": 404,\n-      \"latencyMs\": 1080,\n-      \"checkedAt\": \"2026-12-24T21:04:55.540Z\"\n+      \"latencyMs\": 1049,\n+      \"checkedAt\": \"2026-12-24T21:18:25.661Z\"\n     },\n     \"https://dbcanada.sonarbanglatv.com/deshebideshe/dbtv/index.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 200,\n-      \"latencyMs\": 101,\n-      \"checkedAt\": \"2026-12-24T21:04:54.562Z\"\n+      \"latencyMs\": 190,\n... [3325 more lines]"
+          "patch": ""
         },
         {
           "path": "public/data/stream-status.json",
           "status": "modified",
           "additions": 836,
           "deletions": 836,
-          "patch": "@@ -1,8 +1,8 @@\n {\n-  \"generatedAt\": \"2026-12-24T21:05:13.462Z\",\n+  \"generatedAt\": \"2026-12-24T21:18:45.740Z\",\n   \"summary\": {\n     \"total\": 420,\n-    \"live\": 245,\n-    \"offline\": 174,\n+    \"live\": 246,\n+    \"offline\": 173,\n     \"maintenance\": 1\n   },\n@@ -11,66 +11,66 @@\n       \"status\": \"live\",\n       \"code\": 200,\n-      \"latencyMs\": 68,\n-      \"checkedAt\": \"2026-12-24T21:04:54.526Z\"\n+      \"latencyMs\": 141,\n+      \"checkedAt\": \"2026-12-24T21:18:24.751Z\"\n     },\n     \"http://210.4.72.204/hls-live/livepkgr/_definst_/liveevent/livestream3.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 200,\n-      \"latencyMs\": 535,\n-      \"checkedAt\": \"2026-12-24T21:04:54.994Z\"\n+      \"latencyMs\": 530,\n+      \"checkedAt\": \"2026-12-24T21:18:25.141Z\"\n     },\n     \"https://byphdgllyk.gpcdn.net/hls/deeptotv/0_1/index.m3u8\": {\n       \"status\": \"offline\",\n       \"code\": 404,\n-      \"latencyMs\": 1080,\n-      \"checkedAt\": \"2026-12-24T21:04:55.540Z\"\n+      \"latencyMs\": 1049,\n+      \"checkedAt\": \"2026-12-24T21:18:25.661Z\"\n     },\n     \"https://dbcanada.sonarbanglatv.com/deshebideshe/dbtv/index.m3u8\": {\n       \"status\": \"live\",\n       \"code\": 200,\n-      \"latencyMs\": 101,\n-      \"checkedAt\": \"2026-12-24T21:04:54.562Z\"\n+      \"latencyMs\": 190,\n... [3325 more lines]"
+          "patch": ""
         }
       ]
     },
@@ -620,7 +804,7 @@
           "status": "modified",
           "additions": 1,
           "deletions": 1,
-          "patch": "@@ -5,4 +5,4 @@\n - **Upstream Origin:** [ADMsHUB/IPTV](https://github.com/ADMsHUB/IPTV)\n - **Default Branch:** `AB`\n-- **Last Attributed Commit:** `ac13e10714252f25b98f5233b0d959818ed143a1`\n+- **Last Attributed Commit:** `03a113b31cc980a7c67b179a7bb4c68e8961a9f4`\n - **Community Channel:** [💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️](https://t.me/s/ABWEBS)\n"
+          "patch": ""
         }
       ]
     },
@@ -640,7 +824,7 @@
           "status": "modified",
           "additions": 63,
           "deletions": 7,
-          "patch": "@@ -400,11 +400,45 @@ jobs:\n           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}\n         run: |\n+          # Detect existing Pages project & its real production_branch so deploys always hit axtv.pages.dev\n+          PROJ_RES=$(curl -sS \"https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/axtv\" \\\n+            -H \"Authorization: Bearer ${CLOUDFLARE_API_TOKEN}\" \\\n+            -H \"Content-Type: application/json\" || true)\n+          PROD_BRANCH=$(printf '%s' \"$PROJ_RES\" | node -e \"\n+            const fs = require('fs');\n+            try {\n+              const j = JSON.parse(fs.readFileSync(0, 'utf8'));\n+              if (j.success && j.result && j.result.production_branch) {\n+                process.stdout.write(String(j.result.production_branch));\n+              }\n+            } catch (_) {}\n+          \")\n+          API_ERR=$(printf '%s' \"$PROJ_RES\" | node -e \"\n+            const fs = require('fs');\n+            try {\n+              const j = JSON.parse(fs.readFileSync(0, 'utf8'));\n+              if (!j.success && Array.isArray(j.errors) && j.errors.length) {\n+                process.stdout.write(j.errors.map(e => e.code + ': ' + e.message).join(' | '));\n+              }\n+            } catch (_) {}\n+          \")\n+\n+          if [ -n \"$PROD_BRANCH\" ]; then\n+            echo \"ℹ️ Detected existing Pages project 'axtv' with production_branch='${PROD_BRANCH}'\"\n+          else\n+            PROD_BRANCH=\"main\"\n+            if [ -n \"$API_ERR\" ]; then\n+              echo \"ℹ️ Pages project lookup returned: ${API_ERR}\"\n+            fi\n+          fi\n+\n+          # Deploy public/ straight to the detected production branch\n           set +e\n-          OUT=$(npx --yes wrangler@4 pages deploy public --project-name=axtv --branch=main --commit-dirty=true 2>&1)\n+          OUT=$(npx --yes wrangler@4 pages deploy public --project-name=axtv --branch=\"${PROD_BRANCH}\" --commit-dirty=true 2>&1)\n           STATUS=$?\n           set -e\n           printf '%s\\n' \"$OUT\"\n... [55 more lines]"
+          "patch": ""
         }
       ]
     },
@@ -1207,214 +1391,135 @@
           "patch": ""
         }
       ]
-    },
-    {
-      "sha": "b47da38f5650a93683fab0e7af91e23c817e1f30",
-      "shortSha": "b47da38",
-      "author": "ABsUP",
-      "date": "2026-12-24T21:53:44+06:00",
-      "message": "feat(interactive): add animated interactive ecosystem architecture map and SVG worker",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/b47da38f5650a93683fab0e7af91e23c817e1f30",
-      "filesCount": 11,
-      "totalAdditions": 2686,
-      "totalDeletions": 47,
-      "files": [
-        {
-          "path": ".github/workflows/cloudflare-worker-deploy.yml",
-          "status": "added",
-          "additions": 1,
-          "deletions": 0,
-          "patch": ""
-        },
-        {
-          "path": "README.md",
-          "status": "modified",
-          "additions": 20,
-          "deletions": 1,
-          "patch": ""
-        },
-        {
-          "path": "app/src/main/assets/web/Status/index.html",
-          "status": "added",
-          "additions": 24,
-          "deletions": 0,
-          "patch": ""
-        },
-        {
-          "path": "app/src/main/assets/web/interactive-map.css",
-          "status": "added",
-          "additions": 175,
-          "deletions": 0,
-          "patch": ""
-        },
-        {
-          "path": "app/src/main/assets/web/interactive-map.js",
-          "status": "added",
-          "additions": 502,
-          "deletions": 0,
-          "patch": ""
-        },
-        {
-          "path": "public/Status/index.html",
-          "status": "added",
-          "additions": 24,
-          "deletions": 0,
-          "patch": ""
-        },
-        {
-          "path": "public/interactive-map.css",
-          "status": "added",
-          "additions": 175,
-          "deletions": 0,
-          "patch": ""
-        },
-        {
-          "path": "public/interactive-map.js",
-          "status": "added",
-          "additions": 502,
-          "deletions": 0,
-          "patch": ""
-        },
-        {
-          "path": "workers/homepage-worker/src/interactiveSvg.js",
-          "status": "added",
-          "additions": 1019,
-          "deletions": 0,
-          "patch": ""
-        },
-        {
-          "path": "workers/homepage-worker/src/liveSvg.js",
-          "status": "modified",
-          "additions": 146,
-          "deletions": 46,
-          "patch": ""
-        },
-        {
-          "path": "workers/homepage-worker/worker.test.mjs",
-          "status": "added",
-          "additions": 98,
-          "deletions": 0,
-          "patch": ""
-        }
-      ]
-    },
-    {
-      "sha": "223f6bb25c4855c4960130e1264999b733f7c99f",
-      "shortSha": "223f6bb",
-      "author": "ABsUP",
-      "date": "2026-12-24T12:57:33Z",
-      "message": "chore(ai-knowledge): sync global zero-credit AI search index",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/223f6bb25c4855c4960130e1264999b733f7c99f",
-      "filesCount": 2,
-      "totalAdditions": 8,
-      "totalDeletions": 14,
-      "files": [
-        {
-          "path": "app/src/main/assets/web/data/ai-knowledge.json",
-          "status": "modified",
-          "additions": 4,
-          "deletions": 7,
-          "patch": ""
-        },
-        {
-          "path": "public/data/ai-knowledge.json",
-          "status": "modified",
-          "additions": 4,
-          "deletions": 7,
-          "patch": ""
-        }
-      ]
-    },
-    {
-      "sha": "7de83f911fa91bf705894ba07f55e153f85be764",
-      "shortSha": "7de83f9",
-      "author": "ABsUP",
-      "date": "2026-12-24T11:15:26Z",
-      "message": "chore(stream-status): update live/offline/maintenance channel badges",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/7de83f911fa91bf705894ba07f55e153f85be764",
-      "filesCount": 2,
-      "totalAdditions": 1716,
-      "totalDeletions": 1716,
-      "files": [
-        {
-          "path": "app/src/main/assets/web/data/stream-status.json",
-          "status": "modified",
-          "additions": 858,
-          "deletions": 858,
-          "patch": ""
-        },
-        {
-          "path": "public/data/stream-status.json",
-          "status": "modified",
-          "additions": 858,
-          "deletions": 858,
-          "patch": ""
-        }
-      ]
-    },
-    {
-      "sha": "208df47a33cb624d50ff337048d5051ef84638cc",
-      "shortSha": "208df47",
-      "author": "ABsUP",
-      "date": "2026-12-24T10:59:51Z",
-      "message": "chore(status): sync live traffic analytics, change logs & uptime (@ABsUP)",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/208df47a33cb624d50ff337048d5051ef84638cc",
-      "filesCount": 4,
-      "totalAdditions": 460,
-      "totalDeletions": 448,
-      "files": [
-        {
-          "path": "app/src/main/assets/web/data/change-logs.json",
-          "status": "modified",
-          "additions": 170,
-          "deletions": 164,
-          "patch": ""
-        },
-        {
-          "path": "app/src/main/assets/web/data/status.json",
-          "status": "modified",
-          "additions": 60,
-          "deletions": 60,
-          "patch": ""
-        },
-        {
-          "path": "public/data/change-logs.json",
-          "status": "modified",
-          "additions": 170,
-          "deletions": 164,
-          "patch": ""
-        },
-        {
-          "path": "public/data/status.json",
-          "status": "modified",
-          "additions": 60,
-          "deletions": 60,
-          "patch": ""
-        }
-      ]
-    },
-    {
-      "sha": "fcabec1e7dbee9bc134c856973ffa54024789fc9",
-      "shortSha": "fcabec1",
-      "author": "ABsUP",
-      "date": "2026-12-24T04:30:09Z",
-      "message": "chore(contributors): credit @ABsUP as primary author [skip ci]",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/fcabec1e7dbee9bc134c856973ffa54024789fc9",
-      "filesCount": 1,
-      "totalAdditions": 1,
-      "totalDeletions": 1,
-      "files": [
-        {
-          "path": "AUTHORS.md",
-          "status": "modified",
-          "additions": 1,
-          "deletions": 1,
-          "patch": ""
-        }
-      ]
     }
   ],
   "workflowRuns": [
+    {
+      "id": 51726205613,
+      "name": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
+      "displayTitle": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "5640c0c",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-25T04:41:26Z",
+      "updatedAt": "2026-12-25T04:41:34Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51726205613"
+    },
+    {
+      "id": 51726205575,
+      "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
+      "displayTitle": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "5640c0c",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-25T04:41:26Z",
+      "updatedAt": "2026-12-25T04:41:54Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51726205575"
+    },
+    {
+      "id": 51726205563,
+      "name": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
+      "displayTitle": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
+      "event": "push",
+      "status": "queued",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "5640c0c",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-25T04:41:26Z",
+      "updatedAt": "2026-12-25T04:41:49Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51726205563"
+    },
+    {
+      "id": 51726205540,
+      "name": "📺 ADMxTV STREAM PULSE • AB",
+      "displayTitle": "📺 ADMxTV STREAM PULSE • AB",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "5640c0c",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-25T04:41:26Z",
+      "updatedAt": "2026-12-25T04:41:34Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51726205540"
+    },
+    {
+      "id": 51726205539,
+      "name": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
+      "displayTitle": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "5640c0c",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-25T04:41:26Z",
+      "updatedAt": "2026-12-25T04:41:55Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51726205539"
+    },
+    {
+      "id": 51726205520,
+      "name": "📄 PAGES REBUILD • AB • axtv.pages.dev",
+      "displayTitle": "📄 PAGES REBUILD • AB • axtv.pages.dev",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "5640c0c",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-25T04:41:26Z",
+      "updatedAt": "2026-12-25T04:41:34Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51726205520"
+    },
+    {
+      "id": 51726205462,
+      "name": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
+      "displayTitle": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "5640c0c",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-25T04:41:26Z",
+      "updatedAt": "2026-12-25T04:41:47Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51726205462"
+    },
+    {
+      "id": 51726203475,
+      "name": ".github/workflows/firebase-hosting.yml",
+      "displayTitle": "feat(support): add support desk module for telegram ticket management",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "branch": "AB",
+      "headSha": "5640c0c",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-25T04:41:25Z",
+      "updatedAt": "2026-12-25T04:41:25Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51726203475"
+    },
+    {
+      "id": 51726202214,
+      "name": ".github/workflows/firebase-hosting-preview.yml",
+      "displayTitle": "feat(support): add support desk module for telegram ticket management",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "branch": "AB",
+      "headSha": "5640c0c",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-25T04:41:25Z",
+      "updatedAt": "2026-12-25T04:41:25Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51726202214"
+    },
     {
       "id": 51705957003,
       "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
@@ -1568,132 +1673,6 @@
       "createdAt": "2026-12-24T22:41:13Z",
       "updatedAt": "2026-12-24T22:41:13Z",
       "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51680115907"
-    },
-    {
-      "id": 51679411645,
-      "name": "🧠 ADMxTV AI KNOWLEDGE • AB",
-      "displayTitle": "🧠 ADMxTV AI KNOWLEDGE • AB",
-      "event": "schedule",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "fa19578",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-24T22:35:48Z",
-      "updatedAt": "2026-12-24T22:36:06Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51679411645"
-    },
-    {
-      "id": 51675941152,
-      "name": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "displayTitle": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "a04cae7",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-24T22:10:28Z",
-      "updatedAt": "2026-12-24T22:11:18Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51675941152"
-    },
-    {
-      "id": 51675941140,
-      "name": "📄 PAGES REBUILD • AB • axtv.pages.dev",
-      "displayTitle": "📄 PAGES REBUILD • AB • axtv.pages.dev",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "a04cae7",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-24T22:10:28Z",
-      "updatedAt": "2026-12-24T22:11:07Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51675941140"
-    },
-    {
-      "id": 51675941105,
-      "name": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
-      "displayTitle": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "a04cae7",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-24T22:10:28Z",
-      "updatedAt": "2026-12-24T22:11:09Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51675941105"
-    },
-    {
-      "id": 51675941073,
-      "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
-      "displayTitle": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "a04cae7",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-24T22:10:28Z",
-      "updatedAt": "2026-12-24T22:10:59Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51675941073"
-    },
-    {
-      "id": 51675941042,
-      "name": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
-      "displayTitle": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "a04cae7",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-24T22:10:28Z",
-      "updatedAt": "2026-12-24T22:11:05Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51675941042"
-    },
-    {
-      "id": 51675941026,
-      "name": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
-      "displayTitle": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "a04cae7",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-24T22:10:28Z",
-      "updatedAt": "2026-12-24T22:12:00Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51675941026"
-    },
-    {
-      "id": 51675941004,
-      "name": "📺 ADMxTV STREAM PULSE • AB",
-      "displayTitle": "📺 ADMxTV STREAM PULSE • AB",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "a04cae7",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-24T22:10:28Z",
-      "updatedAt": "2026-12-24T22:11:13Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51675941004"
-    },
-    {
-      "id": 51675939063,
-      "name": ".github/workflows/firebase-hosting.yml",
-      "displayTitle": "feat(admin): add compact topic threads preview and grouped editor UI",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "failure",
-      "branch": "AB",
-      "headSha": "a04cae7",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-24T22:10:27Z",
-      "updatedAt": "2026-12-24T22:10:27Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51675939063"
     }
   ],
   "probeTransitions": [
@@ -2056,55 +2035,63 @@
       "target": "Playlist Health Probe",
       "detail": "Live: 250 (was 246), Maintenance: 1, Offline: 169",
       "timestamp": "2026-12-24T22:35:56.419Z"
+    },
+    {
+      "id": "stream_sum_1798173716027",
+      "kind": "stream_health",
+      "severity": "warning",
+      "target": "Playlist Health Probe",
+      "detail": "Live: 248 (was 250), Maintenance: 1, Offline: 171",
+      "timestamp": "2026-12-25T02:55:54.189Z"
     }
   ],
   "snapshotBaseline": {
     "endpoints": {
       "gh_home": {
         "status": "up",
-        "latencyMs": 129,
+        "latencyMs": 156,
         "httpCode": 200
       },
       "gh_web": {
         "status": "up",
-        "latencyMs": 118,
+        "latencyMs": 61,
         "httpCode": 200
       },
       "gh_apps": {
         "status": "up",
-        "latencyMs": 142,
+        "latencyMs": 106,
         "httpCode": 200
       },
       "gh_roadmap": {
         "status": "up",
-        "latencyMs": 88,
+        "latencyMs": 70,
         "httpCode": 200
       },
       "gh_status": {
         "status": "up",
-        "latencyMs": 154,
+        "latencyMs": 118,
         "httpCode": 200
       },
       "fb_home": {
         "status": "up",
-        "latencyMs": 77,
+        "latencyMs": 82,
         "httpCode": 200
       },
       "gh_api": {
         "status": "up",
-        "latencyMs": 290,
+        "latencyMs": 182,
         "httpCode": 200
       },
       "hls_proxy": {
         "status": "up",
-        "latencyMs": 120,
+        "latencyMs": 90,
         "httpCode": 400
       }
     },
     "streamSummary": {
       "total": 420,
-      "live": 250,
-      "offline": 169,
+      "live": 248,
+      "offline": 171,
       "maintenance": 1
     }
   },
