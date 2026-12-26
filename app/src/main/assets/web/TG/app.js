@@ -180,6 +180,7 @@
   let hlsInstance = null;
   let ghLoaded = false;
   let tgHomeDash = null;
+  let pendingHashApplied = false;
 
   // Firebase + Streak state
   let fbInitPromise = null;
@@ -593,11 +594,67 @@
     return card;
   }
 
-  function playChannel(ch) {
+  function slugifyChannelName(name) {
+    return encodeURIComponent(String(name || '').trim().replace(/\s+/g, '-').toLowerCase());
+  }
+
+  function getChannelSlugFromHash() {
+    const raw = String(window.location.hash || '').replace(/^#/, '').trim();
+    if (!raw) return '';
+    const cleaned = raw.split('&')[0];
+    if (!cleaned || /^(tgWebApp|__)/i.test(cleaned)) return '';
+    try {
+      return decodeURIComponent(cleaned).toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+    } catch (_) {
+      return cleaned.toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+  }
+
+  function findChannelByHash() {
+    const query = getChannelSlugFromHash();
+    if (!query) return null;
+    const norm = (s) => String(s || '').toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+    for (const pool of [allChannels, movieChannels]) {
+      if (!Array.isArray(pool) || pool.length === 0) continue;
+      const exact = pool.find((c) => c && norm(c.name) === query);
+      if (exact) return exact;
+      const partial = pool.find((c) => c && norm(c.name).includes(query));
+      if (partial) return partial;
+    }
+    return null;
+  }
+
+  function syncUrlHashForChannel(ch) {
+    if (!ch || !ch.name) return;
+    try {
+      if (/tgWebApp/i.test(String(window.location.hash || ''))) return;
+      const nextHash = `#${slugifyChannelName(ch.name)}`;
+      if (window.location.hash === nextHash) return;
+      if (window.history && typeof window.history.replaceState === 'function') {
+        window.history.replaceState(null, '', nextHash);
+      } else {
+        window.location.hash = nextHash;
+      }
+    } catch (_) {}
+  }
+
+  function tryPlayChannelFromHash() {
+    const match = findChannelByHash();
+    if (!match) return false;
+    pendingHashApplied = true;
+    if (!currentChannel || currentChannel.url !== match.url) {
+      playChannel(match, { updateHash: false });
+    }
+    return true;
+  }
+
+  function playChannel(ch, opts = {}) {
     if (!ch || !ch.url) return;
+    const updateHash = opts.updateHash !== false;
     haptic('light');
     currentChannel = ch;
     pushRecent(ch);
+    if (updateHash) syncUrlHashForChannel(ch);
     if (activePage !== 'live') go('live');
 
     const video = document.getElementById('video-player');
@@ -917,6 +974,9 @@
       movieChannels = parseM3u(moviesText).map((c) => ({ ...c, isMovie: true, isLive: false }));
       moviesLoaded = true;
       if (tgHomeDash) tgHomeDash.refresh();
+      if (!pendingHashApplied && getChannelSlugFromHash()) {
+        tryPlayChannelFromHash();
+      }
       if (activeWebCategory === 'movies' || String((document.getElementById('search') || {}).value || '').trim()) {
         renderCategoryFilters();
         renderChannels();
@@ -952,6 +1012,9 @@
       renderPopular();
       renderChannels();
       if (tgHomeDash) tgHomeDash.refresh();
+      if (getChannelSlugFromHash()) {
+        tryPlayChannelFromHash();
+      }
       loadMoviesInBackground();
     } catch (_) {
       allChannels = [];
@@ -1722,10 +1785,19 @@
       });
     }
 
+    // Handle URL hash channel deep-link updates (e.g. #deshe-bideshe)
+    window.addEventListener('hashchange', () => {
+      if (getChannelSlugFromHash()) {
+        pendingHashApplied = false;
+        tryPlayChannelFromHash();
+      }
+    });
+
     // Handle Bot deep-links (?tab=tv, ?tab=apps, ?tab=streak, or ?page=...)
     const params = new URLSearchParams(window.location.search);
     const tabParam = (params.get('tab') || params.get('page') || '').toLowerCase();
-    if (tabParam === 'home') go('home');
+    if (getChannelSlugFromHash()) go('live');
+    else if (tabParam === 'home') go('home');
     else if (tabParam === 'tv' || tabParam === 'live') go('live');
     else if (tabParam === 'apps') go('profile', 'appsHub');
     else if (tabParam === 'streak' || tabParam === 'rewards') go('rewards');

@@ -329,6 +329,7 @@ test('/TG/ Telegram Mini App uses @ABsUP design with live TV, streak, auth, zero
   assert.ok(tgHtml.includes('class="page active" id="live" data-page="live"'), 'TG/index.html must default to Live TV page');
   assert.ok(tgJs.includes("let activePage = 'live';"), 'TG/app.js must default activePage to live');
   assert.ok(tgJs.includes('hideLivePulseCard: true'), 'TG/app.js must omit Live Stream Hub card on /TG/ Home tab');
+  assert.ok(tgJs.includes('findChannelByHash') && tgJs.includes('slugifyChannelName') && tgJs.includes('hashchange'), 'TG/app.js must support channel URL hash deep-linking like /WEB/#deshe-bideshe');
 });
 
 test('/live/*.svg endpoints serve dynamic no-cache SVG cards from live Status JSON + Firestore + ipxtv data', async () => {
