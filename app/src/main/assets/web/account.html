@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#060A14">
+  <title>Account &amp; Security • ADMxTV</title>
+  <link rel="icon" type="image/png" href="/assets/icon-512.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="./account.css?v=1.0.0">
+</head>
+<body>
+  <header class="ac-topbar">
+    <div class="ac-brand-wrap">
+      <a href="/WEB/" class="ac-back-btn" id="backLink">
+        <i class="fas fa-arrow-left" aria-hidden="true"></i>
+        <span>Back</span>
+      </a>
+      <a href="/" class="ac-brand">
+        <img src="/assets/admxtv-logo.png" alt="ADMxTV">
+        <div class="ac-brand-text">
+          <strong>ADM<span>x</span>TV</strong>
+          <small>Account &amp; Security Center</small>
+        </div>
+      </a>
+    </div>
+    <div class="ac-topbar-actions">
+      <button type="button" class="ac-btn secondary compact ac-hidden" id="topSignOutBtn">
+        <i class="fas fa-right-from-bracket" aria-hidden="true"></i>
+        <span>Sign Out</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="ac-shell">
+    <!-- Loading State -->
+    <section class="ac-card ac-loading-card" id="loadingState">
+      <div class="ac-spinner" aria-hidden="true"></div>
+      <strong>Loading your unified ADMxTV account…</strong>
+      <p style="font-size:13px;color:var(--muted);">Checking verified providers, unique username, and security status.</p>
+    </section>
+
+    <!-- Signed-Out State -->
+    <section class="ac-card ac-guest-card ac-hidden" id="guestState">
+      <div class="ac-avatar" style="width:66px;height:66px;font-size:24px;">
+        <i class="fas fa-user-shield" aria-hidden="true"></i>
+      </div>
+      <h1 style="font-size:22px;font-weight:800;">Sign in to manage your account</h1>
+      <p style="font-size:13.5px;color:var(--muted);max-width:460px;">
+        Your Email, Google, Telegram, and unique @username all connect to one permanent ADMxTV account ID so your streak, favorites, and settings stay unified everywhere.
+      </p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:6px;">
+        <a href="./auth.html?next=/account.html" class="ac-btn primary">
+          <i class="fas fa-right-to-bracket" aria-hidden="true"></i>
+          <span>Sign In / Create Account</span>
+        </a>
+        <a href="/WEB/" class="ac-btn secondary">Open Web Player</a>
+      </div>
+    </section>
+
+    <!-- Authenticated Workspace -->
+    <div id="accountWorkspace" class="ac-hidden" style="display:flex;flex-direction:column;gap:18px;">
+      <!-- Global Status Banner -->
+      <div class="ac-banner ac-hidden" id="statusBanner" role="status">
+        <div class="ac-banner-copy">
+          <strong id="statusBannerTitle">Notice</strong>
+          <span id="statusBannerText"></span>
+        </div>
+        <button type="button" class="ac-btn secondary compact ac-hidden" id="statusBannerAction">Verify Now</button>
+      </div>
+
+      <!-- Recent Auth Banner -->
+      <div class="ac-banner ac-hidden" id="reauthBanner">
+        <div class="ac-banner-copy">
+          <strong><i class="fas fa-shield-halved" aria-hidden="true"></i> Account verification needed for linking &amp; security changes</strong>
+          <span>Before connecting or disconnecting Google/Telegram or revoking devices, please re-verify your current sign-in.</span>
+        </div>
+        <button type="button" class="ac-btn primary compact" id="reauthNowBtn">Verify Account</button>
+      </div>
+
+      <!-- 1. Account Overview -->
+      <section class="ac-card" aria-labelledby="overviewHeading">
+        <div class="ac-card-head">
+          <div>
+            <h2 id="overviewHeading"><i class="fas fa-id-badge" aria-hidden="true"></i> Account Overview</h2>
+            <p>One permanent Firebase UID across all your linked login methods.</p>
+          </div>
+          <span class="ac-pill ok" id="accountStatusPill">ACTIVE</span>
+        </div>
+
+        <div class="ac-overview-grid">
+          <div class="ac-avatar" id="profileAvatar">
+            <i class="fas fa-user" aria-hidden="true"></i>
+          </div>
+          <div class="ac-identity-main">
+            <div class="ac-identity-name-row">
+              <h1 id="profileDisplayName">ADMxTV Viewer</h1>
+              <span class="ac-pill cyan ac-hidden" id="profileUsernamePill">@username</span>
+              <span class="ac-pill warn ac-hidden" id="emailVerifyPill">Email Unverified</span>
+            </div>
+            <div class="ac-meta-row">
+              <span id="profileEmailText">No email linked</span>
+            </div>
+            <div class="ac-meta-row">
+              <span class="ac-uid-chip" title="Your permanent ADMxTV Firebase UID">
+                <span>UID: <span id="profileUidText">—</span></span>
+                <button type="button" id="copyUidBtn" aria-label="Copy UID">
+                  <i class="far fa-copy" aria-hidden="true"></i>
+                </button>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <form class="ac-inline-form" id="profileEditForm">
+          <div class="ac-field">
+            <label for="displayNameInput">Display Name</label>
+            <input type="text" id="displayNameInput" class="ac-input" maxlength="60" placeholder="Enter your display name" autocomplete="name">
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <button type="submit" class="ac-btn secondary" id="saveProfileBtn">
+              <i class="fas fa-floppy-disk" aria-hidden="true"></i>
+              <span>Save Name</span>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 2. Unique Username Manager -->
+      <section class="ac-card" aria-labelledby="usernameHeading">
+        <div class="ac-card-head">
+          <div>
+            <h2 id="usernameHeading"><i class="fas fa-at" aria-hidden="true"></i> Unique Username</h2>
+            <p>3–24 characters using English letters (A–Z), numbers (0–9), and underscore (_). Reserved names blocked; 30-day change cooldown.</p>
+          </div>
+          <span class="ac-pill" id="usernameCooldownPill">READY</span>
+        </div>
+
+        <form class="ac-inline-form" id="usernameForm" style="margin-top:0;padding-top:0;border-top:none;">
+          <div class="ac-field">
+            <label for="usernameInput">Username</label>
+            <div class="ac-input-wrap">
+              <span class="ac-input-prefix" aria-hidden="true">@</span>
+              <input type="text" id="usernameInput" class="ac-input with-prefix" maxlength="24" placeholder="your_handle" autocapitalize="none" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="ac-hint" id="usernameHint">Type a username to check real-time availability.</div>
+            <div class="ac-suggestions ac-hidden" id="usernameSuggestions"></div>
+          </div>
+          <div style="display:flex;align-items:flex-start;padding-top:22px;">
+            <button type="submit" class="ac-btn primary" id="saveUsernameBtn" disabled>
+              <i class="fas fa-check" aria-hidden="true"></i>
+              <span>Claim Username</span>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 3. Linked Accounts / Connections -->
+      <section class="ac-card" aria-labelledby="connectionsHeading">
+        <div class="ac-card-head">
+          <div>
+            <h2 id="connectionsHeading"><i class="fas fa-link" aria-hidden="true"></i> Linked Accounts &amp; Login Methods</h2>
+            <p>Connect multiple providers to the exact same permanent UID. You must always keep at least one active login method.</p>
+          </div>
+          <span class="ac-pill cyan" id="activeMethodCountPill">0 ACTIVE</span>
+        </div>
+
+        <div class="ac-providers-list">
+          <!-- Email / Password -->
+          <div class="ac-provider-row">
+            <div class="ac-provider-info">
+              <div class="ac-provider-ico email"><i class="fas fa-envelope" aria-hidden="true"></i></div>
+              <div class="ac-provider-copy">
+                <div class="title-line">
+                  <strong>Email &amp; Password</strong>
+                  <span class="ac-pill" id="emailStatusPill">Not Connected</span>
+                </div>
+                <small id="emailConnDetail">Not attached to this account yet.</small>
+              </div>
+            </div>
+            <div class="ac-provider-actions" id="emailConnActions">
+              <button type="button" class="ac-btn secondary compact ac-hidden" id="verifyEmailBtn">Send Verification</button>
+              <button type="button" class="ac-btn secondary compact ac-hidden" id="resetPasswordBtn">Reset Password</button>
+              <button type="button" class="ac-btn secondary compact ac-hidden" id="refreshEmailBtn">I Verified</button>
+            </div>
+          </div>
+
+          <!-- Google -->
+          <div class="ac-provider-row">
+            <div class="ac-provider-info">
+              <div class="ac-provider-ico google"><i class="fab fa-google" aria-hidden="true"></i></div>
+              <div class="ac-provider-copy">
+                <div class="title-line">
+                  <strong>Google Account</strong>
+                  <span class="ac-pill" id="googleStatusPill">Not Connected</span>
+                </div>
+                <small id="googleConnDetail">Link your Google account for fast one-tap sign-in.</small>
+              </div>
+            </div>
+            <div class="ac-provider-actions">
+              <button type="button" class="ac-btn primary compact" id="connectGoogleBtn">Connect Google</button>
+              <button type="button" class="ac-btn danger compact ac-hidden" id="disconnectGoogleBtn">Disconnect</button>
+            </div>
+          </div>
+
+          <!-- Telegram Bot -->
+          <div class="ac-provider-row" style="flex-direction:column;align-items:stretch;">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
+              <div class="ac-provider-info">
+                <div class="ac-provider-ico telegram"><i class="fab fa-telegram-plane" aria-hidden="true"></i></div>
+                <div class="ac-provider-copy">
+                  <div class="title-line">
+                    <strong>Telegram Bot</strong>
+                    <span class="ac-pill" id="tgStatusPill">Not Connected</span>
+                  </div>
+                  <small id="tgConnDetail">Verify securely through the official ADMxTV Telegram Bot.</small>
+                </div>
+              </div>
+              <div class="ac-provider-actions">
+                <button type="button" class="ac-btn tg compact" id="connectTgBtn">Connect Telegram</button>
+                <button type="button" class="ac-btn danger compact ac-hidden" id="disconnectTgBtn">Disconnect</button>
+              </div>
+            </div>
+
+            <!-- Single-use Telegram Deep Link Box -->
+            <div class="ac-tg-box ac-hidden" id="tgLinkBox">
+              <div class="ac-tg-box-head">
+                <strong><i class="fas fa-bolt" aria-hidden="true"></i> Single-use Telegram verification link ready</strong>
+                <span class="ac-pill cyan" id="tgTimerPill">10:00</span>
+              </div>
+              <p style="font-size:12.5px;color:#cbd5e1;">
+                Open the ADMxTV Telegram Bot and press <strong>Start</strong>. This code works once and expires in 10 minutes. Waiting automatically for confirmation…
+              </p>
+              <div class="ac-code-row">
+                <div class="ac-code-box" id="tgDeepLinkCode">/start link_...</div>
+                <button type="button" class="ac-btn secondary compact" id="copyTgCodeBtn">Copy Command</button>
+                <a href="#" target="_blank" rel="noopener noreferrer" class="ac-btn tg compact ac-hidden" id="openTgBotBtn">
+                  <i class="fab fa-telegram-plane" aria-hidden="true"></i>
+                  <span>Open Bot</span>
+                </a>
+                <button type="button" class="ac-btn secondary compact" id="checkTgLinkNowBtn">Check Now</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Security & Sessions + Safety Guarantees -->
+      <div class="ac-two-col">
+        <section class="ac-card" aria-labelledby="sessionsHeading">
+          <div class="ac-card-head">
+            <div>
+              <h2 id="sessionsHeading"><i class="fas fa-laptop-code" aria-hidden="true"></i> Active Sessions</h2>
+              <p>Review your current login and revoke other devices.</p>
+            </div>
+          </div>
+
+          <div id="sessionsContainer" style="display:flex;flex-direction:column;gap:10px;">
+            <div class="ac-session-item">
+              <div>
+                <strong>Current Device</strong>
+                <small id="currentDeviceSummary">Checking session…</small>
+              </div>
+              <span class="ac-pill ok">THIS DEVICE</span>
+            </div>
+          </div>
+
+          <div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <button type="button" class="ac-btn danger compact" id="revokeSessionsBtn">
+              <i class="fas fa-ban" aria-hidden="true"></i>
+              <span>Sign Out Other Devices</span>
+            </button>
+            <small id="sessionsRevokedMeta" style="font-size:11.5px;color:var(--muted);"></small>
+          </div>
+        </section>
+
+        <section class="ac-card" aria-labelledby="safetyHeading">
+          <div class="ac-card-head">
+            <div>
+              <h2 id="safetyHeading"><i class="fas fa-shield-halved" aria-hidden="true"></i> Account Protection Rules</h2>
+              <p>Active safeguards enforced server-side on ADMxTV.</p>
+            </div>
+          </div>
+          <ul class="ac-rules-list">
+            <li><i class="fas fa-circle-check" aria-hidden="true"></i><span>Every provider (Email, Google, Telegram) maps to one permanent UID.</span></li>
+            <li><i class="fas fa-circle-check" aria-hidden="true"></i><span>Recent sign-in verification is required before linking or disconnecting accounts.</span></li>
+            <li><i class="fas fa-circle-check" aria-hidden="true"></i><span>One Google account or Telegram ID cannot be linked to two different ADMxTV users.</span></li>
+            <li><i class="fas fa-circle-check" aria-hidden="true"></i><span>The last remaining login method cannot be disconnected to prevent lockout.</span></li>
+            <li><i class="fas fa-circle-check" aria-hidden="true"></i><span>Telegram linking codes are hashed, single-use, and expire after 10 minutes.</span></li>
+          </ul>
+        </section>
+      </div>
+
+      <!-- 5. Danger Zone -->
+      <section class="ac-card ac-danger-zone" aria-labelledby="dangerHeading">
+        <div class="ac-card-head" style="margin-bottom:10px;">
+          <div>
+            <h2 id="dangerHeading"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> Danger Zone</h2>
+            <p>Permanently remove your ADMxTV account, release your @username, unlink providers, and delete streak history.</p>
+          </div>
+          <button type="button" class="ac-btn danger compact" id="openDeleteAccountBtn">Delete Account</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Generic Confirmation / Re-Auth Modal -->
+  <div class="ac-modal-backdrop ac-hidden" id="actionModal" role="dialog" aria-modal="true">
+    <div class="ac-modal">
+      <h3 id="modalTitle">Confirm Action</h3>
+      <p id="modalBody"></p>
+      <div id="modalExtra"></div>
+      <div class="ac-modal-actions">
+        <button type="button" class="ac-btn secondary compact" id="modalCancelBtn">Cancel</button>
+        <button type="button" class="ac-btn primary compact" id="modalConfirmBtn">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="ac-toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./account.js?v=1.0.0"></script>
+</body>
+</html>

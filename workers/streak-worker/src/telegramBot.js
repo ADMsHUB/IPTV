@@ -18,6 +18,7 @@ import {
   applySupportReply,
   applySupportStatus
 } from './supportRoutes.js';
+import { completeTelegramLinkFromBot } from './accountRoutes.js';
 
 export const MINI_APP_URL = 'https://axtv.xup.workers.dev/TG/';
 const MINI_APP_TV_URL = 'https://axtv.xup.workers.dev/TG/?tab=tv';
@@ -783,6 +784,49 @@ export async function handleTelegramUpdate(update, env, fs) {
   let attachPersistentBar = false;
 
   if (rawCmd === '/start' || rawCmd === '/menu') {
+    const startArg = rawCmd === '/start' ? (rawText.split(/\s+/)[1] || '').trim() : '';
+    if (isPrivateChat && startArg.startsWith('link_')) {
+      const rawToken = startArg.slice(5);
+      const linkRes = await completeTelegramLinkFromBot(fs, {
+        rawToken,
+        telegramUser: message.from || { id: senderId }
+      });
+      if (linkRes.ok) {
+        const tgUserText = linkRes.telegramUsername ? `@${escHtml(linkRes.telegramUsername)}` : `ID ${escHtml(linkRes.telegramId)}`;
+        text =
+          `✅ <b>ADMxTV অ্যাকাউন্ট সফলভাবে যুক্ত হয়েছে!</b>\n\n` +
+          `আপনার Telegram অ্যাকাউন্ট (${tgUserText}) আপনার স্থায়ী ADMxTV অ্যাকাউন্টের সঙ্গে যুক্ত করা হয়েছে।\n\n` +
+          `এখন আপনি ব্রাউজার বা অ্যাপে ফিরে গিয়ে রিফ্রেশ করলেই Connected অবস্থা দেখতে পাবেন।`;
+        replyMarkup = {
+          inline_keyboard: [
+            [{ text: '🔐 Account & Security', url: 'https://axtv.xup.workers.dev/account.html' }],
+            [{ text: '📺 Open ADMxTV Web', url: WEB_PLAYER_URL }]
+          ]
+        };
+      } else {
+        const reasonMap = {
+          TOKEN_EXPIRED: 'এই লিংকিং লিংকটির মেয়াদ শেষ হয়ে গেছে। Account Settings থেকে নতুন লিংক তৈরি করুন।',
+          TOKEN_USED: 'এই লিংকিং লিংকটি আগে ব্যবহার করা হয়ে গেছে। Account Settings থেকে নতুন লিংক তৈরি করুন।',
+          TELEGRAM_ALREADY_LINKED: 'এই Telegram অ্যাকাউন্টটি ইতিমধ্যেই অন্য একটি ADMxTV অ্যাকাউন্টের সঙ্গে যুক্ত আছে।',
+          INVALID_TOKEN: 'অবৈধ লিংকিং কোড। Account Settings থেকে আবার চেষ্টা করুন।'
+        };
+        const msgText = reasonMap[linkRes.code] || escHtml(linkRes.error || 'লিংক করা যায়নি।');
+        text = `⚠️ <b>Telegram যুক্ত করা যায়নি</b>\n\n${msgText}`;
+        replyMarkup = {
+          inline_keyboard: [
+            [{ text: '🔐 Open Account & Security', url: 'https://axtv.xup.workers.dev/account.html' }]
+          ]
+        };
+      }
+      await tgApi(env, 'sendMessage', {
+        chat_id: chatId,
+        text,
+        parse_mode: 'HTML',
+        disable_web_page_preview: true,
+        reply_markup: replyMarkup
+      });
+      return { ok: linkRes.ok, handled: 'telegram_account_link' };
+    }
     text = withMaintenanceBanner(buildWelcomeMessage(firstName, lang), platformFlags, lang);
     attachPersistentBar = isPrivateChat;
   } else if (rawCmd === '/app' || rawCmd === '/miniapp') {

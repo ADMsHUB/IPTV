@@ -553,4 +553,27 @@ test('public/interactive-map.js and Status/index.html stay in sync with Android 
   assert.ok(pubStatus.includes('interactive-map.css'));
 });
 
+test('account.html, account.css, account.js stay in sync with Android web assets, link cleanly from WEB/TG, and expose zero secrets', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+
+  for (const rel of ['account.html', 'account.css', 'account.js', 'WEB/index.html', 'TG/index.html']) {
+    const pub = fs.readFileSync(path.resolve('public', rel), 'utf8');
+    const app = fs.readFileSync(path.resolve('app/src/main/assets/web', rel), 'utf8');
+    assert.equal(pub, app, `public/${rel} and app/src/main/assets/web/${rel} must stay in sync`);
+  }
+
+  const accHtml = fs.readFileSync(path.resolve('public/account.html'), 'utf8');
+  const accJs = fs.readFileSync(path.resolve('public/account.js'), 'utf8');
+  const webHtml = fs.readFileSync(path.resolve('public/WEB/index.html'), 'utf8');
+  const tgHtml = fs.readFileSync(path.resolve('public/TG/index.html'), 'utf8');
+
+  assert.ok(webHtml.includes('href="../account.html?from=web"'), 'WEB Profile must link to Account & Security Center');
+  assert.ok(tgHtml.includes('href="../account.html?from=tg"'), 'TG Profile must link to Account & Security Center');
+  assert.ok(accJs.includes('linkWithPopup') && accJs.includes('/api/account/telegram/link'), 'account.js must wire Google linkWithPopup and Telegram deep-link flow');
+  assert.equal(accHtml.includes('TELEGRAM_BOT_TOKEN') || accJs.includes('TELEGRAM_BOT_TOKEN'), false, 'Frontend must never reference TELEGRAM_BOT_TOKEN');
+  assert.equal(accJs.includes('FIREBASE_SERVICE_ACCOUNT') || accJs.includes('BEGIN PRIVATE KEY'), false, 'Frontend must never contain private keys or service accounts');
+  assert.equal(/api\.telegram\.org\/bot/i.test(accJs), false, 'Frontend must never call Telegram Bot API directly');
+});
+
 

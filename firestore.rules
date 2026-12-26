@@ -731,5 +731,33 @@ service cloud.firestore {
     match /vaultArchives/{archiveId} {
       allow read, write: if false;
     }
+
+    // Unified Account & Identity Management — writes strictly via Worker Admin SDK / Service Account
+    match /users/{userId}/connections/{providerId} {
+      allow get, list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow create, update, delete: if false;
+    }
+
+    match /usernames/{usernameKey} {
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    match /telegramLinkTokens/{tokenHash} {
+      allow read, write: if false;
+    }
+
+    match /telegramLinks/{tgId} {
+      allow read, write: if false;
+    }
+
+    match /googleLinks/{googleSub} {
+      allow read, write: if false;
+    }
+
+    match /identityRateLimits/{uid} {
+      allow read, write: if false;
+    }
   }
 }

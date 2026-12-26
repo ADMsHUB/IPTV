@@ -47,6 +47,10 @@ import {
   buildHealthPayload,
   renderIpxtvStatusHtml
 } from './statusPage.js';
+import {
+  handleAccountRoute,
+  resolvePermanentUidForTelegram
+} from './accountRoutes.js';
 
 const DEFAULT_DB_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';
 const DEFAULT_PROJECT_ID = 'gen-lang-client-0569752142';
@@ -90,7 +94,7 @@ export function buildCorsHeaders(origin, env) {
       /^https:\/\/ais-(dev|pre)-[a-z0-9-]+\.asia-southeast1\.run\.app$/i.test(o));
 
   const headers = {
-    'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+    'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
     'Access-Control-Allow-Headers': 'Authorization,Content-Type',
     'Access-Control-Max-Age': '3600',
     'X-Content-Type-Options': 'nosniff',
@@ -422,13 +426,16 @@ export async function handleRequest(request, env = {}, ctx = null) {
     }
 
     try {
+      // Resolve existing permanent Firebase UID if this Telegram ID is already linked to an account
+      const permanentUid = await resolvePermanentUidForTelegram(fs, verified.user);
+
       // Enforce admin registrationEnabled switch on brand-new Telegram accounts (admins & existing users still allowed)
       const [platformCfg, existingProfile, adminDoc] = await Promise.all([
         loadPlatformConfig(fs),
-        fs.getDocument(`users/${verified.user.uid}/profile/telegram`).catch(() => ({ exists: false })),
-        fs.getDocument(`admins/${verified.user.uid}`).catch(() => ({ exists: false }))
+        fs.getDocument(`users/${permanentUid}/profile/telegram`).catch(() => ({ exists: false })),
+        fs.getDocument(`admins/${permanentUid}`).catch(() => ({ exists: false }))
       ]);
-      if (platformCfg.registrationEnabled === false && !existingProfile.exists && !adminDoc.exists) {
+      if (platformCfg.registrationEnabled === false && !existingProfile.exists && !adminDoc.exists && permanentUid === verified.user.uid) {
         return jsonResponse(
           {
             ok: false,
@@ -441,7 +448,7 @@ export async function handleRequest(request, env = {}, ctx = null) {
       }
 
       const customToken = await mintFirebaseCustomToken(env.FIREBASE_SERVICE_ACCOUNT, {
-        uid: verified.user.uid,
+        uid: permanentUid,
         claims: {
           authProvider: 'telegram',
           authMethod: authMethodLabel,
@@ -450,9 +457,9 @@ export async function handleRequest(request, env = {}, ctx = null) {
         }
       });
 
-      // Best-effort profile upsert without blocking sign-in
+      // Best-effort profile upsert under permanent UID without blocking sign-in
       await fs.setDocument(
-        `users/${verified.user.uid}/profile/telegram`,
+        `users/${permanentUid}/profile/telegram`,
         {
           telegramId: verified.user.telegramId,
           firstName: verified.user.firstName,
@@ -468,7 +475,7 @@ export async function handleRequest(request, env = {}, ctx = null) {
         {
           ok: true,
           customToken,
-          user: verified.user
+          user: { ...verified.user, uid: permanentUid }
         },
         200,
         corsHeaders
@@ -589,12 +596,30 @@ export async function handleRequest(request, env = {}, ctx = null) {
     const uid = decoded.uid;
 
     let body = {};
-    if (request.method === 'POST' && route !== '/admin/vault/chunk-upload') {
+    if (['POST', 'PATCH', 'DELETE'].includes(request.method) && route !== '/admin/vault/chunk-upload') {
       const parsedBody = await readJsonBody(request);
       if (parsedBody.error) {
         return jsonResponse({ ok: false, error: parsedBody.error }, parsedBody.status, corsHeaders);
       }
       body = parsedBody.value;
+    }
+
+    // --- Unified Account & Identity Management Endpoints ---
+    if (route.startsWith('/api/account/')) {
+      const boundWriteAuditLog = (fsArg, entry) => writeAuditLog(fsArg, entry, env, ctx);
+      return handleAccountRoute({
+        route,
+        request,
+        urlObj,
+        body,
+        decoded,
+        uid,
+        env,
+        fs,
+        corsHeaders,
+        jsonResponse,
+        writeAuditLog: boundWriteAuditLog
+      });
     }
 
     // POST /session/start — Issue a server-side foreground session nonce with O(1) rate limiting
@@ -1069,9 +1094,46 @@ export async function handleRequest(request, env = {}, ctx = null) {
       return jsonResponse({ ok: true, preferredClaimMode: mode }, 200, corsHeaders);
     }
 
-    // POST /delete-account-data — Clean up streak/reward/entitlement/notification subcollections
+    // POST /delete-account-data — Clean up streak/reward/entitlement/notification/connection subcollections & unique locks
     if (request.method === 'POST' && route === '/delete-account-data') {
-      const subs = ['engagement', 'streakHistory', 'rewardHistory', 'entitlements', 'notifications'];
+      const subs = ['engagement', 'streakHistory', 'rewardHistory', 'entitlements', 'notifications', 'connections'];
+      const [userSnap, googleConnSnap, tgConnSnap] = await Promise.all([
+        fs.getDocument(`users/${uid}`).catch(() => ({ exists: false })),
+        fs.getDocument(`users/${uid}/connections/google`).catch(() => ({ exists: false })),
+        fs.getDocument(`users/${uid}/connections/telegram`).catch(() => ({ exists: false }))
+      ]);
+
+      // Release unique username lock if owned by this UID
+      if (userSnap.exists) {
+        const normUname = String((userSnap.data() || {}).usernameNormalized || '').trim().toLowerCase();
+        if (normUname) {
+          const uSnap = await fs.getDocument(`usernames/${normUname}`).catch(() => ({ exists: false }));
+          if (uSnap.exists && (uSnap.data() || {}).uid === uid) {
+            await fs.deleteDocument(`usernames/${normUname}`).catch(() => {});
+          }
+        }
+      }
+
+      // Release unique Google link lock if owned by this UID
+      const googleSub = googleConnSnap.exists ? String((googleConnSnap.data() || {}).providerUserId || '').trim() : '';
+      if (googleSub) {
+        const gSnap = await fs.getDocument(`googleLinks/${googleSub}`).catch(() => ({ exists: false }));
+        if (gSnap.exists && (gSnap.data() || {}).uid === uid) {
+          await fs.deleteDocument(`googleLinks/${googleSub}`).catch(() => {});
+        }
+      }
+
+      // Release unique Telegram link lock if owned by this UID
+      const tgId = tgConnSnap.exists
+        ? String((tgConnSnap.data() || {}).telegramUserId || '').trim()
+        : (String(uid).startsWith('tg_') ? String(uid).replace(/^tg_/, '') : '');
+      if (tgId && /^[0-9]{1,20}$/.test(tgId)) {
+        const tSnap = await fs.getDocument(`telegramLinks/${tgId}`).catch(() => ({ exists: false }));
+        if (tSnap.exists && (tSnap.data() || {}).uid === uid) {
+          await fs.deleteDocument(`telegramLinks/${tgId}`).catch(() => {});
+        }
+      }
+
       for (const sub of subs) {
         const docs = await fs.runQuery({
           parentPath: `users/${uid}`,
@@ -1084,6 +1146,7 @@ export async function handleRequest(request, env = {}, ctx = null) {
           await fs.batchDelete(docs.map((d) => d.name));
         }
       }
+      await fs.deleteDocument(`users/${uid}`).catch(() => {});
       await writeAuditLog(
         fs,
         {
@@ -1091,7 +1154,7 @@ export async function handleRequest(request, env = {}, ctx = null) {
           actorEmail: decoded.email || '',
           action: 'user_streak_data_deleted',
           targetUid: uid,
-          detail: 'Deleted user Watch Streak subcollections on request.'
+          detail: 'Deleted user Watch Streak and unified identity records on request.'
         },
         env,
         ctx
