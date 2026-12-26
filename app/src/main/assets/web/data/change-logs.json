@@ -1,9 +1,182 @@
 {
-  "generatedAt": "2026-12-26T07:53:38.795Z",
+  "generatedAt": "2026-12-26T08:18:07.869Z",
   "repo": "ADMsHUB/IPTV",
   "branch": "AB",
   "syncedBy": "@ABsUP",
   "commits": [
+    {
+      "sha": "630f2d2243067b4d4ee787997e81047ac1671aab",
+      "shortSha": "630f2d2",
+      "author": "GIRLsAB",
+      "date": "2026-12-26T14:17:29+06:00",
+      "message": "feat: add account security center and identity management",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/630f2d2243067b4d4ee787997e81047ac1671aab",
+      "filesCount": 17,
+      "totalAdditions": 5881,
+      "totalDeletions": 12,
+      "files": [
+        {
+          "path": "app/src/main/assets/web/TG/index.html",
+          "status": "added",
+          "additions": 1,
+          "deletions": 0,
+          "patch": "@@ -319,4 +319,5 @@\n             <button type=\"button\" class=\"cta\" id=\"btnTgSignIn\">Sign In with Telegram</button>\n             <a href=\"../auth.html?next=/TG/\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"secondary auth-link-btn\" id=\"btnEmailSignIn\" data-i18n=\"signin_email\">Sign In with Email / Google</a>\n+            <a href=\"../account.html?from=tg\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"secondary auth-link-btn\" id=\"btnAccountSecurity\">Account &amp; Security</a>\n           </div>\n         </div>\n"
+        },
+        {
+          "path": "app/src/main/assets/web/WEB/index.html",
+          "status": "added",
+          "additions": 1,
+          "deletions": 0,
+          "patch": "@@ -561,4 +561,5 @@\n       <div class=\"web-panel-actions\">\n         <button type=\"button\" class=\"web-cta-btn\" id=\"webProfileSyncBtn\"><i class=\"fas fa-cloud\"></i> Cloud Sync / Account</button>\n+        <a href=\"../account.html?from=web\" class=\"web-sec-btn\" id=\"webProfileSecurityLink\"><i class=\"fas fa-shield-alt\"></i> Account &amp; Security</a>\n         <button type=\"button\" class=\"web-sec-btn\" id=\"webProfileSettingsBtn\"><i class=\"fas fa-sliders-h\"></i> Open Full Settings</button>\n       </div>\n"
+        },
+        {
+          "path": "app/src/main/assets/web/account.css",
+          "status": "added",
+          "additions": 804,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,804 @@\n+:root {\n+  --bg: #060a14;\n+  --surface: rgba(14, 21, 38, 0.88);\n+  --surface-strong: #0e1629;\n+  --elevated: #090f1d;\n+  --border: rgba(148, 163, 184, 0.16);\n+  --border-glow: rgba(0, 229, 255, 0.35);\n+  --text: #f8fafc;\n+  --muted: #94a3b8;\n+  --cyan: #00e5ff;\n+  --crimson: #ff2d46;\n+  --emerald: #22c55e;\n+  --amber: #f59e0b;\n+  --tg: #229ed9;\n+  --radius-lg: 20px;\n+  --radius-md: 14px;\n+  --radius-sm: 10px;\n+}\n+\n+* {\n+  box-sizing: border-box;\n+  margin: 0;\n+  padding: 0;\n+}\n+\n+html, body {\n+  min-height: 100%;\n+  background:\n+    radial-gradient(circle at 12% 8%, rgba(0, 229, 255, 0.12), transparent 36%),\n+    radial-gradient(circle at 88% 12%, rgba(255, 45, 70, 0.11), transparent 34%),\n+    radial-gradient(circle at 50% 100%, rgba(34, 158, 217, 0.1), transparent 42%),\n+    var(--bg);\n+  color: var(--text);\n+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;\n+  line-height: 1.5;\n+  -webkit-font-smoothing: antialiased;\n+}\n+\n+.ac-hidden {\n+  display: none !important;\n+}\n... [764 more lines]"
+        },
+        {
+          "path": "app/src/main/assets/web/account.html",
+          "status": "added",
+          "additions": 327,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,327 @@\n+<!DOCTYPE html>\n+<html lang=\"en\">\n+<head>\n+  <meta charset=\"UTF-8\">\n+  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, viewport-fit=cover\">\n+  <meta name=\"theme-color\" content=\"#060A14\">\n+  <title>Account &amp; Security • ADMxTV</title>\n+  <link rel=\"icon\" type=\"image/png\" href=\"/assets/icon-512.png\">\n+  <link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">\n+  <link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin>\n+  <link href=\"https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap\" rel=\"stylesheet\">\n+  <link rel=\"stylesheet\" href=\"https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css\">\n+  <link rel=\"stylesheet\" href=\"./account.css?v=1.0.0\">\n+</head>\n+<body>\n+  <header class=\"ac-topbar\">\n+    <div class=\"ac-brand-wrap\">\n+      <a href=\"/WEB/\" class=\"ac-back-btn\" id=\"backLink\">\n+        <i class=\"fas fa-arrow-left\" aria-hidden=\"true\"></i>\n+        <span>Back</span>\n+      </a>\n+      <a href=\"/\" class=\"ac-brand\">\n+        <img src=\"/assets/admxtv-logo.png\" alt=\"ADMxTV\">\n+        <div class=\"ac-brand-text\">\n+          <strong>ADM<span>x</span>TV</strong>\n+          <small>Account &amp; Security Center</small>\n+        </div>\n+      </a>\n+    </div>\n+    <div class=\"ac-topbar-actions\">\n+      <button type=\"button\" class=\"ac-btn secondary compact ac-hidden\" id=\"topSignOutBtn\">\n+        <i class=\"fas fa-right-from-bracket\" aria-hidden=\"true\"></i>\n+        <span>Sign Out</span>\n+      </button>\n+    </div>\n+  </header>\n+\n+  <main class=\"ac-shell\">\n+    <!-- Loading State -->\n+    <section class=\"ac-card ac-loading-card\" id=\"loadingState\">\n+      <div class=\"ac-spinner\" aria-hidden=\"true\"></div>\n... [287 more lines]"
+        },
+        {
+          "path": "app/src/main/assets/web/account.js",
+          "status": "added",
+          "additions": 813,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,813 @@\n+import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';\n+import {\n+  getAuth,\n+  GoogleAuthProvider,\n+  EmailAuthProvider,\n+  browserLocalPersistence,\n+  setPersistence,\n+  onAuthStateChanged,\n+  linkWithPopup,\n+  unlink,\n+  reauthenticateWithPopup,\n+  reauthenticateWithCredential,\n+  sendEmailVerification,\n+  sendPasswordResetEmail,\n+  updateProfile,\n+  signOut,\n+  deleteUser\n+} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';\n+\n+const DEFAULT_API_BASE = 'https://ipxtv.xup.workers.dev';\n+const FIREBASE_BASE_CONFIG = {\n+  authDomain: 'livefyiptv.firebaseapp.com',\n+  projectId: 'gen-lang-client-0569752142',\n+  storageBucket: 'gen-lang-client-0569752142.firebasestorage.app',\n+  messagingSenderId: '393236362373',\n+  appId: '1:393236362373:web:bd930b5b9c1ff63bf725ec'\n+};\n+\n+let apiBase = DEFAULT_API_BASE;\n+let auth = null;\n+let currentUser = null;\n+let accountState = null;\n+let usernameCheckTimer = null;\n+let lastUsernameCheckOk = false;\n+let tgPollTimer = null;\n+let tgCountdownTimer = null;\n+let tgExpiresAtMs = 0;\n+let toastTimer = null;\n+\n+const el = (id) => document.getElementById(id);\n+\n... [773 more lines]"
+        },
+        {
+          "path": "firestore.rules",
+          "status": "added",
+          "additions": 28,
+          "deletions": 0,
+          "patch": "@@ -732,4 +732,32 @@ service cloud.firestore {\n       allow read, write: if false;\n     }\n+\n+    // Unified Account & Identity Management — writes strictly via Worker Admin SDK / Service Account\n+    match /users/{userId}/connections/{providerId} {\n+      allow get, list: if isValidId(userId) && (isOwner(userId) || isAdmin());\n+      allow create, update, delete: if false;\n+    }\n+\n+    match /usernames/{usernameKey} {\n+      allow get: if isSignedIn();\n+      allow list: if false;\n+      allow create, update, delete: if false;\n+    }\n+\n+    match /telegramLinkTokens/{tokenHash} {\n+      allow read, write: if false;\n+    }\n+\n+    match /telegramLinks/{tgId} {\n+      allow read, write: if false;\n+    }\n+\n+    match /googleLinks/{googleSub} {\n+      allow read, write: if false;\n+    }\n+\n+    match /identityRateLimits/{uid} {\n+      allow read, write: if false;\n+    }\n   }\n }\n"
+        },
+        {
+          "path": "public/TG/index.html",
+          "status": "added",
+          "additions": 1,
+          "deletions": 0,
+          "patch": "@@ -319,4 +319,5 @@\n             <button type=\"button\" class=\"cta\" id=\"btnTgSignIn\">Sign In with Telegram</button>\n             <a href=\"../auth.html?next=/TG/\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"secondary auth-link-btn\" id=\"btnEmailSignIn\" data-i18n=\"signin_email\">Sign In with Email / Google</a>\n+            <a href=\"../account.html?from=tg\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"secondary auth-link-btn\" id=\"btnAccountSecurity\">Account &amp; Security</a>\n           </div>\n         </div>\n"
+        },
+        {
+          "path": "public/WEB/index.html",
+          "status": "added",
+          "additions": 1,
+          "deletions": 0,
+          "patch": "@@ -561,4 +561,5 @@\n       <div class=\"web-panel-actions\">\n         <button type=\"button\" class=\"web-cta-btn\" id=\"webProfileSyncBtn\"><i class=\"fas fa-cloud\"></i> Cloud Sync / Account</button>\n+        <a href=\"../account.html?from=web\" class=\"web-sec-btn\" id=\"webProfileSecurityLink\"><i class=\"fas fa-shield-alt\"></i> Account &amp; Security</a>\n         <button type=\"button\" class=\"web-sec-btn\" id=\"webProfileSettingsBtn\"><i class=\"fas fa-sliders-h\"></i> Open Full Settings</button>\n       </div>\n"
+        },
+        {
+          "path": "public/account.css",
+          "status": "added",
+          "additions": 804,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,804 @@\n+:root {\n+  --bg: #060a14;\n+  --surface: rgba(14, 21, 38, 0.88);\n+  --surface-strong: #0e1629;\n+  --elevated: #090f1d;\n+  --border: rgba(148, 163, 184, 0.16);\n+  --border-glow: rgba(0, 229, 255, 0.35);\n+  --text: #f8fafc;\n+  --muted: #94a3b8;\n+  --cyan: #00e5ff;\n+  --crimson: #ff2d46;\n+  --emerald: #22c55e;\n+  --amber: #f59e0b;\n+  --tg: #229ed9;\n+  --radius-lg: 20px;\n+  --radius-md: 14px;\n+  --radius-sm: 10px;\n+}\n+\n+* {\n+  box-sizing: border-box;\n+  margin: 0;\n+  padding: 0;\n+}\n+\n+html, body {\n+  min-height: 100%;\n+  background:\n+    radial-gradient(circle at 12% 8%, rgba(0, 229, 255, 0.12), transparent 36%),\n+    radial-gradient(circle at 88% 12%, rgba(255, 45, 70, 0.11), transparent 34%),\n+    radial-gradient(circle at 50% 100%, rgba(34, 158, 217, 0.1), transparent 42%),\n+    var(--bg);\n+  color: var(--text);\n+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;\n+  line-height: 1.5;\n+  -webkit-font-smoothing: antialiased;\n+}\n+\n+.ac-hidden {\n+  display: none !important;\n+}\n... [764 more lines]"
+        },
+        {
+          "path": "public/account.html",
+          "status": "added",
+          "additions": 327,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,327 @@\n+<!DOCTYPE html>\n+<html lang=\"en\">\n+<head>\n+  <meta charset=\"UTF-8\">\n+  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, viewport-fit=cover\">\n+  <meta name=\"theme-color\" content=\"#060A14\">\n+  <title>Account &amp; Security • ADMxTV</title>\n+  <link rel=\"icon\" type=\"image/png\" href=\"/assets/icon-512.png\">\n+  <link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">\n+  <link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin>\n+  <link href=\"https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap\" rel=\"stylesheet\">\n+  <link rel=\"stylesheet\" href=\"https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css\">\n+  <link rel=\"stylesheet\" href=\"./account.css?v=1.0.0\">\n+</head>\n+<body>\n+  <header class=\"ac-topbar\">\n+    <div class=\"ac-brand-wrap\">\n+      <a href=\"/WEB/\" class=\"ac-back-btn\" id=\"backLink\">\n+        <i class=\"fas fa-arrow-left\" aria-hidden=\"true\"></i>\n+        <span>Back</span>\n+      </a>\n+      <a href=\"/\" class=\"ac-brand\">\n+        <img src=\"/assets/admxtv-logo.png\" alt=\"ADMxTV\">\n+        <div class=\"ac-brand-text\">\n+          <strong>ADM<span>x</span>TV</strong>\n+          <small>Account &amp; Security Center</small>\n+        </div>\n+      </a>\n+    </div>\n+    <div class=\"ac-topbar-actions\">\n+      <button type=\"button\" class=\"ac-btn secondary compact ac-hidden\" id=\"topSignOutBtn\">\n+        <i class=\"fas fa-right-from-bracket\" aria-hidden=\"true\"></i>\n+        <span>Sign Out</span>\n+      </button>\n+    </div>\n+  </header>\n+\n+  <main class=\"ac-shell\">\n+    <!-- Loading State -->\n+    <section class=\"ac-card ac-loading-card\" id=\"loadingState\">\n+      <div class=\"ac-spinner\" aria-hidden=\"true\"></div>\n... [287 more lines]"
+        },
+        {
+          "path": "public/account.js",
+          "status": "added",
+          "additions": 813,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,813 @@\n+import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';\n+import {\n+  getAuth,\n+  GoogleAuthProvider,\n+  EmailAuthProvider,\n+  browserLocalPersistence,\n+  setPersistence,\n+  onAuthStateChanged,\n+  linkWithPopup,\n+  unlink,\n+  reauthenticateWithPopup,\n+  reauthenticateWithCredential,\n+  sendEmailVerification,\n+  sendPasswordResetEmail,\n+  updateProfile,\n+  signOut,\n+  deleteUser\n+} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';\n+\n+const DEFAULT_API_BASE = 'https://ipxtv.xup.workers.dev';\n+const FIREBASE_BASE_CONFIG = {\n+  authDomain: 'livefyiptv.firebaseapp.com',\n+  projectId: 'gen-lang-client-0569752142',\n+  storageBucket: 'gen-lang-client-0569752142.firebasestorage.app',\n+  messagingSenderId: '393236362373',\n+  appId: '1:393236362373:web:bd930b5b9c1ff63bf725ec'\n+};\n+\n+let apiBase = DEFAULT_API_BASE;\n+let auth = null;\n+let currentUser = null;\n+let accountState = null;\n+let usernameCheckTimer = null;\n+let lastUsernameCheckOk = false;\n+let tgPollTimer = null;\n+let tgCountdownTimer = null;\n+let tgExpiresAtMs = 0;\n+let toastTimer = null;\n+\n+const el = (id) => document.getElementById(id);\n+\n... [773 more lines]"
+        },
+        {
+          "path": "public/assets/aistudio/ADMxTV___Unified_Account___Identity_Management_PRD_beb1eb70.md",
+          "status": "added",
+          "additions": 532,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,532 @@\n+# ADMxTV — Unified Account & Identity Management System\n+\n+**Product Requirements Document (PRD)**\n+\n+- Version: 1.0\n+- Project: ADMxTV\n+- Module: Unified Account & Identity Management\n+- Status: Ready for Development\n+- Priority: High\n+- Created By : @ABsUP\n+\n+---\n+\n+## 1. Project Overview\n+\n+### 1.1 Objective\n+\n+Develop a centralized account management system where every user has one permanent ADMxTV account.\n+\n+Users should be able to:\n+- Register using Email and Password.\n+- Connect an existing Google account.\n+- Connect a Telegram account through an official Telegram Bot.\n+- Choose a unique ADMxTV Username.\n+- Manage all connected login methods and external services.\n+- Access the same account and profile across supported ADMxTV platforms.\n+\n+### 1.2 Core Concept\n+\n+**One User = One Permanent UID = Multiple Linked Identities.**\n+\n+Email, Google, Telegram and Username must not create separate ADMxTV accounts when they are connected to an existing account.\n+\n+All user data, preferences, saved channels, rewards and other account-related information must remain associated with the same permanent UID.\n+\n+---\n+\n+## 2. System Architecture\n+\n+The system should have four major identity components.\n+\n... [492 more lines]"
+        },
+        {
+          "path": "workers/homepage-worker/worker.test.mjs",
+          "status": "added",
+          "additions": 23,
+          "deletions": 0,
+          "patch": "@@ -554,3 +554,26 @@ test('public/interactive-map.js and Status/index.html stay in sync with Android\n });\n \n+test('account.html, account.css, account.js stay in sync with Android web assets, link cleanly from WEB/TG, and expose zero secrets', async () => {\n+  const fs = await import('node:fs');\n+  const path = await import('node:path');\n+\n+  for (const rel of ['account.html', 'account.css', 'account.js', 'WEB/index.html', 'TG/index.html']) {\n+    const pub = fs.readFileSync(path.resolve('public', rel), 'utf8');\n+    const app = fs.readFileSync(path.resolve('app/src/main/assets/web', rel), 'utf8');\n+    assert.equal(pub, app, `public/${rel} and app/src/main/assets/web/${rel} must stay in sync`);\n+  }\n+\n+  const accHtml = fs.readFileSync(path.resolve('public/account.html'), 'utf8');\n+  const accJs = fs.readFileSync(path.resolve('public/account.js'), 'utf8');\n+  const webHtml = fs.readFileSync(path.resolve('public/WEB/index.html'), 'utf8');\n+  const tgHtml = fs.readFileSync(path.resolve('public/TG/index.html'), 'utf8');\n+\n+  assert.ok(webHtml.includes('href=\"../account.html?from=web\"'), 'WEB Profile must link to Account & Security Center');\n+  assert.ok(tgHtml.includes('href=\"../account.html?from=tg\"'), 'TG Profile must link to Account & Security Center');\n+  assert.ok(accJs.includes('linkWithPopup') && accJs.includes('/api/account/telegram/link'), 'account.js must wire Google linkWithPopup and Telegram deep-link flow');\n+  assert.equal(accHtml.includes('TELEGRAM_BOT_TOKEN') || accJs.includes('TELEGRAM_BOT_TOKEN'), false, 'Frontend must never reference TELEGRAM_BOT_TOKEN');\n+  assert.equal(accJs.includes('FIREBASE_SERVICE_ACCOUNT') || accJs.includes('BEGIN PRIVATE KEY'), false, 'Frontend must never contain private keys or service accounts');\n+  assert.equal(/api\\.telegram\\.org\\/bot/i.test(accJs), false, 'Frontend must never call Telegram Bot API directly');\n+});\n+\n \n"
+        },
+        {
+          "path": "workers/streak-worker/account.test.mjs",
+          "status": "added",
+          "additions": 375,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,375 @@\n+import test from 'node:test';\n+import assert from 'node:assert/strict';\n+import crypto from 'node:crypto';\n+import {\n+  normalizeUsername,\n+  validateUsernameInput,\n+  evaluateUnlinkSafety,\n+  isRecentAuth,\n+  sha256Hex,\n+  resolvePermanentUidForTelegram,\n+  completeTelegramLinkFromBot,\n+  handleAccountRoute,\n+  USERNAME_COOLDOWN_MS,\n+  TELEGRAM_LINK_TOKEN_TTL_MS\n+} from './src/accountRoutes.js';\n+\n+function createMemoryFirestore(initial = {}) {\n+  const store = new Map();\n+  for (const [k, v] of Object.entries(initial)) {\n+    store.set(k, structuredClone(v));\n+  }\n+  const makeSnap = (path) => ({\n+    exists: store.has(path),\n+    data: () => (store.has(path) ? structuredClone(store.get(path)) : undefined)\n+  });\n+  return {\n+    configured: true,\n+    store,\n+    async getDocument(path) {\n+      return makeSnap(path);\n+    },\n+    async setDocument(path, data, opts = {}) {\n+      if (opts.merge && store.has(path)) {\n+        store.set(path, { ...store.get(path), ...structuredClone(data) });\n+      } else {\n+        store.set(path, structuredClone(data));\n+      }\n+    },\n+    async updateDocument(path, data) {\n+      const prev = store.get(path) || {};\n+      store.set(path, { ...prev, ...structuredClone(data) });\n... [335 more lines]"
+        },
+        {
+          "path": "workers/streak-worker/src/accountRoutes.js",
+          "status": "added",
+          "additions": 912,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,912 @@\n+// Unified Account & Identity Management routes for ADMxTV (ipxtv Worker)\n+// Enforces: One Permanent Firebase UID, Atomic Uniqueness, Single-Use Hashed\n+// Telegram Link Tokens, Provider Verification, and Lockout Prevention.\n+\n+import {\n+  verifyTelegramLoginWidget,\n+  verifyTelegramWebAppInitData,\n+  resolveTelegramBotUsername\n+} from './telegramAuth.js';\n+\n+const USERNAME_RE = /^[a-zA-Z0-9_]{3,24}$/;\n+const TOKEN_HEX_RE = /^[a-f0-9]{48,96}$/i;\n+const GOOGLE_SUB_RE = /^[a-zA-Z0-9_.-]{4,128}$/;\n+const TG_ID_RE = /^[0-9]{1,20}$/;\n+\n+export const USERNAME_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000; // 30 days between username changes\n+export const TELEGRAM_LINK_TOKEN_TTL_MS = 10 * 60 * 1000; // 10 minutes\n+export const RECENT_AUTH_MAX_AGE_SEC = 15 * 60; // 15 minutes\n+const LINK_RATE_WINDOW_MS = 10 * 60 * 1000;\n+const LINK_MAX_PER_WINDOW = 5;\n+\n+export const RESERVED_USERNAMES = new Set([\n+  'admin', 'administrator', 'admxtv', 'absup', 'absup_official', 'abwebs',\n+  'support', 'system', 'root', 'moderator', 'mod', 'official', 'staff',\n+  'api', 'bot', 'null', 'undefined', 'guest', 'owner', 'help', 'status',\n+  'web', 'tg', 'apps', 'live', 'auth', 'security', 'info', 'contact',\n+  'telegram', 'google', 'firebase', 'cloudflare', 'ipxtv', 'ipstv', 'axtv',\n+  'settings', 'profile', 'account', 'billing', 'rewards', 'streak', 'home'\n+]);\n+\n+export function normalizeUsername(raw) {\n+  return String(raw || '').trim().replace(/^@+/, '').toLowerCase();\n+}\n+\n+export function validateUsernameInput(raw) {\n+  const display = String(raw || '').trim().replace(/^@+/, '');\n+  const normalized = display.toLowerCase();\n+  if (!display) {\n+    return { ok: false, code: 'USERNAME_REQUIRED', error: 'Please enter a username.' };\n+  }\n+  if (display.length < 3 || display.length > 24) {\n... [872 more lines]"
+        },
+        {
+          "path": "workers/streak-worker/src/index.js",
+          "status": "modified",
+          "additions": 75,
+          "deletions": 12,
+          "patch": "@@ -48,4 +48,8 @@ import {\n   renderIpxtvStatusHtml\n } from './statusPage.js';\n+import {\n+  handleAccountRoute,\n+  resolvePermanentUidForTelegram\n+} from './accountRoutes.js';\n \n const DEFAULT_DB_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';\n@@ -91,5 +95,5 @@ export function buildCorsHeaders(origin, env) {\n \n   const headers = {\n-    'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',\n+    'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',\n     'Access-Control-Allow-Headers': 'Authorization,Content-Type',\n     'Access-Control-Max-Age': '3600',\n@@ -423,11 +427,14 @@ export async function handleRequest(request, env = {}, ctx = null) {\n \n     try {\n+      // Resolve existing permanent Firebase UID if this Telegram ID is already linked to an account\n+      const permanentUid = await resolvePermanentUidForTelegram(fs, verified.user);\n+\n       // Enforce admin registrationEnabled switch on brand-new Telegram accounts (admins & existing users still allowed)\n       const [platformCfg, existingProfile, adminDoc] = await Promise.all([\n         loadPlatformConfig(fs),\n-        fs.getDocument(`users/${verified.user.uid}/profile/telegram`).catch(() => ({ exists: false })),\n-        fs.getDocument(`admins/${verified.user.uid}`).catch(() => ({ exists: false }))\n+        fs.getDocument(`users/${permanentUid}/profile/telegram`).catch(() => ({ exists: false })),\n+        fs.getDocument(`admins/${permanentUid}`).catch(() => ({ exists: false }))\n       ]);\n-      if (platformCfg.registrationEnabled === false && !existingProfile.exists && !adminDoc.exists) {\n+      if (platformCfg.registrationEnabled === false && !existingProfile.exists && !adminDoc.exists && permanentUid === verified.user.uid) {\n         return jsonResponse(\n           {\n@@ -442,5 +449,5 @@ export async function handleRequest(request, env = {}, ctx = null) {\n \n       const customToken = await mintFirebaseCustomToken(env.FIREBASE_SERVICE_ACCOUNT, {\n-        uid: verified.user.uid,\n+        uid: permanentUid,\n         claims: {\n           authProvider: 'telegram',\n@@ -451,7 +458,7 @@ export async function handleRequest(request, env = {}, ctx = null) {\n... [107 more lines]"
+        },
+        {
+          "path": "workers/streak-worker/src/telegramBot.js",
+          "status": "added",
+          "additions": 44,
+          "deletions": 0,
+          "patch": "@@ -19,4 +19,5 @@ import {\n   applySupportStatus\n } from './supportRoutes.js';\n+import { completeTelegramLinkFromBot } from './accountRoutes.js';\n \n export const MINI_APP_URL = 'https://axtv.xup.workers.dev/TG/';\n@@ -784,4 +785,47 @@ export async function handleTelegramUpdate(update, env, fs) {\n \n   if (rawCmd === '/start' || rawCmd === '/menu') {\n+    const startArg = rawCmd === '/start' ? (rawText.split(/\\s+/)[1] || '').trim() : '';\n+    if (isPrivateChat && startArg.startsWith('link_')) {\n+      const rawToken = startArg.slice(5);\n+      const linkRes = await completeTelegramLinkFromBot(fs, {\n+        rawToken,\n+        telegramUser: message.from || { id: senderId }\n+      });\n+      if (linkRes.ok) {\n+        const tgUserText = linkRes.telegramUsername ? `@${escHtml(linkRes.telegramUsername)}` : `ID ${escHtml(linkRes.telegramId)}`;\n+        text =\n+          `✅ <b>ADMxTV অ্যাকাউন্ট সফলভাবে যুক্ত হয়েছে!</b>\\n\\n` +\n+          `আপনার Telegram অ্যাকাউন্ট (${tgUserText}) আপনার স্থায়ী ADMxTV অ্যাকাউন্টের সঙ্গে যুক্ত করা হয়েছে।\\n\\n` +\n+          `এখন আপনি ব্রাউজার বা অ্যাপে ফিরে গিয়ে রিফ্রেশ করলেই Connected অবস্থা দেখতে পাবেন।`;\n+        replyMarkup = {\n+          inline_keyboard: [\n+            [{ text: '🔐 Account & Security', url: 'https://axtv.xup.workers.dev/account.html' }],\n+            [{ text: '📺 Open ADMxTV Web', url: WEB_PLAYER_URL }]\n+          ]\n+        };\n+      } else {\n+        const reasonMap = {\n+          TOKEN_EXPIRED: 'এই লিংকিং লিংকটির মেয়াদ শেষ হয়ে গেছে। Account Settings থেকে নতুন লিংক তৈরি করুন।',\n+          TOKEN_USED: 'এই লিংকিং লিংকটি আগে ব্যবহার করা হয়ে গেছে। Account Settings থেকে নতুন লিংক তৈরি করুন।',\n+          TELEGRAM_ALREADY_LINKED: 'এই Telegram অ্যাকাউন্টটি ইতিমধ্যেই অন্য একটি ADMxTV অ্যাকাউন্টের সঙ্গে যুক্ত আছে।',\n+          INVALID_TOKEN: 'অবৈধ লিংকিং কোড। Account Settings থেকে আবার চেষ্টা করুন।'\n+        };\n+        const msgText = reasonMap[linkRes.code] || escHtml(linkRes.error || 'লিংক করা যায়নি।');\n+        text = `⚠️ <b>Telegram যুক্ত করা যায়নি</b>\\n\\n${msgText}`;\n+        replyMarkup = {\n+          inline_keyboard: [\n+            [{ text: '🔐 Open Account & Security', url: 'https://axtv.xup.workers.dev/account.html' }]\n+          ]\n+        };\n... [13 more lines]"
+        }
+      ]
+    },
+    {
+      "sha": "0c08a3799d6a217672811dd7d9c025fabaddb7a3",
+      "shortSha": "0c08a37",
+      "author": "ABsUP",
+      "date": "2026-12-26T07:53:39Z",
+      "message": "chore(status): sync live traffic analytics, change logs & uptime (@ABsUP)",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/0c08a3799d6a217672811dd7d9c025fabaddb7a3",
+      "filesCount": 4,
+      "totalAdditions": 342,
+      "totalDeletions": 498,
+      "files": [
+        {
+          "path": "app/src/main/assets/web/data/change-logs.json",
+          "status": "modified",
+          "additions": 101,
+          "deletions": 179,
+          "patch": "@@ -1,8 +1,69 @@\n {\n-  \"generatedAt\": \"2026-12-26T05:11:11.798Z\",\n+  \"generatedAt\": \"2026-12-26T07:53:38.795Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"72aebcd0cd8273a6214d59d075614dbee68b2752\",\n+      \"shortSha\": \"72aebcd\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-26T05:11:34Z\",\n+      \"message\": \"chore(contributors): credit @ABsUP as primary author [skip ci]\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/72aebcd0cd8273a6214d59d075614dbee68b2752\",\n+      \"filesCount\": 1,\n+      \"totalAdditions\": 1,\n+      \"totalDeletions\": 1,\n+      \"files\": [\n+        {\n+          \"path\": \"AUTHORS.md\",\n+          \"status\": \"modified\",\n+          \"additions\": 1,\n+          \"deletions\": 1,\n+          \"patch\": \"@@ -5,4 +5,4 @@\\n - **Upstream Origin:** [ADMsHUB/IPTV](https://github.com/ADMsHUB/IPTV)\\n - **Default Branch:** `AB`\\n-- **Last Attributed Commit:** `519ad9493a043fb1e2fe81b95895600ea9de1745`\\n+- **Last Attributed Commit:** `7c6f48a0dcd88a33ce186d416878bc275ad912bc`\\n - **Community Channel:** [💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️](https://t.me/s/ABWEBS)\\n\"\n+        }\n+      ]\n+    },\n+    {\n+      \"sha\": \"7c6f48a0dcd88a33ce186d416878bc275ad912bc\",\n+      \"shortSha\": \"7c6f48a\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-26T05:11:12Z\",\n+      \"message\": \"chore(status): sync live traffic analytics, change logs & uptime (@ABsUP)\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/7c6f48a0dcd88a33ce186d416878bc275ad912bc\",\n+      \"filesCount\": 4,\n+      \"totalAdditions\": 630,\n+      \"totalDeletions\": 630,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/data/change-logs.json\",\n+          \"status\": \"modified\",\n... [311 more lines]"
+        },
+        {
+          "path": "app/src/main/assets/web/data/status.json",
+          "status": "modified",
+          "additions": 70,
+          "deletions": 70,
+          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-26T05:11:05.330Z\",\n+  \"generatedAt\": \"2026-12-26T07:53:37.908Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 270\n+      \"latencyMs\": 209\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 201\n+      \"latencyMs\": 146\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 176\n+      \"latencyMs\": 151\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 193\n+      \"latencyMs\": 155\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 190\n+      \"latencyMs\": 152\n     },\n     {\n@@ -50,5 +50,5 @@\n... [225 more lines]"
+        },
+        {
+          "path": "public/data/change-logs.json",
+          "status": "modified",
+          "additions": 101,
+          "deletions": 179,
+          "patch": "@@ -1,8 +1,69 @@\n {\n-  \"generatedAt\": \"2026-12-26T05:11:11.798Z\",\n+  \"generatedAt\": \"2026-12-26T07:53:38.795Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"72aebcd0cd8273a6214d59d075614dbee68b2752\",\n+      \"shortSha\": \"72aebcd\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-26T05:11:34Z\",\n+      \"message\": \"chore(contributors): credit @ABsUP as primary author [skip ci]\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/72aebcd0cd8273a6214d59d075614dbee68b2752\",\n+      \"filesCount\": 1,\n+      \"totalAdditions\": 1,\n+      \"totalDeletions\": 1,\n+      \"files\": [\n+        {\n+          \"path\": \"AUTHORS.md\",\n+          \"status\": \"modified\",\n+          \"additions\": 1,\n+          \"deletions\": 1,\n+          \"patch\": \"@@ -5,4 +5,4 @@\\n - **Upstream Origin:** [ADMsHUB/IPTV](https://github.com/ADMsHUB/IPTV)\\n - **Default Branch:** `AB`\\n-- **Last Attributed Commit:** `519ad9493a043fb1e2fe81b95895600ea9de1745`\\n+- **Last Attributed Commit:** `7c6f48a0dcd88a33ce186d416878bc275ad912bc`\\n - **Community Channel:** [💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️](https://t.me/s/ABWEBS)\\n\"\n+        }\n+      ]\n+    },\n+    {\n+      \"sha\": \"7c6f48a0dcd88a33ce186d416878bc275ad912bc\",\n+      \"shortSha\": \"7c6f48a\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-26T05:11:12Z\",\n+      \"message\": \"chore(status): sync live traffic analytics, change logs & uptime (@ABsUP)\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/7c6f48a0dcd88a33ce186d416878bc275ad912bc\",\n+      \"filesCount\": 4,\n+      \"totalAdditions\": 630,\n+      \"totalDeletions\": 630,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/data/change-logs.json\",\n+          \"status\": \"modified\",\n... [311 more lines]"
+        },
+        {
+          "path": "public/data/status.json",
+          "status": "modified",
+          "additions": 70,
+          "deletions": 70,
+          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-26T05:11:05.330Z\",\n+  \"generatedAt\": \"2026-12-26T07:53:37.908Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 270\n+      \"latencyMs\": 209\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 201\n+      \"latencyMs\": 146\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 176\n+      \"latencyMs\": 151\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 193\n+      \"latencyMs\": 155\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 190\n+      \"latencyMs\": 152\n     },\n     {\n@@ -50,5 +50,5 @@\n... [225 more lines]"
+        }
+      ]
+    },
     {
       "sha": "72aebcd0cd8273a6214d59d075614dbee68b2752",
       "shortSha": "72aebcd",
@@ -536,28 +709,28 @@
           "status": "modified",
           "additions": 259,
           "deletions": 231,
-          "patch": "@@ -1,8 +1,200 @@\n {\n-  \"generatedAt\": \"2026-12-25T18:43:11.790Z\",\n+  \"generatedAt\": \"2026-12-25T19:11:53.448Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"2907c55cfcc57f64028f2c18ab40fabc671a57fe\",\n+      \"shortSha\": \"2907c55\",\n+      \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-26T01:11:30+06:00\",\n+      \"message\": \"feat(dashboard): add category selection and telemetry caching to home dashboard\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/2907c55cfcc57f64028f2c18ab40fabc671a57fe\",\n+      \"filesCount\": 13,\n+      \"totalAdditions\": 2168,\n+      \"totalDeletions\": 348,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/TG/app.js\",\n+          \"status\": \"added\",\n+          \"additions\": 4,\n+          \"deletions\": 0,\n+          \"patch\": \"@@ -1716,4 +1716,8 @@\\n         },\\n         onOpenLive: () => go('live'),\\n+        onSelectCategory: (cat) => {\\n+          go('live');\\n+          if (typeof setWebCategory === 'function') setWebCategory(cat);\\n+        },\\n       });\\n     }\\n\"\n+        },\n+        {\n+          \"path\": \"app/src/main/assets/web/TG/index.html\",\n+          \"status\": \"modified\",\n+          \"additions\": 3,\n+          \"deletions\": 3,\n+          \"patch\": \"@@ -12,5 +12,5 @@\\n   <script src=\\\"https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js\\\" defer></script>\\n   <link rel=\\\"stylesheet\\\" href=\\\"./styles.css?v=1.1.0\\\">\\n-  <link rel=\\\"stylesheet\\\" href=\\\"../home-dashboard.css?v=1.0.2\\\">\\n+  <link rel=\\\"stylesheet\\\" href=\\\"../home-dashboard.css?v=1.1.0\\\">\\n </head>\\n <body>\\n@@ -466,6 +466,6 @@\\n   </nav>\\n \\n-  <script src=\\\"../home-dashboard.js?v=1.0.2\\\" defer></script>\\n-  <script src=\\\"./app.js?v=1.2.2\\\" defer></script>\\n+  <script src=\\\"../home-dashboard.js?v=1.1.0\\\" defer></script>\\n+  <script src=\\\"./app.js?v=1.2.3\\\" defer></script>\\n   <script src=\\\"../runtime-config.js?v=1.0.0\\\" defer></script>\\n </body>\\n\"\n+        },\n+        {\n+          \"path\": \"app/src/main/assets/web/WEB/index.html\",\n+          \"status\": \"modified\",\n+          \"additions\": 3,\n+          \"deletions\": 3,\n+          \"patch\": \"@@ -24,5 +24,5 @@\\n   <link href=\\\"https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css\\\" rel=\\\"stylesheet\\\">\\n   <link rel=\\\"stylesheet\\\" href=\\\"../styles.css?v=1.1.44\\\">\\n-  <link rel=\\\"stylesheet\\\" href=\\\"../home-dashboard.c\n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/data/status.json",
           "status": "modified",
           "additions": 91,
           "deletions": 91,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-25T18:43:11.092Z\",\n+  \"generatedAt\": \"2026-12-25T19:11:52.662Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 227\n+      \"latencyMs\": 161\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 179\n+      \"latencyMs\": 192\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 129\n+      \"latencyMs\": 113\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 168\n+      \"latencyMs\": 162\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 225\n+      \"latencyMs\": 149\n     },\n     {\n@@ -50,5 +50,5 @@\n... [226 more lines]"
+          "patch": ""
         },
         {
           "path": "public/data/change-logs.json",
           "status": "modified",
           "additions": 259,
           "deletions": 231,
-          "patch": "@@ -1,8 +1,200 @@\n {\n-  \"generatedAt\": \"2026-12-25T18:43:11.790Z\",\n+  \"generatedAt\": \"2026-12-25T19:11:53.448Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"2907c55cfcc57f64028f2c18ab40fabc671a57fe\",\n+      \"shortSha\": \"2907c55\",\n+      \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-26T01:11:30+06:00\",\n+      \"message\": \"feat(dashboard): add category selection and telemetry caching to home dashboard\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/2907c55cfcc57f64028f2c18ab40fabc671a57fe\",\n+      \"filesCount\": 13,\n+      \"totalAdditions\": 2168,\n+      \"totalDeletions\": 348,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/TG/app.js\",\n+          \"status\": \"added\",\n+          \"additions\": 4,\n+          \"deletions\": 0,\n+          \"patch\": \"@@ -1716,4 +1716,8 @@\\n         },\\n         onOpenLive: () => go('live'),\\n+        onSelectCategory: (cat) => {\\n+          go('live');\\n+          if (typeof setWebCategory === 'function') setWebCategory(cat);\\n+        },\\n       });\\n     }\\n\"\n+        },\n+        {\n+          \"path\": \"app/src/main/assets/web/TG/index.html\",\n+          \"status\": \"modified\",\n+          \"additions\": 3,\n+          \"deletions\": 3,\n+          \"patch\": \"@@ -12,5 +12,5 @@\\n   <script src=\\\"https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js\\\" defer></script>\\n   <link rel=\\\"stylesheet\\\" href=\\\"./styles.css?v=1.1.0\\\">\\n-  <link rel=\\\"stylesheet\\\" href=\\\"../home-dashboard.css?v=1.0.2\\\">\\n+  <link rel=\\\"stylesheet\\\" href=\\\"../home-dashboard.css?v=1.1.0\\\">\\n </head>\\n <body>\\n@@ -466,6 +466,6 @@\\n   </nav>\\n \\n-  <script src=\\\"../home-dashboard.js?v=1.0.2\\\" defer></script>\\n-  <script src=\\\"./app.js?v=1.2.2\\\" defer></script>\\n+  <script src=\\\"../home-dashboard.js?v=1.1.0\\\" defer></script>\\n+  <script src=\\\"./app.js?v=1.2.3\\\" defer></script>\\n   <script src=\\\"../runtime-config.js?v=1.0.0\\\" defer></script>\\n </body>\\n\"\n+        },\n+        {\n+          \"path\": \"app/src/main/assets/web/WEB/index.html\",\n+          \"status\": \"modified\",\n+          \"additions\": 3,\n+          \"deletions\": 3,\n+          \"patch\": \"@@ -24,5 +24,5 @@\\n   <link href=\\\"https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css\\\" rel=\\\"stylesheet\\\">\\n   <link rel=\\\"stylesheet\\\" href=\\\"../styles.css?v=1.1.44\\\">\\n-  <link rel=\\\"stylesheet\\\" href=\\\"../home-dashboard.c\n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "public/data/status.json",
           "status": "modified",
           "additions": 91,
           "deletions": 91,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-25T18:43:11.092Z\",\n+  \"generatedAt\": \"2026-12-25T19:11:52.662Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 227\n+      \"latencyMs\": 161\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 179\n+      \"latencyMs\": 192\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 129\n+      \"latencyMs\": 113\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 168\n+      \"latencyMs\": 162\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 225\n+      \"latencyMs\": 149\n     },\n     {\n@@ -50,5 +50,5 @@\n... [226 more lines]"
+          "patch": ""
         }
       ]
     },
@@ -577,91 +750,91 @@
           "status": "added",
           "additions": 4,
           "deletions": 0,
-          "patch": "@@ -1716,4 +1716,8 @@\n         },\n         onOpenLive: () => go('live'),\n+        onSelectCategory: (cat) => {\n+          go('live');\n+          if (typeof setWebCategory === 'function') setWebCategory(cat);\n+        },\n       });\n     }\n"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/TG/index.html",
           "status": "modified",
           "additions": 3,
           "deletions": 3,
-          "patch": "@@ -12,5 +12,5 @@\n   <script src=\"https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js\" defer></script>\n   <link rel=\"stylesheet\" href=\"./styles.css?v=1.1.0\">\n-  <link rel=\"stylesheet\" href=\"../home-dashboard.css?v=1.0.2\">\n+  <link rel=\"stylesheet\" href=\"../home-dashboard.css?v=1.1.0\">\n </head>\n <body>\n@@ -466,6 +466,6 @@\n   </nav>\n \n-  <script src=\"../home-dashboard.js?v=1.0.2\" defer></script>\n-  <script src=\"./app.js?v=1.2.2\" defer></script>\n+  <script src=\"../home-dashboard.js?v=1.1.0\" defer></script>\n+  <script src=\"./app.js?v=1.2.3\" defer></script>\n   <script src=\"../runtime-config.js?v=1.0.0\" defer></script>\n </body>\n"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/WEB/index.html",
           "status": "modified",
           "additions": 3,
           "deletions": 3,
-          "patch": "@@ -24,5 +24,5 @@\n   <link href=\"https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css\" rel=\"stylesheet\">\n   <link rel=\"stylesheet\" href=\"../styles.css?v=1.1.44\">\n-  <link rel=\"stylesheet\" href=\"../home-dashboard.css?v=1.0.2\">\n+  <link rel=\"stylesheet\" href=\"../home-dashboard.css?v=1.1.0\">\n   <script src=\"https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js\"></script>\n   <script src=\"https://cdn.jsdelivr.net/npm/flv.js@1.6.2/dist/flv.min.js\"></script>\n@@ -1106,6 +1106,6 @@\n <div id=\"toastBox\"></div>\n \n-<script src=\"../home-dashboard.js?v=1.0.2\"></script>\n-<script src=\"../app.js?v=1.1.47\"></script>\n+<script src=\"../home-dashboard.js?v=1.1.0\"></script>\n+<script src=\"../app.js?v=1.1.48\"></script>\n <script src=\"../streak-client.js?v=1.0.1\"></script>\n <script src=\"../runtime-config.js?v=1.0.0\" defer></script>\n"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/app.js",
           "status": "added",
           "additions": 5,
           "deletions": 0,
-          "patch": "@@ -7603,4 +7603,9 @@ function initWebFiveTabShell() {\n       }),\n       onOpenLive: () => setActiveWebTab('live'),\n+      onSelectCategory: (cat) => {\n+        setActiveWebTab('live');\n+        const target = document.querySelector(`[data-category=\"${cat}\"]`);\n+        if (target && typeof target.click === 'function') target.click();\n+      },\n       onPlayChannel: (ch) => {\n         setActiveWebTab('live');\n"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/home-dashboard.css",
           "status": "modified",
           "additions": 671,
           "deletions": 92,
-          "patch": "@@ -1,15 +1,16 @@\n /* ==========================================================================\n    ADMxTV Reference Home Dashboard (Shared by /WEB/ & /TG/)\n-   Obsidian-navy cards, crisp electric-blue / violet / cyan / amber charts,\n-   responsive desktop side-rail -> mobile single-column stack.\n+   Obsidian-navy glass cards, electric-blue / violet / cyan / amber charts,\n+   interactive chart tooltips, zero-CLS caching, responsive mobile-first stack.\n    ========================================================================== */\n \n .hd-root {\n-  --hd-bg-card: #0e1629;\n-  --hd-bg-card-2: #121c34;\n+  --hd-bg-card: #0d1528;\n+  --hd-bg-card-2: #121d38;\n   --hd-border: rgba(148, 163, 184, 0.14);\n+  --hd-border-hi: rgba(255, 255, 255, 0.06);\n   --hd-border-hover: rgba(56, 189, 248, 0.42);\n   --hd-text: #f4f7ff;\n-  --hd-muted: #8b9bb9;\n+  --hd-muted: #93a4c3;\n   --hd-dim: #64748b;\n   --hd-blue: #3b82f6;\n@@ -25,9 +26,174 @@\n   color: var(--hd-text);\n   font-family: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, 'Noto Sans Bengali', sans-serif;\n+  font-variant-numeric: tabular-nums;\n+  animation: hdFadeUp 0.28s ease-out both;\n }\n \n+@keyframes hdFadeUp {\n+  from { opacity: 0; transform: translateY(6px); }\n+  to { opacity: 1; transform: translateY(0); }\n+}\n+\n+@keyframes hdPulseRing {\n+  0% { transform: scale(0.95); opacity: 0.78; }\n+  70% { transform: scale(1.7); opacity: 0; }\n+  100% { transform: scale(1.7); opacity: 0; }\n+}\n+\n+@keyframes hdSpin {\n+  to { transform: rotate(360deg); }\n... [1023 more lines]"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/home-dashboard.js",
           "status": "modified",
           "additions": 397,
           "deletions": 76,
-          "patch": "@@ -3,4 +3,5 @@\n    Reads real live telemetry from ../data/status.json, ../data/stream-status.json,\n    and live loaded channels in /WEB/ and /TG/.\n+   Optimized with 60s sessionStorage cache, signature diffing & interactive charts.\n    ========================================================================== */\n (() => {\n@@ -8,4 +9,7 @@\n \n   const CARD_PALETTES = ['#1d4ed8', '#6d28d9', '#0e7490', '#be123c', '#047857', '#4338ca'];\n+  const CACHE_KEY = 'admxtv_hd_telemetry_v2';\n+  const CACHE_TTL_MS = 60 * 1000;\n+  let instanceCounter = 0;\n \n   function esc(val) {\n@@ -26,4 +30,17 @@\n   }\n \n+  function fmtRelTime(iso) {\n+    if (!iso) return 'Just synced';\n+    const ts = Date.parse(iso);\n+    if (Number.isNaN(ts)) return 'Live feed';\n+    const sec = Math.max(0, Math.round((Date.now() - ts) / 1000));\n+    if (sec < 60) return 'Updated just now';\n+    const min = Math.round(sec / 60);\n+    if (min < 60) return `Updated ${min}m ago`;\n+    const hr = Math.round(min / 60);\n+    if (hr < 48) return `Updated ${hr}h ago`;\n+    return `Updated ${Math.round(hr / 24)}d ago`;\n+  }\n+\n   function colorFor(name) {\n     let sum = 0;\n@@ -52,8 +69,30 @@\n   }\n \n-  function buildLineSvg(seriesList, labels, { height = 190, showArea = false } = {}) {\n+  function readCache() {\n+    try {\n+      const raw = sessionStorage.getItem(CACHE_KEY);\n+      if (!raw) return null;\n+      const parsed = JSON.parse(raw);\n+      if (!parsed || !parsed.savedAt || (Date.now() - parsed.savedAt) > CACHE_TTL_MS) return null;\n... [674 more lines]"
+          "patch": ""
         },
         {
           "path": "public/TG/app.js",
           "status": "added",
           "additions": 4,
           "deletions": 0,
-          "patch": "@@ -1716,4 +1716,8 @@\n         },\n         onOpenLive: () => go('live'),\n+        onSelectCategory: (cat) => {\n+          go('live');\n+          if (typeof setWebCategory === 'function') setWebCategory(cat);\n+        },\n       });\n     }\n"
+          "patch": ""
         },
         {
           "path": "public/TG/index.html",
           "status": "modified",
           "additions": 3,
           "deletions": 3,
-          "patch": "@@ -12,5 +12,5 @@\n   <script src=\"https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js\" defer></script>\n   <link rel=\"stylesheet\" href=\"./styles.css?v=1.1.0\">\n-  <link rel=\"stylesheet\" href=\"../home-dashboard.css?v=1.0.2\">\n+  <link rel=\"stylesheet\" href=\"../home-dashboard.css?v=1.1.0\">\n </head>\n <body>\n@@ -466,6 +466,6 @@\n   </nav>\n \n-  <script src=\"../home-dashboard.js?v=1.0.2\" defer></script>\n-  <script src=\"./app.js?v=1.2.2\" defer></script>\n+  <script src=\"../home-dashboard.js?v=1.1.0\" defer></script>\n+  <script src=\"./app.js?v=1.2.3\" defer></script>\n   <script src=\"../runtime-config.js?v=1.0.0\" defer></script>\n </body>\n"
+          "patch": ""
         },
         {
           "path": "public/WEB/index.html",
           "status": "modified",
           "additions": 3,
           "deletions": 3,
-          "patch": "@@ -24,5 +24,5 @@\n   <link href=\"https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css\" rel=\"stylesheet\">\n   <link rel=\"stylesheet\" href=\"../styles.css?v=1.1.44\">\n-  <link rel=\"stylesheet\" href=\"../home-dashboard.css?v=1.0.2\">\n+  <link rel=\"stylesheet\" href=\"../home-dashboard.css?v=1.1.0\">\n   <script src=\"https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js\"></script>\n   <script src=\"https://cdn.jsdelivr.net/npm/flv.js@1.6.2/dist/flv.min.js\"></script>\n@@ -1106,6 +1106,6 @@\n <div id=\"toastBox\"></div>\n \n-<script src=\"../home-dashboard.js?v=1.0.2\"></script>\n-<script src=\"../app.js?v=1.1.47\"></script>\n+<script src=\"../home-dashboard.js?v=1.1.0\"></script>\n+<script src=\"../app.js?v=1.1.48\"></script>\n <script src=\"../streak-client.js?v=1.0.1\"></script>\n <script src=\"../runtime-config.js?v=1.0.0\" defer></script>\n"
+          "patch": ""
         },
         {
           "path": "public/app.js",
           "status": "added",
           "additions": 5,
           "deletions": 0,
-          "patch": "@@ -7603,4 +7603,9 @@ function initWebFiveTabShell() {\n       }),\n       onOpenLive: () => setActiveWebTab('live'),\n+      onSelectCategory: (cat) => {\n+        setActiveWebTab('live');\n+        const target = document.querySelector(`[data-category=\"${cat}\"]`);\n+        if (target && typeof target.click === 'function') target.click();\n+      },\n       onPlayChannel: (ch) => {\n         setActiveWebTab('live');\n"
+          "patch": ""
         },
         {
           "path": "public/home-dashboard.css",
           "status": "modified",
           "additions": 671,
           "deletions": 92,
-          "patch": "@@ -1,15 +1,16 @@\n /* ==========================================================================\n    ADMxTV Reference Home Dashboard (Shared by /WEB/ & /TG/)\n-   Obsidian-navy cards, crisp electric-blue / violet / cyan / amber charts,\n-   responsive desktop side-rail -> mobile single-column stack.\n+   Obsidian-navy glass cards, electric-blue / violet / cyan / amber charts,\n+   interactive chart tooltips, zero-CLS caching, responsive mobile-first stack.\n    ========================================================================== */\n \n .hd-root {\n-  --hd-bg-card: #0e1629;\n-  --hd-bg-card-2: #121c34;\n+  --hd-bg-card: #0d1528;\n+  --hd-bg-card-2: #121d38;\n   --hd-border: rgba(148, 163, 184, 0.14);\n+  --hd-border-hi: rgba(255, 255, 255, 0.06);\n   --hd-border-hover: rgba(56, 189, 248, 0.42);\n   --hd-text: #f4f7ff;\n-  --hd-muted: #8b9bb9;\n+  --hd-muted: #93a4c3;\n   --hd-dim: #64748b;\n   --hd-blue: #3b82f6;\n@@ -25,9 +26,174 @@\n   color: var(--hd-text);\n   font-family: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, 'Noto Sans Bengali', sans-serif;\n+  font-variant-numeric: tabular-nums;\n+  animation: hdFadeUp 0.28s ease-out both;\n }\n \n+@keyframes hdFadeUp {\n+  from { opacity: 0; transform: translateY(6px); }\n+  to { opacity: 1; transform: translateY(0); }\n+}\n+\n+@keyframes hdPulseRing {\n+  0% { transform: scale(0.95); opacity: 0.78; }\n+  70% { transform: scale(1.7); opacity: 0; }\n+  100% { transform: scale(1.7); opacity: 0; }\n+}\n+\n+@keyframes hdSpin {\n+  to { transform: rotate(360deg); }\n... [1023 more lines]"
+          "patch": ""
         },
         {
           "path": "public/home-dashboard.js",
           "status": "modified",
           "additions": 397,
           "deletions": 76,
-          "patch": "@@ -3,4 +3,5 @@\n    Reads real live telemetry from ../data/status.json, ../data/stream-status.json,\n    and live loaded channels in /WEB/ and /TG/.\n+   Optimized with 60s sessionStorage cache, signature diffing & interactive charts.\n    ========================================================================== */\n (() => {\n@@ -8,4 +9,7 @@\n \n   const CARD_PALETTES = ['#1d4ed8', '#6d28d9', '#0e7490', '#be123c', '#047857', '#4338ca'];\n+  const CACHE_KEY = 'admxtv_hd_telemetry_v2';\n+  const CACHE_TTL_MS = 60 * 1000;\n+  let instanceCounter = 0;\n \n   function esc(val) {\n@@ -26,4 +30,17 @@\n   }\n \n+  function fmtRelTime(iso) {\n+    if (!iso) return 'Just synced';\n+    const ts = Date.parse(iso);\n+    if (Number.isNaN(ts)) return 'Live feed';\n+    const sec = Math.max(0, Math.round((Date.now() - ts) / 1000));\n+    if (sec < 60) return 'Updated just now';\n+    const min = Math.round(sec / 60);\n+    if (min < 60) return `Updated ${min}m ago`;\n+    const hr = Math.round(min / 60);\n+    if (hr < 48) return `Updated ${hr}h ago`;\n+    return `Updated ${Math.round(hr / 24)}d ago`;\n+  }\n+\n   function colorFor(name) {\n     let sum = 0;\n@@ -52,8 +69,30 @@\n   }\n \n-  function buildLineSvg(seriesList, labels, { height = 190, showArea = false } = {}) {\n+  function readCache() {\n+    try {\n+      const raw = sessionStorage.getItem(CACHE_KEY);\n+      if (!raw) return null;\n+      const parsed = JSON.parse(raw);\n+      if (!parsed || !parsed.savedAt || (Date.now() - parsed.savedAt) > CACHE_TTL_MS) return null;\n... [674 more lines]"
+          "patch": ""
         },
         {
           "path": "workers/homepage-worker/worker.test.mjs",
           "status": "added",
           "additions": 2,
           "deletions": 0,
-          "patch": "@@ -321,4 +321,6 @@ test('/TG/ Telegram Mini App uses @ABsUP design with live TV, streak, auth, zero\n   assert.ok(hdCss.includes('body.web-five-tab:not([data-web-tab=\"home\"]) #webHomeDashboard'), 'home-dashboard.css must hide #webHomeDashboard on non-Home tabs');\n   assert.ok(hdJs.includes('hideLivePulseCard'), 'home-dashboard.js must support hideLivePulseCard option');\n+  assert.ok(hdJs.includes('bindChartTooltip') && hdJs.includes('hd-resume-shelf') && hdJs.includes('CACHE_KEY'), 'home-dashboard.js must include tooltips, resume shelf, and telemetry cache');\n+  assert.ok(webJs.includes('onSelectCategory') && tgJs.includes('onSelectCategory'), 'WEB and TG must wire Home quick category chips');\n   assert.ok(webHtml.includes('data-web-tab=\"live\"'), 'WEB/index.html must default to live tab');\n   assert.ok(webHtml.includes('id=\"webHomeDashboard\"'), 'WEB/index.html must mount #webHomeDashboard');\n"
+          "patch": ""
         }
       ]
     },
@@ -1526,56 +1699,23 @@
           "patch": ""
         }
       ]
-    },
-    {
-      "sha": "91dd0ec08ee2751619abe3981e883f51806fa3d5",
-      "shortSha": "91dd0ec",
-      "author": "ABsUP",
-      "date": "2026-12-25T16:27:12Z",
-      "message": "chore(stream-status): update live/offline/maintenance channel badges",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/91dd0ec08ee2751619abe3981e883f51806fa3d5",
-      "filesCount": 2,
-      "totalAdditions": 2000,
-      "totalDeletions": 2000,
-      "files": [
-        {
-          "path": "app/src/main/assets/web/data/stream-status.json",
-          "status": "modified",
-          "additions": 1000,
-          "deletions": 1000,
-          "patch": ""
-        },
-        {
-          "path": "public/data/stream-status.json",
-          "status": "modified",
-          "additions": 1000,
-          "deletions": 1000,
-          "patch": ""
-        }
-      ]
-    },
-    {
-      "sha": "0b8ec6d405b0e2ccb98cb9233d5c88dbd1ee1761",
-      "shortSha": "0b8ec6d",
-      "author": "ABsUP",
-      "date": "2026-12-25T16:27:04Z",
-      "message": "chore(contributors): credit @ABsUP as primary author [skip ci]",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/0b8ec6d405b0e2ccb98cb9233d5c88dbd1ee1761",
-      "filesCount": 1,
-      "totalAdditions": 1,
-      "totalDeletions": 1,
-      "files": [
-        {
-          "path": "AUTHORS.md",
-          "status": "modified",
-          "additions": 1,
-          "deletions": 1,
-          "patch": ""
-        }
-      ]
     }
   ],
   "workflowRuns": [
+    {
+      "id": 51919717092,
+      "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
+      "displayTitle": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
+      "event": "schedule",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "23f6806",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-26T08:08:24Z",
+      "updatedAt": "2026-12-26T08:08:50Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51919717092"
+    },
     {
       "id": 51917269705,
       "name": "📺 ADMxTV STREAM PULSE • AB",
@@ -1841,20 +1981,6 @@
       "createdAt": "2026-12-25T19:12:11Z",
       "updatedAt": "2026-12-25T19:12:47Z",
       "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51834566371"
-    },
-    {
-      "id": 51834566358,
-      "name": "📄 PAGES REBUILD • AB • axtv.pages.dev",
-      "displayTitle": "📄 PAGES REBUILD • AB • axtv.pages.dev",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "b07aae0",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-25T19:12:11Z",
-      "updatedAt": "2026-12-25T19:14:40Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/51834566358"
     }
   ],
   "probeTransitions": [
@@ -2223,42 +2349,42 @@
     "endpoints": {
       "gh_home": {
         "status": "up",
-        "latencyMs": 209,
+        "latencyMs": 86,
         "httpCode": 200
       },
       "gh_web": {
         "status": "up",
-        "latencyMs": 146,
+        "latencyMs": 139,
         "httpCode": 200
       },
       "gh_apps": {
         "status": "up",
-        "latencyMs": 151,
+        "latencyMs": 40,
         "httpCode": 200
       },
       "gh_roadmap": {
         "status": "up",
-        "latencyMs": 155,
+        "latencyMs": 121,
         "httpCode": 200
       },
       "gh_status": {
         "status": "up",
-        "latencyMs": 152,
+        "latencyMs": 141,
         "httpCode": 200
       },
       "fb_home": {
         "status": "up",
-        "latencyMs": 79,
+        "latencyMs": 67,
         "httpCode": 200
       },
       "gh_api": {
         "status": "up",
-        "latencyMs": 304,
-        "httpCode": 200
+        "latencyMs": 67,
+        "httpCode": 403
       },
       "hls_proxy": {
         "status": "up",
-        "latencyMs": 94,
+        "latencyMs": 83,
         "httpCode": 400
       }
     },
@@ -2291,8 +2417,8 @@
     {
       "route": "/WEB/",
       "rel": "WEB/index.html",
-      "bytes": 61622,
-      "sha256Prefix": "a49bd6220af47beb"
+      "bytes": 61774,
+      "sha256Prefix": "cffd51ff59e278dd"
     },
     {
       "route": "/ADsWEB/",
