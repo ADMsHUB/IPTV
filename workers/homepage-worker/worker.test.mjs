@@ -557,7 +557,7 @@ test('account.html, account.css, account.js, auth.html stay in sync with Android
   const fs = await import('node:fs');
   const path = await import('node:path');
 
-  for (const rel of ['account.html', 'account.css', 'account.js', 'auth.html', 'WEB/index.html', 'TG/index.html']) {
+  for (const rel of ['account.html', 'account.css', 'account.js', 'auth.html', 'WEB/index.html', 'TG/index.html', 'WEB/account/index.html', 'TG/account/index.html', 'sw.js']) {
     const pub = fs.readFileSync(path.resolve('public', rel), 'utf8');
     const app = fs.readFileSync(path.resolve('app/src/main/assets/web', rel), 'utf8');
     assert.equal(pub, app, `public/${rel} and app/src/main/assets/web/${rel} must stay in sync`);
@@ -569,8 +569,8 @@ test('account.html, account.css, account.js, auth.html stay in sync with Android
   const webHtml = fs.readFileSync(path.resolve('public/WEB/index.html'), 'utf8');
   const tgHtml = fs.readFileSync(path.resolve('public/TG/index.html'), 'utf8');
 
-  assert.ok(webHtml.includes('href="../account.html?from=web"'), 'WEB Profile must link to Account & Security Center');
-  assert.ok(tgHtml.includes('href="../account.html?from=tg"'), 'TG Profile must link to Account & Security Center');
+  assert.ok(webHtml.includes('href="./account"'), 'WEB Profile must link to /WEB/account');
+  assert.ok(tgHtml.includes('href="./account"'), 'TG Profile must link to /TG/account');
   assert.ok(accJs.includes('linkWithPopup') && accJs.includes('/api/account/telegram/link'), 'account.js must wire Google linkWithPopup and Telegram deep-link flow');
   assert.ok(authHtml.includes('/auth/resolve-provider-session'), 'auth.html must resolve permanent UID after Google transfer/merge');
   assert.ok(accHtml.includes('id="actionModal"') && accJs.includes('conflictMergeCheckbox'), 'account UI must include optional Merge checkbox in conflict popup');
@@ -580,6 +580,23 @@ test('account.html, account.css, account.js, auth.html stay in sync with Android
   assert.equal(accHtml.includes('TELEGRAM_BOT_TOKEN') || accJs.includes('TELEGRAM_BOT_TOKEN'), false, 'Frontend must never reference TELEGRAM_BOT_TOKEN');
   assert.equal(accJs.includes('FIREBASE_SERVICE_ACCOUNT') || accJs.includes('BEGIN PRIVATE KEY'), false, 'Frontend must never contain private keys or service accounts');
   assert.equal(/api\.telegram\.org\/bot/i.test(accJs), false, 'Frontend must never call Telegram Bot API directly');
+
+  // Verify /WEB/account and /TG/account serve account.html directly (200 OK) with rewritten root-relative asset URLs
+  const mockAssets = {
+    fetch: async () => new Response(accHtml, { status: 200, headers: { 'Content-Type': 'text/html' } })
+  };
+  for (const route of ['/WEB/account', '/TG/account', '/account']) {
+    const res = await handleHomepageRequest(new Request(`https://axtv.xup.workers.dev${route}`), { ASSETS: mockAssets });
+    assert.equal(res.status, 200, `${route} must return 200 OK`);
+    assert.equal(res.headers.get('cache-control'), 'no-store, max-age=0');
+    const body = await res.text();
+    assert.ok(body.includes('href="/account.css?v=2.0.2"'), `${route} must rewrite account.css to root-relative`);
+    assert.ok(body.includes('src="/account.js?v=2.0.2"'), `${route} must rewrite account.js to root-relative`);
+    assert.ok(body.includes('href="/auth.html?next=/account.html"'), `${route} must rewrite auth.html to root-relative`);
+    if (route === '/TG/account') {
+      assert.ok(String(res.headers.get('content-security-policy') || '').includes('web.telegram.org'));
+    }
+  }
 });
 
 

@@ -36,7 +36,11 @@ function applyPublicHeaders(headers, pathname) {
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  if (pathname === '/firebase-config.json' || pathname === '/sw.js') {
+  if (
+    pathname === '/firebase-config.json' ||
+    pathname === '/sw.js' ||
+    lowerAccountPath(pathname)
+  ) {
     headers.set('Cache-Control', 'no-store, max-age=0');
   }
   if (String(pathname || '').toLowerCase().startsWith('/tg')) {
@@ -45,6 +49,38 @@ function applyPublicHeaders(headers, pathname) {
       "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org https://t.me;"
     );
   }
+}
+
+function lowerAccountPath(pathname) {
+  const lp = String(pathname || '').toLowerCase().replace(/\/+$/, '');
+  return (
+    lp === '/account' ||
+    lp === '/account.html' ||
+    lp === '/web/account' ||
+    lp === '/web/account.html' ||
+    lp === '/tg/account' ||
+    lp === '/tg/account.html'
+  );
+}
+
+async function serveUnifiedAccountPage(request, url, env, lower) {
+  if (!env.ASSETS || typeof env.ASSETS.fetch !== 'function') {
+    return new Response('Static assets binding not configured.', { status: 503 });
+  }
+  const assetUrl = new URL('/account.html', url.origin);
+  const assetRes = await env.ASSETS.fetch(new Request(assetUrl.toString(), { method: 'GET' }));
+  if (!assetRes.ok) return assetRes;
+  let html = await assetRes.text();
+  // Rewrite relative asset/auth references to root-relative so /WEB/account and /TG/account load cleanly
+  html = html
+    .replace(/href="\.\/account\.css/g, 'href="/account.css')
+    .replace(/src="\.\/account\.js/g, 'src="/account.js')
+    .replace(/href="\.\/auth\.html/g, 'href="/auth.html');
+  const headers = new Headers(assetRes.headers);
+  headers.set('Content-Type', 'text/html; charset=utf-8');
+  headers.set('Cache-Control', 'no-store, max-age=0');
+  applyPublicHeaders(headers, lower.startsWith('/tg/') ? '/tg/account' : '/account');
+  return new Response(html, { status: 200, headers });
 }
 
 export async function handleHomepageRequest(request, env = {}, options = {}) {
@@ -57,6 +93,11 @@ export async function handleHomepageRequest(request, env = {}, options = {}) {
   if (lower.startsWith('/live/')) {
     const svgRes = await handleLiveSvgRoute(path, request, env, options);
     if (svgRes) return svgRes;
+  }
+
+  // Unified Account & Security page under /WEB/account, /TG/account, and /account
+  if (lowerAccountPath(lower)) {
+    return serveUnifiedAccountPage(request, url, env, lower);
   }
 
   // /Status/Log/ has been fully migrated into IPSTV CORE (ipstv.xup.workers.dev)

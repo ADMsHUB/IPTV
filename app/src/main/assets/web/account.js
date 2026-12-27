@@ -327,12 +327,20 @@ function setBackDestination() {
   const params = new URLSearchParams(location.search);
   const nextPath = getSafeRelativePath(params.get('next'));
   const from = params.get('from') || '';
+  const lp = String(location.pathname || '').toLowerCase();
   const backLink = el('backLink');
-  if (!backLink) return;
-  if (nextPath) backLink.href = nextPath;
-  else if (from === 'tg') backLink.href = '/TG/';
-  else if (from === 'home' || from === '/') backLink.href = '/';
-  else backLink.href = '/WEB/';
+  if (backLink) {
+    if (nextPath) backLink.href = nextPath;
+    else if (from === 'tg' || lp.startsWith('/tg/')) backLink.href = '/TG/';
+    else if (from === 'home' || from === '/') backLink.href = '/';
+    else backLink.href = '/WEB/';
+  }
+  // Keep guest Sign In CTA returning cleanly to the current account route (/WEB/account, /TG/account, or /account)
+  const returnPath = getSafeRelativePath(`${location.pathname || '/account'}${location.search || ''}`) || '/account';
+  const guestCta = document.querySelector('#guestState a.ac-btn.primary');
+  if (guestCta) {
+    guestCta.href = `${location.protocol === 'file:' ? './auth.html' : '/auth.html'}?next=${encodeURIComponent(returnPath)}`;
+  }
 }
 
 async function apiFetch(path, options = {}, forceRefreshToken = false) {
@@ -476,7 +484,8 @@ async function promptReauth() {
     confirmText: t('guest_cta'),
     confirmClass: 'tg',
     onConfirm: async () => {
-      location.href = './auth.html?next=/account.html';
+      const returnPath = getSafeRelativePath(`${location.pathname || '/account'}${location.search || ''}`) || '/account';
+      location.href = `${location.protocol === 'file:' ? './auth.html' : '/auth.html'}?next=${encodeURIComponent(returnPath)}`;
     }
   });
   return false;

@@ -12,7 +12,12 @@ function applyPublicHeaders(headers, pathname) {
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  if (pathname === '/firebase-config.json' || pathname === '/sw.js' || pathname === '/build-info.json') {
+  if (
+    pathname === '/firebase-config.json' ||
+    pathname === '/sw.js' ||
+    pathname === '/build-info.json' ||
+    lowerAccountPath(pathname)
+  ) {
     headers.set('Cache-Control', 'no-store, max-age=0');
   }
   if (String(pathname || '').toLowerCase().startsWith('/tg')) {
@@ -21,6 +26,40 @@ function applyPublicHeaders(headers, pathname) {
       "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org https://t.me;"
     );
   }
+}
+
+function lowerAccountPath(pathname) {
+  const lp = String(pathname || '').toLowerCase().replace(/\/+$/, '');
+  return (
+    lp === '/account' ||
+    lp === '/account.html' ||
+    lp === '/web/account' ||
+    lp === '/web/account.html' ||
+    lp === '/tg/account' ||
+    lp === '/tg/account.html'
+  );
+}
+
+async function serveUnifiedAccountPage(url, env, lower) {
+  if (!env.ASSETS || typeof env.ASSETS.fetch !== 'function') {
+    return new Response('Pages ASSETS binding unavailable.', {
+      status: 503,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+    });
+  }
+  const assetUrl = new URL('/account.html', url.origin);
+  const assetRes = await env.ASSETS.fetch(new Request(assetUrl.toString(), { method: 'GET' }));
+  if (!assetRes.ok) return assetRes;
+  let html = await assetRes.text();
+  html = html
+    .replace(/href="\.\/account\.css/g, 'href="/account.css')
+    .replace(/src="\.\/account\.js/g, 'src="/account.js')
+    .replace(/href="\.\/auth\.html/g, 'href="/auth.html');
+  const headers = new Headers(assetRes.headers);
+  headers.set('Content-Type', 'text/html; charset=utf-8');
+  headers.set('Cache-Control', 'no-store, max-age=0');
+  applyPublicHeaders(headers, lower.startsWith('/tg/') ? '/tg/account' : '/account');
+  return new Response(html, { status: 200, headers });
 }
 
 export async function handlePagesRequest(request, env = {}, fetchImpl = fetch) {
@@ -129,6 +168,11 @@ export async function handlePagesRequest(request, env = {}, fetchImpl = fetch) {
       status: upstream.status,
       headers
     });
+  }
+
+  // Unified Account & Security page under /WEB/account, /TG/account, and /account
+  if (lowerAccountPath(lower)) {
+    return serveUnifiedAccountPage(url, env, lower);
   }
 
   // Default: serve static asset from Cloudflare Pages CDN

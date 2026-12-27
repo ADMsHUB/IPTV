@@ -799,7 +799,7 @@ export async function handleTelegramUpdate(update, env, fs) {
           `এখন আপনি ব্রাউজার বা অ্যাপে ফিরে গিয়ে রিফ্রেশ করলেই Connected অবস্থা দেখতে পাবেন।`;
         replyMarkup = {
           inline_keyboard: [
-            [{ text: '🔐 Account & Security', url: 'https://axtv.xup.workers.dev/account.html' }],
+            [{ text: '🔐 Account & Security', url: 'https://axtv.xup.workers.dev/TG/account' }],
             [{ text: '📺 Open ADMxTV Web', url: WEB_PLAYER_URL }]
           ]
         };
@@ -816,7 +816,7 @@ export async function handleTelegramUpdate(update, env, fs) {
         text = `⚠️ <b>Telegram যুক্ত করা যায়নি</b>\n\n${msgText}`;
         replyMarkup = {
           inline_keyboard: [
-            [{ text: '🔐 Open Account & Security', url: 'https://axtv.xup.workers.dev/account.html' }]
+            [{ text: '🔐 Open Account & Security', url: 'https://axtv.xup.workers.dev/TG/account' }]
           ]
         };
       }

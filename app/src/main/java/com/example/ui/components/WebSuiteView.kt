@@ -232,6 +232,15 @@ private fun WebSuiteInstance(
                 ): Boolean {
                     val uri = request.url
                     if (uri.host == "appassets.androidplatform.net") {
+                        val lowerPath = (uri.path ?: "").lowercase()
+                        if (lowerPath == "/assets/web/web/account" || lowerPath == "/assets/web/web/account/" || lowerPath == "/assets/web/web/account.html") {
+                            view.loadUrl("https://appassets.androidplatform.net/assets/web/account.html?from=web")
+                            return true
+                        }
+                        if (lowerPath == "/assets/web/tg/account" || lowerPath == "/assets/web/tg/account/" || lowerPath == "/assets/web/tg/account.html") {
+                            view.loadUrl("https://appassets.androidplatform.net/assets/web/account.html?from=tg")
+                            return true
+                        }
                         return false
                     }
                     return try {

@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'v1.1.68-admxtv';
+const CACHE_VERSION = 'v1.1.69-admxtv';
 const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;
 const META_CACHE = 'admxtv-meta-v1';
@@ -94,12 +94,19 @@ function shouldBypassCache(request, url) {
   if (url.pathname.endsWith('/data/ai-knowledge.json') || url.pathname === '/data/ai-knowledge.json') return true;
   if (url.pathname.endsWith('/firebase-config.json') || url.pathname === '/firebase-config.json') return true;
   if (url.pathname === '/auth' || url.pathname.startsWith('/auth/') || url.pathname === '/auth.html') return true;
+  const lp = url.pathname.toLowerCase();
   if (
-    url.pathname === '/account' ||
-    url.pathname.startsWith('/account/') ||
-    url.pathname === '/account.html' ||
-    url.pathname === '/account.js' ||
-    url.pathname === '/account.css'
+    lp === '/account' ||
+    lp.startsWith('/account/') ||
+    lp === '/account.html' ||
+    lp === '/account.js' ||
+    lp === '/account.css' ||
+    lp === '/web/account' ||
+    lp.startsWith('/web/account/') ||
+    lp === '/web/account.html' ||
+    lp === '/tg/account' ||
+    lp.startsWith('/tg/account/') ||
+    lp === '/tg/account.html'
   ) return true;
   if (request.headers.has('range')) return true;
   if (STREAM_MEDIA_EXT_RE.test(url.pathname + url.search)) return true;

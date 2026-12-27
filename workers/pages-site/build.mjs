@@ -31,7 +31,17 @@ const ROUTES_MANIFEST = {
     '/status/log',
     '/status/log/*',
     '/firebase-config.json',
-    '/live/*'
+    '/live/*',
+    '/account',
+    '/account.html',
+    '/WEB/account',
+    '/WEB/account/*',
+    '/web/account',
+    '/web/account/*',
+    '/TG/account',
+    '/TG/account/*',
+    '/tg/account',
+    '/tg/account/*'
   ],
   exclude: []
 };
