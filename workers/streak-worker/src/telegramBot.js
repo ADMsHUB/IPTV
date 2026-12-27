@@ -807,7 +807,9 @@ export async function handleTelegramUpdate(update, env, fs) {
         const reasonMap = {
           TOKEN_EXPIRED: 'এই লিংকিং লিংকটির মেয়াদ শেষ হয়ে গেছে। Account Settings থেকে নতুন লিংক তৈরি করুন।',
           TOKEN_USED: 'এই লিংকিং লিংকটি আগে ব্যবহার করা হয়ে গেছে। Account Settings থেকে নতুন লিংক তৈরি করুন।',
-          TELEGRAM_ALREADY_LINKED: 'এই Telegram অ্যাকাউন্টটি ইতিমধ্যেই অন্য একটি ADMxTV অ্যাকাউন্টের সঙ্গে যুক্ত আছে।',
+          TELEGRAM_ALREADY_LINKED:
+            'এই Telegram অ্যাকাউন্টটি ইতিমধ্যেই অন্য একটি ADMxTV অ্যাকাউন্টে যুক্ত আছে।\n\n' +
+            '✅ আপনার মালিকানা যাচাই হয়েছে! এখন ব্রাউজার বা অ্যাপের Account & Security পেজে ফিরে যান—সেখানে Transfer অথবা পুরোনো অ্যাকাউন্টের ডেটা Merge করার পপআপ দেখতে পাবেন।',
           INVALID_TOKEN: 'অবৈধ লিংকিং কোড। Account Settings থেকে আবার চেষ্টা করুন।'
         };
         const msgText = reasonMap[linkRes.code] || escHtml(linkRes.error || 'লিংক করা যায়নি।');

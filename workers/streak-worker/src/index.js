@@ -51,6 +51,10 @@ import {
   handleAccountRoute,
   resolvePermanentUidForTelegram
 } from './accountRoutes.js';
+import {
+  lookupProviderOwner,
+  providerIdentityDocId
+} from './migrationEngine.js';
 
 const DEFAULT_DB_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';
 const DEFAULT_PROJECT_ID = 'gen-lang-client-0569752142';
@@ -483,6 +487,53 @@ export async function handleRequest(request, env = {}, ctx = null) {
     } catch (err) {
       console.error('telegram custom token error:', err && err.message ? err.message : err);
       return jsonResponse({ ok: false, error: 'Failed to create Firebase session token.' }, 500, corsHeaders);
+    }
+  }
+
+  // POST /auth/resolve-provider-session — Ensures transferred Google/Provider sign-ins enter the permanent UID
+  if (request.method === 'POST' && route === '/auth/resolve-provider-session') {
+    const parsedBody = await readJsonBody(request);
+    if (parsedBody.error) {
+      return jsonResponse({ ok: false, error: parsedBody.error }, parsedBody.status, corsHeaders);
+    }
+    const authHeader = request.headers.get('authorization') || (parsedBody.value.idToken ? `Bearer ${String(parsedBody.value.idToken).trim()}` : '');
+    const decoded = await verifyFirebaseIdToken(authHeader, projectId);
+    if (!decoded) {
+      return jsonResponse({ ok: false, error: 'Valid Firebase ID token required.' }, 401, corsHeaders);
+    }
+    if (!fs.configured) {
+      return jsonResponse({ ok: true, uid: decoded.uid, switched: false }, 200, corsHeaders);
+    }
+    try {
+      const fbIdentities = (decoded.firebase && decoded.firebase.identities) || {};
+      const googleIds = Array.isArray(fbIdentities['google.com']) ? fbIdentities['google.com'] : [];
+      let targetUid = decoded.uid;
+      if (googleIds[0]) {
+        const owner = await lookupProviderOwner(fs, 'google.com', String(googleIds[0]));
+        if (owner.exists && owner.uid) targetUid = owner.uid;
+      }
+      // Follow mergedIntoUid pointer if the account was retired by merge
+      const targetSnap = await fs.getDocument(`users/${targetUid}`).catch(() => ({ exists: false }));
+      if (targetSnap.exists) {
+        const td = targetSnap.data() || {};
+        if (td.status === 'merged' && typeof td.mergedIntoUid === 'string' && td.mergedIntoUid) {
+          targetUid = td.mergedIntoUid;
+        }
+      }
+      if (targetUid !== decoded.uid) {
+        const customToken = await mintFirebaseCustomToken(env.FIREBASE_SERVICE_ACCOUNT, {
+          uid: targetUid,
+          claims: {
+            authProvider: 'unified_redirect',
+            sourceGoogleSub: googleIds[0] ? String(googleIds[0]).slice(0, 64) : ''
+          }
+        });
+        return jsonResponse({ ok: true, uid: targetUid, switched: true, customToken }, 200, corsHeaders);
+      }
+      return jsonResponse({ ok: true, uid: decoded.uid, switched: false }, 200, corsHeaders);
+    } catch (err) {
+      console.error('resolve-provider-session error:', err && err.message ? err.message : err);
+      return jsonResponse({ ok: false, error: 'Failed to resolve unified account session.' }, 500, corsHeaders);
     }
   }
 
@@ -1117,9 +1168,15 @@ export async function handleRequest(request, env = {}, ctx = null) {
       // Release unique Google link lock if owned by this UID
       const googleSub = googleConnSnap.exists ? String((googleConnSnap.data() || {}).providerUserId || '').trim() : '';
       if (googleSub) {
-        const gSnap = await fs.getDocument(`googleLinks/${googleSub}`).catch(() => ({ exists: false }));
+        const [gSnap, guSnap] = await Promise.all([
+          fs.getDocument(`googleLinks/${googleSub}`).catch(() => ({ exists: false })),
+          fs.getDocument(`providerIdentities/${providerIdentityDocId('google.com', googleSub)}`).catch(() => ({ exists: false }))
+        ]);
         if (gSnap.exists && (gSnap.data() || {}).uid === uid) {
           await fs.deleteDocument(`googleLinks/${googleSub}`).catch(() => {});
+        }
+        if (guSnap.exists && (guSnap.data() || {}).uid === uid) {
+          await fs.deleteDocument(`providerIdentities/${providerIdentityDocId('google.com', googleSub)}`).catch(() => {});
         }
       }
 
@@ -1128,9 +1185,19 @@ export async function handleRequest(request, env = {}, ctx = null) {
         ? String((tgConnSnap.data() || {}).telegramUserId || '').trim()
         : (String(uid).startsWith('tg_') ? String(uid).replace(/^tg_/, '') : '');
       if (tgId && /^[0-9]{1,20}$/.test(tgId)) {
-        const tSnap = await fs.getDocument(`telegramLinks/${tgId}`).catch(() => ({ exists: false }));
+        const [tSnap, tpSnap, tplSnap] = await Promise.all([
+          fs.getDocument(`telegramLinks/${tgId}`).catch(() => ({ exists: false })),
+          fs.getDocument(`providerIdentities/${providerIdentityDocId('telegram', tgId)}`).catch(() => ({ exists: false })),
+          fs.getDocument(`providerIdentities/${providerIdentityDocId('telegram_login', tgId)}`).catch(() => ({ exists: false }))
+        ]);
         if (tSnap.exists && (tSnap.data() || {}).uid === uid) {
           await fs.deleteDocument(`telegramLinks/${tgId}`).catch(() => {});
+        }
+        if (tpSnap.exists && (tpSnap.data() || {}).uid === uid) {
+          await fs.deleteDocument(`providerIdentities/${providerIdentityDocId('telegram', tgId)}`).catch(() => {});
+        }
+        if (tplSnap.exists && (tplSnap.data() || {}).uid === uid) {
+          await fs.deleteDocument(`providerIdentities/${providerIdentityDocId('telegram_login', tgId)}`).catch(() => {});
         }
       }
 

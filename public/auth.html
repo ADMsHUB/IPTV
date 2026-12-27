@@ -528,8 +528,34 @@
       return (err && err.message) || 'Authentication failed. Please try again.';
     }
 
+    let resolvingUnifiedSession = false;
     onAuthStateChanged(auth, async (user) => {
-      if (user && !redirectScheduled) {
+      if (user && !redirectScheduled && !resolvingUnifiedSession) {
+        // Resolve unified permanent UID if this provider was transferred or merged into another account
+        const hasGoogle = (user.providerData || []).some((p) => p.providerId === 'google.com');
+        if (hasGoogle) {
+          resolvingUnifiedSession = true;
+          try {
+            const idToken = await user.getIdToken();
+            const r = await fetch(`${streakApiUrl}/auth/resolve-provider-session`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+              body: JSON.stringify({ idToken })
+            });
+            if (r.ok) {
+              const resolved = await r.json().catch(() => ({}));
+              if (resolved && resolved.switched && resolved.customToken) {
+                await signInWithCustomToken(auth, resolved.customToken);
+                resolvingUnifiedSession = false;
+                return;
+              }
+            }
+          } catch (_) {
+          } finally {
+            resolvingUnifiedSession = false;
+          }
+        }
+
         redirectScheduled = true;
         const label = user.email || user.displayName || (user.uid && user.uid.startsWith('tg_') ? `Telegram (${user.uid})` : 'ADMxTV User');
         statusTitle.textContent = 'Signed In!';

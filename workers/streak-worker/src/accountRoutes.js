@@ -7,13 +7,27 @@ import {
   verifyTelegramWebAppInitData,
   resolveTelegramBotUsername
 } from './telegramAuth.js';
+import {
+  CUSTOM_USERNAME_COOLDOWN_MS,
+  FIRST_CUSTOM_USERNAME_WAIT_MS,
+  assignRandomUsernameAtomic,
+  evaluateUsernameEligibility,
+  verifyProviderProof,
+  lookupProviderOwner,
+  providerIdentityDocId,
+  summarizeAccountForConflict,
+  executeUniversalMigration,
+  normalizeProviderName,
+  toEpochMs
+} from './migrationEngine.js';
 
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,24}$/;
 const TOKEN_HEX_RE = /^[a-f0-9]{48,96}$/i;
 const GOOGLE_SUB_RE = /^[a-zA-Z0-9_.-]{4,128}$/;
 const TG_ID_RE = /^[0-9]{1,20}$/;
 
-export const USERNAME_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000; // 30 days between username changes
+export const USERNAME_COOLDOWN_MS = CUSTOM_USERNAME_COOLDOWN_MS; // 99d : 9h : 9m : 9s
+export { FIRST_CUSTOM_USERNAME_WAIT_MS, CUSTOM_USERNAME_COOLDOWN_MS };
 export const TELEGRAM_LINK_TOKEN_TTL_MS = 10 * 60 * 1000; // 10 minutes
 export const RECENT_AUTH_MAX_AGE_SEC = 15 * 60; // 15 minutes
 const LINK_RATE_WINDOW_MS = 10 * 60 * 1000;
@@ -158,17 +172,38 @@ export async function resolvePermanentUidForTelegram(fs, telegramUser) {
   if (!fs || !fs.configured || !TG_ID_RE.test(tgId)) return fallbackUid;
 
   try {
-    const linkSnap = await fs.getDocument(`telegramLinks/${tgId}`);
-    if (linkSnap.exists) {
-      const data = linkSnap.data() || {};
-      if (data.status === 'connected' && typeof data.uid === 'string' && data.uid.length > 0) {
-        return data.uid;
-      }
+    const owner = await lookupProviderOwner(fs, 'telegram', tgId);
+    if (owner.exists && owner.uid) {
+      return owner.uid;
     }
-    // First-time Telegram-only account: claim telegramLinks atomically if free
+    const pKey = providerIdentityDocId('telegram', tgId);
+    const pLoginKey = providerIdentityDocId('telegram_login', tgId);
+    // First-time Telegram-only account: claim providerIdentities + telegramLinks atomically if free
     await fs.runTransaction(async (tx) => {
       const snap = await tx.get(`telegramLinks/${tgId}`);
       if (!snap.exists) {
+        tx.set(
+          `providerIdentities/${pKey}`,
+          {
+            provider: 'telegram',
+            providerUserId: tgId,
+            uid: fallbackUid,
+            username: String(telegramUser.username || '').slice(0, 64),
+            status: 'connected'
+          },
+          { serverTimestampFields: ['connectedAt', 'updatedAt'] }
+        );
+        tx.set(
+          `providerIdentities/${pLoginKey}`,
+          {
+            provider: 'telegram_login',
+            providerUserId: tgId,
+            uid: fallbackUid,
+            username: String(telegramUser.username || '').slice(0, 64),
+            status: 'connected'
+          },
+          { serverTimestampFields: ['connectedAt', 'updatedAt'] }
+        );
         tx.set(
           `telegramLinks/${tgId}`,
           {
@@ -218,11 +253,15 @@ export async function completeTelegramLinkFromBot(fs, { rawToken, telegramUser, 
 
   const tokenPath = `telegramLinkTokens/${tokenHash}`;
   const tgLinkPath = `telegramLinks/${tgId}`;
+  const pTgPath = `providerIdentities/${providerIdentityDocId('telegram', tgId)}`;
+  const pTgLoginPath = `providerIdentities/${providerIdentityDocId('telegram_login', tgId)}`;
 
   const txResult = await fs.runTransaction(async (tx) => {
-    const [tokenSnap, tgLinkSnap] = await Promise.all([
+    const [tokenSnap, tgLinkSnap, pTgSnap, pTgLoginSnap] = await Promise.all([
       tx.get(tokenPath),
-      tx.get(tgLinkPath)
+      tx.get(tgLinkPath),
+      tx.get(pTgPath),
+      tx.get(pTgLoginPath)
     ]);
 
     if (!tokenSnap.exists) {
@@ -244,26 +283,66 @@ export async function completeTelegramLinkFromBot(fs, { rawToken, telegramUser, 
       return { ok: false, status: 403, code: 'TOKEN_OWNER_MISMATCH', error: 'This linking token belongs to a different ADMxTV account.' };
     }
 
-    if (tgLinkSnap.exists) {
-      const existing = tgLinkSnap.data() || {};
-      if (existing.status === 'connected' && existing.uid && existing.uid !== targetUid) {
-        return {
-          ok: false,
-          status: 409,
-          code: 'TELEGRAM_ALREADY_LINKED',
-          error: 'This Telegram account is already linked to a different ADMxTV account.'
-        };
-      }
+    const existingOwnerUid =
+      (pTgSnap.exists && (pTgSnap.data() || {}).status === 'connected' && (pTgSnap.data() || {}).uid) ||
+      (pTgLoginSnap.exists && (pTgLoginSnap.data() || {}).status === 'connected' && (pTgLoginSnap.data() || {}).uid) ||
+      (tgLinkSnap.exists && (tgLinkSnap.data() || {}).status === 'connected' && (tgLinkSnap.data() || {}).uid) ||
+      '';
+
+    if (existingOwnerUid && existingOwnerUid !== targetUid) {
+      // Record bot-verified ownership on token so the web UI can display the Conflict Popup for Transfer/Merge
+      tx.update(
+        tokenPath,
+        {
+          status: 'conflict_detected',
+          conflictTelegramId: tgId,
+          conflictTelegramUsername: tgUsername,
+          conflictOwnerUid: String(existingOwnerUid),
+          conflictDetectedAtMs: nowMs
+        },
+        { serverTimestampFields: ['updatedAt'] }
+      );
+      return {
+        ok: false,
+        status: 409,
+        code: 'TELEGRAM_ALREADY_LINKED',
+        conflictOwnerUid: String(existingOwnerUid),
+        telegramId: tgId,
+        telegramUsername: tgUsername,
+        error: 'This Telegram account is already linked to a different ADMxTV account.'
+      };
     }
 
     // Consume single-use token immediately
     tx.update(
       tokenPath,
-      { used: true, usedByTelegramId: tgId, usedAtMs: nowMs },
+      { used: true, status: 'connected', usedByTelegramId: tgId, usedAtMs: nowMs },
       { serverTimestampFields: ['usedAt'] }
     );
 
-    // Claim global unique Telegram ID -> Permanent UID mapping
+    // Claim global unique Telegram ID -> Permanent UID mapping (unified + legacy)
+    tx.set(
+      `providerIdentities/${providerIdentityDocId('telegram', tgId)}`,
+      {
+        provider: 'telegram',
+        providerUserId: tgId,
+        uid: targetUid,
+        username: tgUsername,
+        status: 'connected'
+      },
+      { serverTimestampFields: ['connectedAt', 'updatedAt'] }
+    );
+    tx.set(
+      `providerIdentities/${providerIdentityDocId('telegram_login', tgId)}`,
+      {
+        provider: 'telegram_login',
+        providerUserId: tgId,
+        uid: targetUid,
+        username: tgUsername,
+        status: 'connected'
+      },
+      { serverTimestampFields: ['connectedAt', 'updatedAt'] }
+    );
     tx.set(
       tgLinkPath,
       {
@@ -312,24 +391,53 @@ export async function completeTelegramLinkFromBot(fs, { rawToken, telegramUser, 
 async function ensureUserProfileDoc(fs, uid, decoded) {
   const userPath = `users/${uid}`;
   const snap = await fs.getDocument(userPath);
-  if (snap.exists) return snap.data() || {};
-  const authInfo = extractAuthIdentities(decoded);
-  const initial = {
-    uid,
-    userId: uid,
-    username: '',
-    usernameNormalized: '',
-    displayName: String((decoded && decoded.name) || (authInfo.email ? authInfo.email.split('@')[0] : 'ADMxTV Viewer')).slice(0, 60),
-    photoURL: sanitizeSafeHttpsUrl(decoded && decoded.picture),
-    email: authInfo.email,
-    emailVerified: authInfo.emailVerified,
-    status: 'active'
-  };
-  await fs.setDocument(userPath, initial, {
-    merge: true,
-    serverTimestampFields: ['createdAt', 'updatedAt', 'lastSeenAt']
-  });
-  return initial;
+  const nowMs = Date.now();
+  let profile = null;
+
+  if (snap.exists) {
+    profile = snap.data() || {};
+    // Backfill server createdAtMs if missing from legacy profile
+    if (!toEpochMs(profile.createdAtMs, 0)) {
+      const derivedCreated = toEpochMs(profile.createdAt, nowMs);
+      profile.createdAtMs = derivedCreated;
+      await fs.setDocument(userPath, { createdAtMs: derivedCreated }, { merge: true }).catch(() => {});
+    }
+  } else {
+    const authInfo = extractAuthIdentities(decoded);
+    profile = {
+      uid,
+      userId: uid,
+      username: '',
+      usernameNormalized: '',
+      usernameIsRandom: true,
+      displayName: String((decoded && decoded.name) || (authInfo.email ? authInfo.email.split('@')[0] : 'ADMxTV Viewer')).slice(0, 60),
+      photoURL: sanitizeSafeHttpsUrl(decoded && decoded.picture),
+      email: authInfo.email,
+      emailVerified: authInfo.emailVerified,
+      status: 'active',
+      createdAtMs: nowMs
+    };
+    await fs.setDocument(userPath, profile, {
+      merge: true,
+      serverTimestampFields: ['createdAt', 'updatedAt', 'lastSeenAt']
+    });
+  }
+
+  // Automatically assign an exact 8-character random username to any account without one (new or existing)
+  if (!String(profile.username || '').trim()) {
+    try {
+      const assigned = await assignRandomUsernameAtomic(fs, uid, { reservedSet: RESERVED_USERNAMES, nowMs });
+      profile = {
+        ...profile,
+        username: assigned.username,
+        usernameNormalized: assigned.normalized,
+        usernameIsRandom: assigned.usernameIsRandom,
+        createdAtMs: assigned.createdAtMs || profile.createdAtMs || nowMs
+      };
+    } catch (_) {}
+  }
+
+  return profile;
 }
 
 function buildConnectionsSummary({ authInfo, googleConn, tgConn }) {
@@ -418,24 +526,29 @@ export async function handleAccountRoute({
     const googleConn = googleSnap.exists ? googleSnap.data() : null;
     const tgConn = tgSnap.exists ? tgSnap.data() : null;
     const summary = buildConnectionsSummary({ authInfo: { ...authInfo, uid }, googleConn, tgConn });
-    const lastChangedMs = Number(profile.usernameChangedAtMs || 0);
-    const nextAllowedChangeMs = lastChangedMs > 0 ? lastChangedMs + USERNAME_COOLDOWN_MS : 0;
+    const nowMs = Date.now();
+    const usernameInfo = evaluateUsernameEligibility(profile, nowMs);
 
     return jsonResponse({
       ok: true,
+      serverTimeMs: nowMs,
       profile: {
         uid,
         username: String(profile.username || ''),
+        usernameIsRandom: usernameInfo.isRandom,
         displayName: String(profile.displayName || decoded.name || ''),
         photoURL: sanitizeSafeHttpsUrl(profile.photoURL || decoded.picture),
         email: authInfo.email || String(profile.email || ''),
         emailVerified: authInfo.emailVerified,
         status: String(profile.status || 'active'),
+        mergedIntoUid: String(profile.mergedIntoUid || ''),
         createdAt: profile.createdAt || null,
+        createdAtMs: usernameInfo.createdAtMs,
         updatedAt: profile.updatedAt || null,
-        usernameChangedAtMs: lastChangedMs,
-        usernameNextChangeAtMs: nextAllowedChangeMs,
-        canChangeUsername: nextAllowedChangeMs === 0 || Date.now() >= nextAllowedChangeMs,
+        usernameChangedAtMs: Number(profile.customUsernameSetAtMs || profile.usernameChangedAtMs || 0),
+        usernameNextChangeAtMs: usernameInfo.unlockAtMs,
+        canChangeUsername: usernameInfo.canChange,
+        usernameInfo,
         sessionsRevokedAtMs: Number(profile.sessionsRevokedAtMs || 0)
       },
       ...summary,
@@ -530,14 +643,20 @@ export async function handleAccountRoute({
       }
 
       if (oldNorm && oldNorm !== v.normalized) {
-        const lastMs = Number(userData.usernameChangedAtMs || 0);
-        if (lastMs > 0 && (nowMs - lastMs) < USERNAME_COOLDOWN_MS) {
-          const daysLeft = Math.ceil((USERNAME_COOLDOWN_MS - (nowMs - lastMs)) / 86400000);
+        const elig = evaluateUsernameEligibility(userData, nowMs);
+        if (!elig.canChange) {
+          const p = elig.cooldownParts;
+          const label = `${p.days}d : ${p.hours}h : ${p.minutes}m : ${p.seconds}s`;
           return {
             ok: false,
             status: 429,
-            code: 'USERNAME_COOLDOWN',
-            error: `You can change your username again in ${daysLeft} day${daysLeft === 1 ? '' : 's'}.`
+            code: elig.mode === 'initial_wait' ? 'USERNAME_INITIAL_WAIT' : 'USERNAME_COOLDOWN',
+            unlockAtMs: elig.unlockAtMs,
+            remainingMs: elig.remainingMs,
+            cooldownParts: p,
+            error: elig.mode === 'initial_wait'
+              ? `Custom username unlocks 72 hours after account creation. Remaining: ${label}.`
+              : `You can change your custom username again in ${label}.`
           };
         }
       }
@@ -562,16 +681,28 @@ export async function handleAccountRoute({
       tx.set(nextPath, {
         uid,
         username: v.username,
-        normalized: v.normalized
+        normalized: v.normalized,
+        isRandom: false
       }, { serverTimestampFields: ['createdAt', 'updatedAt'] });
 
       tx.set(userPath, {
         username: v.username,
         usernameNormalized: v.normalized,
+        usernameIsRandom: false,
+        customUsernameSetAtMs: nowMs,
         usernameChangedAtMs: nowMs
       }, { merge: true, serverTimestampFields: ['updatedAt'] });
 
-      return { ok: true, username: v.username, normalized: v.normalized, previousUsername: oldNorm, usernameChangedAtMs: nowMs };
+      return {
+        ok: true,
+        username: v.username,
+        normalized: v.normalized,
+        previousUsername: oldNorm,
+        usernameIsRandom: false,
+        customUsernameSetAtMs: nowMs,
+        usernameChangedAtMs: nowMs,
+        usernameNextChangeAtMs: nowMs + CUSTOM_USERNAME_COOLDOWN_MS
+      };
     });
 
     if (!txRes.ok) {
@@ -584,7 +715,7 @@ export async function handleAccountRoute({
         actorEmail: authInfo.email,
         action: txRes.previousUsername ? 'username_changed' : 'username_set',
         targetUid: uid,
-        detail: `Set username to @${txRes.username}${txRes.previousUsername ? ` (prev: @${txRes.previousUsername})` : ''}`
+        detail: `Set custom username to @${txRes.username}${txRes.previousUsername ? ` (prev: @${txRes.previousUsername})` : ''}`
       }).catch(() => {});
     }
     return jsonResponse(txRes, 200, corsHeaders);
@@ -619,20 +750,30 @@ export async function handleAccountRoute({
 
     const googleSub = authInfo.googleSub;
     const googleLinkPath = `googleLinks/${googleSub}`;
+    const unifiedGooglePath = `providerIdentities/${providerIdentityDocId('google.com', googleSub)}`;
 
     const txRes = await fs.runTransaction(async (tx) => {
-      const snap = await tx.get(googleLinkPath);
-      if (snap.exists) {
-        const data = snap.data() || {};
-        if (data.status === 'connected' && data.uid && data.uid !== uid) {
-          return {
-            ok: false,
-            status: 409,
-            code: 'GOOGLE_ALREADY_LINKED',
-            error: 'This Google account is already linked to another ADMxTV account.'
-          };
-        }
+      const [snap, uSnap] = await Promise.all([tx.get(googleLinkPath), tx.get(unifiedGooglePath)]);
+      const existingOwnerUid = (uSnap.exists && uSnap.data().status === 'connected' && uSnap.data().uid)
+        || (snap.exists && snap.data().status === 'connected' && snap.data().uid)
+        || '';
+      if (existingOwnerUid && existingOwnerUid !== uid) {
+        return {
+          ok: false,
+          status: 409,
+          code: 'GOOGLE_ALREADY_LINKED',
+          conflictOwnerUid: existingOwnerUid,
+          error: 'This Google account is already linked to another ADMxTV account.'
+        };
       }
+
+      tx.set(unifiedGooglePath, {
+        provider: 'google.com',
+        providerUserId: googleSub,
+        uid,
+        email: authInfo.email,
+        status: 'connected'
+      }, { serverTimestampFields: ['connectedAt', 'updatedAt'] });
 
       tx.set(googleLinkPath, {
         uid,
@@ -686,9 +827,15 @@ export async function handleAccountRoute({
     const googleSub = (googleConn && googleConn.providerUserId) || authInfo.googleSub;
     await fs.runTransaction(async (tx) => {
       if (googleSub && GOOGLE_SUB_RE.test(googleSub)) {
-        const gSnap = await tx.get(`googleLinks/${googleSub}`);
+        const [gSnap, uSnap] = await Promise.all([
+          tx.get(`googleLinks/${googleSub}`),
+          tx.get(`providerIdentities/${providerIdentityDocId('google.com', googleSub)}`)
+        ]);
         if (gSnap.exists && (gSnap.data() || {}).uid === uid) {
           tx.delete(`googleLinks/${googleSub}`);
+        }
+        if (uSnap.exists && (uSnap.data() || {}).uid === uid) {
+          tx.delete(`providerIdentities/${providerIdentityDocId('google.com', googleSub)}`);
         }
       }
       tx.delete(`users/${uid}/connections/google`);
@@ -843,9 +990,19 @@ export async function handleAccountRoute({
     const tgId = (tgConn && tgConn.telegramUserId) || (authInfo.isTelegramPrimary ? String(uid).replace(/^tg_/, '') : '');
     await fs.runTransaction(async (tx) => {
       if (tgId && TG_ID_RE.test(tgId)) {
-        const lSnap = await tx.get(`telegramLinks/${tgId}`);
+        const [lSnap, pSnap, plSnap] = await Promise.all([
+          tx.get(`telegramLinks/${tgId}`),
+          tx.get(`providerIdentities/${providerIdentityDocId('telegram', tgId)}`),
+          tx.get(`providerIdentities/${providerIdentityDocId('telegram_login', tgId)}`)
+        ]);
         if (lSnap.exists && (lSnap.data() || {}).uid === uid) {
           tx.delete(`telegramLinks/${tgId}`);
+        }
+        if (pSnap.exists && (pSnap.data() || {}).uid === uid) {
+          tx.delete(`providerIdentities/${providerIdentityDocId('telegram', tgId)}`);
+        }
+        if (plSnap.exists && (plSnap.data() || {}).uid === uid) {
+          tx.delete(`providerIdentities/${providerIdentityDocId('telegram_login', tgId)}`);
         }
       }
       if (authInfo.isTelegramPrimary) {
@@ -906,6 +1063,155 @@ export async function handleAccountRoute({
     }).catch(() => {});
 
     return jsonResponse({ ok: true, sessionsRevokedAtMs: nowMs }, 200, corsHeaders);
+  }
+
+  // GET /api/account/telegram/link-status?token=... — Detects connected OR conflict_detected from Bot
+  if (request.method === 'GET' && route === '/api/account/telegram/link-status') {
+    const rawToken = String(urlObj.searchParams.get('token') || '').trim();
+    if (!TOKEN_HEX_RE.test(rawToken)) {
+      return jsonResponse({ ok: false, code: 'INVALID_TOKEN', error: 'Invalid Telegram link token.' }, 400, corsHeaders);
+    }
+    const tokenHash = await sha256Hex(rawToken);
+    const snap = await fs.getDocument(`telegramLinkTokens/${tokenHash}`);
+    if (!snap.exists) {
+      return jsonResponse({ ok: false, code: 'INVALID_TOKEN', error: 'Token not found.' }, 404, corsHeaders);
+    }
+    const data = snap.data() || {};
+    if (data.uid !== uid) {
+      return jsonResponse({ ok: false, code: 'FORBIDDEN', error: 'Token does not belong to this account.' }, 403, corsHeaders);
+    }
+    if (data.used === true && data.status === 'connected') {
+      return jsonResponse({ ok: true, status: 'connected' }, 200, corsHeaders);
+    }
+    if (Number(data.expiresAtMs || 0) <= Date.now()) {
+      return jsonResponse({ ok: true, status: 'expired' }, 200, corsHeaders);
+    }
+    if (data.status === 'conflict_detected' && data.conflictOwnerUid) {
+      const [currentAccount, existingAccount] = await Promise.all([
+        summarizeAccountForConflict(fs, uid),
+        summarizeAccountForConflict(fs, String(data.conflictOwnerUid))
+      ]);
+      const remaining = existingAccount.loginMethods.filter((m) => m !== 'telegram_login');
+      return jsonResponse({
+        ok: true,
+        status: 'conflict_detected',
+        provider: 'telegram',
+        providerUserId: String(data.conflictTelegramId || ''),
+        telegramUsername: String(data.conflictTelegramUsername || ''),
+        currentAccount,
+        existingAccount,
+        oldAccountHasOtherLogin: remaining.length > 0,
+        remainingAfterTransfer: remaining
+      }, 200, corsHeaders);
+    }
+    return jsonResponse({ ok: true, status: 'pending' }, 200, corsHeaders);
+  }
+
+  // POST /api/account/providers/conflict-check — Universal conflict preview across ALL providers
+  if (request.method === 'POST' && route === '/api/account/providers/conflict-check') {
+    const provider = normalizeProviderName(body.provider);
+    const proof = await verifyProviderProof({
+      provider,
+      proof: { ...(body.proof || {}), expectedCallerUid: uid },
+      env,
+      projectId: env.FIREBASE_PROJECT_ID || 'gen-lang-client-0569752142',
+      fs
+    });
+    if (!proof.ok) {
+      return jsonResponse(proof, proof.status || 400, corsHeaders);
+    }
+
+    const owner = await lookupProviderOwner(fs, proof.provider, proof.providerUserId);
+    if (!owner.exists || owner.uid === uid) {
+      return jsonResponse({
+        ok: true,
+        conflict: false,
+        provider: proof.provider,
+        providerUserId: proof.providerUserId,
+        alreadyOwnedByCaller: owner.exists && owner.uid === uid
+      }, 200, corsHeaders);
+    }
+
+    const [currentAccount, existingAccount] = await Promise.all([
+      summarizeAccountForConflict(fs, uid),
+      summarizeAccountForConflict(fs, owner.uid)
+    ]);
+    const remaining = existingAccount.loginMethods.filter((m) => {
+      if (proof.provider === 'google.com') return m !== 'google.com';
+      if (proof.provider === 'telegram' || proof.provider === 'telegram_login') return m !== 'telegram_login';
+      return m !== proof.provider;
+    });
+
+    return jsonResponse({
+      ok: true,
+      conflict: true,
+      provider: proof.provider,
+      providerUserId: proof.providerUserId,
+      email: proof.email || '',
+      username: proof.username || '',
+      currentAccount,
+      existingAccount,
+      oldAccountHasOtherLogin: remaining.length > 0,
+      remainingAfterTransfer: remaining
+    }, 200, corsHeaders);
+  }
+
+  // POST /api/account/providers/migrate — Universal Transfer-Only or Ledger-Based Merge Engine
+  if (request.method === 'POST' && route === '/api/account/providers/migrate') {
+    const guard = requireSensitiveGuards(decoded, authInfo, { requireVerifiedEmail: false, requireRecent: true });
+    if (!guard.ok) return jsonResponse(guard, guard.status, corsHeaders);
+
+    const provider = normalizeProviderName(body.provider);
+    const proof = await verifyProviderProof({
+      provider,
+      proof: { ...(body.proof || {}), expectedCallerUid: uid },
+      env,
+      projectId: env.FIREBASE_PROJECT_ID || 'gen-lang-client-0569752142',
+      fs
+    });
+    if (!proof.ok) {
+      return jsonResponse(proof, proof.status || 400, corsHeaders);
+    }
+
+    // Authoritative owner lookup — NEVER trust a client-supplied sourceUid
+    const owner = await lookupProviderOwner(fs, proof.provider, proof.providerUserId);
+    if (!owner.exists) {
+      return jsonResponse({ ok: false, code: 'NO_CONFLICT_FOUND', error: 'This provider is not currently linked to another account. Use normal connect.' }, 404, corsHeaders);
+    }
+    if (owner.uid === uid) {
+      return jsonResponse({ ok: true, alreadyConnected: true, provider: proof.provider, uid }, 200, corsHeaders);
+    }
+
+    const result = await executeUniversalMigration({
+      fs,
+      destinationUid: uid,
+      sourceUid: owner.uid,
+      provider: proof.provider,
+      providerProof: proof,
+      mergeData: body.mergeData === true,
+      allowLockSource: body.allowLockSource === true,
+      confirmLockText: String(body.confirmLockText || ''),
+      idempotencyKey: String(body.idempotencyKey || ''),
+      writeAuditLog
+    });
+    return jsonResponse(result, result.ok ? 200 : (result.status || 400), corsHeaders);
+  }
+
+  // GET /api/account/migrations/:id — Migration progress & recovery status
+  if (request.method === 'GET' && route.startsWith('/api/account/migrations/')) {
+    const migrationId = route.slice('/api/account/migrations/'.length).trim();
+    if (!/^mig_[a-zA-Z0-9_-]{6,64}$/.test(migrationId)) {
+      return jsonResponse({ ok: false, error: 'Invalid migration ID.' }, 400, corsHeaders);
+    }
+    const snap = await fs.getDocument(`accountMigrations/${migrationId}`);
+    if (!snap.exists) {
+      return jsonResponse({ ok: false, error: 'Migration not found.' }, 404, corsHeaders);
+    }
+    const d = snap.data() || {};
+    if (d.destinationUid !== uid && d.sourceUid !== uid) {
+      return jsonResponse({ ok: false, error: 'Forbidden.' }, 403, corsHeaders);
+    }
+    return jsonResponse({ ok: true, migration: d }, 200, corsHeaders);
   }
 
   return jsonResponse({ ok: false, error: 'Account route not found.' }, 404, corsHeaders);
