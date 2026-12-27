@@ -684,6 +684,59 @@ test('FAST optimizations: WebP images with preserved icons/OG, debounced searche
   assert.ok(String(res.headers.get('vary') || '').toLowerCase().includes('accept-encoding'));
 });
 
+test('Playlist Studio pages, portal links, Android parity, and /index.m3u + /p/* edge proxy work cleanly', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+
+  for (const rel of [
+    'playlist-engine.js',
+    'portal.js',
+    'Studio/index.html',
+    'Studio/studio.css',
+    'Studio/studio.js',
+    'WEB/index.html',
+    'app.js',
+    'TG/index.html',
+    'TG/app.js',
+    'account.html',
+    'account.js',
+    'sw.js'
+  ]) {
+    const pub = fs.readFileSync(path.resolve('public', rel), 'utf8');
+    const app = fs.readFileSync(path.resolve('app/src/main/assets/web', rel), 'utf8');
+    assert.equal(pub, app, `public/${rel} and app/src/main/assets/web/${rel} must stay in sync`);
+  }
+
+  const wranglerToml = fs.readFileSync(path.resolve('workers/homepage-worker/wrangler.toml'), 'utf8');
+  for (const route of ['"/index.m3u"', '"/iptv/index.m3u"', '"/iptv/index.m3u8"', '"/p/*"']) {
+    assert.ok(wranglerToml.includes(route), `wrangler.toml run_worker_first missing ${route}`);
+  }
+  const studioJs = fs.readFileSync(path.resolve('public/Studio/studio.js'), 'utf8');
+  assert.ok(studioJs.includes('ADMxTVPlaylistEngine') && studioJs.includes('/api/playlists'));
+
+  const captured = [];
+  const res = await handleHomepageRequest(
+    new Request('https://axtv.xup.workers.dev/index.m3u', {
+      headers: { 'CF-IPCountry': 'BD', Authorization: 'Bearer tok_123' }
+    }),
+    {},
+    {
+      fetchFn: async (url, init) => {
+        captured.push({ url: String(url), headers: init.headers });
+        return new Response('#EXTM3U\n#EXTINF:-1,Ch 1\nhttps://a.com/1.m3u8\n', {
+          status: 200,
+          headers: { 'Content-Type': 'audio/x-mpegurl; charset=utf-8' }
+        });
+      }
+    }
+  );
+  assert.equal(res.status, 200);
+  assert.ok(captured[0].url.endsWith('/index.m3u'));
+  assert.equal(captured[0].headers.get('X-Viewer-Country'), 'BD');
+  assert.equal(captured[0].headers.get('Authorization'), 'Bearer tok_123');
+});
+
+
 
 
 

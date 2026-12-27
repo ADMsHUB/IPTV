@@ -1001,6 +1001,20 @@
     if (pill) pill.textContent = 'Syncing…';
 
     try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const customFeedUrl = urlParams.get('playlist') || '';
+      if (/^https?:\/\//i.test(customFeedUrl)) {
+        const customText = await fetchTextWithProxyFallback(customFeedUrl);
+        allChannels = dedupeChannelsByUrl(parseM3u(customText).map((c) => ({ ...c, isLive: true, isMovie: false })));
+        renderCategoryFilters();
+        renderPopular();
+        renderChannels();
+        if (tgHomeDash) tgHomeDash.refresh();
+        if (allChannels[0]) playChannel(allChannels[0]);
+        loadMoviesInBackground();
+        return;
+      }
+
       const [sportsText, mainText] = await Promise.all([
         fetchTextWithProxyFallback(LIVE_SPORTS_URL),
         fetchTextWithProxyFallback(MAIN_URL),
@@ -1022,6 +1036,38 @@
       renderPopular();
       renderChannels();
       if (pill) pill.textContent = 'Retry ↻';
+    }
+  }
+
+  async function loadTgStudioPlaylists() {
+    const box = document.getElementById('tgStudioPlaylists');
+    if (!box) return;
+    try {
+      const res = await fetch('https://ipxtv.xup.workers.dev/api/playlists/public?limit=8', { cache: 'no-store' });
+      const json = await res.json();
+      const list = Array.isArray(json.playlists) ? json.playlists : [];
+      if (!list.length) {
+        box.innerHTML = '<p class="muted">No public Studio playlists yet. Tap Open Studio above to build yours!</p>';
+        return;
+      }
+      box.innerHTML = '';
+      list.forEach((p) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'setting-row';
+        btn.style.cssText = 'width:100%;text-align:left;cursor:pointer;';
+        btn.innerHTML = `<div class="grow"><b>${escapeHtml(p.name)}</b><small>${p.enabledCount || p.channelCount || 0} channels</small></div><span class="chev">▶</span>`;
+        btn.onclick = () => {
+          const feedUrl = (p.urls && p.urls.m3u) || `https://axtv.xup.workers.dev/p/${p.id}/index.m3u`;
+          const u = new URL(window.location.href);
+          u.searchParams.set('playlist', feedUrl);
+          u.searchParams.set('name', p.name);
+          window.location.href = u.toString();
+        };
+        box.appendChild(btn);
+      });
+    } catch (_) {
+      box.innerHTML = '<p class="muted">Studio directory unavailable.</p>';
     }
   }
 
@@ -1824,6 +1870,7 @@
 
     const startPlaylist = savedPlaylist || 'live';
     loadPlaylist(startPlaylist);
+    loadTgStudioPlaylists();
     pingServers();
     ensureFirebase();
 

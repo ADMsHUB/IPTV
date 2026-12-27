@@ -100,7 +100,46 @@ export async function handleHomepageRequest(request, env = {}, options = {}) {
   const path = url.pathname || '/';
   const lower = path.toLowerCase();
   const adminUrl = String(env.ADMIN_PORTAL_URL || DEFAULT_ADMIN_URL).replace(/\/+$/, '');
+  const apiUrl = String(env.STREAK_API_URL || DEFAULT_API_URL).replace(/\/+$/, '');
   const reqOrigin = request.headers.get('origin') || '';
+  const fetchImpl = options.fetchImpl || options.fetchFn || fetch;
+
+  // Proxy ADMxTV public & user-published M3U/M3U8 feeds (/index.m3u, /iptv/index.m3u*, /p/:id/*)
+  if (
+    lower === '/index.m3u' ||
+    lower === '/iptv/index.m3u' ||
+    lower === '/iptv/index.m3u8' ||
+    /^\/p\/[a-z0-9_-]+\/(index\.m3u8?|meta)$/i.test(lower)
+  ) {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Methods': 'GET,HEAD,OPTIONS',
+          'Access-Control-Allow-Headers': 'Authorization,Content-Type',
+          'Cache-Control': 'no-store'
+        }
+      });
+    }
+    const targetUrl = `${apiUrl}${path}${url.search}`;
+    const fwdHeaders = new Headers();
+    const auth = request.headers.get('Authorization');
+    if (auth) fwdHeaders.set('Authorization', auth);
+    const accept = request.headers.get('Accept');
+    if (accept) fwdHeaders.set('Accept', accept);
+    const ua = request.headers.get('User-Agent');
+    if (ua) fwdHeaders.set('User-Agent', ua);
+    const viewerCountry = String((request.cf && request.cf.country) || request.headers.get('CF-IPCountry') || '').trim().toUpperCase();
+    if (/^[A-Z]{2}$/.test(viewerCountry)) fwdHeaders.set('X-Viewer-Country', viewerCountry);
+    fwdHeaders.set('X-Forwarded-Host', url.hostname);
+
+    const upstream = await fetchImpl(targetUrl, { method: request.method, headers: fwdHeaders });
+    const outHeaders = new Headers(upstream.headers);
+    outHeaders.set('X-Content-Type-Options', 'nosniff');
+    outHeaders.set('X-Proxied-By', 'axtv-worker');
+    return new Response(upstream.body, { status: upstream.status, headers: outHeaders });
+  }
 
   if (lower.startsWith('/live/')) {
     const svgRes = await handleLiveSvgRoute(path, request, env, options);

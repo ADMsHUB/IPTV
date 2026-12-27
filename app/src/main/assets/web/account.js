@@ -83,6 +83,10 @@ const I18N = {
     danger_title: 'অ্যাকাউন্ট মুছে ফেলা',
     danger_sub: 'স্থায়ীভাবে অ্যাকাউন্ট মুছে ফেললে ইউজারনেম মুক্ত হবে এবং সব ডেটা মুছে যাবে।',
     delete_account: 'অ্যাকাউন্ট ডিলিট',
+    studio_title: 'ADMxTV Playlist Studio',
+    studio_sub: 'আপনার নিজস্ব M3U / M3U8 প্লেলিস্ট তৈরি, ইমপোর্ট, ভ্যালিডেট ও পাবলিশ করুন।',
+    studio_open: 'Studio খুলুন',
+    studio_loading: 'প্লেলিস্ট তালিকা লোড হচ্ছে…',
     cancel: 'বাতিল',
     confirm: 'নিশ্চিত করুন',
     connected: 'যুক্ত আছে',
@@ -166,6 +170,10 @@ const I18N = {
     danger_title: 'Delete Account',
     danger_sub: 'Permanently deleting removes your profile, releases your @username, and deletes synced data.',
     delete_account: 'Delete Account',
+    studio_title: 'ADMxTV Playlist Studio',
+    studio_sub: 'Create, import, validate, and publish your own shareable M3U / M3U8 playlists.',
+    studio_open: 'Open Studio',
+    studio_loading: 'Loading your playlists…',
     cancel: 'Cancel',
     confirm: 'Confirm',
     connected: 'Connected',
@@ -646,6 +654,57 @@ async function refreshAccount(forceTokenRefresh = false) {
   if (sessionsRes && Array.isArray(sessionsRes.sessions) && sessionsRes.sessions[0]) {
     const s = sessionsRes.sessions[0];
     el('currentDeviceSummary').textContent = `${s.provider || 'firebase'} • ${s.deviceSummary || ''}`;
+  }
+}
+
+async function loadAccountStudioSummary() {
+  const listEl = el('accountStudioList');
+  if (!listEl || !currentUser) return;
+  try {
+    const res = await apiFetch('/api/playlists', {}, false);
+    const items = Array.isArray(res && res.playlists) ? res.playlists : [];
+    if (!items.length) {
+      listEl.innerHTML = `<div class="ac-session-item">
+        <div>
+          <strong>${escapeHtml(currentLang === 'bn' ? 'এখনো কোনো নিজস্ব প্লেলিস্ট নেই' : 'No custom playlists yet')}</strong>
+          <small>${escapeHtml(currentLang === 'bn' ? 'নতুন M3U / M3U8 প্লেলিস্ট তৈরি করতে Studio খুলুন।' : 'Open Studio to build or import your first M3U / M3U8 playlist.')}</small>
+        </div>
+        <a href="/Studio/" class="ac-btn secondary compact">${escapeHtml(t('studio_open'))}</a>
+      </div>`;
+      return;
+    }
+
+    listEl.innerHTML = items.slice(0, 6).map((p) => {
+      const pid = escapeHtml(p.id || '');
+      const name = escapeHtml(p.name || 'Untitled Playlist');
+      const chCount = Number(p.channelCount || 0);
+      const st = String(p.status || 'draft');
+      const vis = String(p.visibility || 'public');
+      const pillClass = st === 'published' ? 'ok' : (st === 'disabled' ? 'err' : 'warn');
+      const feedUrl = p.urls && p.urls.m3u ? String(p.urls.m3u) : '';
+      const webHref = feedUrl
+        ? `/WEB/?playlist=${encodeURIComponent(feedUrl)}&name=${encodeURIComponent(p.name || '')}`
+        : '/WEB/';
+      return `
+        <div class="ac-session-item">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <strong>${name}</strong>
+              <span class="ac-pill ${pillClass}">${escapeHtml(st.toUpperCase())}</span>
+              <span class="ac-pill cyan">${escapeHtml(vis)}</span>
+              <span class="ac-pill">${chCount} ${escapeHtml(currentLang === 'bn' ? 'চ্যানেল' : 'ch')}</span>
+            </div>
+            ${feedUrl ? `<small style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(feedUrl)}</small>` : ''}
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${st === 'published' && feedUrl ? `<a href="${escapeHtml(webHref)}" class="ac-btn secondary compact">${escapeHtml(currentLang === 'bn' ? 'চালান' : 'Play')}</a>` : ''}
+            <a href="/Studio/?id=${encodeURIComponent(p.id || '')}" class="ac-btn secondary compact">${escapeHtml(currentLang === 'bn' ? 'সম্পাদনা' : 'Edit')}</a>
+          </div>
+        </div>
+      `;
+    }).join('');
+  } catch (err) {
+    listEl.innerHTML = `<small style="color:var(--muted);">${escapeHtml((err && err.message) || 'Could not load playlists.')}</small>`;
   }
 }
 
@@ -1261,6 +1320,7 @@ async function init() {
       el('topSignOutBtn').classList.remove('ac-hidden');
       try {
         await refreshAccount();
+        loadAccountStudioSummary();
       } catch (err) {
         showBanner('Load Error', err.message || 'Please refresh.', 'err');
       }

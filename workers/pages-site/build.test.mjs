@@ -127,3 +127,32 @@ test('Cloudflare Pages bundle satisfies size/count/_routes/_headers limits and w
   assert.ok(workflow.includes('node --test workers/pages-site/build.test.mjs'), 'core job must execute pages-site build tests');
 });
 
+test('axtv.pages.dev includes /Studio/, /playlist-engine.js, and proxies /index.m3u, /iptv/*, and /p/*', async () => {
+  const res = buildPagesSite({ firebaseApiKey: '', commitSha: 'abcdef1234567890', branch: 'main' });
+  assert.ok(fs.existsSync(path.join(res.distDir, 'Studio', 'index.html')));
+  assert.ok(fs.existsSync(path.join(res.distDir, 'playlist-engine.js')));
+
+  const routes = JSON.parse(fs.readFileSync(path.join(res.distDir, '_routes.json'), 'utf8'));
+  for (const r of ['/index.m3u', '/iptv/index.m3u', '/iptv/index.m3u8', '/p/*']) {
+    assert.ok(routes.include.includes(r), `_routes.json missing ${r}`);
+  }
+
+  let forwardedCountry = '';
+  const m3uRes = await handlePagesRequest(
+    new Request('https://axtv.pages.dev/p/pl_demo/index.m3u', {
+      headers: { 'CF-IPCountry': 'BD' }
+    }),
+    {},
+    async (targetUrl, init) => {
+      assert.equal(targetUrl, 'https://ipxtv.xup.workers.dev/p/pl_demo/index.m3u');
+      forwardedCountry = init.headers instanceof Headers
+        ? init.headers.get('X-Viewer-Country')
+        : init.headers['X-Viewer-Country'];
+      return new Response('#EXTM3U\n', { status: 200, headers: { 'Content-Type': 'audio/x-mpegurl' } });
+    }
+  );
+  assert.equal(m3uRes.status, 200);
+  assert.equal(forwardedCountry, 'BD');
+});
+
+

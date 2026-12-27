@@ -48,6 +48,10 @@ import {
   initRoadmap,
   onRoadmapShown
 } from './roadmap.js';
+import {
+  initPlaylists,
+  onPlaylistsShown
+} from './playlists.js';
 
 const DEFAULT_API_URL = 'https://ipxtv.xup.workers.dev';
 const ROLE_LEVEL = { analyst: 1, developer: 1, moderator: 2, admin: 3, owner: 4 };
@@ -137,6 +141,7 @@ function showPage(id) {
   if (id === 'vault') onVaultShown();
   if (id === 'support') onSupportShown();
   if (id === 'roadmap') onRoadmapShown();
+  if (id === 'playlists') onPlaylistsShown();
 }
 
 function openModal(title, htmlContent) {
@@ -1092,6 +1097,13 @@ async function bootstrap() {
     toast,
     openModal,
     closeModal
+  });
+  initPlaylists({
+    apiFetch,
+    toast,
+    openModal,
+    closeModal,
+    roleAtLeast
   });
 
   // Immediate guards before async config resolves so early clicks never fail silently

@@ -84,6 +84,9 @@
             <a href="${routeUrl('Status/')}" class="portal-nav-link ${activeRoute === 'status' ? 'active' : ''}">
               <i class="fas fa-wave-square"></i> Status
             </a>
+            <a href="${routeUrl('Studio/')}" class="portal-nav-link ${activeRoute === 'studio' ? 'active' : ''}">
+              <i class="fas fa-sliders-h"></i> Studio
+            </a>
             <a href="${routeUrl('WEB/')}" class="portal-nav-link web-cta ${activeRoute === 'web' ? 'active' : ''}">
               <i class="fas fa-play-circle"></i> WEB Player
             </a>
@@ -127,6 +130,7 @@
             <a href="${routeUrl('APPs/V/')}" style="color:var(--cyan);font-weight:700;">All Versions</a>
             <a href="${routeUrl('RoadMap/')}">RoadMap</a>
             <a href="${routeUrl('Status/')}">Status</a>
+            <a href="${routeUrl('Studio/')}" style="color:var(--cyan);font-weight:700;">Studio</a>
             <a href="${routeUrl('WEB/')}">WEB</a>
             <a href="${routeUrl('PrivacyPolicy/')}">Privacy Policy</a>
             <a href="${routeUrl('TermsAndConditions/')}">Terms &amp; Conditions</a>

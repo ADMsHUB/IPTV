@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="admxtv-depth" content="1">
+  <meta name="theme-color" content="#060A14">
+  <meta name="description" content="ADMxTV Playlist Studio — Create, import, edit, validate, version, and publish custom M3U / M3U8 IPTV playlists.">
+  <title>Playlist Studio • ADMxTV</title>
+  <link rel="icon" type="image/png" href="../assets/icon-512.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="../portal.css">
+  <link rel="stylesheet" href="./studio.css?v=1.0.0">
+</head>
+<body class="studio-body">
+  <header id="portalHeader"></header>
+
+  <main class="st-shell">
+    <!-- Top Studio Hero / Toolbar -->
+    <section class="st-hero">
+      <div class="st-hero-title">
+        <div class="st-eyebrow"><i class="fas fa-sliders-h" aria-hidden="true"></i> <span>ADMxTV PLAYLIST STUDIO</span></div>
+        <h1 data-i18n="hero_title">নিজস্ব IPTV প্লেলিস্ট তৈরি ও পাবলিশ করুন</h1>
+        <p data-i18n="hero_sub">M3U / M3U8 ইমপোর্ট, চ্যানেল ও ক্যাটাগরি সাজানো, ভ্যালিডেশন, ভার্সন হিস্ট্রি এবং লাইভ শেয়ারেবল লিংক—সব এক স্টুডিওতে।</p>
+      </div>
+      <div class="st-hero-controls">
+        <div class="st-lang-toggle" role="group" aria-label="Language">
+          <button type="button" class="st-lang-btn active" id="stLangBn" data-lang="bn">বাংলা</button>
+          <button type="button" class="st-lang-btn" id="stLangEn" data-lang="en">EN</button>
+        </div>
+        <button type="button" class="st-btn secondary" id="stCommunityBtn">
+          <i class="fas fa-globe" aria-hidden="true"></i>
+          <span data-i18n="btn_community">কমিউনিটি প্লেলিস্ট</span>
+        </button>
+        <a href="../account.html" class="st-btn secondary st-hidden" id="stAccountBtn">
+          <i class="fas fa-user-circle" aria-hidden="true"></i>
+          <span data-i18n="btn_account">অ্যাকাউন্ট</span>
+        </a>
+        <a href="../auth.html?next=/Studio/" class="st-btn primary" id="stSignInBtn">
+          <i class="fas fa-right-to-bracket" aria-hidden="true"></i>
+          <span data-i18n="btn_signin">সাইন ইন করুন</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- Loading Banner -->
+    <section class="st-card st-center" id="stLoadingCard">
+      <div class="st-spinner" aria-hidden="true"></div>
+      <strong data-i18n="loading_title">Playlist Studio লোড হচ্ছে…</strong>
+    </section>
+
+    <!-- Signed-out View (with Community Directory + Sandbox Convert) -->
+    <section class="st-card st-hidden" id="stGuestCard">
+      <div class="st-guest-grid">
+        <div>
+          <h2 data-i18n="guest_title">আপনার প্লেলিস্ট ক্লাউডে সংরক্ষণ ও পাবলিশ করতে সাইন ইন করুন</h2>
+          <p class="st-muted" data-i18n="guest_desc">সাইন ইন করলে আপনি আনলিমিটেড ড্রাফট, M3U/M3U8 ইউআরএল পাবলিশিং, আনলিস্টেড শেয়ার টোকেন, এবং ভার্সন রোলব্যাক পাবেন।</p>
+          <div class="st-row-actions" style="margin-top:14px;">
+            <a href="../auth.html?next=/Studio/" class="st-btn primary">
+              <i class="fas fa-right-to-bracket" aria-hidden="true"></i>
+              <span data-i18n="btn_signin">সাইন ইন করুন</span>
+            </a>
+            <a href="../WEB/" class="st-btn secondary">
+              <i class="fas fa-play-circle" aria-hidden="true"></i>
+              <span data-i18n="open_web_player">WEB Player খুলুন</span>
+            </a>
+          </div>
+        </div>
+        <div class="st-feature-chips">
+          <div class="st-chip"><i class="fas fa-file-import" aria-hidden="true"></i> M3U / M3U8 Parser</div>
+          <div class="st-chip"><i class="fas fa-shield-halved" aria-hidden="true"></i> Public / Unlisted / Private</div>
+          <div class="st-chip"><i class="fas fa-check-double" aria-hidden="true"></i> Preflight Validator</div>
+          <div class="st-chip"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> Version Rollback</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Authenticated Studio Workspace -->
+    <section id="stWorkspace" class="st-hidden">
+      <!-- Playlist Switcher & Status Bar -->
+      <div class="st-card st-topbar-card">
+        <div class="st-playlist-picker">
+          <label for="stPlaylistSelect" class="st-sr-only">Active Playlist</label>
+          <select id="stPlaylistSelect" class="st-select" aria-label="Select Playlist"></select>
+          <button type="button" class="st-btn primary" id="stNewPlaylistBtn">
+            <i class="fas fa-plus" aria-hidden="true"></i>
+            <span data-i18n="btn_new">নতুন প্লেলিস্ট</span>
+          </button>
+          <button type="button" class="st-btn secondary" id="stClonePlaylistBtn" title="Clone Playlist">
+            <i class="far fa-copy" aria-hidden="true"></i>
+            <span data-i18n="btn_clone">ক্লোন</span>
+          </button>
+        </div>
+
+        <div class="st-status-strip">
+          <span class="st-pill" id="stStatusPill">DRAFT</span>
+          <span class="st-pill cyan" id="stVisPill">PRIVATE</span>
+          <span class="st-pill" id="stVerPill">v1</span>
+          <span class="st-pill" id="stQuotaPill">0 / 25</span>
+        </div>
+
+        <div class="st-primary-actions">
+          <button type="button" class="st-btn secondary" id="stImportBtn">
+            <i class="fas fa-file-import" aria-hidden="true"></i>
+            <span data-i18n="btn_import">ইমপোর্ট</span>
+          </button>
+          <button type="button" class="st-btn secondary" id="stValidateBtn">
+            <i class="fas fa-check-double" aria-hidden="true"></i>
+            <span data-i18n="btn_validate">ভ্যালিডেট</span>
+          </button>
+          <button type="button" class="st-btn secondary" id="stVersionsBtn">
+            <i class="fas fa-history" aria-hidden="true"></i>
+            <span data-i18n="btn_versions">ভার্সন</span>
+          </button>
+          <button type="button" class="st-btn secondary" id="stDownloadM3uBtn">
+            <i class="fas fa-download" aria-hidden="true"></i>
+            <span>.M3U</span>
+          </button>
+          <button type="button" class="st-btn publish" id="stPublishBtn">
+            <i class="fas fa-rocket" aria-hidden="true"></i>
+            <span data-i18n="btn_publish">পাবলিশ ও শেয়ার</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Empty User State (No Playlists Yet) -->
+      <div class="st-card st-center st-hidden" id="stNoPlaylistsState">
+        <i class="fas fa-layer-group st-empty-ico" aria-hidden="true"></i>
+        <h2 data-i18n="empty_pl_title">এখনো কোনো প্লেলিস্ট তৈরি করা হয়নি</h2>
+        <p class="st-muted" data-i18n="empty_pl_sub">নতুন প্লেলিস্ট তৈরি করুন অথবা ফাইল/লিংক থেকে সরাসরি ইমপোর্ট করুন।</p>
+        <div class="st-row-actions">
+          <button type="button" class="st-btn primary" id="stEmptyCreateBtn">
+            <i class="fas fa-plus" aria-hidden="true"></i>
+            <span data-i18n="btn_create_first">প্রথম প্লেলিস্ট তৈরি করুন</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Active 3-Pane Studio Editor -->
+      <div class="st-editor-grid st-hidden" id="stEditorGrid">
+        <!-- Left Pane: Categories -->
+        <aside class="st-card st-pane st-cats-pane" aria-label="Categories">
+          <div class="st-pane-head">
+            <h2><i class="fas fa-folder-tree" aria-hidden="true"></i> <span data-i18n="cats_title">ক্যাটাগরি</span></h2>
+            <button type="button" class="st-icon-btn" id="stAddCategoryBtn" title="Add Category" aria-label="Add Category">
+              <i class="fas fa-plus" aria-hidden="true"></i>
+            </button>
+          </div>
+          <div class="st-cat-list" id="stCategoryList"></div>
+        </aside>
+
+        <!-- Center Pane: Channel Workspace -->
+        <section class="st-card st-pane st-channels-pane" aria-label="Channels Workspace">
+          <div class="st-pane-head st-wrap">
+            <div class="st-search-wrap">
+              <i class="fas fa-search" aria-hidden="true"></i>
+              <input type="search" id="stChannelSearch" class="st-input" placeholder="চ্যানেল, ইউআরএল বা গ্রুপ খুঁজুন..." aria-label="Search channels">
+            </div>
+            <div class="st-filter-row">
+              <select id="stIssueFilter" class="st-select compact" aria-label="Filter channels by status">
+                <option value="all" data-i18n="filter_all">সব চ্যানেল</option>
+                <option value="enabled" data-i18n="filter_enabled">সক্রিয়</option>
+                <option value="disabled" data-i18n="filter_disabled">নিষ্ক্রিয়</option>
+                <option value="issues" data-i18n="filter_issues">ত্রুটি/সতর্কতা</option>
+              </select>
+              <button type="button" class="st-btn primary" id="stAddChannelBtn">
+                <i class="fas fa-plus" aria-hidden="true"></i>
+                <span data-i18n="btn_add_channel">চ্যানেল যোগ</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Bulk Actions Strip -->
+          <div class="st-bulk-bar" id="stBulkBar">
+            <label class="st-check-all">
+              <input type="checkbox" id="stSelectPageChk">
+              <span id="stSelectedCountLbl">0 selected</span>
+            </label>
+            <div class="st-bulk-btns">
+              <button type="button" class="st-btn secondary compact" id="stBulkEnableBtn" disabled>Enable</button>
+              <button type="button" class="st-btn secondary compact" id="stBulkDisableBtn" disabled>Disable</button>
+              <button type="button" class="st-btn secondary compact" id="stBulkMoveBtn" disabled>Move Group</button>
+              <button type="button" class="st-btn danger compact" id="stBulkDeleteBtn" disabled>Delete</button>
+            </div>
+          </div>
+
+          <div class="st-channel-list" id="stChannelList"></div>
+
+          <div class="st-pagination" id="stPaginationBar">
+            <button type="button" class="st-btn secondary compact" id="stPrevPageBtn">&laquo; Prev</button>
+            <span id="stPageInfoLbl">Page 1 / 1</span>
+            <button type="button" class="st-btn secondary compact" id="stNextPageBtn">Next &raquo;</button>
+          </div>
+        </section>
+
+        <!-- Right Pane: Inspector (Playlist Meta OR Selected Channel Editor) -->
+        <aside class="st-card st-pane st-inspector-pane" aria-label="Inspector">
+          <div class="st-pane-head">
+            <h2 id="stInspectorTitle"><i class="fas fa-sliders" aria-hidden="true"></i> <span data-i18n="inspector_playlist">প্লেলিস্ট সেটিংস</span></h2>
+            <button type="button" class="st-btn secondary compact st-hidden" id="stBackToPlaylistMetaBtn">
+              <i class="fas fa-arrow-left" aria-hidden="true"></i> <span data-i18n="btn_playlist_meta">মেটাডেটা</span>
+            </button>
+          </div>
+
+          <!-- Playlist Metadata Form -->
+          <form id="stPlaylistMetaForm" class="st-form">
+            <div class="st-field">
+              <label for="stMetaName" data-i18n="lbl_pl_name">প্লেলিস্টের নাম *</label>
+              <input type="text" id="stMetaName" class="st-input" maxlength="120" required>
+            </div>
+            <div class="st-field">
+              <label for="stMetaDesc" data-i18n="lbl_pl_desc">বিবরণ</label>
+              <textarea id="stMetaDesc" class="st-input" rows="2" maxlength="400"></textarea>
+            </div>
+            <div class="st-field">
+              <label for="stMetaEpg" data-i18n="lbl_pl_epg">EPG XMLTV URL (ঐচ্ছিক)</label>
+              <input type="url" id="stMetaEpg" class="st-input" placeholder="https://example.com/epg.xml">
+            </div>
+            <div class="st-field">
+              <label for="stMetaVisibility" data-i18n="lbl_pl_vis">ভিজিবিলিটি</label>
+              <select id="stMetaVisibility" class="st-select">
+                <option value="public">Public (কমিউনিটি + সবার জন্য)</option>
+                <option value="unlisted">Unlisted (শুধু সিক্রেট টোকেন লিংক)</option>
+                <option value="private">Private (শুধু আপনার অ্যাকাউন্ট)</option>
+              </select>
+            </div>
+            <div class="st-row-actions">
+              <button type="submit" class="st-btn primary" id="stSaveMetaBtn">
+                <i class="fas fa-save" aria-hidden="true"></i> <span data-i18n="btn_save_meta">সংরক্ষণ</span>
+              </button>
+              <button type="button" class="st-btn danger compact" id="stDeletePlaylistBtn">
+                <i class="fas fa-trash" aria-hidden="true"></i> <span data-i18n="btn_delete_pl">মুছুন</span>
+              </button>
+            </div>
+
+            <div class="st-url-box" id="stFeedUrlsBox">
+              <small class="st-muted" data-i18n="lbl_live_url">লাইভ M3U লিংক</small>
+              <div class="st-code-row">
+                <code id="stLiveM3uText">—</code>
+                <button type="button" class="st-icon-btn" id="stCopyM3uBtn" aria-label="Copy M3U URL"><i class="far fa-copy"></i></button>
+              </div>
+              <div class="st-row-actions" style="margin-top:8px;">
+                <a href="../WEB/" class="st-btn secondary compact" id="stOpenInWebBtn" target="_blank" rel="noopener noreferrer">
+                  <i class="fas fa-play" aria-hidden="true"></i> Open in WEB
+                </a>
+                <a href="../TG/" class="st-btn secondary compact" id="stOpenInTgBtn" target="_blank" rel="noopener noreferrer">
+                  <i class="fab fa-telegram-plane" aria-hidden="true"></i> Open in TG
+                </a>
+              </div>
+            </div>
+          </form>
+
+          <!-- Channel Property Form -->
+          <form id="stChannelForm" class="st-form st-hidden">
+            <input type="hidden" id="stChId">
+            <div class="st-field">
+              <label for="stChName" data-i18n="lbl_ch_name">চ্যানেলের নাম *</label>
+              <input type="text" id="stChName" class="st-input" maxlength="160" required>
+            </div>
+            <div class="st-field">
+              <label for="stChUrl" data-i18n="lbl_ch_url">স্ট্রিম URL (.m3u8 / .mp4 / rtsp) *</label>
+              <input type="url" id="stChUrl" class="st-input" maxlength="2000" required>
+            </div>
+            <div class="st-field">
+              <label for="stChLogo" data-i18n="lbl_ch_logo">লোগো URL (tvg-logo)</label>
+              <input type="url" id="stChLogo" class="st-input" maxlength="1000" placeholder="https://...">
+            </div>
+            <div class="st-two-inputs">
+              <div class="st-field">
+                <label for="stChGroup" data-i18n="lbl_ch_group">ক্যাটাগরি (group-title)</label>
+                <input type="text" id="stChGroup" class="st-input" list="stCategoryDatalist" maxlength="80">
+                <datalist id="stCategoryDatalist"></datalist>
+              </div>
+              <div class="st-field">
+                <label for="stChTvgId">EPG ID (tvg-id)</label>
+                <input type="text" id="stChTvgId" class="st-input" maxlength="120">
+              </div>
+            </div>
+            <div class="st-two-inputs">
+              <div class="st-field">
+                <label for="stChLang">Language</label>
+                <input type="text" id="stChLang" class="st-input" maxlength="60" placeholder="Bengali">
+              </div>
+              <div class="st-field">
+                <label for="stChCountry">Country</label>
+                <input type="text" id="stChCountry" class="st-input" maxlength="60" placeholder="BD">
+              </div>
+            </div>
+            <div class="st-field">
+              <label class="st-toggle-line">
+                <input type="checkbox" id="stChEnabled" checked>
+                <span data-i18n="lbl_ch_enabled">প্লেলিস্ট আউটপুটে সক্রিয় রাখুন</span>
+              </label>
+            </div>
+            <div class="st-row-actions">
+              <button type="submit" class="st-btn primary" id="stSaveChBtn">
+                <i class="fas fa-check" aria-hidden="true"></i> <span data-i18n="btn_save_ch">চ্যানেল সংরক্ষণ</span>
+              </button>
+              <button type="button" class="st-btn secondary compact" id="stDupChBtn" title="Duplicate">
+                <i class="far fa-clone" aria-hidden="true"></i>
+              </button>
+              <button type="button" class="st-btn danger compact" id="stDelChBtn" title="Delete">
+                <i class="fas fa-trash" aria-hidden="true"></i>
+              </button>
+            </div>
+          </form>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Community Public Playlists Directory -->
+    <section class="st-card" id="stCommunitySection">
+      <div class="st-pane-head st-wrap">
+        <div>
+          <h2><i class="fas fa-globe-asia" aria-hidden="true"></i> <span data-i18n="comm_title">কমিউনিটি পাবলিক প্লেলিস্ট</span></h2>
+          <p class="st-muted" data-i18n="comm_sub">ব্যবহারকারীদের তৈরি ও পাবলিশ করা পাবলিক M3U প্লেলিস্ট—ক্লোন করুন বা সরাসরি WEB/TG প্লেয়ারে চালান।</p>
+        </div>
+        <div class="st-search-wrap" style="max-width:300px;">
+          <i class="fas fa-search" aria-hidden="true"></i>
+          <input type="search" id="stCommunitySearch" class="st-input" placeholder="Search public playlists...">
+        </div>
+      </div>
+      <div class="st-community-grid" id="stCommunityGrid"></div>
+    </section>
+  </main>
+
+  <!-- Generic Studio Modal -->
+  <div class="st-modal-backdrop st-hidden" id="stModal" role="dialog" aria-modal="true" aria-labelledby="stModalTitle">
+    <div class="st-modal">
+      <div class="st-modal-head">
+        <h3 id="stModalTitle">Studio Dialog</h3>
+        <button type="button" class="st-icon-btn" id="stModalCloseBtn" aria-label="Close"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="st-modal-body" id="stModalBody"></div>
+    </div>
+  </div>
+
+  <div class="st-toast" id="stToast" role="status" aria-live="polite"></div>
+
+  <footer id="portalFooter"></footer>
+
+  <script src="../playlist-engine.js?v=1.0.0"></script>
+  <script src="../portal.js"></script>
+  <script>if (window.ADMxTVPortal) window.ADMxTVPortal.mountPortalChrome('studio');</script>
+  <script type="module" src="./studio.js?v=1.0.0"></script>
+</body>
+</html>

@@ -3574,8 +3574,52 @@ function selectModalTab(tabName) {
 function openAddPlaylistModal(tabName = 'playlist') {
   selectModalTab(tabName);
   document.getElementById('addPlaylistModal').classList.add('show');
+  if (tabName === 'playlist') loadStudioQuickPlaylists();
 }
 function closeAddPlaylistModal() { document.getElementById('addPlaylistModal').classList.remove('show'); }
+
+async function loadStudioQuickPlaylists() {
+  const box = document.getElementById('studioUserPlaylistsBox');
+  if (!box) return;
+  box.innerHTML = '<span style="font-size:12px;color:#94a3b8;">Loading Studio playlists…</span>';
+  try {
+    const headers = {};
+    let endpoint = 'https://ipxtv.xup.workers.dev/api/playlists/public?limit=6';
+    if (fbUser && typeof fbUser.getIdToken === 'function') {
+      const tok = await fbUser.getIdToken().catch(() => '');
+      if (tok) {
+        headers.Authorization = `Bearer ${tok}`;
+        endpoint = 'https://ipxtv.xup.workers.dev/api/playlists';
+      }
+    }
+    const res = await fetch(endpoint, { headers, cache: 'no-store' });
+    const json = await res.json();
+    const list = Array.isArray(json.playlists) ? json.playlists.slice(0, 6) : [];
+    if (!list.length) {
+      box.innerHTML = '<span style="font-size:12px;color:#94a3b8;">No Studio playlists yet — tap Open Studio above to create one!</span>';
+      return;
+    }
+    box.innerHTML = '';
+    list.forEach((p) => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'modal-btn';
+      row.style.cssText = 'background:rgba(0,229,255,0.08);border:1px solid rgba(0,229,255,0.28);padding:8px 10px;text-align:left;display:flex;justify-content:space-between;align-items:center;font-size:12.5px;';
+      row.innerHTML = `<span>${escapeHtml(p.name)}</span><small style="color:#67e8f9;">${p.enabledCount || p.channelCount || 0} ch</small>`;
+      row.onclick = () => {
+        closeAddPlaylistModal();
+        loadCustomPlaylist({
+          id: `studio_${p.id}`,
+          name: p.name,
+          url: (p.urls && p.urls.m3u) || `https://axtv.xup.workers.dev/p/${p.id}/index.m3u`
+        });
+      };
+      box.appendChild(row);
+    });
+  } catch (_) {
+    box.innerHTML = '<span style="font-size:12px;color:#94a3b8;">Studio playlists unavailable offline.</span>';
+  }
+}
 
 async function togglePictureInPicture() {
   try {
@@ -7436,6 +7480,14 @@ async function init() {
     }
   });
   await loadPlaylists();
+  try {
+    const uParams = new URLSearchParams(window.location.search);
+    const extPl = uParams.get('playlist') || '';
+    const extName = uParams.get('name') || 'Studio Playlist';
+    if (/^https?:\/\//i.test(extPl)) {
+      await loadCustomPlaylist({ id: `ext_${Date.now()}`, name: extName, url: extPl });
+    }
+  } catch (_) {}
   renderUpNextQueue();
   startPeriodicStreamPolling();
   initWebFiveTabShell();

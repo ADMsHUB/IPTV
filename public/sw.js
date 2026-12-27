@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'v1.1.71-admxtv';
+const CACHE_VERSION = 'v1.1.72-admxtv';
 const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;
 const META_CACHE = 'admxtv-meta-v1';
@@ -18,6 +18,7 @@ const CORE_ASSETS = [
   toScopedUrl('index.html'),
   toScopedUrl('portal.css'),
   toScopedUrl('portal.js'),
+  toScopedUrl('playlist-engine.js'),
   toScopedUrl('streak-ui.css'),
   toScopedUrl('streak-client.js'),
   toScopedUrl('AB/'),
@@ -25,6 +26,7 @@ const CORE_ASSETS = [
   toScopedUrl('APPs/V/'),
   toScopedUrl('RoadMap/'),
   toScopedUrl('Status/'),
+  toScopedUrl('Studio/'),
   toScopedUrl('WEB/'),
   toScopedUrl('TG/'),
   toScopedUrl('ADsWEB/'),
@@ -108,7 +110,11 @@ function shouldBypassCache(request, url) {
     lp === '/web/account.html' ||
     lp === '/tg/account' ||
     lp.startsWith('/tg/account/') ||
-    lp === '/tg/account.html'
+    lp === '/tg/account.html' ||
+    lp === '/index.m3u' ||
+    lp.startsWith('/iptv/') ||
+    lp.startsWith('/p/') ||
+    lp.startsWith('/api/')
   ) return true;
   if (request.headers.has('range')) return true;
   if (STREAM_MEDIA_EXT_RE.test(url.pathname + url.search)) return true;

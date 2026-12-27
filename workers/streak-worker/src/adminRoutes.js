@@ -11,6 +11,7 @@ import { handleVaultRoute, resolveAlertDispatchConfig, dispatchTelegramEvent } f
 import { handleSupportRoute } from './supportRoutes.js';
 import { handleRoadmapRoute } from './roadmapRoutes.js';
 import { listCapabilities } from './roadmapLogic.js';
+import { handlePlaylistAdminRoute } from './playlistRoutes.js';
 
 export const ROLE_LEVEL = {
   analyst: 1,
@@ -397,6 +398,24 @@ export async function handleAdminRoute({
       corsHeaders,
       jsonResponse,
       adminInfo,
+      writeAuditLog
+    });
+  }
+
+  if (route.startsWith('/admin/playlists')) {
+    const urlObj = new URL(request.url);
+    return handlePlaylistAdminRoute({
+      route,
+      request,
+      urlObj,
+      body,
+      decoded,
+      uid,
+      env,
+      fs,
+      corsHeaders,
+      jsonResponse,
+      requireRole,
       writeAuditLog
     });
   }

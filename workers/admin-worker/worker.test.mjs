@@ -174,6 +174,26 @@ test('FAST optimizations: admin debounced searches, Load More pagination control
   assert.ok(String(assetRes.headers.get('vary') || '').toLowerCase().includes('accept-encoding'));
 });
 
+test('PlayList Control Center & Geo-Time Analytics module is wired into IPSTV Admin safely', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const base = path.resolve('workers/admin-worker/public');
+  const html = fs.readFileSync(path.join(base, 'index.html'), 'utf8');
+  const appJs = fs.readFileSync(path.join(base, 'app.js'), 'utf8');
+  const plJs = fs.readFileSync(path.join(base, 'playlists.js'), 'utf8');
+  const css = fs.readFileSync(path.join(base, 'styles.css'), 'utf8');
+
+  assert.ok(html.includes('data-page="playlists"') && html.includes('id="playlistsMount"'));
+  assert.ok(appJs.includes('./playlists.js') && appJs.includes('initPlaylists') && appJs.includes('onPlaylistsShown'));
+  assert.ok(plJs.includes('/admin/playlists/overview') && plJs.includes('/admin/playlists/config') && plJs.includes('/admin/playlists/moderate'));
+  assert.ok(plJs.includes('esc(') && plJs.includes('countryFlag(') && plJs.includes('hourBdtLabel'));
+  assert.ok(css.includes('.pl-hourly-chart') && css.includes('.pl-country-row'));
+  for (const secret of ['GEMINI_API_KEY=', 'TELEGRAM_BOT_TOKEN', 'BEGIN PRIVATE KEY']) {
+    assert.equal(plJs.includes(secret), false, `Admin PlayList module must never embed ${secret}`);
+  }
+});
+
+
 
 
 

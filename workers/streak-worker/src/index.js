@@ -57,6 +57,10 @@ import {
   lookupProviderOwner,
   providerIdentityDocId
 } from './migrationEngine.js';
+import {
+  handlePublicPlaylistRoute,
+  handleStudioPlaylistRoute
+} from './playlistRoutes.js';
 
 const DEFAULT_DB_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';
 const DEFAULT_PROJECT_ID = 'gen-lang-client-0569752142';
@@ -130,13 +134,13 @@ function getRoutePath(urlObj) {
   return stripped.length > 1 ? stripped.replace(/\/+$/, '') : stripped;
 }
 
-async function readJsonBody(request) {
+async function readJsonBody(request, maxBytes = MAX_BODY_BYTES) {
   const contentLen = Number(request.headers.get('content-length') || 0);
-  if (contentLen > MAX_BODY_BYTES) {
+  if (contentLen > maxBytes) {
     return { error: 'Payload too large.', status: 413 };
   }
   const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) {
+  if (text.length > maxBytes) {
     return { error: 'Payload too large.', status: 413 };
   }
   if (!text.trim()) return { value: {} };
@@ -586,6 +590,21 @@ export async function handleRequest(request, env = {}, ctx = null) {
     }
   }
 
+  // Public Playlist Delivery (/index.m3u, /iptv/index.m3u*, /p/:id/index.m3u*, /api/playlists/public)
+  const publicPlaylistRes = await handlePublicPlaylistRoute({
+    route,
+    request,
+    urlObj,
+    env,
+    fs,
+    ctx,
+    projectId,
+    bootstrapAdminEmail,
+    corsHeaders,
+    jsonResponse
+  });
+  if (publicPlaylistRes) return publicPlaylistRes;
+
   if (!fs.configured) {
     return jsonResponse(
       {
@@ -681,12 +700,35 @@ export async function handleRequest(request, env = {}, ctx = null) {
 
     let body = {};
     if (['POST', 'PATCH', 'DELETE'].includes(request.method) && route !== '/admin/vault/chunk-upload') {
-      const parsedBody = await readJsonBody(request);
+      const bodyLimit = (route.startsWith('/api/playlists') && route.endsWith('/import'))
+        ? 2 * 1024 * 1024
+        : (route.startsWith('/api/playlists') || route.startsWith('/api/channels') || route === '/admin/playlists/config')
+          ? 512 * 1024
+          : MAX_BODY_BYTES;
+      const parsedBody = await readJsonBody(request, bodyLimit);
       if (parsedBody.error) {
         return jsonResponse({ ok: false, error: parsedBody.error }, parsedBody.status, corsHeaders);
       }
       body = parsedBody.value;
     }
+
+    // --- ADMxTV Playlist Studio User APIs ---
+    const studioRes = await handleStudioPlaylistRoute({
+      route,
+      request,
+      urlObj,
+      body,
+      decoded,
+      uid,
+      env,
+      fs,
+      ctx,
+      corsHeaders,
+      jsonResponse,
+      bootstrapAdminEmail,
+      writeAuditLog: (fsArg, entry) => writeAuditLog(fsArg, entry, env, ctx)
+    });
+    if (studioRes) return studioRes;
 
     // --- Unified Account & Identity Management Endpoints ---
     if (route.startsWith('/api/account/')) {

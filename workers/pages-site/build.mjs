@@ -41,7 +41,11 @@ const ROUTES_MANIFEST = {
     '/TG/account',
     '/TG/account/*',
     '/tg/account',
-    '/tg/account/*'
+    '/tg/account/*',
+    '/index.m3u',
+    '/iptv/index.m3u',
+    '/iptv/index.m3u8',
+    '/p/*'
   ],
   exclude: []
 };
