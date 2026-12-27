@@ -129,6 +129,7 @@ test('Cloudflare Pages bundle satisfies size/count/_routes/_headers limits and w
 
 test('axtv.pages.dev includes /Studio/, /playlist-engine.js, and proxies /index.m3u, /iptv/*, and /p/*', async () => {
   const res = buildPagesSite({ firebaseApiKey: '', commitSha: 'abcdef1234567890', branch: 'main' });
+  assert.ok(fs.existsSync(path.join(res.distDir, 'PlayList', 'index.html')));
   assert.ok(fs.existsSync(path.join(res.distDir, 'Studio', 'index.html')));
   assert.ok(fs.existsSync(path.join(res.distDir, 'playlist-engine.js')));
 

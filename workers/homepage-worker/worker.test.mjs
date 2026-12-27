@@ -691,6 +691,9 @@ test('Playlist Studio pages, portal links, Android parity, and /index.m3u + /p/*
   for (const rel of [
     'playlist-engine.js',
     'portal.js',
+    'PlayList/index.html',
+    'PlayList/playlist.css',
+    'PlayList/playlist.js',
     'Studio/index.html',
     'Studio/studio.css',
     'Studio/studio.js',
@@ -700,12 +703,16 @@ test('Playlist Studio pages, portal links, Android parity, and /index.m3u + /p/*
     'TG/app.js',
     'account.html',
     'account.js',
-    'sw.js'
+    'sw.js',
+    '404.html'
   ]) {
     const pub = fs.readFileSync(path.resolve('public', rel), 'utf8');
     const app = fs.readFileSync(path.resolve('app/src/main/assets/web', rel), 'utf8');
     assert.equal(pub, app, `public/${rel} and app/src/main/assets/web/${rel} must stay in sync`);
   }
+  const playListHtml = fs.readFileSync(path.resolve('public/PlayList/index.html'), 'utf8');
+  assert.ok(playListHtml.includes('https://axtv.xup.workers.dev/index.m3u'), '/PlayList must expose primary M3U URL');
+  assert.ok(playListHtml.includes('guidePanel'), '/PlayList must include step-by-step setup guide');
 
   const wranglerToml = fs.readFileSync(path.resolve('workers/homepage-worker/wrangler.toml'), 'utf8');
   for (const route of ['"/index.m3u"', '"/iptv/index.m3u"', '"/iptv/index.m3u8"', '"/p/*"']) {
