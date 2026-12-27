@@ -212,3 +212,114 @@ test('handleRoadmapRoute enforces RBAC, blocks cyclic deps, handles approvals, v
   assert.ok(JSON.parse(bkText).snapshot.sha256.length === 64);
   assert.ok(audits.length >= 5);
 });
+
+test('Engineering Standards CheckList has exact 68 practices + 12 DoD items and computes compliance excluding N/A', async () => {
+  const {
+    ENGINEERING_STANDARDS_CATALOG,
+    mergeChecklistWithDocs,
+    computeChecklistRollup,
+    validateChecklistUpdateInput
+  } = await import('./src/roadmapChecklistCatalog.js');
+
+  assert.equal(ENGINEERING_STANDARDS_CATALOG.length, 80);
+  const practices = ENGINEERING_STANDARDS_CATALOG.filter((x) => x.kind === 'practice');
+  const dods = ENGINEERING_STANDARDS_CATALOG.filter((x) => x.kind === 'dod');
+  assert.equal(practices.length, 68);
+  assert.equal(dods.length, 12);
+  assert.equal(new Set(ENGINEERING_STANDARDS_CATALOG.map((x) => x.id)).size, 80);
+
+  const merged = mergeChecklistWithDocs([]);
+  const summary = computeChecklistRollup(merged, [{ id: 'prj_web', name: 'ADMxTV Web' }], '');
+  assert.equal(summary.global.total, 80);
+  assert.equal(summary.global.verified + summary.global.readyForReview + summary.global.inProgress + summary.global.notStarted + summary.global.notApplicable, 80);
+  assert.ok(summary.global.notApplicable >= 5, 'Platform-managed items should start as not_applicable');
+  assert.equal(
+    summary.globalScore,
+    Math.round((summary.global.verified / summary.global.applicable) * 100)
+  );
+
+  assert.equal(validateChecklistUpdateInput({ id: 'std_03', status: 'ready_for_review', evidenceUrl: 'https://evil.example/x' }).ok, false);
+  assert.equal(validateChecklistUpdateInput({ id: 'std_03', status: 'ready_for_review', evidenceUrl: 'https://github.com/ADMsHUB/IPTV/pull/42' }).ok, true);
+  assert.equal(validateChecklistUpdateInput({ id: 'std_999', status: 'in_progress' }).ok, false);
+});
+
+test('CheckList routes enforce developer update vs admin/owner verify RBAC, idempotent bootstrap, and project overrides', async () => {
+  const fs = createMemoryFirestore();
+  const audits = [];
+  const writeAuditLog = async (_fs, entry) => { audits.push(entry); };
+  const call = (route, method, body, role, env = {}, query = '') => handleRoadmapRoute({
+    route,
+    request: new Request(`https://ipxtv.xup.workers.dev${route}${query}`, { method }),
+    body,
+    decoded: { uid: `u_${role}`, email: `${role}@admxtv.test` },
+    uid: `u_${role}`,
+    env,
+    fs,
+    corsHeaders: {},
+    jsonResponse: makeJsonResponse,
+    adminInfo: { role, label: role },
+    writeAuditLog,
+    fetchExternalFn: async () => ({ roadmap: { recentUpdates: [] }, status: null, streams: null })
+  });
+
+  // Bootstrap denied for developer, allowed for admin
+  assert.equal((await call('/admin/roadmap/checklist/bootstrap', 'POST', {}, 'developer')).status, 403);
+  const b1 = await (await call('/admin/roadmap/checklist/bootstrap', 'POST', {}, 'admin')).json();
+  assert.equal(b1.created, 80);
+  assert.equal(b1.preserved, 0);
+
+  // Developer can move std_03 to ready_for_review with safe GitHub URL
+  const devUp = await call('/admin/roadmap/checklist/update', 'POST', {
+    id: 'std_03',
+    status: 'ready_for_review',
+    evidenceUrl: 'https://github.com/ADMsHUB/IPTV/commit/abc1234',
+    notes: 'Added 300ms debounce'
+  }, 'developer');
+  assert.equal(devUp.status, 200);
+
+  // Developer CANNOT self-verify via update OR via verify endpoint
+  assert.equal((await call('/admin/roadmap/checklist/update', 'POST', { id: 'std_03', status: 'verified' }, 'developer')).status, 403);
+  assert.equal((await call('/admin/roadmap/checklist/verify', 'POST', { id: 'std_03', action: 'verify' }, 'developer')).status, 403);
+
+  // Developer blocked on unsafe evidence URL
+  assert.equal((await call('/admin/roadmap/checklist/update', 'POST', { id: 'std_03', status: 'in_progress', evidenceUrl: 'javascript:alert(1)' }, 'developer')).status, 400);
+
+  // Admin can verify globally and reject back to in_progress
+  const verRes = await call('/admin/roadmap/checklist/verify', 'POST', { id: 'std_03', action: 'verify', reviewNote: 'Checked PR' }, 'admin');
+  assert.equal(verRes.status, 200);
+  assert.equal((await verRes.json()).status, 'verified');
+
+  // Re-running bootstrap must preserve verified records (idempotent)
+  const b2 = await (await call('/admin/roadmap/checklist/bootstrap', 'POST', {}, 'admin')).json();
+  assert.equal(b2.created, 0);
+  assert.equal(b2.preserved, 80);
+
+  // Per-project override updates only that project's effective status
+  assert.equal((await call('/admin/roadmap/checklist/update', 'POST', {
+    id: 'std_03',
+    projectId: 'prj_web',
+    status: 'in_progress',
+    notes: 'Pending WEB audit'
+  }, 'developer')).status, 200);
+
+  const listGlobal = await (await call('/admin/roadmap/checklist', 'GET', {}, 'analyst')).json();
+  const listWeb = await (await call('/admin/roadmap/checklist', 'GET', {}, 'analyst', {}, '?projectId=prj_web')).json();
+  assert.equal(listGlobal.items.find((x) => x.id === 'std_03').status, 'verified');
+  assert.equal(listWeb.items.find((x) => x.id === 'std_03').projectStatuses.prj_web.status, 'in_progress');
+  assert.equal(listGlobal.summary.globalScore, listGlobal.summary.active.score);
+  assert.ok(listWeb.summary.active.verified <= listGlobal.summary.active.verified);
+
+  // Reject returns item to in_progress
+  const rej = await call('/admin/roadmap/checklist/verify', 'POST', { id: 'std_03', action: 'reject', reviewNote: 'Need test coverage' }, 'owner');
+  assert.equal(rej.status, 200);
+  assert.equal((await rej.json()).status, 'in_progress');
+
+  // P0 alert route works gracefully without Telegram bot configured
+  const alertRes = await call('/admin/roadmap/checklist/alert', 'POST', {}, 'developer', {});
+  assert.equal(alertRes.status, 200);
+  const alertData = await alertRes.json();
+  assert.equal(alertData.telegramSent, false);
+  assert.ok(typeof alertData.p0OpenCount === 'number');
+  assert.ok(audits.length >= 5);
+});
+

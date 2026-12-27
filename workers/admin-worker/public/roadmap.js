@@ -11,6 +11,7 @@ import {
   renderAdminVaultTab,
   renderInsightsTab
 } from './roadmapViews.js';
+import { renderCheckListTab } from './roadmapChecklistViews.js';
 
 let ctx = {
   apiFetch: null,
@@ -28,7 +29,15 @@ const rmState = {
   selectedGraphNode: '',
   filters: { projectId: '', query: '' },
   data: null,
-  gemini: { brief: '', usedGemini: false }
+  gemini: { brief: '', usedGemini: false },
+  checklist: {
+    projectId: '',
+    phase: '',
+    category: '',
+    status: '',
+    groupBy: 'phase',
+    query: ''
+  }
 };
 
 function caps() {
@@ -80,6 +89,7 @@ function render() {
   const canSubmit = hasCap('roadmap:submit_release');
   const canApprove = hasCap('roadmap:approve');
   const canAdmin = hasCap('roadmap:admin');
+  const canVerify = hasCap('roadmap:verify');
 
   let bodyHtml = '';
   if (!d) {
@@ -88,6 +98,8 @@ function render() {
     bodyHtml = renderOverviewTab(d, L);
   } else if (rmState.tab === 'roadmap') {
     bodyHtml = renderRoadmapTab(d, L, rmState.subView, rmState.selectedGraphNode, rmState.filters, canWrite);
+  } else if (rmState.tab === 'checklist') {
+    bodyHtml = renderCheckListTab(d, L, rmState.checklist, { canWrite, canVerify, canAdmin });
   } else if (rmState.tab === 'workspace') {
     bodyHtml = renderWorkspaceTab(d, L, canWrite, canIssues);
   } else if (rmState.tab === 'releases') {
@@ -98,9 +110,11 @@ function render() {
     bodyHtml = renderInsightsTab(d, L, rmState.gemini);
   }
 
+  const clScore = d?.checklist?.summary?.globalScore;
   const tabs = [
     { id: 'overview', icon: '🏠', key: 'tab_overview' },
     { id: 'roadmap', icon: '🗺', key: 'tab_roadmap' },
+    { id: 'checklist', icon: '✅', key: 'tab_checklist', badge: typeof clScore === 'number' ? `${clScore}%` : '' },
     { id: 'workspace', icon: '🧑‍💻', key: 'tab_workspace' },
     { id: 'releases', icon: '🚀', key: 'tab_releases' },
     { id: 'admin', icon: '🛡', key: 'tab_admin' },
@@ -131,7 +145,7 @@ function render() {
       <div class="rm-tabs" role="tablist">
         ${tabs.map((tb) => `
           <button type="button" class="rm-tab ${rmState.tab === tb.id ? 'active' : ''}" role="tab" data-rm-tab="${tb.id}">
-            <span>${tb.icon}</span><span>${esc(t(L, tb.key))}</span>
+            <span>${tb.icon}</span><span>${esc(t(L, tb.key))}</span>${tb.badge ? `<span class="rm-cl-cnt">${esc(tb.badge)}</span>` : ''}
           </button>
         `).join('')}
       </div>
@@ -406,9 +420,197 @@ function openAnnouncementModal() {
   };
 }
 
+function openChecklistItemModal(item) {
+  if (!item) return;
+  const L = rmState.lang;
+  const projId = rmState.checklist.projectId || '';
+  const canVerify = hasCap('roadmap:verify');
+  const ov = projId && item.projectStatuses && item.projectStatuses[projId] ? item.projectStatuses[projId] : null;
+  const curStatus = ov?.status || item.status || 'not_started';
+  const curNotes = ov && typeof ov.notes === 'string' && ov.notes.length ? ov.notes : (item.notes || '');
+  const curEv = ov?.evidenceUrl || item.evidenceUrl || '';
+  const curOwner = ov?.ownerName || item.ownerName || '';
+  const allowedStatuses = canVerify
+    ? ['not_started', 'in_progress', 'ready_for_review', 'verified', 'not_applicable']
+    : ['not_started', 'in_progress', 'ready_for_review', 'not_applicable'];
+
+  ctx.openModal(`#${item.code} — ${L === 'bn' ? item.titleBn : item.titleEn}`, `
+    <form id="rmClForm" class="rm-form-grid">
+      <div class="rm-form-full" style="font-size:12.5px;color:#cbd5e1;line-height:1.45">
+        <div>${esc(L === 'bn' ? item.summaryBn : item.summaryEn)}</div>
+        ${item.cautionNote ? `<div style="margin-top:5px;color:var(--amber);font-size:11.5px">⚠ ${esc(item.cautionNote)}</div>` : ''}
+      </div>
+      <div class="field"><label>Scope</label>
+        <input disabled value="${esc(projId ? (rmState.data?.projects?.find((p) => p.id === projId)?.name || projId) : 'Global ADMxTV')}">
+      </div>
+      <div class="field"><label>Status ${canVerify ? '' : '(Developer cannot self-verify)'}</label>
+        <select name="status">
+          ${allowedStatuses.map((s) => `<option value="${s}" ${curStatus === s ? 'selected' : ''}>${esc(t(L, `cl_status_${s}`))}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field"><label>Owner</label><input name="ownerName" value="${esc(curOwner)}" placeholder="@ABsUP"></div>
+      <div class="field"><label>GitHub Evidence URL (https://github.com/…)</label><input name="evidenceUrl" type="url" value="${esc(curEv)}" placeholder="https://github.com/..."></div>
+      <div class="field rm-form-full"><label>Implementation Evidence / Notes</label><textarea name="notes" rows="3">${esc(curNotes)}</textarea></div>
+      <div class="rm-form-full" style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px">
+        <button type="submit" class="btn primary" id="rmClSaveBtn">${esc(t(L, 'save'))}</button>
+      </div>
+    </form>
+  `);
+
+  document.getElementById('rmClForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const saveBtn = document.getElementById('rmClSaveBtn');
+    if (saveBtn) saveBtn.disabled = true;
+    const fd = new FormData(e.target);
+    const scrollY = window.scrollY;
+    const res = await ctx.apiFetch('/admin/roadmap/checklist/update', {
+      method: 'POST',
+      body: {
+        id: item.id,
+        projectId: projId,
+        status: fd.get('status'),
+        ownerName: fd.get('ownerName'),
+        evidenceUrl: fd.get('evidenceUrl'),
+        notes: fd.get('notes')
+      }
+    });
+    if (!res.ok) {
+      if (saveBtn) saveBtn.disabled = false;
+      return ctx.toast(res.data?.error || 'Could not update checklist item.');
+    }
+    ctx.closeModal();
+    ctx.toast(`#${item.code} updated.`);
+    await fetchDashboard({ silent: true });
+    window.scrollTo({ top: scrollY, behavior: 'auto' });
+  };
+}
+
+function bindCheckListHandlers(el) {
+  const rerenderKeepScroll = () => {
+    const y = window.scrollY;
+    render();
+    window.scrollTo({ top: y, behavior: 'auto' });
+  };
+  el.querySelector('#rmClProjectSel')?.addEventListener('change', (e) => {
+    rmState.checklist.projectId = e.target.value;
+    rerenderKeepScroll();
+  });
+  el.querySelector('#rmClStatusSel')?.addEventListener('change', (e) => {
+    rmState.checklist.status = e.target.value;
+    rerenderKeepScroll();
+  });
+  el.querySelector('#rmClGroupSel')?.addEventListener('change', (e) => {
+    rmState.checklist.groupBy = e.target.value;
+    rerenderKeepScroll();
+  });
+  el.querySelector('#rmClSearch')?.addEventListener('input', (e) => {
+    rmState.checklist.query = e.target.value;
+    clearTimeout(window.__rmClSearchT);
+    window.__rmClSearchT = setTimeout(() => {
+      const y = window.scrollY;
+      render();
+      const inp = document.getElementById('rmClSearch');
+      if (inp) {
+        inp.focus();
+        const len = inp.value.length;
+        inp.setSelectionRange(len, len);
+      }
+      window.scrollTo({ top: y, behavior: 'auto' });
+    }, 300);
+  });
+  const resetFilters = () => {
+    rmState.checklist.phase = '';
+    rmState.checklist.category = '';
+    rmState.checklist.status = '';
+    rmState.checklist.query = '';
+    rerenderKeepScroll();
+  };
+  el.querySelector('#rmClResetFilters')?.addEventListener('click', resetFilters);
+  el.querySelector('#rmClResetFiltersEmpty')?.addEventListener('click', resetFilters);
+
+  el.querySelectorAll('[data-cl-phase]').forEach((b) => {
+    b.onclick = () => {
+      const next = b.dataset.clPhase || '';
+      rmState.checklist.phase = rmState.checklist.phase === next ? '' : next;
+      rerenderKeepScroll();
+    };
+  });
+  el.querySelectorAll('[data-cl-cat]').forEach((b) => {
+    b.onclick = () => {
+      rmState.checklist.category = b.dataset.clCat || '';
+      rerenderKeepScroll();
+    };
+  });
+  el.querySelector('#rmClBootstrapBtn')?.addEventListener('click', async () => {
+    const res = await ctx.apiFetch('/admin/roadmap/checklist/bootstrap', { method: 'POST', body: {} });
+    if (!res.ok) return ctx.toast(res.data?.error || 'Checklist seed failed.');
+    ctx.toast(`Synced ${res.data?.created || 0} new, preserved ${res.data?.preserved || 0} existing.`);
+    fetchDashboard({ silent: true });
+  });
+  el.querySelector('#rmClAlertBtn')?.addEventListener('click', async () => {
+    const res = await ctx.apiFetch('/admin/roadmap/checklist/alert', {
+      method: 'POST',
+      body: { projectId: rmState.checklist.projectId || '' }
+    });
+    if (!res.ok) return ctx.toast(res.data?.error || 'Alert failed.');
+    ctx.toast(res.data?.telegramSent
+      ? `P0 Compliance alert sent (${res.data.p0OpenCount} open).`
+      : `Checked: ${res.data?.p0OpenCount ?? 0} P0 open (Telegram unconfigured).`);
+  });
+  el.querySelector('#rmClExportJsonBtn')?.addEventListener('click', () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      scope: rmState.checklist.projectId || 'global',
+      summary: rmState.data?.checklist?.summary || null,
+      items: rmState.data?.checklist?.items || []
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `admxtv-engineering-checklist-${rmState.checklist.projectId || 'global'}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    ctx.toast('CheckList JSON report exported.');
+  });
+  el.querySelector('#rmClPrintBtn')?.addEventListener('click', () => window.print());
+
+  const items = rmState.data?.checklist?.items || [];
+  el.querySelectorAll('[data-cl-edit]').forEach((b) => {
+    b.onclick = () => openChecklistItemModal(items.find((x) => x.id === b.dataset.clEdit));
+  });
+  el.querySelectorAll('[data-cl-verify]').forEach((b) => {
+    b.onclick = async () => {
+      const scrollY = window.scrollY;
+      const res = await ctx.apiFetch('/admin/roadmap/checklist/verify', {
+        method: 'POST',
+        body: { id: b.dataset.clVerify, action: 'verify', projectId: rmState.checklist.projectId || '' }
+      });
+      if (!res.ok) return ctx.toast(res.data?.error || 'Verify failed.');
+      ctx.toast('Standard verified!');
+      await fetchDashboard({ silent: true });
+      window.scrollTo({ top: scrollY, behavior: 'auto' });
+    };
+  });
+  el.querySelectorAll('[data-cl-reject]').forEach((b) => {
+    b.onclick = async () => {
+      const reviewNote = prompt('Reviewer feedback (reason for requesting changes):') || '';
+      const scrollY = window.scrollY;
+      const res = await ctx.apiFetch('/admin/roadmap/checklist/verify', {
+        method: 'POST',
+        body: { id: b.dataset.clReject, action: 'reject', reviewNote, projectId: rmState.checklist.projectId || '' }
+      });
+      if (!res.ok) return ctx.toast(res.data?.error || 'Action failed.');
+      ctx.toast('Returned to In Progress.');
+      await fetchDashboard({ silent: true });
+      window.scrollTo({ top: scrollY, behavior: 'auto' });
+    };
+  });
+}
+
 function bindHandlers() {
   const el = rootEl();
   if (!el) return;
+  bindCheckListHandlers(el);
 
   el.querySelectorAll('[data-rm-lang]').forEach((b) => {
     b.onclick = () => { rmState.lang = b.dataset.rmLang; saveLang(rmState.lang); render(); };

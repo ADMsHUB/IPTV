@@ -126,5 +126,25 @@ test('/__edge-health allows CORS for ADMxTV origins and blocks untrusted origins
   assert.equal(blocked.headers.get('access-control-allow-origin'), null);
 });
 
+test('RoadMap CheckList view is mounted, bilingual, escapes dynamic HTML, and exposes zero secrets', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const base = path.resolve('workers/admin-worker/public');
+  const rmJs = fs.readFileSync(path.join(base, 'roadmap.js'), 'utf8');
+  const clViews = fs.readFileSync(path.join(base, 'roadmapChecklistViews.js'), 'utf8');
+  const rmI18n = fs.readFileSync(path.join(base, 'roadmapI18n.js'), 'utf8');
+  const rmCss = fs.readFileSync(path.join(base, 'roadmap.css'), 'utf8');
+
+  assert.ok(rmJs.includes('renderCheckListTab') && rmJs.includes("id: 'checklist'"), 'roadmap.js must wire CheckList tab');
+  assert.ok(rmJs.includes("roadmap:verify"), 'roadmap.js must gate verify actions on roadmap:verify');
+  assert.ok(clViews.includes('esc(') && clViews.includes('safeGhUrl('), 'roadmapChecklistViews must escape HTML and allowlist GitHub URLs');
+  assert.ok(rmI18n.includes("tab_checklist: 'CheckList'") && rmI18n.includes("tab_checklist: 'চেকলিস্ট'"), 'roadmapI18n must include EN & BN CheckList keys');
+  assert.ok(rmCss.includes('.rm-cl-score-card') && rmCss.includes('@media print'), 'roadmap.css must style CheckList and print reports');
+  for (const secret of ['GEMINI_API_KEY=', 'TELEGRAM_BOT_TOKEN', 'BEGIN PRIVATE KEY']) {
+    assert.equal(clViews.includes(secret), false, `CheckList UI must never embed ${secret}`);
+  }
+});
+
+
 
 

@@ -20,6 +20,13 @@ import {
   buildRuleBasedInsights,
   buildInitialRoadmapSeed
 } from './roadmapLogic.js';
+import {
+  CHECKLIST_CATEGORIES,
+  CHECKLIST_PHASES,
+  computeChecklistRollup,
+  mergeChecklistWithDocs
+} from './roadmapChecklistCatalog.js';
+import { handleChecklistRoute } from './roadmapChecklistRoutes.js';
 import { dispatchTelegramEvent } from './vaultRoutes.js';
 import { sha256Hex } from './vaultCrypto.js';
 
@@ -157,8 +164,28 @@ export async function handleRoadmapRoute({
     return null;
   };
 
+  const hasCap = (cap) => hasCapability(role, cap);
+
+  if (route.startsWith('/admin/roadmap/checklist')) {
+    return handleChecklistRoute({
+      route,
+      request,
+      body,
+      uid,
+      actorEmail,
+      role,
+      requireCap,
+      hasCap,
+      env,
+      fs,
+      corsHeaders,
+      jsonResponse,
+      writeAuditLog
+    });
+  }
+
   async function loadAllCollections() {
-    const [pRows, iRows, sRows, rRows, issRows, annRows, appRows, snapRows, adminRows, auditRows] = await Promise.all([
+    const [pRows, iRows, sRows, rRows, issRows, annRows, appRows, snapRows, adminRows, auditRows, clRows] = await Promise.all([
       safeSettled(fs.runQuery({ structuredQuery: { from: [{ collectionId: 'roadmapProjects' }], limit: 100 } }), []),
       safeSettled(fs.runQuery({ structuredQuery: { from: [{ collectionId: 'roadmapItems' }], limit: 400 } }), []),
       safeSettled(fs.runQuery({ structuredQuery: { from: [{ collectionId: 'roadmapSprints' }], limit: 100 } }), []),
@@ -168,7 +195,8 @@ export async function handleRoadmapRoute({
       safeSettled(fs.runQuery({ structuredQuery: { from: [{ collectionId: 'roadmapApprovals' }], limit: 100 } }), []),
       safeSettled(fs.runQuery({ structuredQuery: { from: [{ collectionId: 'roadmapVaultSnapshots' }], limit: 40 } }), []),
       safeSettled(fs.runQuery({ structuredQuery: { from: [{ collectionId: 'admins' }], limit: 50 } }), []),
-      safeSettled(fs.runQuery({ structuredQuery: { from: [{ collectionId: 'auditLogs' }], orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }], limit: 40 } }), [])
+      safeSettled(fs.runQuery({ structuredQuery: { from: [{ collectionId: 'auditLogs' }], orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }], limit: 40 } }), []),
+      safeSettled(fs.runQuery({ structuredQuery: { from: [{ collectionId: 'roadmapChecklistItems' }], limit: 150 } }), [])
     ]);
     return {
       projects: docList(pRows),
@@ -179,6 +207,7 @@ export async function handleRoadmapRoute({
       announcements: docList(annRows),
       approvals: docList(appRows),
       snapshots: docList(snapRows),
+      checklistDocs: docList(clRows),
       team: docList(adminRows).map((a) => ({
         uid: a.id,
         label: a.label || a.email || a.id,
@@ -252,7 +281,14 @@ export async function handleRoadmapRoute({
       approvals: store.approvals,
       snapshots: store.snapshots,
       team: store.team,
-      auditLogs: store.auditLogs
+      auditLogs: store.auditLogs,
+      checklist: {
+        persistedCount: store.checklistDocs.length,
+        categories: CHECKLIST_CATEGORIES,
+        phases: CHECKLIST_PHASES,
+        items: mergeChecklistWithDocs(store.checklistDocs),
+        summary: computeChecklistRollup(mergeChecklistWithDocs(store.checklistDocs), store.projects, '')
+      }
     }, 200, corsHeaders);
   }
 
@@ -546,7 +582,8 @@ export async function handleRoadmapRoute({
       sprints: store.sprints,
       releases: store.releases,
       issues: store.issues,
-      announcements: store.announcements
+      announcements: store.announcements,
+      checklistItems: mergeChecklistWithDocs(store.checklistDocs)
     };
     const serialized = JSON.stringify(snapshotBody);
     const checksum = await sha256Hex(new TextEncoder().encode(serialized));
