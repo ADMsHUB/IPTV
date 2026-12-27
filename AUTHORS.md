@@ -4,5 +4,5 @@
 - **Repository:** [GIRLsAB/LivefyIPTV](https://github.com/GIRLsAB/LivefyIPTV)
 - **Upstream Origin:** [ADMsHUB/IPTV](https://github.com/ADMsHUB/IPTV)
 - **Default Branch:** `AB`
-- **Last Attributed Commit:** `99d036a909e29b1465e62c39456c3ce9fc167069`
+- **Last Attributed Commit:** `67231c286a2f26d9981791fd33fd3041a78f718f`
 - **Community Channel:** [💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️](https://t.me/s/ABWEBS)
