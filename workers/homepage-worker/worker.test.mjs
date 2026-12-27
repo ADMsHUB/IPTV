@@ -599,4 +599,36 @@ test('account.html, account.css, account.js, auth.html stay in sync with Android
   }
 });
 
+test('RoadMap push-sync pipeline keeps public/Android parity, valid JSON/JS, safe links, and loop-free workflow', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+
+  for (const rel of ['RoadMap/index.html', 'data/roadmap.json', 'sw.js']) {
+    const pub = fs.readFileSync(path.resolve('public', rel), 'utf8');
+    const app = fs.readFileSync(path.resolve('app/src/main/assets/web', rel), 'utf8');
+    assert.equal(pub, app, `public/${rel} and app/src/main/assets/web/${rel} must stay in sync`);
+  }
+
+  const roadmapHtml = fs.readFileSync(path.resolve('public/RoadMap/index.html'), 'utf8');
+  const roadmapJson = JSON.parse(fs.readFileSync(path.resolve('public/data/roadmap.json'), 'utf8'));
+  const swJs = fs.readFileSync(path.resolve('public/sw.js'), 'utf8');
+  const workflowYml = fs.readFileSync(path.resolve('.github/workflows/roadmap-sync.yml'), 'utf8');
+
+  assert.equal(roadmapJson.schemaVersion, 1);
+  assert.ok(Array.isArray(roadmapJson.milestones) && roadmapJson.milestones.length >= 12);
+  assert.ok(Array.isArray(roadmapJson.recentUpdates));
+  assert.ok(roadmapHtml.includes("../data/roadmap.json"), 'RoadMap must fetch ../data/roadmap.json dynamically');
+  assert.ok(roadmapHtml.includes('isSafeGitHubCommitUrl'), 'RoadMap must validate GitHub commit links');
+  assert.ok(roadmapHtml.includes('escapeHtml(u.message)'), 'RoadMap must escape commit messages before DOM injection');
+  assert.ok(swJs.includes('/data/roadmap.json'), 'sw.js must bypass cache for /data/roadmap.json');
+  assert.ok(workflowYml.includes('paths-ignore:') && workflowYml.includes('public/data/roadmap.json'), 'workflow must ignore generated roadmap.json to prevent push loops');
+  assert.equal(workflowYml.includes('[skip ci]'), false, 'workflow must not include [skip ci] so Cloudflare deploy runs automatically');
+
+  const inlineMatch = roadmapHtml.match(/<script>\s*\n\s*\(function initRoadMap\(\)[\s\S]*?\n\s*<\/script>/);
+  assert.ok(inlineMatch, 'Expected inline initRoadMap script in RoadMap/index.html');
+  const scriptBody = inlineMatch[0].replace(/^<script>/, '').replace(/<\/script>$/, '');
+  new Function(scriptBody);
+});
+
+
 

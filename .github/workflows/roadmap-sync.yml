@@ -1,0 +1,83 @@
+# Automated RoadMap Push Sync (updates /RoadMap/ data on every code push)
+name: "🗺️ ADMxTV // RoadMap Push Sync"
+run-name: "🗺️ ADMxTV ROADMAP SYNC • ${{ github.ref_name }}"
+
+on:
+  push:
+    branches:
+      - AB
+      - main
+      - master
+    paths-ignore:
+      - "public/data/roadmap.json"
+      - "app/src/main/assets/web/data/roadmap.json"
+      - "public/data/status.json"
+      - "app/src/main/assets/web/data/status.json"
+      - "public/data/stream-status.json"
+      - "app/src/main/assets/web/data/stream-status.json"
+      - "public/data/ai-knowledge.json"
+      - "app/src/main/assets/web/data/ai-knowledge.json"
+      - "public/data/change-logs.json"
+      - "app/src/main/assets/web/data/change-logs.json"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: "roadmap-sync-${{ github.ref }}"
+  cancel-in-progress: false
+
+jobs:
+  roadmap-sync:
+    name: 🗺️ 01 // AUTO-UPDATE ROADMAP JSON
+    if: "!startsWith(github.event.head_commit.message || '', 'chore(roadmap):')"
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
+
+      - name: 🟢 Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 🗺️ Verify & regenerate roadmap.json from pushed commits
+        run: |
+          node --check .github/scripts/update-roadmap.js
+          node .github/scripts/update-roadmap.js --self-test
+          node .github/scripts/update-roadmap.js
+
+      - name: 🔐 Commit & push updated roadmap.json attributed to @ABsUP
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TARGET_BRANCH="${GITHUB_REF_NAME:-AB}"
+          ABSUP_EMAIL=$(node -e "
+            const headers = { 'User-Agent': 'ADMxTV-CI' };
+            if (process.env.GITHUB_TOKEN) headers.Authorization = 'Bearer ' + process.env.GITHUB_TOKEN;
+            fetch('https://api.github.com/users/ABsUP', { headers })
+              .then(r => r.ok ? r.json() : null)
+              .then(u => console.log(u && u.id ? (u.id + '+ABsUP@users.noreply.github.com') : '278271922+ABsUP@users.noreply.github.com'))
+              .catch(() => console.log('278271922+ABsUP@users.noreply.github.com'));
+          ")
+          git config user.name "ABsUP"
+          git config user.email "$ABSUP_EMAIL"
+          if [ -n "$(git status --porcelain public/data/roadmap.json app/src/main/assets/web/data/roadmap.json)" ]; then
+            git add public/data/roadmap.json app/src/main/assets/web/data/roadmap.json
+            git commit -m "chore(roadmap): auto-update pushed commits" --author="ABsUP <$ABSUP_EMAIL>"
+            if ! git pull --rebase origin "$TARGET_BRANCH"; then
+              git rebase --abort || true
+              git fetch origin "$TARGET_BRANCH"
+              git reset --soft "origin/${TARGET_BRANCH}"
+              node .github/scripts/update-roadmap.js
+              git add public/data/roadmap.json app/src/main/assets/web/data/roadmap.json
+              git commit -m "chore(roadmap): auto-update pushed commits" --author="ABsUP <$ABSUP_EMAIL>" || true
+            fi
+            git push origin "HEAD:${TARGET_BRANCH}"
+          else
+            echo "No changes to roadmap.json"
+          fi
