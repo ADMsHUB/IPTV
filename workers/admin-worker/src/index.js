@@ -1,5 +1,26 @@
 const DEFAULT_PROJECT_ID = 'gen-lang-client-0569752142';
 const DEFAULT_API_URL = 'https://ipxtv.xup.workers.dev';
+const DEFAULT_PUBLIC_PORTAL_URL = 'https://axtv.xup.workers.dev';
+const DEFAULT_HEALTH_ALLOWED_ORIGINS = [
+  'https://ipstv.xup.workers.dev',
+  'https://axtv.xup.workers.dev',
+  'https://axtv.pages.dev',
+  'https://admshub.github.io',
+  'https://livefyiptv.web.app',
+  'https://livefyiptv.firebaseapp.com',
+  'https://appassets.androidplatform.net'
+];
+
+function isAllowedHealthCorsOrigin(origin, publicPortalUrl) {
+  const o = String(origin || '').trim();
+  if (!o) return false;
+  if (publicPortalUrl && o === publicPortalUrl) return true;
+  if (DEFAULT_HEALTH_ALLOWED_ORIGINS.includes(o)) return true;
+  return (
+    /^https:\/\/ais-(dev|pre)-[a-z0-9-]+\.asia-southeast1\.run\.app$/i.test(o) ||
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(o)
+  );
+}
 
 let accessCertCache = {
   teamDomain: '',
@@ -164,11 +185,17 @@ export async function handleAdminRequest(request, env = {}) {
   }
 
   if (path === '/__edge-health') {
+    const publicPortalUrl = String(env.PUBLIC_PORTAL_URL || DEFAULT_PUBLIC_PORTAL_URL).trim().replace(/\/+$/, '');
+    const reqOrigin = request.headers.get('origin') || '';
     const headers = new Headers({
       'Content-Type': 'application/json; charset=utf-8',
-      'Access-Control-Allow-Origin': 'https://ipstv.xup.workers.dev',
-      'Access-Control-Allow-Methods': 'GET,OPTIONS'
+      'Access-Control-Allow-Methods': 'GET,OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type'
     });
+    if (isAllowedHealthCorsOrigin(reqOrigin, publicPortalUrl)) {
+      headers.set('Access-Control-Allow-Origin', reqOrigin);
+      headers.set('Vary', 'Origin');
+    }
     applyAdminSecurityHeaders(headers);
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers });

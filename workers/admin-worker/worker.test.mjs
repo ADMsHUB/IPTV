@@ -88,4 +88,43 @@ test('RoadMap Control Center modules are mounted in IPSTV index.html, bilingual,
   }
 });
 
+test('/__edge-health allows CORS for ADMxTV origins and blocks untrusted origins', async () => {
+  const allowedOrigins = [
+    'https://axtv.xup.workers.dev',
+    'https://axtv.pages.dev',
+    'https://ipstv.xup.workers.dev',
+    'https://admshub.github.io',
+    'https://livefyiptv.web.app',
+    'https://appassets.androidplatform.net',
+    'https://ais-dev-demo-123.asia-southeast1.run.app'
+  ];
+  for (const origin of allowedOrigins) {
+    const res = await handleAdminRequest(
+      new Request('https://ipstv.xup.workers.dev/__edge-health', { headers: { Origin: origin } }),
+      {}
+    );
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('access-control-allow-origin'), origin);
+    assert.equal(res.headers.get('vary'), 'Origin');
+  }
+
+  const optRes = await handleAdminRequest(
+    new Request('https://ipstv.xup.workers.dev/__edge-health', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://axtv.xup.workers.dev' }
+    }),
+    {}
+  );
+  assert.equal(optRes.status, 204);
+  assert.equal(optRes.headers.get('access-control-allow-origin'), 'https://axtv.xup.workers.dev');
+
+  const blocked = await handleAdminRequest(
+    new Request('https://ipstv.xup.workers.dev/__edge-health', { headers: { Origin: 'https://evil.example' } }),
+    {}
+  );
+  assert.equal(blocked.status, 200);
+  assert.equal(blocked.headers.get('access-control-allow-origin'), null);
+});
+
+
 
