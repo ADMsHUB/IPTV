@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'v1.1.67-admxtv';
+const CACHE_VERSION = 'v1.1.68-admxtv';
 const CORE_CACHE = `admxtv-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `admxtv-runtime-${CACHE_VERSION}`;
 const META_CACHE = 'admxtv-meta-v1';
@@ -94,6 +94,13 @@ function shouldBypassCache(request, url) {
   if (url.pathname.endsWith('/data/ai-knowledge.json') || url.pathname === '/data/ai-knowledge.json') return true;
   if (url.pathname.endsWith('/firebase-config.json') || url.pathname === '/firebase-config.json') return true;
   if (url.pathname === '/auth' || url.pathname.startsWith('/auth/') || url.pathname === '/auth.html') return true;
+  if (
+    url.pathname === '/account' ||
+    url.pathname.startsWith('/account/') ||
+    url.pathname === '/account.html' ||
+    url.pathname === '/account.js' ||
+    url.pathname === '/account.css'
+  ) return true;
   if (request.headers.has('range')) return true;
   if (STREAM_MEDIA_EXT_RE.test(url.pathname + url.search)) return true;
 
@@ -226,7 +233,10 @@ async function networkFirstFresh(request, url, cacheName, timeoutMs, sameOriginO
   const cacheKey = sameOriginOnly ? canonicalSameOriginKey(url) : request;
   try {
     const response = await fetchWithNoCacheTimeout(request, url, timeoutMs, sameOriginOnly);
-    if (response && (response.ok || response.type === 'opaque')) {
+    if (response && response.redirected && request.mode === 'navigate') {
+      return Response.redirect(response.url, 302);
+    }
+    if (response && (response.ok || response.type === 'opaque') && !response.redirected) {
       cache.put(cacheKey, response.clone())
         .then(() => {
           if (cacheName === RUNTIME_CACHE) {

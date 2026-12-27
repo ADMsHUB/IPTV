@@ -277,37 +277,60 @@ function isValidApiKey(k) {
   return /^AIza[0-9A-Za-z_-]{20,}$/.test(String(k || '').trim());
 }
 
+async function fetchJsonWithTimeout(url, timeoutMs = 4500) {
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const res = await fetch(url, { cache: 'no-store', signal: controller ? controller.signal : undefined });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (_) {
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function loadFirebaseWebConfig() {
   const host = (location.hostname || '').toLowerCase();
-  const candidates = ['./firebase-config.json', `${DEFAULT_API_BASE}/web-config`];
+  const isFile = location.protocol === 'file:';
+  const candidates = [
+    isFile ? './firebase-config.json' : '/firebase-config.json',
+    `${DEFAULT_API_BASE}/web-config`
+  ];
   if (host.endsWith('.web.app') || host.endsWith('.firebaseapp.com')) {
     candidates.unshift('/__/firebase/init.json');
   } else {
     candidates.push('https://livefyiptv.web.app/__/firebase/init.json');
   }
   for (const url of candidates) {
-    try {
-      const res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok) continue;
-      const json = await res.json();
-      if (json && json.streakApiUrl) {
-        apiBase = String(json.streakApiUrl).replace(/\/+$/, '');
-      }
-      const key = json && typeof json.apiKey === 'string' ? json.apiKey.trim() : '';
-      if (isValidApiKey(key)) {
-        return { ...FIREBASE_BASE_CONFIG, ...json, apiKey: key, authDomain: 'livefyiptv.firebaseapp.com' };
-      }
-    } catch (_) {}
+    const json = await fetchJsonWithTimeout(url, 4500);
+    if (!json) continue;
+    if (json.streakApiUrl) {
+      apiBase = String(json.streakApiUrl).replace(/\/+$/, '');
+    }
+    const key = typeof json.apiKey === 'string' ? json.apiKey.trim() : '';
+    if (isValidApiKey(key)) {
+      return { ...FIREBASE_BASE_CONFIG, ...json, apiKey: key, authDomain: 'livefyiptv.firebaseapp.com' };
+    }
   }
   return null;
 }
 
+function getSafeRelativePath(raw) {
+  const s = String(raw || '').trim();
+  if (!s || !s.startsWith('/') || s.startsWith('//') || s.includes('\\')) return '';
+  return s;
+}
+
 function setBackDestination() {
   const params = new URLSearchParams(location.search);
+  const nextPath = getSafeRelativePath(params.get('next'));
   const from = params.get('from') || '';
   const backLink = el('backLink');
   if (!backLink) return;
-  if (from === 'tg') backLink.href = '/TG/';
+  if (nextPath) backLink.href = nextPath;
+  else if (from === 'tg') backLink.href = '/TG/';
   else if (from === 'home' || from === '/') backLink.href = '/';
   else backLink.href = '/WEB/';
 }
@@ -1162,42 +1185,82 @@ function bindEvents() {
   };
 }
 
+function showGuestFallback(errorMessage = '') {
+  const loading = el('loadingState');
+  const guest = el('guestState');
+  const workspace = el('accountWorkspace');
+  const signOutBtn = el('topSignOutBtn');
+  if (loading) loading.classList.add('ac-hidden');
+  if (workspace) workspace.classList.add('ac-hidden');
+  if (signOutBtn) signOutBtn.classList.add('ac-hidden');
+  if (guest) guest.classList.remove('ac-hidden');
+  if (errorMessage) showToast(errorMessage, 'err');
+}
+
 async function init() {
-  applyLanguage(currentLang);
-  setBackDestination();
-  bindEvents();
-  const cfg = await loadFirebaseWebConfig();
-  if (!cfg) {
-    el('loadingState').classList.add('ac-hidden');
-    el('guestState').classList.remove('ac-hidden');
-    showToast('Firebase config unavailable.', 'err');
+  try {
+    applyLanguage(currentLang);
+    setBackDestination();
+    bindEvents();
+  } catch (err) {
+    showGuestFallback((err && err.message) || 'UI initialization failed.');
     return;
   }
 
-  const app = getApps().length > 0 ? getApp() : initializeApp(cfg);
-  auth = getAuth(app);
-  await setPersistence(auth, browserLocalPersistence).catch(() => {});
+  let authResolved = false;
+  const safetyTimer = setTimeout(() => {
+    if (!authResolved) {
+      showGuestFallback(
+        currentLang === 'bn'
+          ? 'লোড হতে বেশি সময় লাগছে। নিচের বাটন থেকে সাইন ইন বা রিলোড করুন।'
+          : 'Loading took too long. Sign in below or refresh the page.'
+      );
+    }
+  }, 6000);
 
-  onAuthStateChanged(auth, async (user) => {
-    currentUser = user || null;
-    el('loadingState').classList.add('ac-hidden');
-    if (!currentUser) {
-      stopTelegramPolling();
-      stopUsernameCountdown();
-      el('accountWorkspace').classList.add('ac-hidden');
-      el('topSignOutBtn').classList.add('ac-hidden');
-      el('guestState').classList.remove('ac-hidden');
+  try {
+    const cfg = await loadFirebaseWebConfig();
+    if (!cfg) {
+      authResolved = true;
+      clearTimeout(safetyTimer);
+      showGuestFallback('Firebase config unavailable.');
       return;
     }
-    el('guestState').classList.add('ac-hidden');
-    el('accountWorkspace').classList.remove('ac-hidden');
-    el('topSignOutBtn').classList.remove('ac-hidden');
-    try {
-      await refreshAccount();
-    } catch (err) {
-      showBanner('Load Error', err.message || 'Please refresh.', 'err');
-    }
-  });
+
+    const app = getApps().length > 0 ? getApp() : initializeApp(cfg);
+    auth = getAuth(app);
+    await Promise.race([
+      setPersistence(auth, browserLocalPersistence).catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 3500))
+    ]);
+
+    onAuthStateChanged(auth, async (user) => {
+      authResolved = true;
+      clearTimeout(safetyTimer);
+      currentUser = user || null;
+      el('loadingState').classList.add('ac-hidden');
+      if (!currentUser) {
+        stopTelegramPolling();
+        stopUsernameCountdown();
+        el('accountWorkspace').classList.add('ac-hidden');
+        el('topSignOutBtn').classList.add('ac-hidden');
+        el('guestState').classList.remove('ac-hidden');
+        return;
+      }
+      el('guestState').classList.add('ac-hidden');
+      el('accountWorkspace').classList.remove('ac-hidden');
+      el('topSignOutBtn').classList.remove('ac-hidden');
+      try {
+        await refreshAccount();
+      } catch (err) {
+        showBanner('Load Error', err.message || 'Please refresh.', 'err');
+      }
+    });
+  } catch (err) {
+    authResolved = true;
+    clearTimeout(safetyTimer);
+    showGuestFallback((err && err.message) || 'Could not initialize account center.');
+  }
 }
 
 init();
