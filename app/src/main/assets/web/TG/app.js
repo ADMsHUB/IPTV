@@ -1666,7 +1666,24 @@
       });
     });
 
-    document.getElementById('search')?.addEventListener('input', renderChannels);
+    const tgSearchInput = document.getElementById('search');
+    if (tgSearchInput) {
+      let tgSearchTimer = null;
+      tgSearchInput.addEventListener('input', () => {
+        clearTimeout(tgSearchTimer);
+        tgSearchTimer = setTimeout(() => {
+          tgSearchTimer = null;
+          renderChannels();
+        }, 250);
+      });
+      tgSearchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          clearTimeout(tgSearchTimer);
+          renderChannels();
+        }
+      });
+    }
     document.getElementById('btnRefreshChannels')?.addEventListener('click', () => {
       haptic('light');
       loadPlaylist(activeWebCategory);

@@ -145,6 +145,36 @@ test('RoadMap CheckList view is mounted, bilingual, escapes dynamic HTML, and ex
   }
 });
 
+test('FAST optimizations: admin debounced searches, Load More pagination controls, and Vary: Accept-Encoding headers', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const base = path.resolve('workers/admin-worker/public');
+  const appJs = fs.readFileSync(path.join(base, 'app.js'), 'utf8');
+  const supJs = fs.readFileSync(path.join(base, 'support.js'), 'utf8');
+  const vaultJs = fs.readFileSync(path.join(base, 'vault.js'), 'utf8');
+  const viewsJs = fs.readFileSync(path.join(base, 'views.js'), 'utf8');
+  const adminHeaders = fs.readFileSync(path.join(base, '_headers'), 'utf8');
+
+  assert.ok(appJs.includes('userSearchTimer') && appJs.includes('auditSearchTimer'), 'admin app.js must debounce user and audit searches');
+  assert.ok(appJs.includes('usersLoadMoreBtn') && appJs.includes('eventsLoadMoreBtn') && appJs.includes('auditLoadMoreBtn'), 'admin app.js must wire Load More pagination');
+  assert.ok(supJs.includes('supSearchTimer') && supJs.includes('supLoadMoreBtn'), 'admin support.js must debounce search and wire pagination');
+  assert.ok(vaultJs.includes('tmSearchTimer') && vaultJs.includes('destTopicSearchTimer'), 'admin vault.js must debounce topic searches');
+  assert.ok(viewsJs.includes('redisConfigured') && viewsJs.includes('Hybrid Speed Cache'), 'admin views.js must render hybrid cache status');
+  assert.ok(adminHeaders.includes('/*.webp') && adminHeaders.includes('/*.html\n  Cache-Control: no-store, max-age=0'));
+
+  const assetRes = await handleAdminRequest(
+    new Request('https://ipstv.xup.workers.dev/app.js'),
+    {
+      ASSETS: {
+        fetch: async () => new Response('console.log("ok");', { status: 200, headers: { 'Content-Type': 'application/javascript' } })
+      }
+    }
+  );
+  assert.equal(assetRes.status, 200);
+  assert.ok(String(assetRes.headers.get('vary') || '').toLowerCase().includes('accept-encoding'));
+});
+
+
 
 
 

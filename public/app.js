@@ -5526,7 +5526,17 @@ function setupEvents() {
     if (dd && searchHistory.length > 0) dd.hidden = false;
   };
 
+  let channelSearchTimer = null;
+  const scheduleChannelSearch = (fn) => {
+    clearTimeout(channelSearchTimer);
+    channelSearchTimer = setTimeout(() => {
+      channelSearchTimer = null;
+      fn();
+    }, 250);
+  };
+
   const applySearchTerm = (term, commitHistory = true) => {
+    clearTimeout(channelSearchTimer);
     syncSearchInputs(term, null);
     if (commitHistory && term.trim()) saveSearchHistoryTerm(term);
     refreshCurrentChannelGrid(1);
@@ -5535,6 +5545,7 @@ function setupEvents() {
   window.__admxtvApplySearchTerm = applySearchTerm;
 
   const doSearch = (commitHistory = false) => {
+    clearTimeout(channelSearchTimer);
     const val = searchInput.value;
     syncSearchInputs(val, searchInput);
     if (commitHistory && val.trim()) {
@@ -5544,7 +5555,7 @@ function setupEvents() {
     refreshCurrentChannelGrid(1);
   };
   document.getElementById('searchBtn').onclick = () => doSearch(true);
-  searchInput.addEventListener('input', () => doSearch(false));
+  searchInput.addEventListener('input', () => scheduleChannelSearch(() => doSearch(false)));
   searchInput.addEventListener('focus', () => showSearchDropdownIfHasHistory());
   searchInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
@@ -5556,8 +5567,10 @@ function setupEvents() {
   });
   if (headerSearchInput) {
     headerSearchInput.addEventListener('input', () => {
-      syncSearchInputs(headerSearchInput.value, headerSearchInput);
-      refreshCurrentChannelGrid(1);
+      scheduleChannelSearch(() => {
+        syncSearchInputs(headerSearchInput.value, headerSearchInput);
+        refreshCurrentChannelGrid(1);
+      });
     });
     headerSearchInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
@@ -5568,6 +5581,7 @@ function setupEvents() {
   }
   if (clearSearchBtn) {
     clearSearchBtn.onclick = () => {
+      clearTimeout(channelSearchTimer);
       syncSearchInputs('', null);
       refreshCurrentChannelGrid(1);
       searchInput.focus();
@@ -5767,7 +5781,15 @@ function setupEvents() {
     if (drawer.classList.contains('open')) populateFsDrawer();
   };
   document.getElementById('fsDrawerClose').onclick = () => document.getElementById('fsDrawer').classList.remove('open');
-  document.getElementById('fsDrawerSearch').addEventListener('input', (e) => populateFsDrawer(e.target.value.toLowerCase().trim()));
+  let fsDrawerSearchTimer = null;
+  document.getElementById('fsDrawerSearch').addEventListener('input', (e) => {
+    const q = e.target.value.toLowerCase().trim();
+    clearTimeout(fsDrawerSearchTimer);
+    fsDrawerSearchTimer = setTimeout(() => {
+      fsDrawerSearchTimer = null;
+      populateFsDrawer(q);
+    }, 250);
+  });
 
   // Global Desktop & TV Remote keyboard shortcuts
   document.addEventListener('keydown', (e) => {
@@ -7267,10 +7289,25 @@ function setupEpgEvents() {
 
   const searchInput = document.getElementById('epgSearchInput');
   if (searchInput) {
-    searchInput.addEventListener('input', () => {
+    let epgSearchTimer = null;
+    const runEpgSearch = () => {
+      clearTimeout(epgSearchTimer);
       epgSearchQuery = searchInput.value || '';
       if (epgFilterMode === 'reminders') renderEpgRemindersPane();
       else renderEpgTimeline(false);
+    };
+    searchInput.addEventListener('input', () => {
+      clearTimeout(epgSearchTimer);
+      epgSearchTimer = setTimeout(() => {
+        epgSearchTimer = null;
+        runEpgSearch();
+      }, 250);
+    });
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        runEpgSearch();
+      }
     });
   }
 

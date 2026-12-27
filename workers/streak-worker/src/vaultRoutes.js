@@ -1037,6 +1037,7 @@ async function performMasterKeyRotation({
   let skippedLegacyCount = 0;
   const failedIds = [];
 
+  const archiveOps = [];
   for (const arch of allArchives) {
     if (!arch.wrappedDek) {
       skippedLegacyCount += 1;
@@ -1067,17 +1068,30 @@ async function performMasterKeyRotation({
       failedIds.push(arch.archiveId || arch.id);
       continue;
     }
-    await fs.updateDocument(`vaultArchives/${arch.archiveId || arch.id}`, {
-      wrappedDek: rewrapped,
-      keyVersion: nextVer,
-      encryptionScheme: 'envelope-v2',
-      rotatedAtMs: nowMs
+    archiveOps.push({
+      path: `vaultArchives/${arch.archiveId || arch.id}`,
+      data: {
+        wrappedDek: rewrapped,
+        keyVersion: nextVer,
+        encryptionScheme: 'envelope-v2',
+        rotatedAtMs: nowMs
+      },
+      updateOnly: true
     });
     rewrappedCount += 1;
   }
 
-  // Re-encrypt vault bots & app credentials under the rotated Master Key
+  if (archiveOps.length > 0) {
+    if (typeof fs.batchSet === 'function') {
+      await fs.batchSet(archiveOps);
+    } else {
+      await Promise.all(archiveOps.map((op) => fs.updateDocument(op.path, op.data)));
+    }
+  }
+
+  // Re-encrypt vault bots & app credentials under the rotated Master Key (batched write)
   const botDocs = await loadVaultBotDocs(fs);
+  const botOps = [];
   for (const bot of botDocs) {
     if (!bot.encryptedToken) continue;
     const plainToken = await decryptSecretWithKeyCandidates(bot.encryptedToken, [
@@ -1088,10 +1102,21 @@ async function performMasterKeyRotation({
     ]);
     if (!plainToken) continue;
     const newEncToken = await encryptSecretValue(plainToken, masterKeyNew);
-    await fs.updateDocument(`vaultBots/${bot.id}`, {
-      encryptedToken: newEncToken,
-      keyVersion: nextVer
-    }).catch(() => {});
+    botOps.push({
+      path: `vaultBots/${bot.id}`,
+      data: {
+        encryptedToken: newEncToken,
+        keyVersion: nextVer
+      },
+      updateOnly: true
+    });
+  }
+  if (botOps.length > 0) {
+    if (typeof fs.batchSet === 'function') {
+      await fs.batchSet(botOps);
+    } else {
+      await Promise.all(botOps.map((op) => fs.updateDocument(op.path, op.data).catch(() => {})));
+    }
   }
 
   const appCredSnap = await safeSettled(fs.getDocument('vaultConfig/appCreds'), null);
@@ -1696,18 +1721,25 @@ export async function handleVaultRoute({
     const denied = requireRole('admin');
     if (denied) return denied;
     const docs = await loadVaultBotDocs(fs);
-    let cleared = 0;
-    for (const d of docs) {
-      if (Number(d.cooldownUntilMs || 0) > 0 || d.cooldownReason || d.lastError) {
-        await fs.updateDocument(`vaultBots/${d.id}`, {
+    const ops = docs
+      .filter((d) => Number(d.cooldownUntilMs || 0) > 0 || d.cooldownReason || d.lastError)
+      .map((d) => ({
+        path: `vaultBots/${d.id}`,
+        data: {
           cooldownUntilMs: 0,
           cooldownReason: '',
           lastError: ''
-        }).catch(() => {});
-        cleared += 1;
+        },
+        updateOnly: true
+      }));
+    if (ops.length > 0) {
+      if (typeof fs.batchSet === 'function') {
+        await fs.batchSet(ops);
+      } else {
+        await Promise.all(ops.map((op) => fs.updateDocument(op.path, op.data).catch(() => {})));
       }
     }
-    return jsonResponse({ ok: true, cleared }, 200, corsHeaders);
+    return jsonResponse({ ok: true, cleared: ops.length }, 200, corsHeaders);
   }
 
   async function probeTelegramChatAcrossBots(healthyBots, chatId) {

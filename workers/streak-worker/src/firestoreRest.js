@@ -309,7 +309,54 @@ export function createFirestoreClient({ projectId, databaseId, serviceAccountRaw
   async function batchDelete(docNames) {
     if (!Array.isArray(docNames) || docNames.length === 0) return;
     const writes = docNames.map((name) => ({ delete: name }));
-    await commitWrites(writes);
+    for (let i = 0; i < writes.length; i += 400) {
+      await commitWrites(writes.slice(i, i + 400));
+    }
+  }
+
+  async function batchSet(ops = []) {
+    if (!Array.isArray(ops) || ops.length === 0) return;
+    const writes = ops.map((op) => buildWrite({
+      path: op.path,
+      data: op.data,
+      merge: Boolean(op.merge),
+      updateOnly: Boolean(op.updateOnly),
+      serverTimestampFields: op.serverTimestampFields || []
+    }));
+    for (let i = 0; i < writes.length; i += 400) {
+      await commitWrites(writes.slice(i, i + 400));
+    }
+  }
+
+  async function batchGet(paths = []) {
+    const cleanPaths = Array.from(new Set((Array.isArray(paths) ? paths : []).map((p) => {
+      try { return sanitizeDocPath(p); } catch (_) { return ''; }
+    }).filter(Boolean)));
+    if (cleanPaths.length === 0) return [];
+    const resultsByName = new Map();
+    for (let i = 0; i < cleanPaths.length; i += 100) {
+      const slice = cleanPaths.slice(i, i + 100);
+      const res = await request(`${apiBase}:batchGet`, {
+        method: 'POST',
+        body: { documents: slice.map((p) => fullDocName(p)) }
+      });
+      if (!res.ok) {
+        throw new Error(`Firestore batchGet failed (HTTP ${res.status}): ${res.text.slice(0, 180)}`);
+      }
+      for (const row of Array.isArray(res.json) ? res.json : []) {
+        if (row && row.found) {
+          const parsed = fromFirestoreDoc(row.found);
+          resultsByName.set(parsed.name, parsed);
+        } else if (row && row.missing) {
+          const safeId = String(row.missing).split('/').pop() || '';
+          resultsByName.set(row.missing, { exists: false, id: safeId, name: row.missing, data: () => null });
+        }
+      }
+    }
+    return cleanPaths.map((p) => {
+      const name = fullDocName(p);
+      return resultsByName.get(name) || { exists: false, id: p.split('/').pop() || '', name, data: () => null };
+    });
   }
 
   async function runQuery({ parentPath = '', structuredQuery }) {
@@ -388,7 +435,9 @@ export function createFirestoreClient({ projectId, databaseId, serviceAccountRaw
     projectId: effectiveProject,
     databaseId,
     getDocument,
+    batchGet,
     setDocument,
+    batchSet,
     updateDocument,
     deleteDocument,
     batchDelete,

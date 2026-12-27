@@ -29,6 +29,7 @@ import {
 import { handleChecklistRoute } from './roadmapChecklistRoutes.js';
 import { dispatchTelegramEvent } from './vaultRoutes.js';
 import { sha256Hex } from './vaultCrypto.js';
+import { readHybridCache, writeHybridCache } from './hybridCache.js';
 
 const PUBLIC_DATA_BASE = 'https://axtv.xup.workers.dev/data';
 let externalCache = { atMs: 0, data: null };
@@ -61,10 +62,17 @@ async function fetchJsonWithTimeout(url, timeoutMs = 4000) {
   }
 }
 
-async function loadExternalTelemetry(force = false) {
+async function loadExternalTelemetry(force = false, env = {}, ctx = null) {
   const now = Date.now();
   if (!force && externalCache.data && now - externalCache.atMs < 60 * 1000) {
     return externalCache.data;
+  }
+  if (!force) {
+    const cached = await readHybridCache('roadmap-external', { ttlSeconds: 60, env }).catch(() => ({ hit: false }));
+    if (cached.hit && cached.value) {
+      externalCache = { atMs: now, data: cached.value };
+      return cached.value;
+    }
   }
   const [roadmapFeed, statusFeed, streamFeed] = await Promise.all([
     fetchJsonWithTimeout(`${PUBLIC_DATA_BASE}/roadmap.json`),
@@ -90,6 +98,7 @@ async function loadExternalTelemetry(force = false) {
     streams: streamFeed && streamFeed.summary ? streamFeed.summary : null
   };
   externalCache = { atMs: now, data };
+  await writeHybridCache('roadmap-external', data, { ttlSeconds: 60, env, ctx }).catch(() => {});
   return data;
 }
 
@@ -226,7 +235,7 @@ export async function handleRoadmapRoute({
     const forceExt = url.searchParams.get('refresh') === '1';
     const [store, external] = await Promise.all([
       loadAllCollections(),
-      fetchExternalFn ? safeSettled(fetchExternalFn(), { roadmap: { recentUpdates: [] }, status: null, streams: null }) : loadExternalTelemetry(forceExt)
+      fetchExternalFn ? safeSettled(fetchExternalFn(), { roadmap: { recentUpdates: [] }, status: null, streams: null }) : loadExternalTelemetry(forceExt, env)
     ]);
 
     const rollup = computeHierarchyRollup(store.projects, store.items);
@@ -292,6 +301,48 @@ export async function handleRoadmapRoute({
     }, 200, corsHeaders);
   }
 
+  // ── GET /admin/roadmap/items (Paginated item query for large RoadMap workspaces) ──
+  if (request.method === 'GET' && route === '/admin/roadmap/items') {
+    const denied = requireCap('roadmap:read');
+    if (denied) return denied;
+    const url = new URL(request.url);
+    const limit = Math.max(1, Math.min(100, Math.floor(Number(url.searchParams.get('limit') || 50))));
+    const cursor = Math.max(0, Math.floor(Number(url.searchParams.get('cursor') || 0)));
+    const projectIdFilter = cleanText(url.searchParams.get('projectId') || '', 96);
+    const statusFilter = cleanText(url.searchParams.get('status') || '', 32).toLowerCase();
+    const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
+
+    const rows = docList(
+      await safeSettled(fs.runQuery({ structuredQuery: { from: [{ collectionId: 'roadmapItems' }], limit: 400 } }), [])
+    );
+    const filtered = rows
+      .filter((it) => {
+        if (projectIdFilter && it.projectId !== projectIdFilter) return false;
+        if (statusFilter && String(it.status || '').toLowerCase() !== statusFilter) return false;
+        if (q) {
+          const hay = `${it.id} ${it.title || ''} ${it.owner || ''} ${it.projectId || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => Number(a.order || 0) - Number(b.order || 0));
+    const items = filtered.slice(cursor, cursor + limit);
+    const hasMore = cursor + items.length < filtered.length;
+    return jsonResponse(
+      {
+        ok: true,
+        items,
+        total: filtered.length,
+        limit,
+        cursor,
+        nextCursor: hasMore ? cursor + items.length : null,
+        hasMore
+      },
+      200,
+      corsHeaders
+    );
+  }
+
   // ── POST /admin/roadmap/bootstrap (Seed real ADMxTV ecosystem workspace) ──
   if (request.method === 'POST' && route === '/admin/roadmap/bootstrap') {
     const denied = requireCap('roadmap:admin');
@@ -301,14 +352,19 @@ export async function handleRoadmapRoute({
       return jsonResponse({ ok: false, error: 'RoadMap workspace already has projects.' }, 409, corsHeaders);
     }
     const seed = buildInitialRoadmapSeed(adminInfo.label || actorEmail || '@ABsUP');
-    await Promise.all([
-      ...seed.projects.map((p) => fs.setDocument(`roadmapProjects/${p.id}`, { ...p, createdBy: uid }, { merge: true, serverTimestampFields: ['updatedAt'] })),
-      ...seed.sprints.map((s) => fs.setDocument(`roadmapSprints/${s.id}`, { ...s, createdBy: uid }, { merge: true, serverTimestampFields: ['updatedAt'] })),
-      ...seed.releases.map((r) => fs.setDocument(`roadmapReleases/${r.id}`, { ...r, createdBy: uid }, { merge: true, serverTimestampFields: ['updatedAt'] })),
-      ...seed.items.map((it) => fs.setDocument(`roadmapItems/${it.id}`, { ...it, createdBy: uid }, { merge: true, serverTimestampFields: ['updatedAt'] })),
-      ...seed.issues.map((iss) => fs.setDocument(`roadmapIssues/${iss.id}`, { ...iss, createdBy: uid }, { merge: true, serverTimestampFields: ['updatedAt'] })),
-      ...seed.announcements.map((a) => fs.setDocument(`roadmapAnnouncements/${a.id}`, { ...a, createdBy: uid }, { merge: true, serverTimestampFields: ['updatedAt'] }))
-    ]);
+    const ops = [
+      ...seed.projects.map((p) => ({ path: `roadmapProjects/${p.id}`, data: { ...p, createdBy: uid }, merge: true, serverTimestampFields: ['updatedAt'] })),
+      ...seed.sprints.map((s) => ({ path: `roadmapSprints/${s.id}`, data: { ...s, createdBy: uid }, merge: true, serverTimestampFields: ['updatedAt'] })),
+      ...seed.releases.map((r) => ({ path: `roadmapReleases/${r.id}`, data: { ...r, createdBy: uid }, merge: true, serverTimestampFields: ['updatedAt'] })),
+      ...seed.items.map((it) => ({ path: `roadmapItems/${it.id}`, data: { ...it, createdBy: uid }, merge: true, serverTimestampFields: ['updatedAt'] })),
+      ...seed.issues.map((iss) => ({ path: `roadmapIssues/${iss.id}`, data: { ...iss, createdBy: uid }, merge: true, serverTimestampFields: ['updatedAt'] })),
+      ...seed.announcements.map((a) => ({ path: `roadmapAnnouncements/${a.id}`, data: { ...a, createdBy: uid }, merge: true, serverTimestampFields: ['updatedAt'] }))
+    ];
+    if (typeof fs.batchSet === 'function') {
+      await fs.batchSet(ops);
+    } else {
+      await Promise.all(ops.map((op) => fs.setDocument(op.path, op.data, { merge: op.merge, serverTimestampFields: op.serverTimestampFields })));
+    }
     await writeAuditLog(fs, { actorUid: uid, actorEmail, action: 'roadmap_bootstrap', detail: `Seeded ${seed.projects.length} projects, ${seed.items.length} items` }).catch(() => {});
     return jsonResponse({ ok: true, counts: { projects: seed.projects.length, items: seed.items.length, releases: seed.releases.length, sprints: seed.sprints.length } }, 200, corsHeaders);
   }

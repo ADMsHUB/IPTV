@@ -6,7 +6,7 @@ import {
 } from './streakLogic.js';
 import { sendTelegramAlert } from './telegram.js';
 import { registerTelegramWebhook } from './telegramBot.js';
-import { purgePublicEdgeCache } from './edgeCache.js';
+import { invalidateHybridCache, isRedisConfigured } from './hybridCache.js';
 import { handleVaultRoute, resolveAlertDispatchConfig, dispatchTelegramEvent } from './vaultRoutes.js';
 import { handleSupportRoute } from './supportRoutes.js';
 import { handleRoadmapRoute } from './roadmapRoutes.js';
@@ -643,6 +643,8 @@ export async function handleAdminRoute({
           telegramConfigured: Boolean(telegramConfigured),
           oidcConfigured: Boolean(String(env.TELEGRAM_OIDC_CLIENT_ID || '').trim() && String(env.TELEGRAM_OIDC_CLIENT_SECRET || '').trim()),
           webhookSecretConfigured: Boolean(String(env.TELEGRAM_WEBHOOK_SECRET || '').trim()),
+          redisConfigured: isRedisConfigured(env),
+          edgeCacheEnabled: true,
           bootstrapAdminEmail: bootstrapEmail
         },
         stats: {
@@ -678,6 +680,185 @@ export async function handleAdminRoute({
     );
   }
 
+  // Paginated User Directory using batched Firestore reads (eliminates N+1 queries)
+  if (request.method === 'GET' && route === '/admin/users') {
+    const urlObj = new URL(request.url);
+    const limit = clampInt(urlObj.searchParams.get('limit'), 1, 100, 25);
+    const cursor = clampInt(urlObj.searchParams.get('cursor'), 0, 10000, 0);
+    const providerFilter = String(urlObj.searchParams.get('provider') || 'all').toLowerCase();
+    const query = String(urlObj.searchParams.get('q') || '').trim().toLowerCase();
+    const nowMs = Date.now();
+
+    const [config, userDocs] = await Promise.all([
+      safeSettled(loadStreakConfig(fs), null),
+      safeSettled(fs.runQuery({ structuredQuery: { from: [{ collectionId: 'users' }], limit: 250 } }), [])
+    ]);
+
+    const uids = userDocs.map((d) => d.id).filter(Boolean);
+    const streakPaths = uids.map((uId) => `users/${uId}/engagement/streak`);
+    const entPaths = uids.map((uId) => `users/${uId}/entitlements/adFree`);
+
+    let streakSnaps = [];
+    let entSnaps = [];
+    if (uids.length > 0 && typeof fs.batchGet === 'function') {
+      [streakSnaps, entSnaps] = await Promise.all([
+        safeSettled(fs.batchGet(streakPaths), []),
+        safeSettled(fs.batchGet(entPaths), [])
+      ]);
+    } else if (uids.length > 0) {
+      [streakSnaps, entSnaps] = await Promise.all([
+        safeSettled(fs.runQuery({ structuredQuery: { from: [{ collectionId: 'engagement', allDescendants: true }], limit: 250 } }), []),
+        safeSettled(fs.runQuery({ structuredQuery: { from: [{ collectionId: 'entitlements', allDescendants: true }], limit: 250 } }), [])
+      ]);
+    }
+
+    const streakByUid = new Map();
+    for (const s of streakSnaps) {
+      const uId = extractUidFromPath(s && s.name, 'users');
+      if (uId && s && s.exists !== false && s.data()) streakByUid.set(uId, s.data());
+    }
+    const entByUid = new Map();
+    for (const e of entSnaps) {
+      const uId = extractUidFromPath(e && e.name, 'users');
+      if (uId && e && e.exists !== false && e.data()) entByUid.set(uId, e.data());
+    }
+
+    const allUsers = userDocs.map((docSnap) => {
+      const uId = docSnap.id;
+      const d = docSnap.data() || {};
+      const st = streakByUid.get(uId) || {};
+      const ent = entByUid.get(uId) || {};
+      const expMs = Number(ent.expiresAtMs || 0);
+      return {
+        uid: uId,
+        provider: uId.startsWith('tg_') ? 'telegram' : 'firebase',
+        platform: String(d.platform || ''),
+        createdAt: tsToIso(d.createdAt),
+        lastSeenAt: tsToIso(d.lastSeenAt),
+        currentStreak: Number(st.currentStreak || 0),
+        longestStreak: Number(st.longestStreak || 0),
+        totalActiveDays: Number(st.totalActiveDays || 0),
+        lastCheckInDate: String(st.lastCheckInDate || ''),
+        freezeAvailable: Number(st.freezeAvailable || 0),
+        status: String(st.status || 'new'),
+        preferredClaimMode: String(st.preferredClaimMode || (config ? config.defaultClaimMode : 'manual')),
+        adFreeActive: Boolean(ent.isActive) && expMs > nowMs,
+        adFreeExpiresAtMs: expMs
+      };
+    }).sort((a, b) => (b.lastSeenAt || b.createdAt || '').localeCompare(a.lastSeenAt || a.createdAt || ''));
+
+    const filtered = allUsers.filter((u) => {
+      if (providerFilter !== 'all' && u.provider !== providerFilter) return false;
+      if (!query) return true;
+      return `${u.uid} ${u.platform} ${u.provider} ${u.status}`.toLowerCase().includes(query);
+    });
+    const pageItems = filtered.slice(cursor, cursor + limit);
+    const hasMore = cursor + pageItems.length < filtered.length;
+    return jsonResponse(
+      {
+        ok: true,
+        users: pageItems,
+        total: filtered.length,
+        limit,
+        cursor,
+        nextCursor: hasMore ? cursor + pageItems.length : null,
+        hasMore
+      },
+      200,
+      corsHeaders
+    );
+  }
+
+  // Paginated Immutable Audit Logs
+  if (request.method === 'GET' && route === '/admin/audit-logs') {
+    const urlObj = new URL(request.url);
+    const limit = clampInt(urlObj.searchParams.get('limit'), 1, 100, 25);
+    const cursor = clampInt(urlObj.searchParams.get('cursor'), 0, 10000, 0);
+    const query = String(urlObj.searchParams.get('q') || '').trim().toLowerCase();
+    const fetchCap = Math.min(300, cursor + limit + 60);
+
+    const logDocs = await safeSettled(
+      fs.runQuery({
+        structuredQuery: {
+          from: [{ collectionId: 'auditLogs' }],
+          orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }],
+          limit: fetchCap
+        }
+      }),
+      []
+    );
+    const allLogs = logDocs
+      .map((d) => ({ id: d.id, ...(d.data() || {}), createdAt: tsToIso((d.data() || {}).createdAt) }))
+      .filter((l) => {
+        if (!query) return true;
+        return `${l.action || ''} ${l.actorEmail || ''} ${l.actorUid || ''} ${l.targetUid || ''} ${l.detail || ''} ${l.reason || ''}`.toLowerCase().includes(query);
+      });
+    const pageItems = allLogs.slice(cursor, cursor + limit);
+    const hasMore = cursor + pageItems.length < allLogs.length;
+    return jsonResponse(
+      {
+        ok: true,
+        auditLogs: pageItems,
+        total: allLogs.length,
+        limit,
+        cursor,
+        nextCursor: hasMore ? cursor + pageItems.length : null,
+        hasMore
+      },
+      200,
+      corsHeaders
+    );
+  }
+
+  // Paginated Live Event Logs
+  if (request.method === 'GET' && route === '/admin/events') {
+    const urlObj = new URL(request.url);
+    const limit = clampInt(urlObj.searchParams.get('limit'), 1, 100, 25);
+    const cursor = clampInt(urlObj.searchParams.get('cursor'), 0, 10000, 0);
+    const eventType = String(urlObj.searchParams.get('eventType') || 'all').trim();
+    const fetchCap = Math.min(300, cursor + limit + 60);
+
+    const evDocs = await safeSettled(
+      fs.runQuery({
+        structuredQuery: {
+          from: [{ collectionId: 'live_event_logs' }],
+          orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }],
+          limit: fetchCap
+        }
+      }),
+      []
+    );
+    const allEvents = evDocs
+      .map((e) => {
+        const d = e.data() || {};
+        return {
+          id: e.id,
+          eventType: String(d.eventType || 'event'),
+          route: String(d.route || ''),
+          label: String(d.label || ''),
+          detail: String(d.detail || ''),
+          platform: String(d.platform || ''),
+          createdAt: tsToIso(d.createdAt)
+        };
+      })
+      .filter((ev) => !eventType || eventType === 'all' || ev.eventType === eventType);
+    const pageItems = allEvents.slice(cursor, cursor + limit);
+    const hasMore = cursor + pageItems.length < allEvents.length;
+    return jsonResponse(
+      {
+        ok: true,
+        liveEvents: pageItems,
+        total: allEvents.length,
+        limit,
+        cursor,
+        nextCursor: hasMore ? cursor + pageItems.length : null,
+        hasMore
+      },
+      200,
+      corsHeaders
+    );
+  }
+
   if (request.method === 'POST' && route === '/admin/config') {
     const denied = requireRole('admin');
     if (denied) return denied;
@@ -701,7 +882,7 @@ export async function handleAdminRoute({
       message: `Updated by ${decoded.email || uid}.`,
       notifyTelegram: true
     }).catch(() => {});
-    await purgePublicEdgeCache(request.url).catch(() => {});
+    await invalidateHybridCache(['public-config', 'config', 'roadmap-external'], { originUrl: request.url, env }).catch(() => {});
     return jsonResponse({ ok: true, config: validation.value }, 200, corsHeaders);
   }
 
@@ -721,7 +902,7 @@ export async function handleAdminRoute({
       action: 'ads_config_updated',
       detail: `vast=${validation.value.vastEnabled}, providers=${validation.value.providers.length}, cap=${validation.value.frequencyCapPerHour}/hr`
     }).catch(() => {});
-    await purgePublicEdgeCache(request.url).catch(() => {});
+    await invalidateHybridCache(['public-config', 'config', 'roadmap-external'], { originUrl: request.url, env }).catch(() => {});
     return jsonResponse({ ok: true, adsConfig: validation.value }, 200, corsHeaders);
   }
 
@@ -775,7 +956,7 @@ export async function handleAdminRoute({
       action: 'platform_config_updated',
       detail: `maintenance=${validation.value.maintenanceMode}, reg=${validation.value.registrationEnabled}, status=${validation.value.publicStatusEnabled}`
     }).catch(() => {});
-    await purgePublicEdgeCache(request.url).catch(() => {});
+    await invalidateHybridCache(['public-config', 'config', 'roadmap-external'], { originUrl: request.url, env }).catch(() => {});
     return jsonResponse({ ok: true, platformConfig: validation.value }, 200, corsHeaders);
   }
 

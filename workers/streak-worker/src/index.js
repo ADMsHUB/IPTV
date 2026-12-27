@@ -33,10 +33,12 @@ import {
   sanitizePublicAdsConfig
 } from './adminRoutes.js';
 import {
-  readEdgeCache,
-  writeEdgeCache,
   applyCorsToCachedResponse
 } from './edgeCache.js';
+import {
+  readHybridCache,
+  writeHybridCache
+} from './hybridCache.js';
 import {
   resolveAlertDispatchConfig,
   dispatchTelegramEvent,
@@ -102,11 +104,12 @@ export function buildCorsHeaders(origin, env) {
     'Access-Control-Allow-Headers': 'Authorization,Content-Type',
     'Access-Control-Max-Age': '3600',
     'X-Content-Type-Options': 'nosniff',
-    'Cache-Control': 'no-store'
+    'Cache-Control': 'no-store',
+    'Vary': 'Accept-Encoding'
   };
   if (isAllowed) {
     headers['Access-Control-Allow-Origin'] = o;
-    headers['Vary'] = 'Origin';
+    headers['Vary'] = 'Origin, Accept-Encoding';
   }
   return headers;
 }
@@ -315,8 +318,13 @@ export async function handleRequest(request, env = {}, ctx = null) {
         corsHeaders
       );
     }
-    const cached = await readEdgeCache(request.url, '/web-config');
-    if (cached) return applyCorsToCachedResponse(cached, corsHeaders);
+    const cacheKey = `web-config:${webApiKey.slice(-6)}:${String(env.TELEGRAM_BOT_USERNAME || '')}`;
+    const cached = await readHybridCache(cacheKey, { requestUrl: request.url, edgeRoute: '/web-config', ttlSeconds: 3600, env });
+    if (cached.hit && cached.value) {
+      return jsonResponse(cached.value, 200, { ...corsHeaders, 'Cache-Control': 'public, max-age=3600', 'X-Edge-Cache': 'HIT', 'X-Cache-Tier': cached.tier });
+    }
+    if (cached.hit && cached.cachedResponse) return applyCorsToCachedResponse(cached.cachedResponse, corsHeaders);
+
     const payload = {
       apiKey: webApiKey,
       authDomain: String(env.FIREBASE_AUTH_DOMAIN || 'livefyiptv.firebaseapp.com').trim(),
@@ -328,17 +336,22 @@ export async function handleRequest(request, env = {}, ctx = null) {
       adminPortalUrl: String(env.ADMIN_PORTAL_URL || 'https://ipstv.xup.workers.dev').trim(),
       telegramBotUsername: String(env.TELEGRAM_BOT_USERNAME || '').trim().replace(/^@/, '')
     };
-    await writeEdgeCache(request.url, '/web-config', payload, 3600, ctx);
-    return jsonResponse(payload, 200, { ...corsHeaders, 'Cache-Control': 'public, max-age=3600', 'X-Edge-Cache': 'MISS' });
+    await writeHybridCache(cacheKey, payload, { ttlSeconds: 3600, requestUrl: request.url, edgeRoute: '/web-config', env, ctx });
+    return jsonResponse(payload, 200, { ...corsHeaders, 'Cache-Control': 'public, max-age=3600', 'X-Edge-Cache': 'MISS', 'X-Cache-Tier': 'miss' });
   }
 
   // Public Telegram Sign-In configuration (never exposes TELEGRAM_BOT_TOKEN or TELEGRAM_OIDC_CLIENT_SECRET)
   if (request.method === 'GET' && route === '/auth/telegram/config') {
-    const cached = await readEdgeCache(request.url, '/auth/telegram/config');
-    if (cached) return applyCorsToCachedResponse(cached, corsHeaders);
     const botTokenPresent = Boolean(String(env.TELEGRAM_BOT_TOKEN || '').trim());
     const oidcClientId = String(env.TELEGRAM_OIDC_CLIENT_ID || '').trim();
     const oidcSecretPresent = Boolean(String(env.TELEGRAM_OIDC_CLIENT_SECRET || '').trim());
+    const tgCacheKey = `tg-auth-cfg:${fs.configured ? 1 : 0}:${botTokenPresent ? 1 : 0}:${oidcClientId}:${oidcSecretPresent ? 1 : 0}`;
+    const cached = await readHybridCache(tgCacheKey, { requestUrl: request.url, edgeRoute: '/auth/telegram/config', ttlSeconds: 300, env });
+    if (cached.hit && cached.value) {
+      return jsonResponse(cached.value, 200, { ...corsHeaders, 'Cache-Control': 'public, max-age=300', 'X-Edge-Cache': 'HIT', 'X-Cache-Tier': cached.tier });
+    }
+    if (cached.hit && cached.cachedResponse) return applyCorsToCachedResponse(cached.cachedResponse, corsHeaders);
+
     const oidcEnabled = Boolean(oidcClientId && oidcSecretPresent && fs.configured);
     const botUsername = botTokenPresent || env.TELEGRAM_BOT_USERNAME
       ? await resolveTelegramBotUsername(env)
@@ -357,8 +370,8 @@ export async function handleRequest(request, env = {}, ctx = null) {
       telegramConfigured: botTokenPresent,
       mode: oidcEnabled ? 'oidc-pkce-and-webapp' : 'webapp-and-widget'
     };
-    await writeEdgeCache(request.url, '/auth/telegram/config', payload, 300, ctx);
-    return jsonResponse(payload, 200, { ...corsHeaders, 'Cache-Control': 'public, max-age=300', 'X-Edge-Cache': 'MISS' });
+    await writeHybridCache(tgCacheKey, payload, { ttlSeconds: 300, requestUrl: request.url, edgeRoute: '/auth/telegram/config', env, ctx });
+    return jsonResponse(payload, 200, { ...corsHeaders, 'Cache-Control': 'public, max-age=300', 'X-Edge-Cache': 'MISS', 'X-Cache-Tier': 'miss' });
   }
 
   // POST /auth/telegram — Verify Telegram OIDC (PKCE code / RS256 ID token), Mini App initData, OR Login Widget payload and mint Firebase Custom Token
@@ -586,10 +599,19 @@ export async function handleRequest(request, env = {}, ctx = null) {
   }
 
   try {
-    // Public unified runtime config (edge-cached 60s, purged immediately on admin save)
+    // Public unified runtime config (3-tier hybrid cache 60s, purged immediately on admin save)
     if (request.method === 'GET' && route === '/public-config') {
-      const cached = await readEdgeCache(request.url, '/public-config');
-      if (cached) return applyCorsToCachedResponse(cached, corsHeaders);
+      const cached = await readHybridCache('public-config', { requestUrl: request.url, edgeRoute: '/public-config', ttlSeconds: 60, env });
+      if (cached.hit && cached.value) {
+        return jsonResponse(cached.value, 200, {
+          ...corsHeaders,
+          'Cache-Control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=120',
+          'X-Edge-Cache': 'HIT',
+          'X-Cache-Tier': cached.tier
+        });
+      }
+      if (cached.hit && cached.cachedResponse) return applyCorsToCachedResponse(cached.cachedResponse, corsHeaders);
+
       const [platform, adsRaw, streak] = await Promise.all([
         loadPlatformConfig(fs),
         loadAdsControl(fs),
@@ -604,19 +626,29 @@ export async function handleRequest(request, env = {}, ctx = null) {
         ads: sanitizePublicAdsConfig(adsRaw),
         streak
       };
-      await writeEdgeCache(request.url, '/public-config', payload, 60, ctx);
+      await writeHybridCache('public-config', payload, { ttlSeconds: 60, requestUrl: request.url, edgeRoute: '/public-config', env, ctx });
       const publicHeaders = {
         ...corsHeaders,
         'Cache-Control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=120',
-        'X-Edge-Cache': 'MISS'
+        'X-Edge-Cache': 'MISS',
+        'X-Cache-Tier': 'miss'
       };
       return jsonResponse(payload, 200, publicHeaders);
     }
 
-    // Public read-only config endpoint (backwards-compatible + edge-cached 60s)
+    // Public read-only config endpoint (backwards-compatible + 3-tier hybrid cached 60s)
     if (request.method === 'GET' && route === '/config') {
-      const cached = await readEdgeCache(request.url, '/config');
-      if (cached) return applyCorsToCachedResponse(cached, corsHeaders);
+      const cached = await readHybridCache('config', { requestUrl: request.url, edgeRoute: '/config', ttlSeconds: 60, env });
+      if (cached.hit && cached.value) {
+        return jsonResponse(cached.value, 200, {
+          ...corsHeaders,
+          'Cache-Control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=120',
+          'X-Edge-Cache': 'HIT',
+          'X-Cache-Tier': cached.tier
+        });
+      }
+      if (cached.hit && cached.cachedResponse) return applyCorsToCachedResponse(cached.cachedResponse, corsHeaders);
+
       const [config, platform, adsRaw] = await Promise.all([
         loadStreakConfig(fs),
         loadPlatformConfig(fs),
@@ -631,11 +663,12 @@ export async function handleRequest(request, env = {}, ctx = null) {
         platform,
         ads: sanitizePublicAdsConfig(adsRaw)
       };
-      await writeEdgeCache(request.url, '/config', payload, 60, ctx);
+      await writeHybridCache('config', payload, { ttlSeconds: 60, requestUrl: request.url, edgeRoute: '/config', env, ctx });
       return jsonResponse(payload, 200, {
         ...corsHeaders,
         'Cache-Control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=120',
-        'X-Edge-Cache': 'MISS'
+        'X-Edge-Cache': 'MISS',
+        'X-Cache-Tier': 'miss'
       });
     }
 

@@ -86,17 +86,27 @@ export async function handleChecklistRoute({
     );
     const existingIds = new Set(docList(existingRows).map((d) => d.id));
     const seedDocs = buildChecklistSeedDocs();
-    let created = 0;
-    let preserved = 0;
-    for (const doc of seedDocs) {
-      if (existingIds.has(doc.id)) {
-        preserved += 1;
-        continue;
+    const toWrite = seedDocs.filter((doc) => !existingIds.has(doc.id));
+    const created = toWrite.length;
+    const preserved = seedDocs.length - created;
+    if (toWrite.length > 0) {
+      if (typeof fs.batchSet === 'function') {
+        await fs.batchSet(
+          toWrite.map((doc) => ({
+            path: `roadmapChecklistItems/${doc.id}`,
+            data: doc,
+            serverTimestampFields: ['updatedAt']
+          }))
+        );
+      } else {
+        await Promise.all(
+          toWrite.map((doc) =>
+            fs.setDocument(`roadmapChecklistItems/${doc.id}`, doc, {
+              serverTimestampFields: ['updatedAt']
+            })
+          )
+        );
       }
-      await fs.setDocument(`roadmapChecklistItems/${doc.id}`, doc, {
-        serverTimestampFields: ['updatedAt']
-      });
-      created += 1;
     }
     await writeAuditLog(fs, {
       actorUid: uid,

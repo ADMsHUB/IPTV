@@ -28,7 +28,7 @@ let accessCertCache = {
   expiresAtMs: 0
 };
 
-function applyAdminSecurityHeaders(headers) {
+function applyAdminSecurityHeaders(headers, { includeVaryEncoding = false } = {}) {
   headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet');
   headers.set('X-Frame-Options', 'DENY');
   headers.set('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
@@ -37,6 +37,16 @@ function applyAdminSecurityHeaders(headers) {
   headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   headers.set('Cache-Control', 'no-store, max-age=0');
+  if (includeVaryEncoding) {
+    const existing = String(headers.get('Vary') || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!existing.some((v) => v.toLowerCase() === 'accept-encoding')) {
+      existing.push('Accept-Encoding');
+    }
+    headers.set('Vary', existing.join(', '));
+  }
 }
 
 function base64UrlToUint8Array(input) {
@@ -220,7 +230,7 @@ export async function handleAdminRequest(request, env = {}) {
 
   const assetRes = await env.ASSETS.fetch(request);
   const headers = new Headers(assetRes.headers);
-  applyAdminSecurityHeaders(headers);
+  applyAdminSecurityHeaders(headers, { includeVaryEncoding: true });
   return new Response(assetRes.body, {
     status: assetRes.status,
     statusText: assetRes.statusText,

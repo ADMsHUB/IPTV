@@ -12,6 +12,14 @@ function applyPublicHeaders(headers, pathname) {
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  const existingVary = String(headers.get('Vary') || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!existingVary.some((v) => v.toLowerCase() === 'accept-encoding')) {
+    existingVary.push('Accept-Encoding');
+  }
+  headers.set('Vary', existingVary.join(', '));
   if (
     pathname === '/firebase-config.json' ||
     pathname === '/sw.js' ||

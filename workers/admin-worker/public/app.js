@@ -65,7 +65,12 @@ const state = {
   probes: null,
   draftAds: null,
   draftPlatform: null,
-  page: 'overview'
+  page: 'overview',
+  pagination: {
+    users: { items: null, cursor: null, hasMore: false, total: 0, loading: false, seq: 0 },
+    audit: { items: null, cursor: null, hasMore: false, total: 0, loading: false, seq: 0 },
+    events: { items: null, cursor: null, hasMore: false, total: 0, loading: false, seq: 0 }
+  }
 };
 
 let toastTimer;
@@ -224,6 +229,149 @@ function applyRoleGating() {
   });
 }
 
+function updatePaginationUi() {
+  const uList = state.pagination.users.items ?? state.data?.users ?? [];
+  const uMeta = $('usersPageMeta');
+  const uBtn = $('usersLoadMoreBtn');
+  if (uMeta) {
+    const total = state.pagination.users.total || uList.length;
+    uMeta.textContent = `Showing ${uList.length}${total > uList.length ? ` of ${total}` : ''} users`;
+  }
+  if (uBtn) {
+    uBtn.classList.toggle('hidden', !state.pagination.users.hasMore);
+    uBtn.disabled = state.pagination.users.loading;
+    uBtn.textContent = state.pagination.users.loading ? 'Loading…' : 'Load More Users →';
+  }
+
+  const aList = state.pagination.audit.items ?? state.data?.auditLogs ?? [];
+  const aMeta = $('auditPageMeta');
+  const aBtn = $('auditLoadMoreBtn');
+  if (aMeta) {
+    const total = state.pagination.audit.total || aList.length;
+    aMeta.textContent = `Showing ${aList.length}${total > aList.length ? ` of ${total}` : ''} audit entries`;
+  }
+  if (aBtn) {
+    aBtn.classList.toggle('hidden', !state.pagination.audit.hasMore);
+    aBtn.disabled = state.pagination.audit.loading;
+    aBtn.textContent = state.pagination.audit.loading ? 'Loading…' : 'Load More Logs →';
+  }
+
+  const eList = state.pagination.events.items ?? state.data?.liveEvents ?? [];
+  const eMeta = $('eventsPageMeta');
+  const eBtn = $('eventsLoadMoreBtn');
+  if (eMeta) {
+    const total = state.pagination.events.total || eList.length;
+    eMeta.textContent = `Showing ${eList.length}${total > eList.length ? ` of ${total}` : ''} events`;
+  }
+  if (eBtn) {
+    eBtn.classList.toggle('hidden', !state.pagination.events.hasMore);
+    eBtn.disabled = state.pagination.events.loading;
+    eBtn.textContent = state.pagination.events.loading ? 'Loading…' : 'Load More Events →';
+  }
+}
+
+async function fetchPaginatedUsers({ append = false } = {}) {
+  const p = state.pagination.users;
+  if (p.loading) return;
+  const cursor = append && p.cursor !== null ? p.cursor : 0;
+  const seq = ++p.seq;
+  p.loading = true;
+  updatePaginationUi();
+  try {
+    const q = encodeURIComponent($('userSearch')?.value.trim() || '');
+    const prov = encodeURIComponent($('userProviderFilter')?.value || 'all');
+    const res = await apiFetch(`/admin/users?limit=25&cursor=${cursor}&q=${q}&provider=${prov}`);
+    if (seq !== p.seq || !res.ok || !res.data?.ok) {
+      if (seq === p.seq && !res.ok) toast(res.data?.error || 'Could not load users page.');
+      return;
+    }
+    const incoming = Array.isArray(res.data.users) ? res.data.users : [];
+    const merged = append ? [...(p.items || state.data?.users || []), ...incoming] : incoming;
+    const seen = new Set();
+    p.items = merged.filter((u) => {
+      if (!u || !u.uid || seen.has(u.uid)) return false;
+      seen.add(u.uid);
+      return true;
+    });
+    p.cursor = res.data.nextCursor ?? null;
+    p.hasMore = Boolean(res.data.hasMore);
+    p.total = Number(res.data.total || p.items.length);
+    if (state.data) state.data.users = p.items;
+    renderUsersTable(p.items, $('userSearch')?.value || '', $('userProviderFilter')?.value || 'all', roleAtLeast('admin'));
+  } finally {
+    if (seq === p.seq) p.loading = false;
+    updatePaginationUi();
+  }
+}
+
+async function fetchPaginatedAudit({ append = false } = {}) {
+  const p = state.pagination.audit;
+  if (p.loading) return;
+  const cursor = append && p.cursor !== null ? p.cursor : 0;
+  const seq = ++p.seq;
+  p.loading = true;
+  updatePaginationUi();
+  try {
+    const q = encodeURIComponent($('auditSearch')?.value.trim() || '');
+    const res = await apiFetch(`/admin/audit-logs?limit=25&cursor=${cursor}&q=${q}`);
+    if (seq !== p.seq || !res.ok || !res.data?.ok) {
+      if (seq === p.seq && !res.ok) toast(res.data?.error || 'Could not load audit logs.');
+      return;
+    }
+    const incoming = Array.isArray(res.data.auditLogs) ? res.data.auditLogs : [];
+    const merged = append ? [...(p.items || state.data?.auditLogs || []), ...incoming] : incoming;
+    const seen = new Set();
+    p.items = merged.filter((l) => {
+      const k = l.id || `${l.action}_${l.createdAt}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    p.cursor = res.data.nextCursor ?? null;
+    p.hasMore = Boolean(res.data.hasMore);
+    p.total = Number(res.data.total || p.items.length);
+    if (state.data) state.data.auditLogs = p.items;
+    renderSecuritySection(state.data, $('auditSearch')?.value || '');
+  } finally {
+    if (seq === p.seq) p.loading = false;
+    updatePaginationUi();
+  }
+}
+
+async function fetchPaginatedEvents({ append = false } = {}) {
+  const p = state.pagination.events;
+  if (p.loading) return;
+  const cursor = append && p.cursor !== null ? p.cursor : 0;
+  const seq = ++p.seq;
+  p.loading = true;
+  updatePaginationUi();
+  try {
+    const evType = encodeURIComponent($('eventTypeFilter')?.value || 'all');
+    const res = await apiFetch(`/admin/events?limit=25&cursor=${cursor}&eventType=${evType}`);
+    if (seq !== p.seq || !res.ok || !res.data?.ok) {
+      if (seq === p.seq && !res.ok) toast(res.data?.error || 'Could not load events.');
+      return;
+    }
+    const incoming = Array.isArray(res.data.liveEvents) ? res.data.liveEvents : [];
+    const merged = append ? [...(p.items || state.data?.liveEvents || []), ...incoming] : incoming;
+    const seen = new Set();
+    p.items = merged.filter((ev) => {
+      const k = ev.id || `${ev.eventType}_${ev.createdAt}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    p.cursor = res.data.nextCursor ?? null;
+    p.hasMore = Boolean(res.data.hasMore);
+    p.total = Number(res.data.total || p.items.length);
+    if (state.data) state.data.liveEvents = p.items;
+    renderEventLogs(p.items, $('eventTypeFilter')?.value || 'all');
+  } finally {
+    if (seq === p.seq) p.loading = false;
+    updatePaginationUi();
+  }
+}
+
 function renderAll() {
   const d = state.data;
   if (!d) return;
@@ -235,6 +383,21 @@ function renderAll() {
   $('topAvatar').textContent = initials;
   $('sideName').textContent = label;
   $('sideRole').textContent = `${String(d.caller?.role || 'admin').toUpperCase()} · ${d.caller?.source || 'verified'}`;
+
+  state.pagination.users.items = d.users || [];
+  state.pagination.users.cursor = (d.users || []).length;
+  state.pagination.users.hasMore = (d.users || []).length >= 25;
+  state.pagination.users.total = Math.max(Number(d.stats?.totalUsers || 0), (d.users || []).length);
+
+  state.pagination.audit.items = d.auditLogs || [];
+  state.pagination.audit.cursor = (d.auditLogs || []).length;
+  state.pagination.audit.hasMore = (d.auditLogs || []).length >= 60;
+  state.pagination.audit.total = (d.auditLogs || []).length;
+
+  state.pagination.events.items = d.liveEvents || [];
+  state.pagination.events.cursor = (d.liveEvents || []).length;
+  state.pagination.events.hasMore = (d.liveEvents || []).length >= 60;
+  state.pagination.events.total = (d.liveEvents || []).length;
 
   applyRoleGating();
   renderOverview(d, $('chartRange').value);
@@ -248,6 +411,7 @@ function renderAll() {
   renderPlatformSettings(state.draftPlatform);
   renderAdminsTable(d.admins, d.caller?.uid, isOwner);
   renderNotifBadge(d.notifications);
+  updatePaginationUi();
   syncStatusLogsFromAdminData(d);
 }
 
@@ -517,10 +681,43 @@ function bindEvents() {
   $('modalBg').onclick = (e) => { if (e.target === $('modalBg')) closeModal(); };
   $('refreshBtn').onclick = async () => { await loadOverview(); await runProbes(); };
   $('chartRange').onchange = () => state.data && renderActivityChart(state.data.buckets || [], $('chartRange').value);
-  $('userSearch').oninput = () => state.data && renderUsersTable(state.data.users, $('userSearch').value, $('userProviderFilter').value, roleAtLeast('admin'));
-  $('userProviderFilter').onchange = () => state.data && renderUsersTable(state.data.users, $('userSearch').value, $('userProviderFilter').value, roleAtLeast('admin'));
-  $('eventTypeFilter').onchange = () => state.data && renderEventLogs(state.data.liveEvents, $('eventTypeFilter').value);
-  $('auditSearch').oninput = () => state.data && renderSecuritySection(state.data, $('auditSearch').value);
+  let userSearchTimer = null;
+  let auditSearchTimer = null;
+  $('userSearch').oninput = () => {
+    clearTimeout(userSearchTimer);
+    userSearchTimer = setTimeout(() => {
+      if (!state.data) return;
+      renderUsersTable(state.data.users, $('userSearch').value, $('userProviderFilter').value, roleAtLeast('admin'));
+      fetchPaginatedUsers({ append: false });
+    }, 250);
+  };
+  $('userSearch').onkeydown = (e) => {
+    if (e.key === 'Enter' && state.data) {
+      e.preventDefault();
+      clearTimeout(userSearchTimer);
+      fetchPaginatedUsers({ append: false });
+    }
+  };
+  $('userProviderFilter').onchange = () => state.data && fetchPaginatedUsers({ append: false });
+  $('eventTypeFilter').onchange = () => state.data && fetchPaginatedEvents({ append: false });
+  $('auditSearch').oninput = () => {
+    clearTimeout(auditSearchTimer);
+    auditSearchTimer = setTimeout(() => {
+      if (!state.data) return;
+      renderSecuritySection(state.data, $('auditSearch').value);
+      fetchPaginatedAudit({ append: false });
+    }, 250);
+  };
+  $('auditSearch').onkeydown = (e) => {
+    if (e.key === 'Enter' && state.data) {
+      e.preventDefault();
+      clearTimeout(auditSearchTimer);
+      fetchPaginatedAudit({ append: false });
+    }
+  };
+  if ($('usersLoadMoreBtn')) $('usersLoadMoreBtn').onclick = () => fetchPaginatedUsers({ append: true });
+  if ($('auditLoadMoreBtn')) $('auditLoadMoreBtn').onclick = () => fetchPaginatedAudit({ append: true });
+  if ($('eventsLoadMoreBtn')) $('eventsLoadMoreBtn').onclick = () => fetchPaginatedEvents({ append: true });
   $('runProbesBtn').onclick = runProbes;
   $('openGrantModalBtn').onclick = () => openGrantModal();
   $('openGrantModalBtn2').onclick = () => openGrantModal();

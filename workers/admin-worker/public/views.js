@@ -446,6 +446,7 @@ export function renderSecuritySection(data, auditQuery) {
   $('securityCards').innerHTML = `
     <div class="card"><div class="stathead">Telegram Bot Alerting</div><div class="value" style="font-size:19px">${sec.telegramConfigured ? 'Active' : 'Unset'}</div><div class="meta-line ${sec.telegramConfigured ? '' : 'muted'}">TELEGRAM_BOT_TOKEN</div></div>
     <div class="card"><div class="stathead">Telegram OIDC PKCE</div><div class="value" style="font-size:19px">${sec.oidcConfigured ? 'Active' : 'Unset'}</div><div class="meta-line ${sec.oidcConfigured ? '' : 'muted'}">RS256 Server Exchange</div></div>
+    <div class="card"><div class="stathead">Hybrid Speed Cache</div><div class="value" style="font-size:19px">${sec.redisConfigured ? 'Redis + Edge' : 'Edge + RAM'}</div><div class="meta-line">${sec.redisConfigured ? 'Upstash Redis &amp; CF Cache' : 'CF Cache + Isolate RAM'}</div></div>
     <div class="card"><div class="stathead">Webhook Secret Token</div><div class="value" style="font-size:19px">${sec.webhookSecretConfigured ? 'Enforced' : 'Unset'}</div><div class="meta-line ${sec.webhookSecretConfigured ? '' : 'muted'}">Header Verification</div></div>
     <div class="card"><div class="stathead">Audit Entries</div><div class="value">${fmtNum((data.auditLogs || []).length)}</div><div class="meta-line muted">Immutable Server Logs</div></div>
   `;

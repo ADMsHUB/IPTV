@@ -6,6 +6,7 @@
  */
 import { toUtcDateKey } from './streakLogic.js';
 import { renderOffice3dClientScript } from './office3dScript.js';
+import { isRedisConfigured } from './hybridCache.js';
 
 export function shouldServeHtmlStatus(request, urlObj, route) {
   if (request.method !== 'GET') return false;
@@ -33,6 +34,7 @@ export function buildHealthPayload(request, env, fs, { webConfigReady, telegramC
   const authOk = Boolean(dbOk && (webConfigReady || telegramConfigured));
   const vaultOk = Boolean(telegramConfigured);
   const cacheAvailable = typeof caches !== 'undefined';
+  const redisConfigured = isRedisConfigured(env);
 
   const coreHealthy = dbOk && authOk;
   return {
@@ -47,17 +49,21 @@ export function buildHealthPayload(request, env, fs, { webConfigReady, telegramC
     firebaseConfigured: dbOk,
     webConfigReady: Boolean(webConfigReady),
     telegramConfigured: Boolean(telegramConfigured),
+    redisConfigured,
+    edgeCacheEnabled: cacheAvailable,
     services: {
       api: 'operational',
       db: dbOk ? 'operational' : 'unconfigured',
-      kv: cacheAvailable ? 'operational' : 'standby',
+      kv: (redisConfigured || cacheAvailable) ? 'operational' : 'standby',
       auth: authOk ? 'operational' : (dbOk ? 'degraded' : 'unconfigured'),
       storage: vaultOk ? 'operational' : 'degraded',
       edge: 'operational'
     },
     details: {
       db: dbOk ? 'Firestore REST API connected' : 'FIREBASE_SERVICE_ACCOUNT not set',
-      kv: cacheAvailable ? 'Cloudflare Edge Cache active (0-KV quota)' : 'Edge Cache standby',
+      kv: redisConfigured
+        ? 'Hybrid Upstash Redis + Cloudflare Edge + RAM Cache active'
+        : (cacheAvailable ? 'Cloudflare Edge + RAM Cache active (0-KV quota)' : 'In-isolate RAM Cache active'),
       auth: authOk ? 'Firebase JWT + Telegram OIDC ready' : 'Auth secrets pending',
       storage: vaultOk ? 'Telegram Envelope v2 Vault ready' : 'TELEGRAM_BOT_TOKEN / CHAT_ID pending',
       edge: `Cloudflare V8 Isolate · POP ${colo}`

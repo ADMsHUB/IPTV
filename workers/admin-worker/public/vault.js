@@ -963,9 +963,22 @@ function openTopicsCatalogModal(dest) {
   if ($('tmCloseBtn')) $('tmCloseBtn').onclick = vs.closeModal;
   if ($('tmEditBtn')) $('tmEditBtn').onclick = () => openDestinationModal(dest);
   if ($('tmSearchInput')) {
+    let tmSearchTimer = null;
     $('tmSearchInput').addEventListener('input', (e) => {
       query = e.target.value || '';
-      renderGroups();
+      clearTimeout(tmSearchTimer);
+      tmSearchTimer = setTimeout(() => {
+        tmSearchTimer = null;
+        renderGroups();
+      }, 250);
+    });
+    $('tmSearchInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        clearTimeout(tmSearchTimer);
+        query = e.target.value || '';
+        renderGroups();
+      }
     });
   }
   if ($('tmFilterPills')) {
@@ -1330,8 +1343,10 @@ function openDestinationModal(existing = null) {
     $('mDestAutoTopicsBtn').onclick = () => runAutoCreate(null, false, $('mDestAutoTopicsBtn'));
   }
   if ($('mDestTopicSearch')) {
-    $('mDestTopicSearch').addEventListener('input', (e) => {
-      const q = String(e.target.value || '').trim().toLowerCase();
+    let destTopicSearchTimer = null;
+    const applyDestTopicFilter = (rawVal) => {
+      clearTimeout(destTopicSearchTimer);
+      const q = String(rawVal || '').trim().toLowerCase();
       document.querySelectorAll('#mDestGroupsContainer [data-dest-group]').forEach((det) => {
         let matched = 0;
         det.querySelectorAll('.m-dest-topic-field').forEach((fld) => {
@@ -1343,6 +1358,20 @@ function openDestinationModal(existing = null) {
         det.style.display = matched > 0 ? '' : 'none';
         if (q && matched > 0) det.open = true;
       });
+    };
+    $('mDestTopicSearch').addEventListener('input', (e) => {
+      const val = e.target.value || '';
+      clearTimeout(destTopicSearchTimer);
+      destTopicSearchTimer = setTimeout(() => {
+        destTopicSearchTimer = null;
+        applyDestTopicFilter(val);
+      }, 250);
+    });
+    $('mDestTopicSearch').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        applyDestTopicFilter(e.target.value || '');
+      }
     });
   }
 

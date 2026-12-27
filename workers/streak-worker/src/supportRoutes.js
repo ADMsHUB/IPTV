@@ -436,13 +436,15 @@ export async function handleSupportRoute({
     if (denied) return denied;
     const urlObj = new URL(request.url);
     const statusFilter = String(urlObj.searchParams.get('status') || 'all').toLowerCase();
+    const q = String(urlObj.searchParams.get('q') || '').trim().toLowerCase();
     const limit = Math.max(1, Math.min(100, Math.floor(Number(urlObj.searchParams.get('limit') || 60))));
+    const cursor = Math.max(0, Math.floor(Number(urlObj.searchParams.get('cursor') || 0)));
 
     const docs = await safeSettled(
       fs.runQuery({
         structuredQuery: {
           from: [{ collectionId: 'supportTickets' }],
-          limit: 120
+          limit: Math.min(250, cursor + limit + 80)
         }
       }),
       []
@@ -460,11 +462,28 @@ export async function handleSupportRoute({
       replied: all.filter((t) => t.status === 'replied').length,
       closed: all.filter((t) => t.status === 'closed').length
     };
-    const tickets = statusFilter === 'all'
-      ? all.slice(0, limit)
-      : all.filter((t) => (t.status || 'open') === statusFilter).slice(0, limit);
+    const filtered = all.filter((t) => {
+      if (statusFilter !== 'all' && (t.status || 'open') !== statusFilter) return false;
+      if (!q) return true;
+      return `${t.id} ${t.telegramName || ''} ${t.telegramUsername || ''} ${t.telegramChatId || ''} ${t.message || ''}`.toLowerCase().includes(q);
+    });
+    const tickets = filtered.slice(cursor, cursor + limit);
+    const hasMore = cursor + tickets.length < filtered.length;
 
-    return jsonResponse({ ok: true, counts, tickets }, 200, corsHeaders);
+    return jsonResponse(
+      {
+        ok: true,
+        counts,
+        tickets,
+        total: filtered.length,
+        limit,
+        cursor,
+        nextCursor: hasMore ? cursor + tickets.length : null,
+        hasMore
+      },
+      200,
+      corsHeaders
+    );
   }
 
   // POST /admin/support/reply (Role >= moderator)

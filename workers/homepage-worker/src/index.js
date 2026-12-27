@@ -32,10 +32,22 @@ function shouldAllowAdminCors(lowerPath) {
   ) || ADMIN_CORS_PATHS.has(lowerPath);
 }
 
+function mergeVaryHeader(headers, token) {
+  const existing = String(headers.get('Vary') || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!existing.some((v) => v.toLowerCase() === token.toLowerCase())) {
+    existing.push(token);
+  }
+  headers.set('Vary', existing.join(', '));
+}
+
 function applyPublicHeaders(headers, pathname) {
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  mergeVaryHeader(headers, 'Accept-Encoding');
   if (
     pathname === '/firebase-config.json' ||
     pathname === '/sw.js' ||
@@ -202,7 +214,7 @@ export async function handleHomepageRequest(request, env = {}, options = {}) {
   applyPublicHeaders(headers, path);
   if (shouldAllowAdminCors(lower) && isAllowedAdminCorsOrigin(reqOrigin, adminUrl)) {
     headers.set('Access-Control-Allow-Origin', reqOrigin);
-    headers.set('Vary', 'Origin');
+    mergeVaryHeader(headers, 'Origin');
     if (lower.startsWith('/data/')) {
       headers.set('Cache-Control', 'no-cache');
     }

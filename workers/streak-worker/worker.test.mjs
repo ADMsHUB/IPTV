@@ -1210,3 +1210,321 @@ test('Telegram Bot Support button saves ticket, dispatches to Support topic with
   }
 });
 
+test('FAST hybridCache hits RAM/Redis, invalidates on write, times out cleanly, and hides secrets in /health', async () => {
+  const {
+    isRedisConfigured,
+    clearRamCacheForTests,
+    readHybridCache,
+    writeHybridCache,
+    invalidateHybridCache
+  } = await import('./src/hybridCache.js');
+
+  clearRamCacheForTests();
+  assert.equal(isRedisConfigured({}), false);
+  assert.equal(isRedisConfigured({ UPSTASH_REDIS_REST_URL: 'https://redis.upstash.io', UPSTASH_REDIS_REST_TOKEN: 'upstash_secret_token_123456' }), true);
+
+  const redisStore = new Map();
+  let redisCalls = 0;
+  const mockFetch = async (_url, init) => {
+    redisCalls += 1;
+    const args = JSON.parse(init.body || '[]');
+    const cmd = args[0];
+    if (cmd === 'SET') {
+      redisStore.set(args[1], args[2]);
+      return new Response(JSON.stringify({ result: 'OK' }), { status: 200 });
+    }
+    if (cmd === 'GET') {
+      return new Response(JSON.stringify({ result: redisStore.get(args[1]) ?? null }), { status: 200 });
+    }
+    if (cmd === 'DEL') {
+      for (const k of args.slice(1)) redisStore.delete(k);
+      return new Response(JSON.stringify({ result: 1 }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ result: null }), { status: 200 });
+  };
+
+  const redisEnv = {
+    FIREBASE_PROJECT_ID: 'fast-test-proj',
+    UPSTASH_REDIS_REST_URL: 'https://demo-redis.upstash.io',
+    UPSTASH_REDIS_REST_TOKEN: 'super_secret_redis_token_xyz'
+  };
+
+  // Miss -> Write -> Tier 1 RAM Hit -> Clear RAM -> Tier 2 Redis Hit -> Invalidate -> Miss
+  const miss = await readHybridCache('cfg:v1', { env: redisEnv, fetchImpl: mockFetch });
+  assert.equal(miss.hit, false);
+  await writeHybridCache('cfg:v1', { fast: true, n: 1 }, { ttlSeconds: 60, env: redisEnv, fetchImpl: mockFetch });
+
+  const ramHit = await readHybridCache('cfg:v1', { env: redisEnv, fetchImpl: mockFetch });
+  assert.equal(ramHit.hit, true);
+  assert.equal(ramHit.tier, 'ram');
+  assert.deepEqual(ramHit.value, { fast: true, n: 1 });
+
+  clearRamCacheForTests();
+  const callsBeforeRedisRead = redisCalls;
+  const redisHit = await readHybridCache('cfg:v1', { env: redisEnv, fetchImpl: mockFetch });
+  assert.equal(redisHit.hit, true);
+  assert.equal(redisHit.tier, 'redis');
+  assert.deepEqual(redisHit.value, { fast: true, n: 1 });
+  assert.equal(redisCalls, callsBeforeRedisRead + 1);
+
+  await invalidateHybridCache(['cfg:v1'], { env: redisEnv, fetchImpl: mockFetch });
+  const afterDel = await readHybridCache('cfg:v1', { env: redisEnv, fetchImpl: mockFetch });
+  assert.equal(afterDel.hit, false);
+
+  // Redis error/timeout must gracefully degrade to miss without throwing
+  clearRamCacheForTests();
+  const failFetch = async () => { throw new Error('ETIMEDOUT'); };
+  const safeMiss = await readHybridCache('cfg:v1', { env: redisEnv, fetchImpl: failFetch });
+  assert.equal(safeMiss.hit, false);
+
+  // /health reports status boolean without leaking URL or token
+  const healthRes = await handleRequest(new Request('https://ipxtv.xup.workers.dev/health'), redisEnv);
+  assert.equal(healthRes.status, 200);
+  const raw = await healthRes.text();
+  assert.equal(raw.includes('super_secret_redis_token_xyz'), false);
+  assert.equal(raw.includes('demo-redis.upstash.io'), false);
+  const healthJson = JSON.parse(raw);
+  assert.equal(healthJson.redisConfigured, true);
+  assert.equal(healthJson.edgeCacheEnabled, typeof caches !== 'undefined');
+});
+
+test('FAST firestoreRest batchGet and batchSet chunk requests cleanly', async () => {
+  const { createFirestoreClient } = await import('./src/firestoreRest.js');
+  const pair = await crypto.subtle.generateKey(
+    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+    true,
+    ['sign', 'verify']
+  );
+  const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
+  const b64 = btoa(String.fromCharCode(...pkcs8)).match(/.{1,64}/g).join('\n');
+  const saRaw = JSON.stringify({
+    project_id: 'fast-proj',
+    client_email: 'svc@fast-proj.iam.gserviceaccount.com',
+    private_key: `-----BEGIN PRIVATE KEY-----\n${b64}\n-----END PRIVATE KEY-----`
+  });
+
+  const rpcCalls = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    if (u.includes('oauth2.googleapis.com/token')) {
+      return new Response(JSON.stringify({ access_token: 'mock-tok', expires_in: 3600 }), { status: 200 });
+    }
+    const body = JSON.parse(init?.body || '{}');
+    rpcCalls.push({ url: u, body });
+    if (u.endsWith(':batchGet')) {
+      const rows = (body.documents || []).map((docName, idx) =>
+        idx % 2 === 0
+          ? { found: { name: docName, fields: { ok: { booleanValue: true } } } }
+          : { missing: docName }
+      );
+      return new Response(JSON.stringify(rows), { status: 200 });
+    }
+    if (u.endsWith(':commit')) {
+      return new Response(JSON.stringify({ writeResults: (body.writes || []).map(() => ({})) }), { status: 200 });
+    }
+    return new Response('{}', { status: 200 });
+  };
+
+  try {
+    const fs = createFirestoreClient({ projectId: 'fast-proj', databaseId: '(default)', serviceAccountRaw: saRaw });
+    // 105 docs -> must split into 2 batchGet calls (100 + 5)
+    const getPaths = Array.from({ length: 105 }, (_, i) => `users/u${i}`);
+    const fetched = await fs.batchGet(getPaths);
+    assert.equal(fetched.length, 105);
+    assert.equal(fetched[0].exists, true);
+    assert.equal(fetched[1].exists, false);
+    assert.equal(rpcCalls.filter((c) => c.url.endsWith(':batchGet')).length, 2);
+
+    // 405 writes -> must split into 2 commit calls (400 + 5)
+    const ops = Array.from({ length: 405 }, (_, i) => ({
+      path: `roadmapItems/item_${i}`,
+      data: { title: `Item ${i}` },
+      merge: true
+    }));
+    await fs.batchSet(ops);
+    const commits = rpcCalls.filter((c) => c.url.endsWith(':commit'));
+    assert.equal(commits.length, 2);
+    assert.equal(commits[0].body.writes.length, 400);
+    assert.equal(commits[1].body.writes.length, 5);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('FAST admin, support, and roadmap list endpoints eliminate N+1 reads and paginate cleanly', async () => {
+  const { handleSupportRoute } = await import('./src/supportRoutes.js');
+  const { handleRoadmapRoute } = await import('./src/roadmapRoutes.js');
+
+  let singleGetCalls = 0;
+  let batchGetCalls = 0;
+  const userDocs = [
+    { id: 'u1', data: () => ({ displayName: 'Arif', email: 'arif@admxtv.app', lastSeenMs: 500 }) },
+    { id: 'u2', data: () => ({ displayName: 'Nadia', email: 'nadia@admxtv.app', lastSeenMs: 400 }) },
+    { id: 'u3', data: () => ({ displayName: 'Tariq', email: 'tariq@admxtv.app', lastSeenMs: 300 }) }
+  ];
+  const docsMap = new Map([
+    ['users/u1/engagement/streak', { exists: true, id: 'streak', name: 'projects/p/databases/d/documents/users/u1/engagement/streak', data: () => ({ currentStreak: 5, longestStreak: 9, totalActiveDays: 12 }) }],
+    ['users/u1/entitlements/adFree', { exists: true, id: 'adFree', name: 'projects/p/databases/d/documents/users/u1/entitlements/adFree', data: () => ({ isActive: true, expiresAtMs: Date.now() + 60000 }) }],
+    ['supportTickets/st_1', { id: 'st_1', status: 'open', message: 'Stream glitch', updatedAtMs: 300 }],
+    ['supportTickets/st_2', { id: 'st_2', status: 'closed', message: 'All fixed', updatedAtMs: 100 }],
+    ['roadmapItems/rm_1', { id: 'rm_1', projectId: 'web', status: 'planned', priority: 'p1', updatedAtMs: 300 }],
+    ['roadmapItems/rm_2', { id: 'rm_2', projectId: 'web', status: 'in_progress', priority: 'p0', updatedAtMs: 200 }],
+    ['roadmapItems/rm_3', { id: 'rm_3', projectId: 'tv', status: 'done', priority: 'p2', updatedAtMs: 100 }]
+  ]);
+
+  const fsMock = {
+    configured: true,
+    async getDocument(p) {
+      singleGetCalls += 1;
+      return docsMap.get(p) || { exists: false, id: p.split('/').pop(), name: `projects/p/databases/d/documents/${p}`, data: () => null };
+    },
+    async batchGet(paths) {
+      batchGetCalls += 1;
+      return paths.map((p) => docsMap.get(p) || { exists: false, id: p.split('/').pop(), name: `projects/p/databases/d/documents/${p}`, data: () => null });
+    },
+    async runQuery({ structuredQuery }) {
+      const col = structuredQuery?.from?.[0]?.collectionId;
+      if (col === 'users') return userDocs;
+      if (col === 'auditLogs') {
+        return [
+          { id: 'a1', data: () => ({ action: 'config_update', actorEmail: 'owner@admxtv.app', createdAtMs: 300 }) },
+          { id: 'a2', data: () => ({ action: 'role_change', actorEmail: 'owner@admxtv.app', createdAtMs: 200 }) },
+          { id: 'a3', data: () => ({ action: 'ticket_reply', actorEmail: 'admin@admxtv.app', createdAtMs: 100 }) }
+        ];
+      }
+      if (col === 'live_event_logs') {
+        return [
+          { id: 'e1', data: () => ({ eventType: 'stream_play', createdAt: 300 }) },
+          { id: 'e2', data: () => ({ eventType: 'page_view', createdAt: 200 }) },
+          { id: 'e3', data: () => ({ eventType: 'download', createdAt: 100 }) }
+        ];
+      }
+      if (col === 'supportTickets') {
+        return [
+          { id: 'st_1', data: () => docsMap.get('supportTickets/st_1') },
+          { id: 'st_2', data: () => docsMap.get('supportTickets/st_2') }
+        ];
+      }
+      if (col === 'roadmapItems') {
+        return [
+          { id: 'rm_1', data: () => docsMap.get('roadmapItems/rm_1') },
+          { id: 'rm_2', data: () => docsMap.get('roadmapItems/rm_2') },
+          { id: 'rm_3', data: () => docsMap.get('roadmapItems/rm_3') }
+        ];
+      }
+      return [];
+    }
+  };
+
+  const jsonResponse = (body, status = 200, headers = {}) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+  const baseAdminCtx = {
+    env: {},
+    fs: fsMock,
+    corsHeaders: {},
+    jsonResponse,
+    bootstrapEmail: 'hotgirlbybbc@gmail.com',
+    telegramConfigured: false,
+    loadStreakConfig: async () => DEFAULT_STREAK_CONFIG,
+    emitAdminAlert: async () => {},
+    writeAuditLog: async () => {},
+    pushUserNotification: async () => {}
+  };
+
+  // 1. /admin/users uses batchGet (not N+1 getDocument per user) & paginates cleanly
+  singleGetCalls = 0;
+  batchGetCalls = 0;
+  const usersRes = await handleAdminRoute({
+    ...baseAdminCtx,
+    route: '/admin/users',
+    request: new Request('https://ipxtv.xup.workers.dev/admin/users?limit=2&cursor=0'),
+    body: {},
+    decoded: { uid: 'owner1', email: 'hotgirlbybbc@gmail.com', email_verified: true },
+    uid: 'owner1'
+  });
+  assert.equal(usersRes.status, 200);
+  const usersJson = await usersRes.json();
+  assert.equal(usersJson.users.length, 2);
+  assert.equal(usersJson.total, 3);
+  assert.equal(usersJson.hasMore, true);
+  assert.equal(usersJson.nextCursor, 2);
+  assert.equal(usersJson.users[0].currentStreak, 5);
+  assert.equal(usersJson.users[0].adFreeActive, true);
+  assert.equal(batchGetCalls, 2, 'Expected 2 batched reads (streak + entitlement) for user hydration');
+  assert.ok(singleGetCalls <= 1, 'Must only read caller admin role doc, zero per-user getDocument N+1 calls');
+
+  // 2. /admin/audit-logs pagination
+  const auditRes = await handleAdminRoute({
+    ...baseAdminCtx,
+    route: '/admin/audit-logs',
+    request: new Request('https://ipxtv.xup.workers.dev/admin/audit-logs?limit=2&cursor=1'),
+    body: {},
+    decoded: { uid: 'owner1', email: 'hotgirlbybbc@gmail.com', email_verified: true },
+    uid: 'owner1'
+  });
+  const auditJson = await auditRes.json();
+  assert.equal(auditJson.auditLogs.length, 2);
+  assert.equal(auditJson.total, 3);
+  assert.equal(auditJson.hasMore, false);
+
+  // 3. /admin/events pagination
+  const evRes = await handleAdminRoute({
+    ...baseAdminCtx,
+    route: '/admin/events',
+    request: new Request('https://ipxtv.xup.workers.dev/admin/events?limit=1&cursor=0'),
+    body: {},
+    decoded: { uid: 'owner1', email: 'hotgirlbybbc@gmail.com', email_verified: true },
+    uid: 'owner1'
+  });
+  const evJson = await evRes.json();
+  assert.equal(evJson.liveEvents.length, 1);
+  assert.equal(evJson.hasMore, true);
+  assert.equal(evJson.nextCursor, 1);
+
+  // 4. /admin/support/tickets pagination preserves counts
+  const supRes = await handleSupportRoute({
+    route: '/admin/support/tickets',
+    request: new Request('https://ipxtv.xup.workers.dev/admin/support/tickets?status=all&limit=1&cursor=0'),
+    body: {},
+    decoded: { email: 'owner@admxtv.app' },
+    uid: 'owner1',
+    env: {},
+    fs: fsMock,
+    corsHeaders: {},
+    jsonResponse,
+    requireRole: () => null,
+    writeAuditLog: async () => {}
+  });
+  const supJson = await supRes.json();
+  assert.equal(supJson.tickets.length, 1);
+  assert.equal(supJson.total, 2);
+  assert.equal(supJson.hasMore, true);
+  assert.equal(supJson.counts.open, 1);
+  assert.equal(supJson.counts.closed, 1);
+
+  // 5. /admin/roadmap/items pagination
+  const rmRes = await handleRoadmapRoute({
+    route: '/admin/roadmap/items',
+    request: new Request('https://ipxtv.xup.workers.dev/admin/roadmap/items?projectId=web&limit=1&cursor=0'),
+    body: {},
+    decoded: { email: 'owner@admxtv.app' },
+    uid: 'owner1',
+    actorRole: 'owner',
+    env: {},
+    fs: fsMock,
+    corsHeaders: {},
+    jsonResponse,
+    requireRole: () => null,
+    writeAuditLog: async () => {},
+    telegramConfigured: false
+  });
+  const rmJson = await rmRes.json();
+  assert.equal(rmRes.status, 200);
+  assert.equal(rmJson.items.length, 1);
+  assert.equal(rmJson.total, 2);
+  assert.equal(rmJson.hasMore, true);
+  assert.equal(rmJson.nextCursor, 1);
+});
+
+

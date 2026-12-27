@@ -630,5 +630,60 @@ test('RoadMap push-sync pipeline keeps public/Android parity, valid JSON/JS, saf
   new Function(scriptBody);
 });
 
+test('FAST optimizations: WebP images with preserved icons/OG, debounced searches, CDN _headers, Vary: Accept-Encoding, and Android parity', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+
+  // 1. WebP UI images exist & stay synced while PWA icons & OG backups stay untouched
+  for (const rel of [
+    'assets/tg-bot-avatar.webp',
+    'assets/tg-bot-avatar.jpg',
+    'assets/aistudio/ADMxTV_Neon_Streaming_Hub_527df586.webp',
+    'assets/admxtv-logo.webp',
+    'assets/icon-192.png',
+    'assets/icon-512.png',
+    'assets/admxtv-logo-og.jpg',
+    '_headers'
+  ]) {
+    const pubPath = path.resolve('public', rel);
+    const appPath = path.resolve('app/src/main/assets/web', rel);
+    assert.ok(fs.existsSync(pubPath), `Missing public/${rel}`);
+    assert.ok(fs.existsSync(appPath), `Missing app/src/main/assets/web/${rel}`);
+    assert.equal(Buffer.compare(fs.readFileSync(pubPath), fs.readFileSync(appPath)), 0, `${rel} must match Android assets`);
+  }
+
+  const idxHtml = fs.readFileSync(path.resolve('public/index.html'), 'utf8');
+  const appsHtml = fs.readFileSync(path.resolve('public/APPs/index.html'), 'utf8');
+  const tgHtml = fs.readFileSync(path.resolve('public/TG/index.html'), 'utf8');
+  const accHtml = fs.readFileSync(path.resolve('public/account.html'), 'utf8');
+  const swJs = fs.readFileSync(path.resolve('public/sw.js'), 'utf8');
+  const headersTxt = fs.readFileSync(path.resolve('public/_headers'), 'utf8');
+
+  assert.ok(idxHtml.includes('ADMxTV_Neon_Streaming_Hub_527df586.webp'), 'index.html must serve WebP hub artwork');
+  assert.ok(appsHtml.includes('ADMxTV_Neon_Streaming_Hub_527df586.webp') && appsHtml.includes('loading="lazy"'), 'APPs/index.html must use WebP + lazy loading');
+  assert.ok(tgHtml.includes('tg-bot-avatar.webp'), 'TG/index.html must serve tg-bot-avatar.webp');
+  assert.ok(accHtml.includes('/assets/admxtv-logo.webp'), 'account.html must serve admxtv-logo.webp');
+  assert.ok(swJs.includes('ADMxTV_Neon_Streaming_Hub_527df586.webp') && swJs.includes('tg-bot-avatar.webp'), 'sw.js must precache new WebP assets');
+
+  // 2. Debounced search handlers exist across /WEB/ and /TG/
+  const webJs = fs.readFileSync(path.resolve('public/app.js'), 'utf8');
+  const tgJs = fs.readFileSync(path.resolve('public/TG/app.js'), 'utf8');
+  assert.ok(webJs.includes('scheduleChannelSearch') && webJs.includes('fsDrawerSearchTimer') && webJs.includes('epgSearchTimer'), 'public/app.js must debounce search inputs');
+  assert.ok(tgJs.includes('tgSearchTimer') && tgJs.includes("e.key === 'Enter'"), 'public/TG/app.js must debounce #search input');
+
+  // 3. _headers + Vary: Accept-Encoding negotiation
+  assert.ok(headersTxt.includes('stale-while-revalidate=86400') && headersTxt.includes('/firebase-config.json\n  Cache-Control: no-store, max-age=0'));
+  const res = await handleHomepageRequest(
+    new Request('https://axtv.xup.workers.dev/portal.js', { headers: { 'Accept-Encoding': 'br, gzip' } }),
+    {
+      ASSETS: {
+        fetch: async () => new Response('console.log(1);', { status: 200, headers: { 'Content-Type': 'application/javascript' } })
+      }
+    }
+  );
+  assert.ok(String(res.headers.get('vary') || '').toLowerCase().includes('accept-encoding'));
+});
+
+
 
 

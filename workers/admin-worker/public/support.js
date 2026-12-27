@@ -29,7 +29,12 @@ const ss = {
   counts: { all: 0, open: 0, replied: 0, closed: 0 },
   filter: 'all',
   search: '',
-  selectedId: ''
+  selectedId: '',
+  nextCursor: null,
+  hasMore: false,
+  total: 0,
+  loading: false,
+  seq: 0
 };
 
 export function initSupport({ apiFetch, toast, roleAtLeast }) {
@@ -41,11 +46,29 @@ export function initSupport({ apiFetch, toast, roleAtLeast }) {
   if (refreshBtn) refreshBtn.onclick = () => loadSupportTickets();
 
   const searchInput = $('supportSearchInput');
+  let supSearchTimer = null;
   if (searchInput) {
     searchInput.addEventListener('input', () => {
-      ss.search = searchInput.value.trim().toLowerCase();
-      renderSupportTickets();
+      clearTimeout(supSearchTimer);
+      supSearchTimer = setTimeout(() => {
+        ss.search = searchInput.value.trim().toLowerCase();
+        renderSupportTickets();
+        loadSupportTickets({ silent: true, append: false });
+      }, 250);
     });
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        clearTimeout(supSearchTimer);
+        ss.search = searchInput.value.trim().toLowerCase();
+        loadSupportTickets({ silent: false, append: false });
+      }
+    });
+  }
+
+  const loadMoreBtn = $('supLoadMoreBtn');
+  if (loadMoreBtn) {
+    loadMoreBtn.addEventListener('click', () => loadSupportTickets({ silent: false, append: true }));
   }
 
   document.querySelectorAll('[data-sup-filter]').forEach((btn) => {
@@ -54,7 +77,7 @@ export function initSupport({ apiFetch, toast, roleAtLeast }) {
       document.querySelectorAll('[data-sup-filter]').forEach((b) => {
         b.classList.toggle('active', b === btn);
       });
-      renderSupportTickets();
+      loadSupportTickets({ silent: true, append: false });
     });
   });
 
@@ -94,36 +117,69 @@ export function onSupportShown() {
   loadSupportTickets();
 }
 
-export async function loadSupportTickets({ silent = false } = {}) {
+function updateSupportPaginationUi() {
+  const meta = $('supPageMeta');
+  const btn = $('supLoadMoreBtn');
+  if (meta) {
+    meta.textContent = `Showing ${ss.tickets.length}${ss.total > ss.tickets.length ? ` of ${ss.total}` : ''} tickets`;
+  }
+  if (btn) {
+    btn.classList.toggle('hidden', !ss.hasMore);
+    btn.disabled = ss.loading;
+    btn.textContent = ss.loading ? 'Loading…' : 'Load More Tickets →';
+  }
+}
+
+export async function loadSupportTickets({ silent = false, append = false } = {}) {
   if (!ss.apiFetch) return;
   const listEl = $('supportTicketList');
-  if (!silent && listEl && ss.tickets.length === 0) {
+  if (!silent && !append && listEl && ss.tickets.length === 0) {
     listEl.innerHTML = '<div class="sup-empty">Loading support tickets…</div>';
   }
-  const res = await ss.apiFetch('/admin/support/tickets?status=all&limit=100');
-  if (!res.ok || !res.data || !res.data.ok) {
-    if (!silent) ss.toast(res.data?.error || 'Could not load support tickets.');
-    if (listEl && ss.tickets.length === 0) {
-      listEl.innerHTML = `<div class="sup-empty">⚠️ ${esc(res.data?.error || 'Failed to load tickets.')}</div>`;
+  const cursor = append && ss.nextCursor !== null ? ss.nextCursor : 0;
+  const seq = ++ss.seq;
+  ss.loading = true;
+  updateSupportPaginationUi();
+  try {
+    const qParam = ss.search ? `&q=${encodeURIComponent(ss.search)}` : '';
+    const res = await ss.apiFetch(`/admin/support/tickets?status=${encodeURIComponent(ss.filter || 'all')}&limit=30&cursor=${cursor}${qParam}`);
+    if (seq !== ss.seq) return;
+    if (!res.ok || !res.data || !res.data.ok) {
+      if (!silent) ss.toast(res.data?.error || 'Could not load support tickets.');
+      if (listEl && ss.tickets.length === 0) {
+        listEl.innerHTML = `<div class="sup-empty">⚠️ ${esc(res.data?.error || 'Failed to load tickets.')}</div>`;
+      }
+      return;
     }
-    return;
+    const incoming = Array.isArray(res.data.tickets) ? res.data.tickets : [];
+    if (append) {
+      const seen = new Set(ss.tickets.map((t) => t.id));
+      ss.tickets = [...ss.tickets, ...incoming.filter((t) => t && t.id && !seen.has(t.id))];
+    } else {
+      ss.tickets = incoming;
+    }
+    ss.nextCursor = res.data.nextCursor ?? null;
+    ss.hasMore = Boolean(res.data.hasMore);
+    ss.total = Number(res.data.total ?? ss.tickets.length);
+    ss.counts = res.data.counts || {
+      all: ss.tickets.length,
+      open: ss.tickets.filter((t) => (t.status || 'open') === 'open').length,
+      replied: ss.tickets.filter((t) => t.status === 'replied').length,
+      closed: ss.tickets.filter((t) => t.status === 'closed').length
+    };
+    if (ss.selectedId && !ss.tickets.some((t) => t.id === ss.selectedId)) {
+      ss.selectedId = '';
+    }
+    if (!ss.selectedId && ss.tickets.length > 0) {
+      ss.selectedId = ss.tickets[0].id;
+    }
+    renderSupportKpis();
+    renderSupportTickets();
+    renderTicketDetail();
+  } finally {
+    if (seq === ss.seq) ss.loading = false;
+    updateSupportPaginationUi();
   }
-  ss.tickets = Array.isArray(res.data.tickets) ? res.data.tickets : [];
-  ss.counts = res.data.counts || {
-    all: ss.tickets.length,
-    open: ss.tickets.filter((t) => (t.status || 'open') === 'open').length,
-    replied: ss.tickets.filter((t) => t.status === 'replied').length,
-    closed: ss.tickets.filter((t) => t.status === 'closed').length
-  };
-  if (ss.selectedId && !ss.tickets.some((t) => t.id === ss.selectedId)) {
-    ss.selectedId = '';
-  }
-  if (!ss.selectedId && ss.tickets.length > 0) {
-    ss.selectedId = ss.tickets[0].id;
-  }
-  renderSupportKpis();
-  renderSupportTickets();
-  renderTicketDetail();
 }
 
 function renderSupportKpis() {
