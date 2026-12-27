@@ -65,3 +65,27 @@ test('preserves OAuth popup COOP header and X-Frame-Options DENY on static asset
   assert.equal(res.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
 });
 
+test('RoadMap Control Center modules are mounted in IPSTV index.html, bilingual, and free of hardcoded secrets', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const base = path.resolve('workers/admin-worker/public');
+  const html = fs.readFileSync(path.join(base, 'index.html'), 'utf8');
+  const appJs = fs.readFileSync(path.join(base, 'app.js'), 'utf8');
+  const rmJs = fs.readFileSync(path.join(base, 'roadmap.js'), 'utf8');
+  const rmViews = fs.readFileSync(path.join(base, 'roadmapViews.js'), 'utf8');
+  const rmI18n = fs.readFileSync(path.join(base, 'roadmapI18n.js'), 'utf8');
+  const rmCss = fs.readFileSync(path.join(base, 'roadmap.css'), 'utf8');
+
+  assert.ok(html.includes('./roadmap.css'), 'index.html must link ./roadmap.css');
+  assert.ok(html.includes('data-page="roadmap"'), 'index.html must include RoadMap Center nav button');
+  assert.ok(html.includes('id="roadmapMount"'), 'index.html must include #roadmapMount');
+  assert.ok(appJs.includes('developer: 1') && appJs.includes('initRoadmap'), 'app.js must wire developer role and initRoadmap');
+  assert.ok(rmI18n.includes("bn:") && rmI18n.includes("en:"), 'roadmapI18n must include EN & BN dictionaries');
+  assert.ok(rmViews.includes('safeGhUrl') && rmViews.includes('esc('), 'roadmapViews must escape dynamic HTML and allowlist GitHub URLs');
+  assert.ok(rmCss.includes('.rm-kanban') && rmCss.includes('.rm-gantt-wrap') && rmCss.includes('.rm-graph-wrap'), 'roadmap.css must style Kanban, Gantt, and Dependency Graph');
+  for (const secret of ['GEMINI_API_KEY=', 'TELEGRAM_BOT_TOKEN', 'BEGIN PRIVATE KEY']) {
+    assert.equal(rmJs.includes(secret) || rmViews.includes(secret), false, `Frontend must never embed ${secret}`);
+  }
+});
+
+

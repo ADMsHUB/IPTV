@@ -44,9 +44,13 @@ import {
   initSupport,
   onSupportShown
 } from './support.js';
+import {
+  initRoadmap,
+  onRoadmapShown
+} from './roadmap.js';
 
 const DEFAULT_API_URL = 'https://ipxtv.xup.workers.dev';
-const ROLE_LEVEL = { analyst: 1, moderator: 2, admin: 3, owner: 4 };
+const ROLE_LEVEL = { analyst: 1, developer: 1, moderator: 2, admin: 3, owner: 4 };
 const TG_STATE_KEY = 'ipstv_tg_oidc_state';
 const TG_VERIFIER_KEY = 'ipstv_tg_oidc_verifier';
 const TG_REDIRECT_KEY = 'ipstv_tg_oidc_redirect';
@@ -127,6 +131,7 @@ function showPage(id) {
   if (id === 'statuslogs') onStatusLogsShown();
   if (id === 'vault') onVaultShown();
   if (id === 'support') onSupportShown();
+  if (id === 'roadmap') onRoadmapShown();
 }
 
 function openModal(title, htmlContent) {
@@ -479,6 +484,7 @@ function openAdminModal(existing = null) {
       <div class="field"><label for="aRole">Role</label>
         <select id="aRole">
           <option value="analyst" ${existing?.role === 'analyst' ? 'selected' : ''}>Analyst (Read-only)</option>
+          <option value="developer" ${existing?.role === 'developer' ? 'selected' : ''}>Developer (RoadMap / Sprints / Issues)</option>
           <option value="moderator" ${existing?.role === 'moderator' ? 'selected' : ''}>Moderator (Read + Notifications)</option>
           <option value="admin" ${existing?.role === 'admin' ? 'selected' : ''}>Admin (Full Ops)</option>
           <option value="owner" ${existing?.role === 'owner' ? 'selected' : ''}>Owner (Full + Roles)</option>
@@ -883,6 +889,12 @@ async function bootstrap() {
     apiFetch,
     toast,
     roleAtLeast
+  });
+  initRoadmap({
+    apiFetch,
+    toast,
+    openModal,
+    closeModal
   });
 
   // Immediate guards before async config resolves so early clicks never fail silently

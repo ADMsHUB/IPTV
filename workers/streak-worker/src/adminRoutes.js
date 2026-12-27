@@ -9,9 +9,12 @@ import { registerTelegramWebhook } from './telegramBot.js';
 import { purgePublicEdgeCache } from './edgeCache.js';
 import { handleVaultRoute, resolveAlertDispatchConfig, dispatchTelegramEvent } from './vaultRoutes.js';
 import { handleSupportRoute } from './supportRoutes.js';
+import { handleRoadmapRoute } from './roadmapRoutes.js';
+import { listCapabilities } from './roadmapLogic.js';
 
 export const ROLE_LEVEL = {
   analyst: 1,
+  developer: 1,
   moderator: 2,
   admin: 3,
   owner: 4
@@ -382,6 +385,22 @@ export async function handleAdminRoute({
     });
   }
 
+  if (route.startsWith('/admin/roadmap/')) {
+    return handleRoadmapRoute({
+      route,
+      request,
+      body,
+      decoded,
+      uid,
+      env,
+      fs,
+      corsHeaders,
+      jsonResponse,
+      adminInfo,
+      writeAuditLog
+    });
+  }
+
   if (request.method === 'GET' && route === '/admin/overview') {
     const nowMs = Date.now();
     const todayUtc = toUtcDateKey(nowMs);
@@ -617,7 +636,8 @@ export async function handleAdminRoute({
           uid,
           email: decoded.email || '',
           role: adminInfo.role,
-          source: adminInfo.source
+          source: adminInfo.source,
+          capabilities: listCapabilities(adminInfo.role)
         },
         securityStatus: {
           telegramConfigured: Boolean(telegramConfigured),

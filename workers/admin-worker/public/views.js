@@ -534,7 +534,7 @@ export function renderAdminsTable(admins, callerUid, isOwner) {
   $('adminsTableBody').innerHTML = (admins || []).length
     ? admins
         .map((a) => {
-          const roleCls = a.role === 'owner' ? 'purple' : a.role === 'admin' ? '' : a.role === 'moderator' ? 'pending' : 'muted';
+          const roleCls = a.role === 'owner' ? 'purple' : a.role === 'admin' ? '' : a.role === 'developer' ? 'cyan' : a.role === 'moderator' ? 'pending' : 'muted';
           const locked = a.source === 'bootstrap' || a.uid === callerUid;
           return `
         <tr>
