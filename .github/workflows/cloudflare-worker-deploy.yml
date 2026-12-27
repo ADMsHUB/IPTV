@@ -73,12 +73,15 @@ jobs:
           node --check workers/admin-worker/public/vault.js
           node --check workers/admin-worker/public/statusLogs.js
           node --check workers/admin-worker/public/app.js
+          node --check workers/pages-site/_worker.js
+          node --check workers/pages-site/build.mjs
           node --check scripts/vault-cli.mjs
           node --check .github/scripts/abxag-cloudflare-progress.js
           node --test workers/streak-worker/worker.test.mjs
           node --test workers/streak-worker/vault.test.mjs
           node --test workers/homepage-worker/worker.test.mjs
           node --test workers/admin-worker/worker.test.mjs
+          node --test workers/pages-site/build.test.mjs
           node .github/scripts/abxag-cloudflare-progress.js --self-test
 
       - name: 🔎 Check Cloudflare Deploy Secrets
@@ -361,7 +364,6 @@ jobs:
     name: 📄 05 // PAGES MATRIX • axtv.pages.dev
     needs: core
     if: needs.core.outputs.cf_ready == 'true'
-    continue-on-error: true
     runs-on: ubuntu-latest
     steps:
       - name: ⏱️ Mark Pages Matrix start timestamp
@@ -400,6 +402,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
           GITHUB_SHA: ${{ github.sha }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
         run: |
           # Detect existing Pages project & its real production_branch so deploys always hit axtv.pages.dev
           PROJ_RES=$(curl -sS "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/axtv" \
@@ -427,34 +430,38 @@ jobs:
           if [ -n "$PROD_BRANCH" ]; then
             echo "ℹ️ Detected existing Pages project 'axtv' with production_branch='${PROD_BRANCH}'"
           else
-            PROD_BRANCH="main"
+            if printf '%s' "$API_ERR" | grep -qE '10000|Authentication error|Unauthorized'; then
+              echo "::error::CLOUDFLARE_API_TOKEN lacks 'Account → Cloudflare Pages → Edit' permission for account ${CLOUDFLARE_ACCOUNT_ID} (${API_ERR}). Add Cloudflare Pages: Edit in Cloudflare API Token settings and re-run."
+              echo "note=Auth error 10000 (add Cloudflare Pages:Edit)" >> "$GITHUB_OUTPUT"
+              exit 1
+            fi
+            PROD_BRANCH="${GITHUB_REF_NAME:-main}"
             if [ -n "$API_ERR" ]; then
-              echo "ℹ️ Pages project lookup returned: ${API_ERR}"
+              echo "ℹ️ Pages project lookup returned: ${API_ERR} (using branch='${PROD_BRANCH}')"
             fi
           fi
 
           # Fresh clean build using dedicated workers/pages-site/ builder
           PAGES_BRANCH="${PROD_BRANCH}" node workers/pages-site/build.mjs
 
-          # Deploy workers/pages-site/dist straight to the detected production branch
+          # Deploy from workers/pages-site/ so wrangler.toml [vars] & compatibility_date apply cleanly
           set +e
-          OUT=$(npx --yes wrangler@4 pages deploy workers/pages-site/dist --project-name=axtv --branch="${PROD_BRANCH}" --commit-dirty=true 2>&1)
+          OUT=$(cd workers/pages-site && npx --yes wrangler@4 pages deploy dist --project-name=axtv --branch="${PROD_BRANCH}" --commit-hash="${GITHUB_SHA}" --commit-dirty=true 2>&1)
           STATUS=$?
           set -e
           printf '%s\n' "$OUT"
 
           if [ "$STATUS" -ne 0 ] && printf '%s' "$OUT" | grep -qE '8000007|Project not found'; then
-            echo "ℹ️ Pages project 'axtv' not found — creating automatically with production-branch=main..."
+            echo "ℹ️ Pages project 'axtv' not found — creating automatically with production-branch=${PROD_BRANCH}..."
             set +e
-            CREATE_OUT=$(npx --yes wrangler@4 pages project create axtv --production-branch=main 2>&1)
+            CREATE_OUT=$(cd workers/pages-site && npx --yes wrangler@4 pages project create axtv --production-branch="${PROD_BRANCH}" 2>&1)
             CREATE_STATUS=$?
             set -e
             printf '%s\n' "$CREATE_OUT"
             if [ "$CREATE_STATUS" -eq 0 ]; then
-              PROD_BRANCH="main"
-              PAGES_BRANCH="main" node workers/pages-site/build.mjs
+              PAGES_BRANCH="${PROD_BRANCH}" node workers/pages-site/build.mjs
               set +e
-              OUT=$(npx --yes wrangler@4 pages deploy workers/pages-site/dist --project-name=axtv --branch="${PROD_BRANCH}" --commit-dirty=true 2>&1)
+              OUT=$(cd workers/pages-site && npx --yes wrangler@4 pages deploy dist --project-name=axtv --branch="${PROD_BRANCH}" --commit-hash="${GITHUB_SHA}" --commit-dirty=true 2>&1)
               STATUS=$?
               set -e
               printf '%s\n' "$OUT"
@@ -476,20 +483,31 @@ jobs:
             exit "$STATUS"
           fi
 
-          # Verify live production URL responds with 2xx/3xx
+          # Verify live production URL responds AND reflects the newly deployed commit hash
+          EXPECTED_COMMIT="${GITHUB_SHA:0:12}"
           HTTP_CODE="000"
-          for i in 1 2 3 4; do
+          LIVE_COMMIT=""
+          for i in 1 2 3 4 5; do
             HTTP_CODE=$(curl -s -o /dev/null -w '%{http_code}' "https://axtv.pages.dev/" || echo "000")
-            if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "301" ] || [ "$HTTP_CODE" = "302" ]; then
+            LIVE_COMMIT=$(curl -sS "https://axtv.pages.dev/build-info.json?t=$(date +%s)" 2>/dev/null | node -e "
+              const fs = require('fs');
+              try {
+                const j = JSON.parse(fs.readFileSync(0, 'utf8'));
+                if (j && j.commit) process.stdout.write(String(j.commit));
+              } catch (_) {}
+            " || true)
+            if { [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "301" ] || [ "$HTTP_CODE" = "302" ]; } && [ "$LIVE_COMMIT" = "$EXPECTED_COMMIT" ]; then
               break
             fi
             sleep 3
           done
-          echo "ℹ️ Post-deploy probe https://axtv.pages.dev/ → HTTP ${HTTP_CODE} (branch=${PROD_BRANCH})"
+          echo "ℹ️ Post-deploy probe https://axtv.pages.dev/ → HTTP ${HTTP_CODE}, live commit=${LIVE_COMMIT:-none}, expected=${EXPECTED_COMMIT} (branch=${PROD_BRANCH})"
           if [ "$HTTP_CODE" != "200" ] && [ "$HTTP_CODE" != "301" ] && [ "$HTTP_CODE" != "302" ]; then
             echo "::warning::Deployed to axtv.pages.dev (branch=${PROD_BRANCH}), but live probe returned HTTP ${HTTP_CODE}. Check Cloudflare Pages → Settings → Production branch & Builds."
+          elif [ -n "$LIVE_COMMIT" ] && [ "$LIVE_COMMIT" != "$EXPECTED_COMMIT" ]; then
+            echo "::warning::axtv.pages.dev returned old commit '${LIVE_COMMIT}' instead of '${EXPECTED_COMMIT}'. Verify Cloudflare Pages project 'axtv' Production branch matches '${PROD_BRANCH}'."
           fi
-          echo "note=Deployed to axtv.pages.dev (branch=${PROD_BRANCH}, HTTP ${HTTP_CODE})" >> "$GITHUB_OUTPUT"
+          echo "note=Deployed to axtv.pages.dev (branch=${PROD_BRANCH}, commit=${LIVE_COMMIT:-ok}, HTTP ${HTTP_CODE})" >> "$GITHUB_OUTPUT"
 
       - name: 🧹 Clean staged Pages config
         if: ${{ always() }}

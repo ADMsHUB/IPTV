@@ -91,3 +91,39 @@ test('handlePagesRequest handles edge health, /AB redirect, /Status/Log 404, /li
   assert.equal(staticRes.status, 200);
   assert.equal(staticRes.headers.get('X-Content-Type-Options'), 'nosniff');
 });
+
+test('Cloudflare Pages bundle satisfies size/count/_routes/_headers limits and workflow does not mask Pages failures', () => {
+  const res = buildPagesSite({ firebaseApiKey: '', commitSha: 'abcdef1234567890', branch: 'AB' });
+  assert.ok(res.fileCount < 20000, 'Pages bundle must stay well below 20,000 file cap');
+
+  const walkCheck = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walkCheck(full);
+      else if (entry.isFile()) {
+        const size = fs.statSync(full).size;
+        assert.ok(size < 25 * 1024 * 1024, `File exceeds Cloudflare Pages 25 MiB cap: ${full}`);
+      }
+    }
+  };
+  walkCheck(res.distDir);
+
+  const routes = JSON.parse(fs.readFileSync(path.join(res.distDir, '_routes.json'), 'utf8'));
+  const allRules = [...(routes.include || []), ...(routes.exclude || [])];
+  assert.ok((routes.include || []).length >= 1, '_routes.json must have at least 1 include rule');
+  assert.ok(allRules.length <= 100, '_routes.json cannot exceed 100 rules');
+  for (const r of allRules) {
+    assert.ok(r.startsWith('/') && r.length <= 100, `Invalid _routes.json pattern: ${r}`);
+  }
+
+  const headersText = fs.readFileSync(path.join(res.distDir, '_headers'), 'utf8');
+  assert.ok(headersText.includes('/build-info.json\n  Cache-Control: no-store, max-age=0'));
+  assert.ok(headersText.includes('/firebase-config.json\n  Cache-Control: no-store, max-age=0'));
+
+  const workflow = fs.readFileSync(path.resolve('.github/workflows/cloudflare-worker-deploy.yml'), 'utf8');
+  const deployPagesBlock = workflow.slice(workflow.indexOf('deploy_pages:'), workflow.indexOf('live_monitor:'));
+  assert.equal(/^\s*continue-on-error:\s*true\s*$/m.test(deployPagesBlock.split('steps:')[0]), false, 'deploy_pages job must not silently swallow errors with continue-on-error: true');
+  assert.ok(deployPagesBlock.includes('build-info.json'), 'deploy_pages must verify live deployed commit via build-info.json');
+  assert.ok(workflow.includes('node --test workers/pages-site/build.test.mjs'), 'core job must execute pages-site build tests');
+});
+

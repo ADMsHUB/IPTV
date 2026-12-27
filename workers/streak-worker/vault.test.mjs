@@ -242,11 +242,30 @@ test('handleVaultRoute enforces owner RBAC on bot mutations', async () => {
   assert.equal(res.status, 403);
 });
 
-test('wrangler configs use selective run_worker_first arrays and zero Durable Objects', async () => {
+test('wrangler configs use selective run_worker_first arrays without redundant wildcard overlaps and zero Durable Objects', async () => {
   for (const p of ['../homepage-worker/wrangler.toml', '../admin-worker/wrangler.toml', './wrangler.toml']) {
     const content = await fs.readFile(new URL(p, import.meta.url), 'utf8');
     assert.equal(/durable_objects/i.test(content), false, `${p} must not use Durable Objects`);
     assert.equal(/run_worker_first\s*=\s*true/i.test(content), false, `${p} must not run worker globally on all static assets`);
+
+    const blockMatch = content.match(/run_worker_first\s*=\s*\[([\s\S]*?)\]/);
+    if (blockMatch) {
+      const routes = [...blockMatch[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+      assert.ok(routes.length > 0 && routes.length <= 100, `${p} run_worker_first must have 1..100 routes`);
+      assert.equal(new Set(routes).size, routes.length, `${p} run_worker_first must not contain duplicate routes`);
+
+      const wildcards = routes.filter((r) => r.endsWith('/*')).map((r) => r.slice(0, -1)); // e.g. '/TG/*' -> '/TG/'
+      for (const route of routes) {
+        for (const prefix of wildcards) {
+          if (route === `${prefix}*`) continue;
+          assert.equal(
+            route.startsWith(prefix),
+            false,
+            `${p} run_worker_first route '${route}' is redundant because '${prefix}*' already matches it`
+          );
+        }
+      }
+    }
   }
 });
 
