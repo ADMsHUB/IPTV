@@ -743,6 +743,81 @@ test('Playlist Studio pages, portal links, Android parity, and /index.m3u + /p/*
   assert.equal(captured[0].headers.get('Authorization'), 'Bearer tok_123');
 });
 
+test('Homepage worker prefers API_WORKER Service Binding and falls back to default playlist on Error 1042', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+
+  const wranglerToml = fs.readFileSync(path.resolve('workers/homepage-worker/wrangler.toml'), 'utf8');
+  assert.ok(wranglerToml.includes('binding = "API_WORKER"'), 'wrangler.toml must declare API_WORKER binding');
+  assert.ok(wranglerToml.includes('service = "ipxtv"'), 'wrangler.toml API_WORKER must bind to service ipxtv');
+
+  // 1. Service Binding preferred over HTTP fetchFn
+  let httpCalled = false;
+  let boundReqUrl = '';
+  const boundRes = await handleHomepageRequest(
+    new Request('https://axtv.xup.workers.dev/index.m3u', {
+      headers: { 'CF-IPCountry': 'BD' }
+    }),
+    {
+      API_WORKER: {
+        fetch: async (req) => {
+          boundReqUrl = req.url;
+          return new Response('#EXTM3U\n#EXTINF:-1,Bound Ch\nhttps://live.example/bound.m3u8\n', {
+            status: 200,
+            headers: { 'Content-Type': 'audio/x-mpegurl; charset=utf-8' }
+          });
+        }
+      }
+    },
+    {
+      fetchFn: async () => {
+        httpCalled = true;
+        throw new Error('HTTP fetch should not be called when API_WORKER binding is present');
+      }
+    }
+  );
+  assert.equal(boundRes.status, 200);
+  assert.equal(httpCalled, false);
+  assert.equal(boundReqUrl, 'https://ipxtv.xup.workers.dev/index.m3u');
+  assert.equal(boundRes.headers.get('X-Playlist-Source'), 'service-binding');
+  assert.ok((await boundRes.text()).includes('Bound Ch'));
+
+  // 2. Fallback to assembled default playlist when HTTP upstream returns Cloudflare Error 1042
+  const fallbackRes = await handleHomepageRequest(
+    new Request('https://axtv.xup.workers.dev/iptv/index.m3u8'),
+    {},
+    {
+      fetchFn: async (url) => {
+        const u = String(url);
+        if (u.startsWith('https://ipxtv.xup.workers.dev/')) {
+          return new Response('error code: 1042', {
+            status: 404,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+          });
+        }
+        if (u.includes('tapmad_bd.m3u')) {
+          return new Response('#EXTM3U\n#EXTINF:-1 tvg-logo="https://img/a.png" group-title="Sports",Cricket HD\nhttps://cdn.example/c1.m3u8\n', { status: 200 });
+        }
+        if (u.includes('Mrgify-BDIX-IPTV')) {
+          // Duplicate stream URL should be deduplicated
+          return new Response('#EXTM3U\n#EXTINF:-1,Cricket Dup\nhttps://cdn.example/c1.m3u8\n#EXTINF:-1,News Live\nhttps://cdn.example/n1.m3u8\n', { status: 200 });
+        }
+        return new Response('', { status: 502 });
+      }
+    }
+  );
+  assert.equal(fallbackRes.status, 200);
+  assert.equal(fallbackRes.headers.get('X-Playlist-Source'), 'default-fallback-1042');
+  assert.equal(fallbackRes.headers.get('X-Channel-Count'), '2');
+  assert.equal(fallbackRes.headers.get('X-Active-Sources'), 'sports,main');
+  assert.ok(String(fallbackRes.headers.get('Content-Type') || '').includes('application/vnd.apple.mpegurl'));
+  const m3uText = await fallbackRes.text();
+  assert.ok(m3uText.startsWith('#EXTM3U'));
+  assert.ok(m3uText.includes('Cricket HD') && m3uText.includes('News Live'));
+  assert.ok(!m3uText.includes('Cricket Dup'));
+});
+
+
 
 
 

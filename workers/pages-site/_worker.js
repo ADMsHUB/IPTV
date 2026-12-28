@@ -70,6 +70,105 @@ async function serveUnifiedAccountPage(url, env, lower) {
   return new Response(html, { status: 200, headers });
 }
 
+const DEFAULT_UPSTREAM_FEEDS = [
+  {
+    label: 'sports',
+    groupFallback: 'Live Sports',
+    url: 'https://gist.githubusercontent.com/albatr0ssss/3cff7a26be49b1d352c15f615067e7cd/raw/tapmad_bd.m3u'
+  },
+  {
+    label: 'main',
+    groupFallback: 'Live TV',
+    url: 'https://raw.githubusercontent.com/abusaeeidx/Mrgify-BDIX-IPTV/refs/heads/main/playlist.m3u'
+  },
+  {
+    label: 'movies',
+    groupFallback: 'Movies & VOD',
+    url: 'https://raw.githubusercontent.com/abusaeeidx/IPTV-Scraper-Zilla/main/combined-playlist.m3u'
+  }
+];
+
+async function isCloudflare1042Response(res) {
+  if (!res) return true;
+  if (res.status === 404 || res.status === 522 || res.status === 502 || res.status === 503 || res.status === 530) {
+    try {
+      const sample = await res.clone().text();
+      if (/error code:\s*1042\b/i.test(sample)) return true;
+    } catch (_) {}
+  }
+  return false;
+}
+
+async function buildPagesDefaultPlaylist(request, isM3u8, fetchImpl, sourceTag) {
+  const filename = isM3u8 ? 'index.m3u8' : 'index.m3u';
+  const contentType = isM3u8
+    ? 'application/vnd.apple.mpegurl; charset=utf-8'
+    : 'audio/x-mpegurl; charset=utf-8';
+  const fetched = await Promise.all(
+    DEFAULT_UPSTREAM_FEEDS.map(async (src) => {
+      try {
+        const res = await fetchImpl(src.url, {
+          method: 'GET',
+          headers: { Accept: 'text/plain,audio/x-mpegurl,*/*', 'User-Agent': 'ADMxTV-PagesEdge/1.0' }
+        });
+        return { src, text: res && res.ok ? await res.text() : '' };
+      } catch (_) {
+        return { src, text: '' };
+      }
+    })
+  );
+  const out = ['#EXTM3U x-tvg-url="" # ADMxTV Official Default Playlist'];
+  const seen = new Set();
+  const active = [];
+  let count = 0;
+  for (const { src, text } of fetched) {
+    if (!text) continue;
+    const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+    let pending = null;
+    let addedHere = 0;
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line) continue;
+      if (line.startsWith('#EXTINF:')) {
+        pending = line;
+        continue;
+      }
+      if (line.startsWith('#')) continue;
+      if (!/^(https?|rtmp|rtsp):\/\//i.test(line) || /\s/.test(line)) {
+        pending = null;
+        continue;
+      }
+      const key = line.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        const ext = pending || `#EXTINF:-1 group-title="${src.groupFallback}",Live Stream`;
+        out.push(ext);
+        out.push(line);
+        count++;
+        addedHere++;
+      }
+      pending = null;
+      if (count >= 2500) break;
+    }
+    if (addedHere > 0) active.push(src.label);
+    if (count >= 2500) break;
+  }
+  const headers = new Headers({
+    'Content-Type': contentType,
+    'Content-Disposition': `inline; filename="${filename}"`,
+    'Cache-Control': count > 0 ? 'public, max-age=180, s-maxage=180' : 'no-store',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET,HEAD,OPTIONS',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Proxied-By': 'axtv-pages',
+    'X-Playlist-Source': sourceTag,
+    'X-Channel-Count': String(count),
+    'X-Active-Sources': active.join(',') || 'none'
+  });
+  const isHead = request && String(request.method || '').toUpperCase() === 'HEAD';
+  return new Response(isHead ? null : out.join('\n') + '\n', { status: 200, headers });
+}
+
 export async function handlePagesRequest(request, env = {}, fetchImpl = fetch) {
   const url = new URL(request.url);
   const path = url.pathname || '/';
@@ -96,6 +195,8 @@ export async function handlePagesRequest(request, env = {}, fetchImpl = fetch) {
         }
       });
     }
+    const isPlatformFeed = lower === '/index.m3u' || lower === '/iptv/index.m3u' || lower === '/iptv/index.m3u8';
+    const isM3u8 = lower.endsWith('.m3u8');
     const targetUrl = `${apiUrl}${path}${url.search}`;
     const fwdHeaders = new Headers();
     const auth = request.headers.get('Authorization');
@@ -108,10 +209,38 @@ export async function handlePagesRequest(request, env = {}, fetchImpl = fetch) {
     if (/^[A-Z]{2}$/.test(viewerCountry)) fwdHeaders.set('X-Viewer-Country', viewerCountry);
     fwdHeaders.set('X-Forwarded-Host', url.hostname);
 
-    const upstream = await fetchImpl(targetUrl, { method: request.method, headers: fwdHeaders });
+    const hasServiceBinding = Boolean(env.API_WORKER && typeof env.API_WORKER.fetch === 'function');
+    let upstream = null;
+    const sourceTag = hasServiceBinding ? 'service-binding' : 'http-proxy';
+    try {
+      if (hasServiceBinding) {
+        upstream = await env.API_WORKER.fetch(new Request(targetUrl, { method: request.method, headers: fwdHeaders }));
+      } else {
+        upstream = await fetchImpl(targetUrl, { method: request.method, headers: fwdHeaders });
+      }
+    } catch (_) {
+      upstream = null;
+    }
+
+    const is1042 = await isCloudflare1042Response(upstream);
+    if ((!upstream || is1042) && isPlatformFeed) {
+      return buildPagesDefaultPlaylist(request, isM3u8, fetchImpl, is1042 ? 'default-fallback-1042' : 'default-fallback-err');
+    }
+    if (!upstream) {
+      return new Response('#EXTM3U\n# Upstream playlist service temporarily unavailable.\n', {
+        status: 502,
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'no-store'
+        }
+      });
+    }
+
     const outHeaders = new Headers(upstream.headers);
     outHeaders.set('X-Content-Type-Options', 'nosniff');
     outHeaders.set('X-Proxied-By', 'axtv-pages');
+    outHeaders.set('X-Playlist-Source', sourceTag);
     return new Response(upstream.body, { status: upstream.status, headers: outHeaders });
   }
 

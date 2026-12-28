@@ -1,4 +1,5 @@
 import { handleLiveSvgRoute } from './liveSvg.js';
+import { buildDefaultPlaylistResponse, isCloudflare1042Response } from './defaultPlaylist.js';
 
 const DEFAULT_ADMIN_URL = 'https://ipstv.xup.workers.dev';
 const DEFAULT_API_URL = 'https://ipxtv.xup.workers.dev';
@@ -122,6 +123,8 @@ export async function handleHomepageRequest(request, env = {}, options = {}) {
         }
       });
     }
+    const isPlatformFeed = lower === '/index.m3u' || lower === '/iptv/index.m3u' || lower === '/iptv/index.m3u8';
+    const isM3u8 = lower.endsWith('.m3u8');
     const targetUrl = `${apiUrl}${path}${url.search}`;
     const fwdHeaders = new Headers();
     const auth = request.headers.get('Authorization');
@@ -134,10 +137,45 @@ export async function handleHomepageRequest(request, env = {}, options = {}) {
     if (/^[A-Z]{2}$/.test(viewerCountry)) fwdHeaders.set('X-Viewer-Country', viewerCountry);
     fwdHeaders.set('X-Forwarded-Host', url.hostname);
 
-    const upstream = await fetchImpl(targetUrl, { method: request.method, headers: fwdHeaders });
+    const hasServiceBinding = Boolean(env.API_WORKER && typeof env.API_WORKER.fetch === 'function');
+    let upstream = null;
+    let sourceTag = hasServiceBinding ? 'service-binding' : 'http-proxy';
+
+    try {
+      if (hasServiceBinding) {
+        upstream = await env.API_WORKER.fetch(new Request(targetUrl, { method: request.method, headers: fwdHeaders }));
+      } else {
+        upstream = await fetchImpl(targetUrl, { method: request.method, headers: fwdHeaders });
+      }
+    } catch (_) {
+      upstream = null;
+    }
+
+    const is1042 = await isCloudflare1042Response(upstream);
+    if ((!upstream || is1042) && isPlatformFeed) {
+      return buildDefaultPlaylistResponse({
+        request,
+        isM3u8,
+        fetchImpl,
+        sourceTag: is1042 ? 'default-fallback-1042' : 'default-fallback-err',
+        proxiedBy: 'axtv-worker'
+      });
+    }
+    if (!upstream) {
+      return new Response('#EXTM3U\n# Upstream playlist service temporarily unavailable.\n', {
+        status: 502,
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'no-store'
+        }
+      });
+    }
+
     const outHeaders = new Headers(upstream.headers);
     outHeaders.set('X-Content-Type-Options', 'nosniff');
     outHeaders.set('X-Proxied-By', 'axtv-worker');
+    outHeaders.set('X-Playlist-Source', sourceTag);
     return new Response(upstream.body, { status: upstream.status, headers: outHeaders });
   }
 

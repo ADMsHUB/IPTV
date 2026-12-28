@@ -156,4 +156,56 @@ test('axtv.pages.dev includes /Studio/, /playlist-engine.js, and proxies /index.
   assert.equal(forwardedCountry, 'BD');
 });
 
+test('axtv.pages.dev prefers API_WORKER Service Binding and falls back to default playlist on Error 1042', async () => {
+  const wranglerToml = fs.readFileSync(path.resolve('workers/pages-site/wrangler.toml'), 'utf8');
+  assert.ok(wranglerToml.includes('binding = "API_WORKER"'), 'pages-site wrangler.toml must declare API_WORKER binding');
+  assert.ok(wranglerToml.includes('service = "ipxtv"'), 'pages-site wrangler.toml API_WORKER must bind to ipxtv');
+
+  // 1. Service Binding preferred
+  let httpCalled = false;
+  const boundRes = await handlePagesRequest(
+    new Request('https://axtv.pages.dev/index.m3u', { headers: { 'CF-IPCountry': 'US' } }),
+    {
+      API_WORKER: {
+        fetch: async (req) => {
+          assert.equal(req.url, 'https://ipxtv.xup.workers.dev/index.m3u');
+          return new Response('#EXTM3U\n#EXTINF:-1,Pages Bound\nhttps://live.example/p.m3u8\n', {
+            status: 200,
+            headers: { 'Content-Type': 'audio/x-mpegurl' }
+          });
+        }
+      }
+    },
+    async () => {
+      httpCalled = true;
+      throw new Error('HTTP fetch should not run when API_WORKER binding exists');
+    }
+  );
+  assert.equal(boundRes.status, 200);
+  assert.equal(httpCalled, false);
+  assert.equal(boundRes.headers.get('X-Playlist-Source'), 'service-binding');
+
+  // 2. Fallback on Error 1042
+  const fallbackRes = await handlePagesRequest(
+    new Request('https://axtv.pages.dev/index.m3u'),
+    {},
+    async (targetUrl) => {
+      const u = String(targetUrl);
+      if (u.startsWith('https://ipxtv.xup.workers.dev/')) {
+        return new Response('error code: 1042', { status: 404, headers: { 'Content-Type': 'text/plain' } });
+      }
+      if (u.includes('tapmad_bd.m3u')) {
+        return new Response('#EXTM3U\n#EXTINF:-1,Pages Fallback Sports\nhttps://cdn.example/s1.m3u8\n', { status: 200 });
+      }
+      return new Response('', { status: 500 });
+    }
+  );
+  assert.equal(fallbackRes.status, 200);
+  assert.equal(fallbackRes.headers.get('X-Playlist-Source'), 'default-fallback-1042');
+  assert.equal(fallbackRes.headers.get('X-Channel-Count'), '1');
+  const text = await fallbackRes.text();
+  assert.ok(text.startsWith('#EXTM3U') && text.includes('Pages Fallback Sports'));
+});
+
+
 
