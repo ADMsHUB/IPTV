@@ -47,6 +47,8 @@ const I18N = {
     kpi_latency: 'API Response Latency', kpi_runtime: 'Worker Success Rate',
     kpi_requests: 'Isolate Requests', kpi_last: 'Last Check',
     topo_title: 'Live Network Topology', topo_sub: 'Real-time packet paths & node health',
+    nav_eco: 'Live Ecosystem', eco_title: 'Interactive Live Ecosystem',
+    eco_sub: 'Hover to trace connections · Click nodes for live detail drawer',
     posture_title: 'Security Posture', asset_title: 'Asset Health',
     ring_servers: 'Core & Edge', ring_data: 'Data & Cache', ring_auth: 'Auth & Sec',
     svc_title: 'Service Components', svc_sub: 'SSR pre-hydrated • Live sync',
@@ -75,6 +77,8 @@ const I18N = {
     kpi_latency: 'API রেসপন্স লেটেন্সি', kpi_runtime: 'সফল রিকোয়েস্ট হার',
     kpi_requests: 'আইসোলেট রিকোয়েস্ট', kpi_last: 'সর্বশেষ যাচাই',
     topo_title: 'লাইভ নেটওয়ার্ক টপোলজি', topo_sub: 'রিয়েল-টাইম প্যাকেট ও নোড স্ট্যাটাস',
+    nav_eco: 'লাইভ ইকোসিস্টেম', eco_title: 'ইন্টারঅ্যাকটিভ লাইভ ইকোসিস্টেম',
+    eco_sub: 'কানেকশন দেখতে হোভার করুন · বিস্তারিত দেখতে নোডে ক্লিক করুন',
     posture_title: 'সিকিউরিটি স্কোর', asset_title: 'অ্যাসেট হেলথ',
     ring_servers: 'কোর ও এজ', ring_data: 'ডেটা ও ক্যাশ', ring_auth: 'অথ ও সিকিউরিটি',
     svc_title: 'সার্ভিস কম্পোনেন্টসমূহ', svc_sub: 'SSR প্রি-হাইড্রেটেড • লাইভ সিঙ্ক',
@@ -428,6 +432,9 @@ async function checkHealth() {
     const good = statusBucket(data.status || 'operational') === 'ok';
     const hudDot = $('hud-live-dot');
     if (hudDot) hudDot.style.background = good ? '#2ee89e' : '#ffca5f';
+    if (window.__IPXTV_ECOSYSTEM__ && typeof window.__IPXTV_ECOSYSTEM__.syncHealth === 'function') {
+      window.__IPXTV_ECOSYSTEM__.syncHealth(data);
+    }
     if (window.__IPXTV_OFFICE__ && typeof window.__IPXTV_OFFICE__.syncHealth === 'function') {
       window.__IPXTV_OFFICE__.syncHealth(data);
     }

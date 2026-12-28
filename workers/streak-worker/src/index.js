@@ -51,6 +51,7 @@ import {
   renderIpxtvStatusHtml
 } from './statusPage.js';
 import { recordRequestTelemetry } from './statusTelemetry.js';
+import { renderStandaloneInteractivePageHtml } from './interactiveEcosystem.js';
 import {
   handleAccountRoute,
   resolvePermanentUidForTelegram
@@ -316,6 +317,18 @@ export async function handleRequest(request, env = {}, ctx = null) {
         ...corsHeaders,
         'Vary': 'Accept',
         'Content-Type': 'application/json; charset=utf-8'
+      }
+    });
+  }
+
+  if ((request.method === 'GET' || request.method === 'HEAD') && (route === '/live/interactive' || route === '/live/interactive.html')) {
+    const isHead = request.method === 'HEAD';
+    const healthSnapshot = buildHealthPayload(request, env, fs, { webConfigReady, telegramConfigured });
+    return new Response(isHead ? null : renderStandaloneInteractivePageHtml(healthSnapshot, env), {
+      status: 200,
+      headers: {
+        ...corsHeaders,
+        ...buildStatusSecurityHeaders()
       }
     });
   }

@@ -1158,10 +1158,44 @@ test('ipxtv serves @ABsUP public status Web View for browsers while keeping /, /
     'id="req-bars"',
     'data-filter="protected"',
     'class="copy-btn"',
-    'EST'
+    'EST',
+    'id="ecosystem"',
+    'id="ipxtvInteractiveSvg"',
+    'data-eco-filter="clients"',
+    'data-eco-filter="edge"',
+    'data-eco-filter="data"',
+    'id="ecoMotionBtn"',
+    'id="ecoTooltip"',
+    'id="ecoDrawer"',
+    'data-node="web_suite"',
+    'data-node="tg_miniapp"',
+    'data-node="android_tv"',
+    'data-node="ipxtv_api"',
+    'data-node="firestore_db"',
+    'data-node="status_svgs"',
+    'https://axtv.xup.workers.dev/live/interactive'
   ]) {
     assert.ok(dashHtml.includes(token), `Dashboard HTML missing expected element: ${token}`);
   }
+
+  // 9. Standalone /live/interactive endpoint on ipxtv (GET + HEAD + CSP + zero innerHTML)
+  const ecoRes = await handleRequest(new Request('https://ipxtv.xup.workers.dev/live/interactive'), env);
+  assert.equal(ecoRes.status, 200);
+  assert.match(ecoRes.headers.get('content-type') || '', /text\/html/);
+  assert.equal(ecoRes.headers.get('x-frame-options'), 'DENY');
+  assert.match(ecoRes.headers.get('content-security-policy') || '', /frame-ancestors 'none'/);
+  const ecoHtml = await ecoRes.text();
+  assert.ok(ecoHtml.includes('id="ipxtvInteractiveSvg"'));
+  assert.ok(ecoHtml.includes('ADMxTV LIVE ECOSYSTEM MAP'));
+  assert.equal(ecoHtml.includes('innerHTML'), false);
+  assert.equal(ecoHtml.includes('secret-token'), false);
+  const ecoScript = ecoHtml.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(ecoScript, 'Expected inline script block in /live/interactive');
+  new Function(ecoScript[1]);
+
+  const ecoHead = await handleRequest(new Request('https://ipxtv.xup.workers.dev/live/interactive', { method: 'HEAD' }), env);
+  assert.equal(ecoHead.status, 200);
+  assert.equal(await ecoHead.text(), '');
 });
 
 test('Telegram Bot Support button saves ticket, dispatches to Support topic with inline buttons, and syncs Admin replies', async () => {

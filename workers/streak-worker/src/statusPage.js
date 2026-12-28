@@ -15,6 +15,11 @@ import {
 } from './statusTelemetry.js';
 import { renderStatusStyles } from './statusStyles.js';
 import { renderStatusClientScript } from './statusClientScript.js';
+import {
+  renderInteractiveEcosystemCss,
+  renderInteractiveEcosystemSection,
+  renderInteractiveEcosystemClientScript
+} from './interactiveEcosystem.js';
 
 export const API_VERSION = '2.0';
 
@@ -394,7 +399,7 @@ export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
 <meta name="theme-color" content="#040914">
 <meta name="robots" content="index, follow">
 <title>IPXTV CORE — Server Status</title>
-<style>${renderStatusStyles()}</style>
+<style>${renderStatusStyles()}${renderInteractiveEcosystemCss()}</style>
 </head>
 <body>
 <div class="shell">
@@ -407,6 +412,7 @@ export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
     </div>
     <nav class="sb-nav">
       <a class="sb-link active" href="#dashboard"><span class="sb-ico">▣</span><span data-i18n="nav_dashboard">Dashboard</span></a>
+      <a class="sb-link" href="#ecosystem"><span class="sb-ico">◈</span><span data-i18n="nav_eco">Live Ecosystem</span></a>
       <a class="sb-link" href="#topology"><span class="sb-ico">⬡</span><span data-i18n="nav_topology">Topology</span></a>
       <a class="sb-link" href="#services"><span class="sb-ico">⊞</span><span data-i18n="nav_services">Services</span></a>
       <a class="sb-link" href="#directory"><span class="sb-ico">⟨/⟩</span><span data-i18n="nav_api">API Directory</span></a>
@@ -429,6 +435,7 @@ export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
         <button type="button" class="menu-btn" id="menu-btn" aria-label="Toggle navigation menu">☰</button>
         <nav class="tb-nav" aria-label="Quick links">
           <a class="tb-link active" href="#dashboard" data-i18n="tb_home">Home</a>
+          <a class="tb-link" href="#ecosystem" data-i18n="nav_eco">Live Ecosystem</a>
           <a class="tb-link" href="#services" data-i18n="nav_services">Services</a>
           <a class="tb-link" href="#directory" data-i18n="tb_docs">API Docs</a>
           <a class="tb-link" href="#office" data-i18n="nav_office">3D Office</a>
@@ -515,6 +522,8 @@ export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
           </div>
         </div>
       </section>
+
+      ${renderInteractiveEcosystemSection(snap, env)}
 
       <section class="cyber-grid" id="topology">
         <div class="panel topo-panel">
@@ -719,6 +728,7 @@ export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
 ${renderStatusClientScript(snap)}
+${renderInteractiveEcosystemClientScript(snap, env)}
 ${renderOffice3dClientScript()}
 </script>
 </body>
