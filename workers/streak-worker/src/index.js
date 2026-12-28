@@ -50,6 +50,7 @@ import {
   buildStatusSecurityHeaders,
   renderIpxtvStatusHtml
 } from './statusPage.js';
+import { recordRequestTelemetry } from './statusTelemetry.js';
 import {
   handleAccountRoute,
   resolvePermanentUidForTelegram
@@ -1340,8 +1341,14 @@ export async function handleRequest(request, env = {}, ctx = null) {
 }
 
 export default {
-  fetch(request, env, ctx) {
-    return handleRequest(request, env, ctx);
+  async fetch(request, env, ctx) {
+    const res = await handleRequest(request, env, ctx);
+    try {
+      const route = getRoutePath(new URL(request.url));
+      const cacheHit = String(res.headers.get('X-Edge-Cache') || '').toUpperCase() === 'HIT';
+      recordRequestTelemetry({ status: res.status, route, cacheHit });
+    } catch (_) {}
+    return res;
   },
   scheduled(event, env, ctx) {
     const projectId = String(env.FIREBASE_PROJECT_ID || DEFAULT_PROJECT_ID).trim();

@@ -1124,12 +1124,44 @@ test('ipxtv serves @ABsUP public status Web View for browsers while keeping /, /
   assert.ok(unsafeHtml.includes('https://axtv.xup.workers.dev'));
   assert.ok(unsafeHtml.includes('https://ipstv.xup.workers.dev'));
 
-  // 8. Verify extended health payload metadata
+  // 8. Verify extended health payload metadata & cyber dashboard controls
   assert.equal(apiHealthJson.apiVersion, '2.0');
   assert.equal(apiHealthJson.ssrEnabled, true);
   assert.equal(apiHealthJson.contentNegotiation, true);
   assert.equal(apiHealthJson.securityPolicy, 'strict-csp-hsts');
   assert.ok(apiHealthJson.endpointCount >= 10);
+  assert.ok(apiHealthJson.isolateMetrics && typeof apiHealthJson.isolateMetrics.estimatedDailyRequests === 'number');
+  assert.equal(apiHealthJson.isolateMetrics.isEstimateDaily, true);
+  assert.ok(apiHealthJson.securityPosture && apiHealthJson.securityPosture.scorePct >= 60);
+  assert.ok(apiHealthJson.assetHealth && typeof apiHealthJson.assetHealth.serversPct === 'number');
+  assert.ok(apiHealthJson.trafficSummary && typeof apiHealthJson.trafficSummary.isEstimate === 'boolean');
+
+  const dashHtml = await (await handleRequest(
+    new Request('https://ipxtv.xup.workers.dev/', { headers: { Accept: 'text/html' } }),
+    env
+  )).text();
+  for (const token of [
+    'id="sidebar"',
+    'id="theme-toggle"',
+    'id="lang-toggle"',
+    'id="poll-select"',
+    'Live Network Topology',
+    'data-node-id="core"',
+    'data-node-id="cache"',
+    'data-node-id="bot"',
+    'id="insp-title"',
+    'id="posture-score"',
+    'id="ring-servers"',
+    'id="ring-data"',
+    'id="ring-auth"',
+    'id="area-svg"',
+    'id="req-bars"',
+    'data-filter="protected"',
+    'class="copy-btn"',
+    'EST'
+  ]) {
+    assert.ok(dashHtml.includes(token), `Dashboard HTML missing expected element: ${token}`);
+  }
 });
 
 test('Telegram Bot Support button saves ticket, dispatches to Support topic with inline buttons, and syncs Admin replies', async () => {

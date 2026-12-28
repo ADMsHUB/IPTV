@@ -1,15 +1,20 @@
 /**
- * Server-Side Rendered (SSR) Public Status Console & Extended Health API for ipxtv.xup.workers.dev.
- * Follows strict server-side standards:
- *   - True SSR pre-hydration on GET / and GET /status (real subsystem status on first byte).
- *   - Strict HTTP Content Negotiation (JSON for API clients, /health, /api/health, and ?format=json).
- *   - Strict Content-Security-Policy, HSTS, Referrer-Policy, X-Frame-Options, and Permissions-Policy.
- *   - Zero client-side innerHTML sinks and safe URL validation for outbound links.
- *   - Zero private secret or credential exposure in HTML or JSON payloads.
+ * IPxTV Core — Advanced SSR Server Status Console for ipxtv.xup.workers.dev.
+ * Blends the sidebar command dashboard shell with the live animated neon network
+ * topology, asset health rings, security posture wave, and interactive 3D Tech Office.
  */
 import { toUtcDateKey } from './streakLogic.js';
 import { renderOffice3dClientScript } from './office3dScript.js';
 import { isRedisConfigured } from './hybridCache.js';
+import {
+  resolveCountryInfo,
+  getIsolateTelemetrySnapshot,
+  buildSecurityPosture,
+  buildAssetHealthRings,
+  buildTrafficSummary
+} from './statusTelemetry.js';
+import { renderStatusStyles } from './statusStyles.js';
+import { renderStatusClientScript } from './statusClientScript.js';
 
 export const API_VERSION = '2.0';
 
@@ -53,6 +58,19 @@ function statusClass(rawState) {
   if (['ok', 'online', 'healthy', 'operational', 'up'].includes(s)) return 'ok';
   if (['down', 'error', 'offline', 'unhealthy', 'failed', 'unconfigured'].includes(s)) return 'down';
   return 'warn';
+}
+
+function countryFlagEmoji(code) {
+  const c = String(code || '').toUpperCase();
+  if (!/^[A-Z]{2}$/.test(c)) return '🌐';
+  return String.fromCodePoint(127397 + c.charCodeAt(0), 127397 + c.charCodeAt(1));
+}
+
+function fmtCompact(n) {
+  const num = Number(n) || 0;
+  if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
+  if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
+  return String(num);
 }
 
 export function shouldServeHtmlStatus(request, urlObj, route) {
@@ -102,6 +120,7 @@ export function buildStatusSecurityHeaders() {
 export function buildHealthPayload(request, env, fs, { webConfigReady, telegramConfigured }) {
   const nowMs = Date.now();
   const colo = String((request && request.cf && request.cf.colo) || 'EDGE');
+  const countryInfo = resolveCountryInfo(request);
   const dbOk = Boolean(fs && fs.configured);
   const authOk = Boolean(dbOk && (webConfigReady || telegramConfigured));
   const vaultOk = Boolean(telegramConfigured);
@@ -110,6 +129,19 @@ export function buildHealthPayload(request, env, fs, { webConfigReady, telegramC
   const cacheTier = redisConfigured
     ? 'redis+edge+ram'
     : (cacheAvailable ? 'edge+ram' : 'ram');
+
+  const services = {
+    api: 'operational',
+    db: dbOk ? 'operational' : 'unconfigured',
+    kv: (redisConfigured || cacheAvailable) ? 'operational' : 'standby',
+    auth: authOk ? 'operational' : (dbOk ? 'degraded' : 'unconfigured'),
+    storage: vaultOk ? 'operational' : 'degraded',
+    edge: 'operational'
+  };
+  const securityPosture = buildSecurityPosture({ dbOk, authOk, vaultOk, redisConfigured, edgeCacheEnabled: cacheAvailable });
+  const assetHealth = buildAssetHealthRings(services, securityPosture);
+  const isolateMetrics = getIsolateTelemetrySnapshot(nowMs);
+  const trafficSummary = buildTrafficSummary(env, isolateMetrics, countryInfo);
 
   const coreHealthy = dbOk && authOk;
   return {
@@ -120,6 +152,8 @@ export function buildHealthPayload(request, env, fs, { webConfigReady, telegramC
     worker: 'ipxtv',
     runtime: 'cloudflare-worker',
     colo,
+    country: countryInfo.code,
+    countryName: countryInfo.name,
     utcDate: toUtcDateKey(nowMs),
     serverTimeMs: nowMs,
     ssrEnabled: true,
@@ -132,14 +166,11 @@ export function buildHealthPayload(request, env, fs, { webConfigReady, telegramC
     redisConfigured,
     edgeCacheEnabled: cacheAvailable,
     endpointCount: PUBLIC_ENDPOINT_CATALOG.length,
-    services: {
-      api: 'operational',
-      db: dbOk ? 'operational' : 'unconfigured',
-      kv: (redisConfigured || cacheAvailable) ? 'operational' : 'standby',
-      auth: authOk ? 'operational' : (dbOk ? 'degraded' : 'unconfigured'),
-      storage: vaultOk ? 'operational' : 'degraded',
-      edge: 'operational'
-    },
+    isolateMetrics,
+    trafficSummary,
+    securityPosture,
+    assetHealth,
+    services,
     details: {
       api: 'REST + M3U + Webhook + SSR Console',
       db: dbOk ? 'Firestore REST API connected' : 'FIREBASE_SERVICE_ACCOUNT not set',
@@ -151,6 +182,109 @@ export function buildHealthPayload(request, env, fs, { webConfigReady, telegramC
       edge: `Cloudflare V8 Isolate · POP ${colo}`
     }
   };
+}
+
+function renderLogoSvg() {
+  return `<svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+    <defs><linearGradient id="ipxLogoG" x1="0" y1="0" x2="32" y2="32"><stop stop-color="#38d6ff"/><stop offset="1" stop-color="#b07cff"/></linearGradient></defs>
+    <path d="M8 6.5L25.5 16L8 25.5V6.5Z" stroke="url(#ipxLogoG)" stroke-width="2.6" stroke-linejoin="round" fill="rgba(56,214,255,0.14)"/>
+    <path d="M13 12.2L20 16L13 19.8V12.2Z" fill="#2ee89e"/>
+  </svg>`;
+}
+
+function renderGlobeSvg(className, gradId) {
+  return `<svg class="${className}" viewBox="0 0 420 200" fill="none" aria-hidden="true">
+    <defs>
+      <radialGradient id="${gradId}" cx="50%" cy="100%" r="72%">
+        <stop offset="0%" stop-color="#38d6ff" stop-opacity="0.46"/>
+        <stop offset="52%" stop-color="#3b82f6" stop-opacity="0.18"/>
+        <stop offset="100%" stop-color="#b07cff" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <ellipse cx="210" cy="215" rx="195" ry="155" fill="url(#${gradId})" stroke="#38d6ff" stroke-opacity="0.45" stroke-width="1.4"/>
+    <ellipse cx="210" cy="215" rx="135" ry="155" stroke="#38d6ff" stroke-opacity="0.24" stroke-dasharray="4 6"/>
+    <ellipse cx="210" cy="215" rx="70" ry="155" stroke="#b07cff" stroke-opacity="0.26" stroke-dasharray="3 5"/>
+    <path d="M35 155 Q210 112 385 155" stroke="#2ee89e" stroke-opacity="0.34" stroke-width="1.2"/>
+    <path d="M68 118 Q210 82 352 118" stroke="#38d6ff" stroke-opacity="0.28" stroke-width="1.1"/>
+    <circle cx="150" cy="122" r="3" fill="#2ee89e"/><circle cx="268" cy="112" r="3.4" fill="#38d6ff"/><circle cx="315" cy="144" r="2.6" fill="#b07cff"/>
+  </svg>`;
+}
+
+function renderTopologySvg() {
+  return `<svg class="topo-canvas" viewBox="0 0 760 330" role="img" aria-label="Interactive live network topology graph">
+    <defs>
+      <linearGradient id="edgeCyan" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#38d6ff"/><stop offset="1" stop-color="#2ee89e"/></linearGradient>
+      <linearGradient id="edgeMag" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#38d6ff"/><stop offset="1" stop-color="#b07cff"/></linearGradient>
+    </defs>
+    <!-- Animated bi-directional packet trails -->
+    <path class="topo-edge pulse" d="M 105 165 C 165 165, 195 165, 270 165" stroke="url(#edgeCyan)"/>
+    <path class="topo-edge pulse rev" d="M 105 165 C 185 110, 210 86, 270 86" stroke="#38d6ff"/>
+    <path class="topo-edge pulse" d="M 270 165 C 335 165, 365 88, 450 88" stroke="url(#edgeCyan)"/>
+    <path class="topo-edge pulse rev" d="M 270 165 C 340 165, 380 165, 450 165" stroke="url(#edgeMag)"/>
+    <path class="topo-edge pulse" d="M 270 165 C 340 165, 370 246, 450 246" stroke="url(#edgeMag)"/>
+    <path class="topo-edge pulse" d="M 450 88 C 530 88, 565 104, 650 104" stroke="#2ee89e"/>
+    <path class="topo-edge pulse rev" d="M 450 165 C 530 165, 565 104, 650 104" stroke="#38d6ff"/>
+    <path class="topo-edge pulse" d="M 450 246 C 530 246, 565 224, 650 224" stroke="#b07cff"/>
+    <path class="topo-edge pulse rev" d="M 270 86 C 345 86, 375 88, 450 88" stroke="#38d6ff"/>
+
+    <!-- Nodes -->
+    <g class="topo-node" data-node-id="edge" tabindex="0" transform="translate(105,165)">
+      <circle class="node-ring" r="32" fill="rgba(56,214,255,0.12)" stroke="#2ee89e" stroke-width="2.4"/>
+      <text y="5" text-anchor="middle" fill="#eaf3ff" font-size="13" font-weight="900" font-family="ui-monospace,monospace">POP</text>
+      <text y="52" text-anchor="middle" fill="var(--text)" font-size="11" font-weight="700">Edge POP</text>
+    </g>
+    <g class="topo-node" data-node-id="playlist" tabindex="0" transform="translate(270,86)">
+      <circle class="node-ring" r="28" fill="rgba(56,214,255,0.12)" stroke="#38d6ff" stroke-width="2.2"/>
+      <text y="5" text-anchor="middle" fill="#eaf3ff" font-size="12" font-weight="900" font-family="ui-monospace,monospace">M3U</text>
+      <text y="47" text-anchor="middle" fill="var(--text)" font-size="11" font-weight="700">Playlist Engine</text>
+    </g>
+    <g class="topo-node selected" data-node-id="core" tabindex="0" transform="translate(270,165)">
+      <circle class="node-ring" r="38" fill="rgba(56,214,255,0.18)" stroke="#2ee89e" stroke-width="3"/>
+      <text y="5" text-anchor="middle" fill="#eaf3ff" font-size="13" font-weight="900" font-family="ui-monospace,monospace">IPxTV</text>
+      <text y="56" text-anchor="middle" fill="var(--cyan)" font-size="11.5" font-weight="800">Core Worker</text>
+    </g>
+    <g class="topo-node" data-node-id="cache" tabindex="0" transform="translate(450,88)">
+      <circle class="node-ring" r="30" fill="rgba(46,232,158,0.14)" stroke="#2ee89e" stroke-width="2.4"/>
+      <text y="5" text-anchor="middle" fill="#eaf3ff" font-size="11.5" font-weight="900" font-family="ui-monospace,monospace">CACHE</text>
+      <text y="49" text-anchor="middle" fill="var(--text)" font-size="11" font-weight="700">Hybrid Cache</text>
+    </g>
+    <g class="topo-node" data-node-id="auth" tabindex="0" transform="translate(450,165)">
+      <circle class="node-ring" r="30" fill="rgba(176,124,255,0.16)" stroke="#b07cff" stroke-width="2.4"/>
+      <text y="5" text-anchor="middle" fill="#eaf3ff" font-size="11.5" font-weight="900" font-family="ui-monospace,monospace">AUTH</text>
+      <text y="49" text-anchor="middle" fill="var(--text)" font-size="11" font-weight="700">JWT &amp; OIDC</text>
+    </g>
+    <g class="topo-node" data-node-id="vault" tabindex="0" transform="translate(450,246)">
+      <circle class="node-ring" r="30" fill="rgba(176,124,255,0.15)" stroke="#b07cff" stroke-width="2.4"/>
+      <text y="5" text-anchor="middle" fill="#eaf3ff" font-size="11" font-weight="900" font-family="ui-monospace,monospace">VAULT</text>
+      <text y="49" text-anchor="middle" fill="var(--text)" font-size="11" font-weight="700">TG Vault v2</text>
+    </g>
+    <g class="topo-node" data-node-id="db" tabindex="0" transform="translate(650,104)">
+      <circle class="node-ring" r="32" fill="rgba(56,214,255,0.14)" stroke="#2ee89e" stroke-width="2.4"/>
+      <text y="5" text-anchor="middle" fill="#eaf3ff" font-size="12" font-weight="900" font-family="ui-monospace,monospace">DB</text>
+      <text y="51" text-anchor="middle" fill="var(--text)" font-size="11" font-weight="700">Firestore REST</text>
+    </g>
+    <g class="topo-node" data-node-id="bot" tabindex="0" transform="translate(650,224)">
+      <circle class="node-ring" r="28" fill="rgba(236,72,153,0.14)" stroke="#ec4899" stroke-width="2.2"/>
+      <text y="5" text-anchor="middle" fill="#eaf3ff" font-size="12" font-weight="900" font-family="ui-monospace,monospace">BOT</text>
+      <text y="47" text-anchor="middle" fill="var(--text)" font-size="11" font-weight="700">Telegram Bot</text>
+    </g>
+  </svg>`;
+}
+
+function renderRingCard({ id, valId, label, i18nKey, pct, stroke }) {
+  const clean = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+  const c = 2 * Math.PI * 26;
+  const offset = (c * (1 - clean / 100)).toFixed(1);
+  return `<div class="ring-card">
+    <svg class="ring-svg" viewBox="0 0 68 68" aria-hidden="true">
+      <circle cx="34" cy="34" r="26" fill="none" stroke="rgba(135,163,196,0.22)" stroke-width="6"/>
+      <circle id="${id}" cx="34" cy="34" r="26" fill="none" stroke="${stroke}" stroke-width="6"
+        stroke-linecap="round" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset}"
+        transform="rotate(-90 34 34)"/>
+      <text id="${valId}" x="34" y="38" text-anchor="middle" fill="currentColor" font-size="12" font-weight="900" font-family="ui-monospace,monospace">${clean}%</text>
+    </svg>
+    <span class="ring-lbl" data-i18n="${i18nKey}">${escapeHtml(label)}</span>
+  </div>`;
 }
 
 export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
@@ -165,22 +299,20 @@ export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
   const adminUrl = safeHttpUrl(env && env.ADMIN_PORTAL_URL, 'https://ipstv.xup.workers.dev');
   const nowIso = new Date().toISOString();
 
+  const fallbackCountry = resolveCountryInfo(request);
   const snap = healthSnapshot || {
     apiVersion: API_VERSION,
     status: 'operational',
     runtime: 'cloudflare-worker',
     colo: String((request && request.cf && request.cf.colo) || 'EDGE'),
+    country: fallbackCountry.code,
+    countryName: fallbackCountry.name,
     utcDate: toUtcDateKey(Date.now()),
     cacheTier: 'edge+ram',
-    securityPolicy: 'strict-csp-hsts',
-    services: {
-      api: 'operational',
-      db: 'checking',
-      kv: 'operational',
-      auth: 'checking',
-      storage: 'checking',
-      edge: 'operational'
-    },
+    isolateMetrics: getIsolateTelemetrySnapshot(),
+    securityPosture: buildSecurityPosture({ dbOk: false, authOk: false, vaultOk: false, redisConfigured: false, edgeCacheEnabled: true }),
+    assetHealth: { serversPct: 100, dataCachePct: 70, authSecPct: 70 },
+    services: { api: 'operational', db: 'checking', kv: 'operational', auth: 'checking', storage: 'checking', edge: 'operational' },
     details: {
       api: 'REST + M3U + Webhook + SSR Console',
       db: 'Backend REST connection',
@@ -201,14 +333,20 @@ export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
     : (overallCls === 'down' ? 'One or more core services unavailable' : 'Core online · Optional services pending');
 
   const colo = String(snap.colo || 'EDGE');
+  const countryCode = String(snap.country || 'GLOBAL');
+  const countryName = String(snap.countryName || 'Global Edge');
+  const flag = countryFlagEmoji(countryCode);
   const utcDate = String(snap.utcDate || toUtcDateKey(Date.now()));
   const cacheTier = String(snap.cacheTier || 'edge+ram');
+  const iso = snap.isolateMetrics || getIsolateTelemetrySnapshot();
+  const sp = snap.securityPosture || { scorePct: 80, activeCount: 8, totalCount: 10, checks: [] };
+  const ah = snap.assetHealth || { serversPct: 100, dataCachePct: 80, authSecPct: 80 };
   const services = snap.services || {};
   const details = snap.details || {};
 
   const serviceCards = [
-    { key: 'api', code: 'API', name: 'Core API & SSR', fallbackDesc: 'REST + M3U + Webhook + SSR Console' },
-    { key: 'db', code: 'DB', name: 'Firestore Database', fallbackDesc: 'Backend REST connection' },
+    { key: 'api', code: 'API', name: 'Core API / SSR', fallbackDesc: 'REST + M3U + SSR Console' },
+    { key: 'db', code: 'DB', name: 'Firestore DB', fallbackDesc: 'Backend REST connection' },
     { key: 'kv', code: 'CACHE', name: 'Hybrid Cache', fallbackDesc: 'Cloudflare Edge + RAM Cache' },
     { key: 'auth', code: 'AUTH', name: 'Authentication', fallbackDesc: 'Firebase JWT & Telegram OIDC' },
     { key: 'storage', code: 'VAULT', name: 'Telegram Vault', fallbackDesc: 'Envelope v2 chunked storage' },
@@ -218,9 +356,9 @@ export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
     const cls = statusClass(val);
     const desc = String(details[item.key] || item.fallbackDesc);
     return `<div class="service">
-      <div class="serviceleft">
+      <div class="svc-top">
         <div class="ico">${escapeHtml(item.code)}</div>
-        <div class="serviceinfo">
+        <div style="min-width:0">
           <div class="servicename">${escapeHtml(item.name)}</div>
           <div class="servicedesc" id="${item.key}-desc">${escapeHtml(desc)}</div>
         </div>
@@ -234,484 +372,354 @@ export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
     const pathHtml = ep.linkable
       ? `<a class="ep-link" href="${escapeHtml(ep.path)}" target="_blank" rel="noopener noreferrer"><code>${escapeHtml(ep.path)}</code></a>`
       : `<code>${escapeHtml(ep.path)}</code>`;
-    return `<div class="ep-row">
+    return `<div class="ep-row" data-method="${escapeHtml(ep.method)}" data-auth="${escapeHtml(ep.auth)}">
       <span class="ep-method ${methodCls}">${escapeHtml(ep.method)}</span>
       <div class="ep-main">${pathHtml}<small>${escapeHtml(ep.desc)}</small></div>
-      <div class="ep-meta"><span class="ep-tag">${escapeHtml(ep.auth)}</span><span class="ep-tag muted">${escapeHtml(ep.cache)}</span></div>
+      <button type="button" class="copy-btn" data-copy="${escapeHtml(ep.path)}" data-i18n="copy">Copy</button>
     </div>`;
   }).join('\n');
 
+  const secCards = (sp.checks || []).slice(0, 6).map((c) => `
+    <div class="sec-item ${c.active ? '' : 'off'}">
+      <span style="font-size:15px" aria-hidden="true">${c.active ? '🛡️' : '⏳'}</span>
+      <b>${escapeHtml(c.label)}</b>
+      <small>${c.active ? 'Active' : 'Pending'}</small>
+    </div>`).join('');
+
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#060d18">
+<meta name="theme-color" content="#040914">
 <meta name="robots" content="index, follow">
 <title>IPXTV CORE — Server Status</title>
-<style>
-:root{--bg:#060d18;--surface:#0b1525;--surface2:#0f1d32;--line:#1a2f4a;--line2:#26456b;--text:#eaf2ff;--muted:#88a1bd;--cyan:#49d3ff;--green:#35e09b;--yellow:#ffca64;--red:#ff637c;--purple:#a792ff;--mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;--sans:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-*{box-sizing:border-box}
-html,body{margin:0;padding:0}
-body{background:radial-gradient(ellipse 70% 45% at 10% -5%,#0f3052 0,transparent 55%),radial-gradient(ellipse 55% 40% at 92% 0%,#1d1b42 0,transparent 50%),var(--bg);color:var(--text);font:14px/1.5 var(--sans);min-height:100vh}
-a{color:inherit}
-code{font-family:var(--mono);font-size:12px}
-.wrap{max-width:1240px;margin:auto;padding:24px 20px 56px}
-.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px;padding-bottom:16px;border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:center;gap:13px;min-width:0}
-.logo{width:44px;height:44px;flex:none;border:1px solid #2b678c;border-radius:12px;display:grid;place-items:center;color:var(--cyan);font-weight:900;font-size:17px;font-family:var(--mono);background:linear-gradient(145deg,#0d2b45,#081728);box-shadow:0 0 26px #49d3ff1f}
-.eyebrow{color:var(--cyan);font-size:10px;letter-spacing:2.2px;font-weight:800;font-family:var(--mono);text-transform:uppercase}
-.brand h1{font-size:18px;margin:2px 0 0;letter-spacing:.35px}
-.topright{display:flex;align-items:center;gap:9px;flex-wrap:wrap;justify-content:flex-end}
-.pill{border:1px solid var(--line2);background:#0a1626;padding:7px 12px;border-radius:999px;color:var(--muted);font-size:11px;font-family:var(--mono);white-space:nowrap}
-.live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:7px;box-shadow:0 0 10px var(--green)}
-button,.navlink{cursor:pointer;border:1px solid var(--line2);background:#0e243b;color:var(--text);border-radius:10px;padding:9px 14px;min-height:40px;font-weight:700;text-decoration:none;font-size:12.5px;display:inline-flex;align-items:center;gap:6px;transition:border-color .16s ease,color .16s ease,background .16s ease}
-button:hover,.navlink:hover{border-color:var(--cyan);color:var(--cyan);background:#122e4a}
-button:focus-visible,.navlink:focus-visible,.ep-link:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
-
-.hero{border:1px solid #24486b;border-radius:18px;padding:24px;background:linear-gradient(125deg,#0d253ce8,#0c172ce8);position:relative;overflow:hidden;box-shadow:0 18px 50px #0004}
-.hero:after{content:"";position:absolute;width:240px;height:240px;border:1px solid #49d3ff1f;border-radius:50%;right:-70px;top:-125px;box-shadow:0 0 0 32px #49d3ff08}
-.herohead{display:flex;justify-content:space-between;align-items:center;gap:18px;position:relative;z-index:1}
-.hero h2{font-size:clamp(22px,3.6vw,31px);margin:5px 0 4px;letter-spacing:-.3px}
-.hero p{margin:0;color:var(--muted);font-size:12.5px}
-.statusbadge{padding:9px 14px;border-radius:999px;background:#10382d;color:var(--green);border:1px solid #256e58;font-size:11px;font-weight:900;font-family:var(--mono);letter-spacing:.8px;white-space:nowrap}
-.statusbadge.warn{background:#3e3017;color:var(--yellow);border-color:#785a27}
-.statusbadge.down{background:#421c27;color:var(--red);border-color:#7d3347}
-
-.ssr-strip{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid #1d3857;position:relative;z-index:1}
-.ssr-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:8px;background:#081423;border:1px solid var(--line);font-size:11px;font-family:var(--mono);color:var(--muted)}
-.ssr-chip strong{color:var(--text);font-weight:700}
-
-.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}
-.card{background:linear-gradient(155deg,var(--surface2),var(--surface));border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}
-.label{color:var(--muted);font-size:10.5px;letter-spacing:.8px;text-transform:uppercase;font-family:var(--mono)}
-.value{font-size:23px;font-weight:800;margin:6px 0 2px;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
-.sub{font-size:11px;color:var(--muted)}
-.accent{color:var(--cyan)}
-
-.section{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin:26px 0 11px}
-.section h3{margin:0;font-size:15.5px;letter-spacing:.2px}
-.section span{font-size:11px;color:var(--muted);font-family:var(--mono)}
-
-.services{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-.service{display:flex;align-items:center;justify-content:space-between;gap:14px;background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:13px 15px}
-.serviceleft{display:flex;align-items:center;gap:12px;min-width:0}
-.serviceinfo{min-width:0}
-.ico{width:46px;height:34px;flex:none;border-radius:9px;background:#122940;border:1px solid #1e3f60;display:grid;place-items:center;color:var(--cyan);font-weight:800;font-size:10.5px;font-family:var(--mono)}
-.servicename{font-weight:750;font-size:13.5px}
-.servicedesc{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.state{font-size:10px;font-weight:900;font-family:var(--mono);letter-spacing:.7px;color:var(--green);white-space:nowrap}
-.state.warn{color:var(--yellow)}.state.down{color:var(--red)}
-.dot{width:7px;height:7px;border-radius:50%;display:inline-block;background:currentColor;margin-right:6px}
-
-.twocol{display:grid;grid-template-columns:1.25fr .75fr;gap:12px}
-.chartbox{height:150px;display:flex;align-items:flex-end;gap:6px;padding:14px 4px 0}
-.bar{flex:1;min-width:4px;border-radius:5px 5px 2px 2px;background:linear-gradient(0deg,#126f9c,#49d3ff);opacity:.9;transition:height .25s ease}
-.chart-empty{width:100%;text-align:center;color:var(--muted);font-size:12px;align-self:center;font-family:var(--mono)}
-.chartlabels{display:flex;justify-content:space-between;color:var(--muted);font-size:10.5px;margin-top:8px;font-family:var(--mono)}
-.region{display:flex;justify-content:space-between;gap:10px;padding:8.5px 0;border-bottom:1px solid #172b42;color:var(--muted);font-size:12px}
-.region:last-child{border-bottom:none}
-.region strong{color:var(--text);font-family:var(--mono);font-size:11.5px;text-align:right}
-
-.ep-list{display:flex;flex-direction:column;gap:8px}
-.ep-row{display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);background:#081423;border-radius:10px}
-.ep-method{font-family:var(--mono);font-size:10px;font-weight:900;text-align:center;padding:4px 6px;border-radius:6px;letter-spacing:.6px}
-.m-get{background:#0e3328;color:var(--green);border:1px solid #1d5d48}
-.m-post{background:#2e2511;color:var(--yellow);border:1px solid #634d1d}
-.m-all{background:#1b2546;color:var(--purple);border:1px solid #3c4582}
-.ep-main{min-width:0}
-.ep-main code{color:var(--text);font-weight:700}
-.ep-link{text-decoration:none}
-.ep-link:hover code{color:var(--cyan);text-decoration:underline}
-.ep-main small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
-.ep-meta{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-.ep-tag{font-family:var(--mono);font-size:10px;padding:3px 8px;border-radius:999px;border:1px solid var(--line2);background:#0d1f35;color:var(--cyan);white-space:nowrap}
-.ep-tag.muted{color:var(--muted);border-color:var(--line)}
-
-.std-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.std-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:13px 14px}
-.std-card b{display:block;font-size:12.5px;margin-bottom:4px;color:var(--text)}
-.std-card p{margin:0;color:var(--muted);font-size:11.5px;line-height:1.45}
-
-.incident{border-left:2px solid var(--green);padding:2px 0 2px 13px;margin:10px 0}
-.incident.warn{border-left-color:var(--yellow)}.incident.down{border-left-color:var(--red)}
-.incident b{font-size:12.5px}.incident p{margin:2px 0;color:var(--muted);font-size:11px;font-family:var(--mono)}
-
-.notice{margin-top:16px;border:1px solid #224461;background:var(--surface);border-radius:12px;padding:13px 15px;color:var(--muted);font-size:11.5px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.notice strong{color:var(--cyan)}
-.footer{margin-top:24px;padding-top:16px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:14px;color:var(--muted);font-size:11px;flex-wrap:wrap;font-family:var(--mono)}
-.footer a{color:var(--cyan);text-decoration:none}.footer a:hover{text-decoration:underline}
-
-.office-wrap{margin:20px 0 8px;border:1px solid #244564;border-radius:18px;overflow:hidden;background:linear-gradient(135deg,#0b1a2d,#0f1930);box-shadow:0 18px 50px #0003}
-.office-head{padding:17px 20px 12px;display:flex;justify-content:space-between;align-items:center;gap:12px}.office-head h3{margin:3px 0;font-size:16px}.office-head p{margin:0;color:var(--muted);font-size:11.5px}
-.office-live{font-size:10px;color:var(--green);letter-spacing:1px;font-weight:900;font-family:var(--mono);white-space:nowrap}
-.office-reset-btn{padding:7px 12px;font-size:11px;min-height:36px;border-radius:999px;background:#0e2339;border:1px solid #2a4c6e;color:var(--cyan)}
-.office-viewport{position:relative;height:460px;width:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,#f1f5f9 0%,#d7e0ea 56%,#b7c4d3 100%);border-top:1px solid #274765;border-bottom:1px solid #274765;touch-action:none;cursor:grab;user-select:none}
-.office-viewport:active{cursor:grabbing}
-#office-gl,#office-fb{position:absolute;inset:0;width:100%;height:100%;display:block}
-#office-badges{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}
-.act-badge{position:absolute;top:0;left:0;display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;border:1px solid #35587a;background:rgba(9,19,34,.86);backdrop-filter:blur(8px);color:#eef6ff;font-size:11px;font-weight:750;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.45);transition:opacity .18s ease,border-color .2s ease;min-height:30px}
-.act-badge:hover{border-color:var(--cyan);color:var(--cyan)}
-.act-badge .ab-ico{width:8px;height:8px;border-radius:50%;background:var(--cyan);box-shadow:0 0 8px currentColor;flex:none}
-.act-badge.kind-server.st-ok{border-color:#2ea877;background:rgba(12,48,36,.9)}.act-badge.kind-server.st-ok .ab-ico{background:var(--green)}
-.act-badge.kind-server.st-warn{border-color:#d1983a;background:rgba(62,45,18,.9)}.act-badge.kind-server.st-warn .ab-ico{background:var(--yellow)}
-.act-badge.kind-server.st-down{border-color:#d94b63;background:rgba(66,22,32,.92)}.act-badge.kind-server.st-down .ab-ico{background:var(--red)}
-.act-badge.kind-coding .ab-ico{background:var(--purple)}.act-badge.kind-email .ab-ico{background:var(--green)}.act-badge.kind-calling .ab-ico{background:#34d399}.act-badge.kind-telegram .ab-ico{background:#38bdf8}.act-badge.kind-sync .ab-ico{background:var(--cyan)}
-.office-hud-top{position:absolute;top:12px;right:12px;z-index:3;display:flex;align-items:center;gap:9px;padding:7px 13px;border-radius:999px;background:rgba(8,18,32,.86);border:1px solid #2b4a69;backdrop-filter:blur(8px);font-size:11px;font-weight:700;color:#d9ecff;box-shadow:0 6px 20px rgba(0,0,0,.35)}
-.hud-sep{color:#456787}
-.office-stats{position:absolute;left:12px;bottom:12px;z-index:3;width:192px;padding:10px 12px;border-radius:13px;background:rgba(8,18,32,.86);border:1px solid #2b4a69;backdrop-filter:blur(8px);font-size:11px;box-shadow:0 8px 26px rgba(0,0,0,.4)}
-.office-stats-title{font-weight:800;font-size:12px;margin-bottom:6px;color:#f1f7ff;display:flex;justify-content:space-between;align-items:center}
-.stat-row{display:flex;align-items:center;justify-content:space-between;width:100%;padding:5px 6px;min-height:28px;border:none;background:transparent;color:#cfe2f5;font-size:11px;border-radius:7px;cursor:pointer;text-align:left}
-.stat-row:hover{background:#122a44;color:#fff}
-.st-lbl{display:inline-flex;align-items:center;gap:7px}.st-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
-.office-dock{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:999px;background:rgba(8,18,32,.88);border:1px solid #2d4e70;backdrop-filter:blur(10px);max-width:calc(100% - 24px);flex-wrap:wrap;justify-content:center;box-shadow:0 10px 30px rgba(0,0,0,.5)}
-.dock-btn{padding:6px 11px;font-size:11px;font-weight:750;border-radius:999px;border:1px solid #274866;background:#0e2136;color:#d6e9fb;min-height:34px}
-.dock-btn.active{border-color:var(--cyan);background:#154066;color:#fff;box-shadow:0 0 12px #49d3ff33}
-.dock-auto-wrap{display:inline-flex;align-items:center;gap:8px;padding:4px 10px;border-radius:999px;background:#12427a;border:1px solid #2c78c8;color:#fff;font-size:11px;font-weight:750;cursor:pointer;min-height:34px}
-.dock-auto-wrap input{position:absolute;opacity:0;width:1px;height:1px}
-.dock-switch{width:30px;height:17px;border-radius:999px;background:#1b2c40;position:relative;transition:background .2s ease;flex:none}
-.dock-switch:after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:transform .2s ease}
-.dock-auto-wrap input:checked+.dock-switch{background:#38bdf8}
-.dock-auto-wrap input:checked+.dock-switch:after{transform:translateX(13px)}
-.office-caption{padding:10px 20px 14px;display:flex;justify-content:space-between;gap:12px;align-items:center;color:var(--muted);font-size:11px}
-.departments{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:0 18px 14px}
-.dept{border:1px solid #24435f;border-radius:11px;padding:10px;background:#0c1b2c;text-align:left;color:var(--text);min-width:0;display:block}
-.dept.active{border-color:var(--cyan);background:#10304a;box-shadow:inset 0 0 0 1px #49d3ff22}
-.dept b{display:block;font-size:11.5px}.dept small{color:var(--muted);font-size:10.5px}
-.dept-info{margin:0 18px 17px;padding:11px 13px;border-radius:10px;background:#081423;border:1px solid #1a344e;color:#b9cde0;font-size:11.5px;min-height:42px}
-
-@media(max-width:900px){
-  .grid{grid-template-columns:repeat(2,1fr)}
-  .std-grid{grid-template-columns:repeat(2,1fr)}
-  .twocol{grid-template-columns:1fr}
-  .office-viewport{height:380px}
-  .office-stats{top:10px;left:10px;bottom:auto;width:154px;padding:8px 10px}
-}
-@media(max-width:700px){
-  .departments{grid-template-columns:repeat(2,1fr)}
-  .ep-row{grid-template-columns:56px minmax(0,1fr)}
-  .ep-meta{grid-column:1 / -1;justify-content:flex-start}
-  .herohead,.top,.office-head,.office-caption{align-items:flex-start;flex-direction:column}
-  .topright{justify-content:flex-start}
-  .office-viewport{height:350px}
-  .office-hud-top{top:10px;right:10px;font-size:10px;padding:5px 9px;gap:6px}
-  .dock-btn,.dock-auto-wrap{font-size:10px;padding:5px 8px}
-}
-@media(max-width:520px){
-  .wrap{padding:16px 12px 38px}
-  .services,.std-grid{grid-template-columns:1fr}
-  .pill{display:none}
-  .value{font-size:20px}
-  .footer{flex-direction:column}
-}
-</style>
+<style>${renderStatusStyles()}</style>
 </head>
 <body>
-<main class="wrap">
-<header class="top">
-  <div class="brand">
-    <div class="logo" aria-hidden="true">IP</div>
-    <div>
-      <div class="eyebrow">IPXTV • CLOUDFLARE EDGE API v${escapeHtml(snap.apiVersion || API_VERSION)}</div>
-      <h1>CORE STATUS CENTER</h1>
+<div class="shell">
+  <div class="sb-backdrop" id="sb-backdrop"></div>
+  <aside class="sidebar" id="sidebar" aria-label="Primary status navigation">
+    <div class="sb-brand">
+      <div class="sb-logo">${renderLogoSvg()}</div>
+      <h2>IPxTV</h2>
+      <small>CORE STATUS v${escapeHtml(snap.apiVersion || API_VERSION)}</small>
     </div>
-  </div>
-  <div class="topright">
-    <div class="pill"><span class="live-dot"></span>SSR • POP ${escapeHtml(colo)}</div>
-    <a class="navlink" href="${escapeHtml(portalUrl)}" rel="noopener noreferrer">Portal</a>
-    <a class="navlink" href="${escapeHtml(adminUrl)}" rel="noopener noreferrer">Admin</a>
-    <button id="refresh" type="button">↻ Refresh</button>
-  </div>
-</header>
-
-<section class="hero" aria-label="Server-side status summary">
-  <div class="herohead">
-    <div>
-      <div class="eyebrow">SERVER-SIDE HEALTH SNAPSHOT</div>
-      <h2 id="headline">${escapeHtml(overallHeadline)}</h2>
-      <p id="updated">SSR rendered at ${escapeHtml(nowIso)} · Edge ${escapeHtml(colo)} · Live polling every 30s</p>
+    <nav class="sb-nav">
+      <a class="sb-link active" href="#dashboard"><span class="sb-ico">▣</span><span data-i18n="nav_dashboard">Dashboard</span></a>
+      <a class="sb-link" href="#topology"><span class="sb-ico">⬡</span><span data-i18n="nav_topology">Topology</span></a>
+      <a class="sb-link" href="#services"><span class="sb-ico">⊞</span><span data-i18n="nav_services">Services</span></a>
+      <a class="sb-link" href="#directory"><span class="sb-ico">⟨/⟩</span><span data-i18n="nav_api">API Directory</span></a>
+      <a class="sb-link" href="#performance"><span class="sb-ico">∿</span><span data-i18n="nav_perf">Performance</span></a>
+      <a class="sb-link" href="#office"><span class="sb-ico">⬢</span><span data-i18n="nav_office">3D Office</span></a>
+      <a class="sb-link" href="#security"><span class="sb-ico">◈</span><span data-i18n="nav_security">Security</span></a>
+      <a class="sb-link" href="#incidents"><span class="sb-ico">△</span><span data-i18n="nav_incidents">Incidents</span></a>
+      <a class="sb-link" href="${escapeHtml(portalUrl)}" rel="noopener noreferrer"><span class="sb-ico">◎</span><span data-i18n="nav_about">About IPxTV</span></a>
+    </nav>
+    <div class="sb-foot">
+      ${renderGlobeSvg('sb-globe', 'sbGlobeGrad')}
+      <div>Powered by Cloudflare</div>
+      <div>Created By <strong>@ABsUP</strong></div>
     </div>
-    <div class="statusbadge ${overallCls === 'ok' ? '' : overallCls}" id="overall">${escapeHtml(overallBadgeText)}</div>
-  </div>
-  <div class="ssr-strip" aria-label="Server runtime properties">
-    <span class="ssr-chip">Host <strong>${escapeHtml(host)}</strong></span>
-    <span class="ssr-chip">Render <strong>SSR + Live Sync</strong></span>
-    <span class="ssr-chip">Cache <strong>${escapeHtml(cacheTier)}</strong></span>
-    <span class="ssr-chip">Policy <strong>Strict CSP · HSTS</strong></span>
-    <span class="ssr-chip">UTC <strong>${escapeHtml(utcDate)}</strong></span>
-  </div>
-</section>
+  </aside>
 
-<section class="grid" aria-label="Core telemetry metrics">
-  <div class="card"><div class="label">API Response</div><div class="value accent" id="latency">— ms</div><div class="sub">Live /api/health round trip</div></div>
-  <div class="card"><div class="label">Worker Runtime</div><div class="value" id="runtime">${escapeHtml(snap.runtime || 'cloudflare-worker')}</div><div class="sub">V8 Isolate · Zero Durable Objects</div></div>
-  <div class="card"><div class="label">Edge POP &amp; Session</div><div class="value" id="uptime">${escapeHtml(colo)}</div><div class="sub" id="session-sub">Session uptime: 0m</div></div>
-  <div class="card"><div class="label">Last Check</div><div class="value" id="lastcheck">SSR</div><div class="sub">Auto refresh every 30 seconds</div></div>
-</section>
+  <div class="main">
+    <header class="topbar">
+      <div class="tb-left">
+        <button type="button" class="menu-btn" id="menu-btn" aria-label="Toggle navigation menu">☰</button>
+        <nav class="tb-nav" aria-label="Quick links">
+          <a class="tb-link active" href="#dashboard" data-i18n="tb_home">Home</a>
+          <a class="tb-link" href="#services" data-i18n="nav_services">Services</a>
+          <a class="tb-link" href="#directory" data-i18n="tb_docs">API Docs</a>
+          <a class="tb-link" href="#office" data-i18n="nav_office">3D Office</a>
+          <a class="tb-link" href="${escapeHtml(adminUrl)}" rel="noopener noreferrer" data-i18n="tb_support">Support</a>
+        </nav>
+      </div>
+      <div class="tb-right">
+        <label class="poll-wrap" for="poll-select">
+          <span class="live-dot" id="poll-dot"></span>
+          <span class="lbl" data-i18n="poll_label">Polling</span>
+          <select id="poll-select" aria-label="Live polling interval">
+            <option value="5000">5s</option>
+            <option value="15000">15s</option>
+            <option value="30000" selected>30s</option>
+            <option value="60000">60s</option>
+            <option value="0" data-i18n="poll_paused">Paused</option>
+          </select>
+        </label>
+        <button type="button" class="ctrl-btn lang-btn" id="lang-toggle" aria-label="Switch language">EN / বাং</button>
+        <button type="button" class="ctrl-btn" id="theme-toggle" aria-label="Toggle color theme">☀ Light</button>
+        <button type="button" class="ctrl-btn" id="refresh" data-i18n="refresh">↻ Refresh</button>
+        <a class="ctrl-btn brand-pill" href="${escapeHtml(portalUrl)}" rel="noopener noreferrer">IPxTV</a>
+      </div>
+    </header>
 
-<div class="section"><h3>Service Components</h3><span>SSR pre-hydrated • Live /api/health sync</span></div>
-<section class="services" id="services">
-${serviceCards}
-</section>
+    <main class="content" id="dashboard">
+      <section class="hero ${overallCls === 'ok' ? '' : overallCls}" id="hero-banner" aria-label="Global operational status">
+        ${renderGlobeSvg('hero-globe', 'heroGlobeGrad')}
+        <div class="hero-row">
+          <div class="hero-main">
+            <div class="hero-check" aria-hidden="true">${overallCls === 'ok' ? '✓' : (overallCls === 'down' ? '!' : '▲')}</div>
+            <div style="min-width:0">
+              <div class="hero-badge-text" id="overall">${escapeHtml(overallBadgeText)}</div>
+              <h1 id="headline">${escapeHtml(overallHeadline)}</h1>
+              <p id="updated">SSR rendered at ${escapeHtml(nowIso)} · Edge ${escapeHtml(colo)}</p>
+            </div>
+          </div>
+          <div class="hero-edge">
+            <span class="edge-flag" aria-hidden="true">${escapeHtml(flag)}</span>
+            <div class="edge-meta">
+              <small data-i18n="edge_loc">Edge Location</small>
+              <strong id="edge-code">${escapeHtml(colo)}</strong>
+              <span>${escapeHtml(countryName)}</span>
+            </div>
+          </div>
+        </div>
+        <div class="ssr-chips">
+          <span class="chip">Host <strong>${escapeHtml(host)}</strong></span>
+          <span class="chip">Render <strong>SSR + Live Sync</strong></span>
+          <span class="chip">Cache <strong>${escapeHtml(cacheTier)}</strong></span>
+          <span class="chip">Policy <strong>Strict CSP · HSTS</strong></span>
+          <span class="chip">UTC <strong>${escapeHtml(utcDate)}</strong></span>
+          <span class="chip est">Est. 24h Traffic <strong id="hero-est-chip">~${escapeHtml(fmtCompact(iso.estimatedDailyRequests))}</strong></span>
+        </div>
+      </section>
 
-<div class="section"><h3>Public API &amp; Playlist Directory</h3><span>${PUBLIC_ENDPOINT_CATALOG.length} active server-side routes</span></div>
-<section class="card">
-  <div class="ep-list">
-${endpointRows}
-  </div>
-</section>
+      <section class="kpi-grid" aria-label="Live performance metrics">
+        <div class="kpi">
+          <div class="kpi-top"><div class="kpi-ico">⚡</div><span class="kpi-lbl" data-i18n="kpi_latency">API Response Latency</span></div>
+          <div class="kpi-bottom">
+            <div><div class="kpi-val" id="latency">— ms</div><div class="kpi-sub">Live /api/health probe</div></div>
+            <svg class="spark" viewBox="0 0 84 30" aria-hidden="true"><path id="spark-latency" d="M 0 22 L 84 12" fill="none" stroke="var(--cyan)" stroke-width="2.2" stroke-linecap="round"/></svg>
+          </div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-top"><div class="kpi-ico green">▣</div><span class="kpi-lbl" data-i18n="kpi_runtime">Worker Success Rate</span></div>
+          <div class="kpi-bottom">
+            <div><div class="kpi-val" id="success-rate">${escapeHtml(String(iso.successRatePct ?? 100))}%</div><div class="kpi-sub">Cloudflare V8 Isolate</div></div>
+            <svg class="spark" viewBox="0 0 84 30" aria-hidden="true"><path id="spark-runtime" d="M 0 18 L 84 6" fill="none" stroke="var(--green)" stroke-width="2.2" stroke-linecap="round"/></svg>
+          </div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-top"><div class="kpi-ico purple">◈</div><span class="kpi-lbl" data-i18n="kpi_requests">Isolate Requests</span></div>
+          <div class="kpi-bottom">
+            <div><div class="kpi-val" id="iso-reqs">${escapeHtml(fmtCompact(iso.requestsServed))}</div><div class="kpi-sub" id="iso-reqs-sub">Est. 24h: ~${escapeHtml(fmtCompact(iso.estimatedDailyRequests))}</div></div>
+            <svg class="spark" viewBox="0 0 84 30" aria-hidden="true"><path id="spark-reqs" d="M 0 26 L 84 8" fill="none" stroke="var(--purple)" stroke-width="2.2" stroke-linecap="round"/></svg>
+          </div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-top"><div class="kpi-ico yellow">◷</div><span class="kpi-lbl" data-i18n="kpi_last">Last Check</span></div>
+          <div class="kpi-bottom">
+            <div><div class="kpi-val" id="lastcheck" style="font-size:18px">SSR</div><div class="kpi-sub" id="session-sub">Session: 0m</div></div>
+            <svg class="spark" viewBox="0 0 84 30" aria-hidden="true"><path id="spark-last" d="M 0 20 L 84 10" fill="none" stroke="var(--yellow)" stroke-width="2.2" stroke-linecap="round"/></svg>
+          </div>
+        </div>
+      </section>
 
-<div class="section"><h3>Server-Side Standards &amp; Safeguards</h3><span>Enforced at edge runtime</span></div>
-<section class="std-grid" aria-label="Server-side security and architecture standards">
-  <div class="std-card"><b>Server-Side Rendering (SSR)</b><p>Status, runtime metadata, and subsystem health are rendered directly by the Worker on the first byte.</p></div>
-  <div class="std-card"><b>Strict CSP &amp; Security Headers</b><p>Enforces Content-Security-Policy, HSTS, X-Frame-Options: DENY, no-referrer, and Permissions-Policy.</p></div>
-  <div class="std-card"><b>HTTP Content Negotiation</b><p>Returns HTML to browsers on <code>/</code> and <code>/status</code>, and strict JSON to API clients, <code>/health</code>, and <code>?format=json</code>.</p></div>
-  <div class="std-card"><b>Zero Secret Leakage</b><p>Credentials, service account keys, and bot tokens stay strictly inside Cloudflare Worker secrets.</p></div>
-  <div class="std-card"><b>Verified Auth &amp; RBAC</b><p>Protected mutations verify Firebase JWT signatures, Telegram HMAC/OIDC tokens, and role boundaries server-side.</p></div>
-  <div class="std-card"><b>3-Tier Hybrid Cache</b><p>Accelerates public endpoints via Isolate RAM, optional Upstash Redis, and Cloudflare Edge Cache API.</p></div>
-</section>
+      <section class="cyber-grid" id="topology">
+        <div class="panel topo-panel">
+          <div class="panel-head">
+            <div class="panel-title">
+              <h3 data-i18n="topo_title">Live Network Topology</h3>
+              <small data-i18n="topo_sub">Real-time packet paths &amp; node health</small>
+            </div>
+            <span class="pill-badge ok"><span class="live-dot"></span>Real-Time Status</span>
+          </div>
+          ${renderTopologySvg()}
+          <div class="topo-inspector" aria-live="polite">
+            <div><strong id="insp-title">IPxTV Core Worker</strong><br><small id="insp-proto">Cloudflare V8 Isolate · SSR v2</small></div>
+            <span class="pill-badge ok" id="insp-state">OPERATIONAL</span>
+          </div>
+        </div>
 
-<div class="section"><h3>Performance &amp; Monitor Details</h3><span>Real measured health latency</span></div>
-<section class="twocol">
-  <div class="card">
-    <div class="label">Response Time History</div>
-    <div class="chartbox" id="chart"></div>
-    <div class="chartlabels"><span id="chart-left">Waiting for samples</span><span>Now</span></div>
-  </div>
-  <div class="card">
-    <div class="label">Monitor Details</div>
-    <div class="region"><span>Target Host</span><strong>${escapeHtml(host)}</strong></div>
-    <div class="region"><span>API Version</span><strong>v${escapeHtml(snap.apiVersion || API_VERSION)}</strong></div>
-    <div class="region"><span>JSON Health API</span><strong>/health · /api/health</strong></div>
-    <div class="region"><span>Check Interval</span><strong>30 seconds</strong></div>
-    <div class="region"><span>Edge POP</span><strong id="colo">${escapeHtml(colo)}</strong></div>
-    <div class="region"><span>Last Result</span><strong id="result">SSR 200 (${escapeHtml(overallState.toUpperCase())})</strong></div>
-  </div>
-</section>
+        <div class="cyber-side">
+          <div class="panel">
+            <div class="panel-head" style="margin-bottom:6px">
+              <div class="panel-title"><h3 data-i18n="posture_title">Security Posture</h3></div>
+              <span class="posture-score" id="posture-score">${escapeHtml(String(sp.scorePct))}% Secure</span>
+            </div>
+            <small style="color:var(--muted);font-family:var(--mono)" id="posture-sub">${escapeHtml(String(sp.activeCount))} / ${escapeHtml(String(sp.totalCount))} edge safeguards active</small>
+            <svg class="posture-svg" viewBox="0 0 320 96" aria-hidden="true">
+              <defs><linearGradient id="postG" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#b07cff"/><stop offset="0.55" stop-color="#38d6ff"/><stop offset="1" stop-color="#2ee89e"/></linearGradient></defs>
+              <path d="M 0 76 C 40 62, 65 72, 105 52 C 145 34, 175 60, 215 38 C 255 18, 285 32, 320 14 L 320 96 L 0 96 Z" fill="url(#postG)" fill-opacity="0.18"/>
+              <path d="M 0 76 C 40 62, 65 72, 105 52 C 145 34, 175 60, 215 38 C 255 18, 285 32, 320 14" fill="none" stroke="url(#postG)" stroke-width="2.6" stroke-linecap="round"/>
+            </svg>
+          </div>
 
-<section class="office-wrap" aria-label="Interactive 3D IPXTV office">
-  <div class="office-head">
-    <div>
-      <div class="eyebrow">INSIDE THE IPXTV OFFICE</div>
-      <h3>IPXTV’s Dynamic Tech Office (3D Live Workspace)</h3>
-      <p>১৮ জন কর্মী, Server Room, Coffee Corner, Coding, Email, Telegram এবং Call অ্যাক্টিভিটি রিয়েল-টাইম ৩ডি ভিউতে দেখুন।</p>
-    </div>
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <button type="button" id="office-reset-view" class="office-reset-btn">⟲ Wide View</button>
-      <div class="office-live"><span class="live-dot"></span> 3D LIVE WORKSPACE</div>
-    </div>
-  </div>
-  <div class="office-viewport" id="office-viewport">
-    <canvas id="office-gl" aria-label="3D WebGL IPXTV tech office scene"></canvas>
-    <canvas id="office-fb" aria-label="3D Canvas IPXTV tech office scene"></canvas>
-    <div id="office-badges"></div>
-    <div class="office-hud office-hud-top" aria-label="Live office status">
-      <span><span class="live-dot" id="hud-live-dot"></span>Live Office</span>
-      <span class="hud-sep">|</span>
-      <span>18 Online</span>
-      <span class="hud-sep">|</span>
-      <span id="hud-clock">—</span>
-    </div>
-    <div class="office-hud office-stats" aria-label="Office department headcount">
-      <div class="office-stats-title"><span>Office Stats</span><small style="color:var(--green);font-weight:700">18 Staff</small></div>
-      <button type="button" class="stat-row" data-team="dev"><span class="st-lbl"><i class="st-dot" style="background:#43e0a0"></i>Developers</span><b>8</b></button>
-      <button type="button" class="stat-row" data-team="dev"><span class="st-lbl"><i class="st-dot" style="background:#f472b6"></i>Designers</span><b>4</b></button>
-      <button type="button" class="stat-row" data-team="sec"><span class="st-lbl"><i class="st-dot" style="background:#38bdf8"></i>Marketers</span><b>3</b></button>
-      <button type="button" class="stat-row" data-team="support"><span class="st-lbl"><i class="st-dot" style="background:#fbbf24"></i>Support</span><b>3</b></button>
-    </div>
-    <div class="office-hud office-dock" role="toolbar" aria-label="3D office camera and animation controls">
-      <button type="button" class="dock-btn" id="dock-play">▶ Play</button>
-      <button type="button" class="dock-btn" id="dock-pause">❚❚ Pause</button>
-      <button type="button" class="dock-btn" id="dock-rotate">↻ Rotate</button>
-      <button type="button" class="dock-btn" id="dock-zoom">⊕ Zoom</button>
-      <button type="button" class="dock-btn" id="dock-pan">✥ Pan</button>
-      <label class="dock-auto-wrap" for="dock-auto">
-        <span>Auto Animation</span>
-        <input type="checkbox" id="dock-auto" checked>
-        <span class="dock-switch" aria-hidden="true"></span>
-      </label>
-    </div>
-  </div>
-  <div class="office-caption"><span>ড্র্যাগ করে ৩ডি অফিস ঘুরান (Rotate/Pan), স্ক্রল করে Zoom করুন অথবা নিচের বিভাগগুলোয় ক্লিক করে সরাসরি ক্যামেরা ফোকাস করুন।</span><span>3D WEBGL + FALLBACK • LIVE /api/health SYNC</span></div>
-  <div class="departments">
-    <button type="button" class="dept active" data-team="ops"><b>01 / Server &amp; Ops</b><small>সার্ভার রুম ও আপটাইম</small></button>
-    <button type="button" class="dept" data-team="dev"><b>02 / Dev &amp; Design</b><small>কোডিং ও ইউআই (১২ জন)</small></button>
-    <button type="button" class="dept" data-team="sec"><b>03 / Email &amp; Growth</b><small>সিকিউরিটি ও মেইল</small></button>
-    <button type="button" class="dept" data-team="support"><b>04 / Call &amp; Telegram</b><small>সাপোর্ট ও বট রিপ্লাই</small></button>
-  </div>
-  <div class="dept-info" id="dept-info" aria-live="polite">Operations &amp; Server Room: সার্ভার র‍্যাকের LED, API latency এবং লাইভ সিস্টেম স্বাস্থ্য পর্যবেক্ষণ করে।</div>
-</section>
+          <div class="panel">
+            <div class="panel-head" style="margin-bottom:10px">
+              <div class="panel-title"><h3 data-i18n="asset_title">Asset Health</h3></div>
+              <span class="pill-badge">Live</span>
+            </div>
+            <div class="rings-row">
+              ${renderRingCard({ id: 'ring-servers', valId: 'ring-servers-val', label: 'Core & Edge', i18nKey: 'ring_servers', pct: ah.serversPct, stroke: 'var(--cyan)' })}
+              ${renderRingCard({ id: 'ring-data', valId: 'ring-data-val', label: 'Data & Cache', i18nKey: 'ring_data', pct: ah.dataCachePct, stroke: 'var(--purple)' })}
+              ${renderRingCard({ id: 'ring-auth', valId: 'ring-auth-val', label: 'Auth & Sec', i18nKey: 'ring_auth', pct: ah.authSecPct, stroke: 'var(--green)' })}
+            </div>
+          </div>
+        </div>
+      </section>
 
-<div class="section"><h3>Incident Timeline</h3><span>Latest monitor events</span></div>
-<section class="card" id="events">
-  <div class="incident ${overallCls === 'ok' ? '' : overallCls}">
-    <b>SSR snapshot served (${escapeHtml(overallState.toUpperCase())})</b>
-    <p>POP ${escapeHtml(colo)} · UTC ${escapeHtml(utcDate)} · Cache ${escapeHtml(cacheTier)}</p>
-  </div>
-</section>
+      <section class="mid-grid">
+        <div class="panel" id="services">
+          <div class="panel-head">
+            <div class="panel-title"><h3 data-i18n="svc_title">Service Components</h3></div>
+            <span class="pill-badge ${overallCls}" data-i18n="svc_sub">SSR pre-hydrated • Live sync</span>
+          </div>
+          <div class="services-grid">
+            ${serviceCards}
+          </div>
+        </div>
 
-<div class="notice">
-  <div><strong>API Backwards Compatibility:</strong> All endpoints on <code>${escapeHtml(host)}</code> (<code>/health</code>, <code>/api/health</code>, <code>/public-config</code>, <code>/web-config</code>, <code>/index.m3u</code>, <code>/auth/telegram</code>, <code>/telegram/webhook</code>, and <code>/?format=json</code>) remain 100% JSON/M3U compatible.</div>
-  <a class="navlink" href="/health" target="_blank" rel="noopener noreferrer">View /health JSON</a>
+        <div class="panel" id="directory">
+          <div class="panel-head">
+            <div class="panel-title"><h3 data-i18n="api_title">Public API &amp; Playlist Directory</h3></div>
+            <a class="pill-badge" href="/health" target="_blank" rel="noopener noreferrer">JSON →</a>
+          </div>
+          <div class="ep-filters" role="group" aria-label="Filter API endpoints">
+            <button type="button" class="filter-btn active" data-filter="all">ALL</button>
+            <button type="button" class="filter-btn" data-filter="GET">GET</button>
+            <button type="button" class="filter-btn" data-filter="POST">POST</button>
+            <button type="button" class="filter-btn" data-filter="protected">Protected</button>
+          </div>
+          <div class="ep-list">
+            ${endpointRows}
+          </div>
+        </div>
+
+        <div class="panel" id="performance">
+          <div class="panel-head">
+            <div class="panel-title"><h3 data-i18n="perf_title">Response Time History</h3></div>
+            <span class="pill-badge">Live Probe</span>
+          </div>
+          <div class="area-wrap">
+            <div class="chart-tip" id="chart-tip">Recording…</div>
+            <svg class="area-svg" id="area-svg" viewBox="0 0 420 150" preserveAspectRatio="none" aria-label="Response latency history chart"></svg>
+          </div>
+          <div class="chartlabels"><span id="chart-left">Waiting for samples</span><span>Now</span></div>
+          <div style="margin-top:12px;font-size:11px;font-family:var(--mono);color:var(--muted)" data-i18n="req_title">Request &amp; Status Overview</div>
+          <div class="bars-wrap" id="req-bars" aria-label="Isolate status and cache distribution"></div>
+        </div>
+      </section>
+
+      <section class="office-row" id="office">
+        <div class="office-wrap" aria-label="Interactive 3D IPXTV office">
+          <div class="office-head">
+            <div>
+              <div style="font-size:10px;font-family:var(--mono);color:var(--cyan);letter-spacing:1.8px;font-weight:800">INSIDE THE IPXTV OFFICE</div>
+              <h3 data-i18n="office_title">IPxTV Technology Office (3D Live Workspace)</h3>
+              <p data-i18n="office_desc">18 staff, Server Room, Coffee Corner, Coding, Email, Telegram and Call activity in real-time 3D.</p>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <button type="button" id="office-reset-view" class="office-reset-btn">⟲ Wide View</button>
+              <div class="office-live"><span class="live-dot"></span> 3D LIVE</div>
+            </div>
+          </div>
+          <div class="office-viewport" id="office-viewport">
+            <canvas id="office-gl" aria-label="3D WebGL IPXTV tech office scene"></canvas>
+            <canvas id="office-fb" aria-label="3D Canvas IPXTV tech office scene"></canvas>
+            <div id="office-badges"></div>
+            <div class="office-hud office-hud-top" aria-label="Live office status">
+              <span><span class="live-dot" id="hud-live-dot"></span>Live Office</span>
+              <span class="hud-sep">|</span>
+              <span>18 Online</span>
+              <span class="hud-sep">|</span>
+              <span id="hud-clock">—</span>
+            </div>
+            <div class="office-hud office-stats" aria-label="Office department headcount">
+              <div class="office-stats-title"><span>Office Stats</span><small style="color:#2ee89e">18 Staff</small></div>
+              <button type="button" class="stat-row" data-team="dev"><span class="st-lbl"><i class="st-dot" style="background:#43e0a0"></i>Developers</span><b>8</b></button>
+              <button type="button" class="stat-row" data-team="dev"><span class="st-lbl"><i class="st-dot" style="background:#f472b6"></i>Designers</span><b>4</b></button>
+              <button type="button" class="stat-row" data-team="sec"><span class="st-lbl"><i class="st-dot" style="background:#38bdf8"></i>Marketers</span><b>3</b></button>
+              <button type="button" class="stat-row" data-team="support"><span class="st-lbl"><i class="st-dot" style="background:#fbbf24"></i>Support</span><b>3</b></button>
+            </div>
+            <div class="office-hud office-dock" role="toolbar" aria-label="3D office camera and animation controls">
+              <button type="button" class="dock-btn" id="dock-play">▶ Play</button>
+              <button type="button" class="dock-btn" id="dock-pause">❚❚ Pause</button>
+              <button type="button" class="dock-btn" id="dock-rotate">↻ Rotate</button>
+              <button type="button" class="dock-btn" id="dock-zoom">⊕ Zoom</button>
+              <button type="button" class="dock-btn" id="dock-pan">✥ Pan</button>
+              <label class="dock-auto-wrap" for="dock-auto">
+                <span>Auto Animation</span>
+                <input type="checkbox" id="dock-auto" checked>
+                <span class="dock-switch" aria-hidden="true"></span>
+              </label>
+            </div>
+          </div>
+          <div class="departments">
+            <button type="button" class="dept active" data-team="ops"><b>01 / Server &amp; Ops</b><small>Server Room &amp; Health</small></button>
+            <button type="button" class="dept" data-team="dev"><b>02 / Dev &amp; Design</b><small>12 Staff Coding</small></button>
+            <button type="button" class="dept" data-team="sec"><b>03 / Email &amp; Growth</b><small>Security &amp; Mail</small></button>
+            <button type="button" class="dept" data-team="support"><b>04 / Call &amp; Telegram</b><small>Bot &amp; Support Desk</small></button>
+          </div>
+          <div class="dept-info" id="dept-info" aria-live="polite">Operations &amp; Server Room: সার্ভার র‍্যাকের LED, API latency এবং লাইভ সিস্টেম স্বাস্থ্য পর্যবেক্ষণ করে।</div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title"><h3 data-i18n="mon_title">Monitor Details</h3></div>
+            <span class="pill-badge">v${escapeHtml(snap.apiVersion || API_VERSION)}</span>
+          </div>
+          <div class="region"><span>Target Host</span><strong>${escapeHtml(host)}</strong></div>
+          <div class="region"><span>Edge POP</span><strong id="colo">${escapeHtml(colo)}</strong></div>
+          <div class="region"><span>Isolate Uptime</span><strong id="mon-uptime">${Math.max(1, Math.floor((Number(iso.uptimeSec) || 60) / 60))}m</strong></div>
+          <div class="region"><span>Requests Served</span><strong id="mon-reqs">${escapeHtml(fmtCompact(iso.requestsServed))}</strong></div>
+          <div class="region"><span>Est. Daily Traffic <span class="est-tag">EST</span></span><strong id="mon-est-24h">~${escapeHtml(fmtCompact(iso.estimatedDailyRequests))}</strong></div>
+          <div class="region"><span>Cache Hit Ratio</span><strong id="mon-cache-ratio">${escapeHtml(String(iso.cacheHitRatioPct || 0))}%</strong></div>
+          <div class="region"><span>Cache Tier</span><strong>${escapeHtml(cacheTier)}</strong></div>
+          <div class="region"><span>JSON Health API</span><strong>/health · /api/health</strong></div>
+          <div class="region"><span>Last Result</span><strong id="result">SSR 200 (${escapeHtml(overallState.toUpperCase())})</strong></div>
+        </div>
+      </section>
+
+      <section class="bottom-grid">
+        <div class="panel" id="incidents">
+          <div class="panel-head">
+            <div class="panel-title"><h3 data-i18n="inc_title">Incident Timeline</h3></div>
+            <span class="pill-badge">Live Log</span>
+          </div>
+          <div id="events">
+            <div class="incident ${overallCls === 'ok' ? '' : overallCls}">
+              <b>SSR snapshot served (${escapeHtml(overallState.toUpperCase())})</b>
+              <p>POP ${escapeHtml(colo)} · UTC ${escapeHtml(utcDate)} · Cache ${escapeHtml(cacheTier)}</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" id="security">
+          <div class="panel-head">
+            <div class="panel-title"><h3 data-i18n="sec_title">Server-Side Standards &amp; Safeguards</h3></div>
+            <span class="pill-badge ok">Strict CSP · HSTS</span>
+          </div>
+          <div class="sec-badges">
+            ${secCards}
+          </div>
+        </div>
+
+        <div class="promo-card">
+          <div>
+            <div style="font-size:10px;font-family:var(--mono);letter-spacing:1.6px;color:#38d6ff;font-weight:800">ADMxTV EDGE PLATFORM</div>
+            <h3 data-i18n="promo_title">Next Generation IPTV Edge</h3>
+            <p data-i18n="promo_desc">Zero-KV Hybrid Cache, Service Binding M3U delivery, and Telegram Envelope v2 Vault.</p>
+          </div>
+          <div class="promo-actions">
+            <a class="ctrl-btn brand-pill" href="${escapeHtml(portalUrl)}/PlayList/" rel="noopener noreferrer">M3U Playlists</a>
+            <a class="ctrl-btn" style="color:#fff;border-color:rgba(255,255,255,.25);background:rgba(255,255,255,.08)" href="/health" target="_blank" rel="noopener noreferrer">View /health JSON</a>
+          </div>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span>IPXTV CORE STATUS v${escapeHtml(snap.apiVersion || API_VERSION)} • Powered by Cloudflare · Firebase · Telegram</span>
+        <span>Created By <a href="${escapeHtml(portalUrl)}" rel="noopener noreferrer">@ABsUP</a> · <a href="${escapeHtml(adminUrl)}" rel="noopener noreferrer">Admin</a> · <span id="clock">—</span></span>
+      </footer>
+    </main>
+  </div>
 </div>
-
-<footer class="footer">
-  <span>IPXTV CORE STATUS v${escapeHtml(snap.apiVersion || API_VERSION)} • Server-Side Rendered • @ABsUP Architecture</span>
-  <span>Auto refresh: 30s • <a href="${escapeHtml(portalUrl)}" rel="noopener noreferrer">Portal</a> · <a href="${escapeHtml(adminUrl)}" rel="noopener noreferrer">Admin</a> • <span id="clock">—</span></span>
-</footer>
-</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
-const start = Date.now();
-const STORE_KEY = 'ipxtv_health_history_v1';
-let history = [];
-try {
-  const saved = JSON.parse(sessionStorage.getItem(STORE_KEY) || '[]');
-  if (Array.isArray(saved)) history = saved.filter((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0).slice(-24);
-} catch (_) {}
-
-const events = document.getElementById('events');
-const deptCopy = {
-  all: 'সম্পূর্ণ IPXTV ৩ডি টেক অফিস: ১৮ জন কর্মী (৮ ডেভেলপার, ৪ ডিজাইনার, ৩ মার্কেটার ও ৩ সাপোর্ট), Server Room এবং Coffee Corner একসাথে সচল রয়েছে।',
-  ops: 'Operations & Server Room: সার্ভার র‍্যাকের LED, API latency এবং লাইভ সিস্টেম স্বাস্থ্য পর্যবেক্ষণ করে। কোনো সমস্যা হলে Incident তৈরি করে।',
-  dev: 'Development & Design Team (১২ জন): API, ওয়েবসাইটের ফিচার, ৩ডি ইউআই, বাগ ফিক্স ও নতুন আপডেট তৈরি এবং পরীক্ষা করে।',
-  sec: 'Email & Growth Security: Login, permission, Email Sent ভেরিফিকেশন এবং নিরাপত্তা সতর্কতা পর্যবেক্ষণ করে।',
-  support: 'Support, Voice & Telegram Desk: ব্যবহারকারীর কল, রিপোর্ট ও Telegram Reply অনুরোধ গ্রহণ করে দ্রুত সমাধান দেয়।'
-};
-window.__focusOfficeDept = function focusOfficeDept(team) {
-  const key = team || 'all';
-  document.querySelectorAll('.dept').forEach((x) => x.classList.toggle('active', x.dataset.team === key));
-  const infoEl = document.getElementById('dept-info');
-  if (infoEl) infoEl.textContent = deptCopy[key] || deptCopy.ops;
-  if (window.__IPXTV_OFFICE__ && typeof window.__IPXTV_OFFICE__.focusTeam === 'function') {
-    window.__IPXTV_OFFICE__.focusTeam(key);
-  }
-};
-document.querySelectorAll('.dept, .stat-row').forEach((btn) => btn.addEventListener('click', () => {
-  window.__focusOfficeDept(btn.dataset.team);
-}));
-const resetBtn = document.getElementById('office-reset-view');
-if (resetBtn) resetBtn.addEventListener('click', () => window.__focusOfficeDept('all'));
-
-const $ = (id) => document.getElementById(id);
-
-function setServiceState(id, value) {
-  const el = $(id + '-state');
-  if (!el) return;
-  const s = String(value || 'unknown').toLowerCase();
-  let cls = ['ok', 'online', 'healthy', 'operational', 'up'].includes(s) ? '' : 'warn';
-  if (['down', 'error', 'offline', 'unhealthy', 'failed', 'unconfigured'].includes(s)) cls = 'down';
-  el.className = 'state ' + cls;
-  const dot = document.createElement('span');
-  dot.className = 'dot';
-  el.replaceChildren(dot, document.createTextNode(s.toUpperCase()));
-}
-
-function pushEvent(title, detail, level = 'ok') {
-  const d = document.createElement('div');
-  d.className = 'incident' + (level === 'warn' ? ' warn' : level === 'down' ? ' down' : '');
-  const b = document.createElement('b');
-  b.textContent = title;
-  const p = document.createElement('p');
-  p.textContent = detail;
-  d.append(b, p);
-  events.prepend(d);
-  while (events.children.length > 6) events.lastElementChild.remove();
-}
-
-function drawChart() {
-  const c = $('chart');
-  if (!c) return;
-  c.replaceChildren();
-  const slice = history.slice(-24);
-  if (slice.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'chart-empty';
-    empty.textContent = 'Recording live latency samples…';
-    c.append(empty);
-    return;
-  }
-  const maxV = Math.max(80, ...slice);
-  slice.forEach((v) => {
-    const b = document.createElement('div');
-    b.className = 'bar';
-    b.style.height = Math.max(10, Math.min(100, Math.round((v / maxV) * 100))) + '%';
-    b.title = v + ' ms';
-    c.append(b);
-  });
-  const left = $('chart-left');
-  if (left) left.textContent = slice.length + ' real sample' + (slice.length === 1 ? '' : 's') + ' (max ' + maxV + ' ms)';
-}
-
-async function checkHealth() {
-  const t = performance.now();
-  try {
-    const r = await fetch('/api/health', { cache: 'no-store', headers: { Accept: 'application/json' } });
-    const ms = Math.max(1, Math.round(performance.now() - t));
-    $('latency').textContent = ms + ' ms';
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const data = await r.json();
-    const overall = String(data.status || 'operational').toLowerCase();
-    const good = ['ok', 'online', 'healthy', 'operational', 'up'].includes(overall);
-    $('overall').textContent = good ? '● ALL SYSTEMS OPERATIONAL' : '● SERVICE DEGRADED';
-    $('overall').className = 'statusbadge ' + (good ? '' : 'warn');
-    $('headline').textContent = good ? 'All server-side systems operational' : 'Core online · Optional services pending';
-    $('updated').textContent = 'Last live check: ' + new Date().toLocaleString() + (data.colo ? ' · Edge ' + data.colo : '');
-
-    setServiceState('api', (data.services && data.services.api) || 'operational');
-    const checks = data.services || {};
-    const details = data.details || {};
-    ['api', 'db', 'kv', 'auth', 'storage', 'edge'].forEach((k) => {
-      if (checks[k]) setServiceState(k, checks[k]);
-      const descEl = $(k + '-desc');
-      if (descEl && details[k]) descEl.textContent = details[k];
-    });
-
-    $('result').textContent = 'HTTP ' + r.status + ' (' + overall.toUpperCase() + ')';
-    $('runtime').textContent = data.runtime || 'cloudflare-worker';
-    if (data.colo) {
-      $('colo').textContent = data.colo;
-      $('uptime').textContent = data.colo;
-    }
-    $('lastcheck').textContent = new Date().toLocaleTimeString();
-    $('lastcheck').style.fontSize = '19px';
-
-    history.push(ms);
-    history = history.slice(-24);
-    try { sessionStorage.setItem(STORE_KEY, JSON.stringify(history)); } catch (_) {}
-    drawChart();
-    const hudDot = $('hud-live-dot');
-    if (hudDot) hudDot.style.background = good ? 'var(--green)' : 'var(--yellow)';
-    if (window.__IPXTV_OFFICE__ && typeof window.__IPXTV_OFFICE__.syncHealth === 'function') {
-      window.__IPXTV_OFFICE__.syncHealth(data);
-    }
-    pushEvent(good ? 'Health check passed' : 'Health check degraded', 'HTTP ' + r.status + ' • ' + ms + ' ms • Edge ' + (data.colo || 'CF'), good ? 'ok' : 'warn');
-  } catch (e) {
-    $('overall').textContent = '● CHECK FAILED';
-    $('overall').className = 'statusbadge down';
-    $('headline').textContent = 'Unable to verify server health';
-    $('updated').textContent = 'Health endpoint unavailable: ' + e.message;
-    setServiceState('api', 'offline');
-    $('result').textContent = 'Failed';
-    $('lastcheck').textContent = new Date().toLocaleTimeString();
-    const hudDot = $('hud-live-dot');
-    if (hudDot) hudDot.style.background = 'var(--red)';
-    if (window.__IPXTV_OFFICE__ && typeof window.__IPXTV_OFFICE__.syncHealth === 'function') {
-      window.__IPXTV_OFFICE__.syncHealth({ status: 'offline' });
-    }
-    pushEvent('Health check failed', e.message + ' • ' + new Date().toLocaleTimeString(), 'down');
-  }
-  const mins = Math.floor((Date.now() - start) / 60000);
-  $('session-sub').textContent = 'Session uptime: ' + mins + 'm';
-  $('clock').textContent = new Date().toLocaleTimeString();
-}
-
+${renderStatusClientScript(snap)}
 ${renderOffice3dClientScript()}
-
-$('refresh').addEventListener('click', checkHealth);
-drawChart();
-checkHealth();
-setInterval(checkHealth, 30000);
-setInterval(() => { $('clock').textContent = new Date().toLocaleTimeString(); }, 1000);
 </script>
 </body>
 </html>`;
