@@ -47,6 +47,7 @@ import {
 import {
   shouldServeHtmlStatus,
   buildHealthPayload,
+  buildStatusSecurityHeaders,
   renderIpxtvStatusHtml
 } from './statusPage.js';
 import {
@@ -104,10 +105,12 @@ export function buildCorsHeaders(origin, env) {
       /^https:\/\/ais-(dev|pre)-[a-z0-9-]+\.asia-southeast1\.run\.app$/i.test(o));
 
   const headers = {
-    'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
+    'Access-Control-Allow-Methods': 'GET,HEAD,POST,PATCH,DELETE,OPTIONS',
     'Access-Control-Allow-Headers': 'Authorization,Content-Type',
     'Access-Control-Max-Age': '3600',
     'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
     'Cache-Control': 'no-store',
     'Vary': 'Accept-Encoding'
   };
@@ -293,24 +296,27 @@ export async function handleRequest(request, env = {}, ctx = null) {
   const webApiKey = String(env.FIREBASE_WEB_API_KEY || '').trim();
   const webConfigReady = /^AIza[0-9A-Za-z_-]{20,}$/.test(webApiKey);
 
-  if (request.method === 'GET' && (route === '/' || route === '/status' || route === '/health' || route === '/api/health')) {
+  if ((request.method === 'GET' || request.method === 'HEAD') && (route === '/' || route === '/status' || route === '/health' || route === '/api/health')) {
+    const isHead = request.method === 'HEAD';
+    const healthSnapshot = buildHealthPayload(request, env, fs, { webConfigReady, telegramConfigured });
     if (shouldServeHtmlStatus(request, urlObj, route)) {
-      return new Response(renderIpxtvStatusHtml(request, env), {
+      const html = isHead ? null : renderIpxtvStatusHtml(request, env, healthSnapshot);
+      return new Response(html, {
         status: 200,
         headers: {
           ...corsHeaders,
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'no-cache',
-          'Vary': 'Accept',
-          'X-Robots-Tag': 'index, follow'
+          ...buildStatusSecurityHeaders()
         }
       });
     }
-    return jsonResponse(
-      buildHealthPayload(request, env, fs, { webConfigReady, telegramConfigured }),
-      200,
-      { ...corsHeaders, 'Vary': 'Accept' }
-    );
+    return new Response(isHead ? null : JSON.stringify(healthSnapshot), {
+      status: 200,
+      headers: {
+        ...corsHeaders,
+        'Vary': 'Accept',
+        'Content-Type': 'application/json; charset=utf-8'
+      }
+    });
   }
 
   // Strictly public Firebase Web SDK configuration (never exposes private/service-account/Telegram secrets)

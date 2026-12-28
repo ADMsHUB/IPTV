@@ -1076,11 +1076,60 @@ test('ipxtv serves @ABsUP public status Web View for browsers while keeping /, /
     assert.ok(html.includes('Telegram Reply'));
     assert.ok(html.includes('/api/health'));
     assert.equal(html.includes('secret-token'), false);
+    assert.ok(html.includes('Server-Side Standards &amp; Safeguards'));
+    assert.ok(html.includes('Public API &amp; Playlist Directory'));
+    assert.ok(html.includes('SSR snapshot served'));
+    assert.ok(html.includes('strict-csp-hsts') === false);
+    assert.ok(html.includes('Strict CSP · HSTS'));
+    assert.equal(html.includes('innerHTML'), false, 'Status HTML/JS must not contain innerHTML sinks');
+    assert.equal(htmlRes.headers.get('x-frame-options'), 'DENY');
+    assert.equal(htmlRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(htmlRes.headers.get('referrer-policy'), 'no-referrer');
+    assert.match(htmlRes.headers.get('strict-transport-security') || '', /max-age=31536000/);
+    assert.match(htmlRes.headers.get('permissions-policy') || '', /camera=\(\)/);
+    assert.match(htmlRes.headers.get('content-security-policy') || '', /frame-ancestors 'none'/);
+    assert.match(htmlRes.headers.get('cache-control') || '', /no-store/);
     // Extract embedded <script> and verify valid JS syntax
     const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
     assert.ok(scriptMatch, 'Expected inline script block');
     new Function(scriptMatch[1]);
   }
+
+  // 6. Verify HEAD support returns 200 with empty body and proper Content-Type / security headers
+  const headHtmlRes = await handleRequest(
+    new Request('https://ipxtv.xup.workers.dev/', { method: 'HEAD', headers: { Accept: 'text/html' } }),
+    env
+  );
+  assert.equal(headHtmlRes.status, 200);
+  assert.equal(await headHtmlRes.text(), '');
+  assert.match(headHtmlRes.headers.get('content-type') || '', /text\/html/);
+  assert.equal(headHtmlRes.headers.get('x-frame-options'), 'DENY');
+
+  const headJsonRes = await handleRequest(
+    new Request('https://ipxtv.xup.workers.dev/health', { method: 'HEAD' }),
+    env
+  );
+  assert.equal(headJsonRes.status, 200);
+  assert.equal(await headJsonRes.text(), '');
+  assert.match(headJsonRes.headers.get('content-type') || '', /application\/json/);
+
+  // 7. Verify unsafe URL schemes in env links are sanitized to safe https defaults
+  const unsafeEnvRes = await handleRequest(
+    new Request('https://ipxtv.xup.workers.dev/', { headers: { Accept: 'text/html' } }),
+    { ...env, PUBLIC_PORTAL_URL: 'javascript:alert(1)', ADMIN_PORTAL_URL: 'data:text/html,hi' }
+  );
+  const unsafeHtml = await unsafeEnvRes.text();
+  assert.equal(unsafeHtml.includes('javascript:alert(1)'), false);
+  assert.equal(unsafeHtml.includes('data:text/html,hi'), false);
+  assert.ok(unsafeHtml.includes('https://axtv.xup.workers.dev'));
+  assert.ok(unsafeHtml.includes('https://ipstv.xup.workers.dev'));
+
+  // 8. Verify extended health payload metadata
+  assert.equal(apiHealthJson.apiVersion, '2.0');
+  assert.equal(apiHealthJson.ssrEnabled, true);
+  assert.equal(apiHealthJson.contentNegotiation, true);
+  assert.equal(apiHealthJson.securityPolicy, 'strict-csp-hsts');
+  assert.ok(apiHealthJson.endpointCount >= 10);
 });
 
 test('Telegram Bot Support button saves ticket, dispatches to Support topic with inline buttons, and syncs Admin replies', async () => {

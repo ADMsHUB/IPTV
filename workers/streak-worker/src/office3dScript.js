@@ -93,7 +93,12 @@ export function renderOffice3dClientScript() {
     btn.type = 'button';
     btn.className = 'act-badge kind-' + b.kind;
     btn.dataset.team = b.team;
-    btn.innerHTML = '<span class="ab-ico"></span><span class="ab-txt">' + b.label + '</span>';
+    const ico = document.createElement('span');
+    ico.className = 'ab-ico';
+    const txt = document.createElement('span');
+    txt.className = 'ab-txt';
+    txt.textContent = b.label;
+    btn.append(ico, txt);
     btn.addEventListener('click', () => {
       if (typeof window.__focusOfficeDept === 'function') window.__focusOfficeDept(b.team);
     });
