@@ -276,11 +276,11 @@ function renderTopologySvg() {
   </svg>`;
 }
 
-function renderRingCard({ id, valId, label, i18nKey, pct, stroke }) {
+function renderRingCard({ id, valId, label, i18nKey, pct, stroke, group }) {
   const clean = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
   const c = 2 * Math.PI * 26;
   const offset = (c * (1 - clean / 100)).toFixed(1);
-  return `<div class="ring-card">
+  return `<button type="button" class="ring-card" data-ring-group="${escapeHtml(group)}" aria-label="Highlight ${escapeHtml(label)} services">
     <svg class="ring-svg" viewBox="0 0 68 68" aria-hidden="true">
       <circle cx="34" cy="34" r="26" fill="none" stroke="rgba(135,163,196,0.22)" stroke-width="6"/>
       <circle id="${id}" cx="34" cy="34" r="26" fill="none" stroke="${stroke}" stroke-width="6"
@@ -289,7 +289,7 @@ function renderRingCard({ id, valId, label, i18nKey, pct, stroke }) {
       <text id="${valId}" x="34" y="38" text-anchor="middle" fill="currentColor" font-size="12" font-weight="900" font-family="ui-monospace,monospace">${clean}%</text>
     </svg>
     <span class="ring-lbl" data-i18n="${i18nKey}">${escapeHtml(label)}</span>
-  </div>`;
+  </button>`;
 }
 
 export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
@@ -360,7 +360,7 @@ export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
     const val = String(services[item.key] || 'unknown').toLowerCase();
     const cls = statusClass(val);
     const desc = String(details[item.key] || item.fallbackDesc);
-    return `<div class="service">
+    return `<button type="button" class="service" data-service-key="${escapeHtml(item.key)}" aria-label="Inspect ${escapeHtml(item.name)}">
       <div class="svc-top">
         <div class="ico">${escapeHtml(item.code)}</div>
         <div style="min-width:0">
@@ -368,8 +368,11 @@ export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
           <div class="servicedesc" id="${item.key}-desc">${escapeHtml(desc)}</div>
         </div>
       </div>
-      <div class="state ${cls === 'ok' ? '' : cls}" id="${item.key}-state"><span class="dot"></span>${escapeHtml(val.toUpperCase())}</div>
-    </div>`;
+      <div class="svc-foot">
+        <div class="state ${cls === 'ok' ? '' : cls}" id="${item.key}-state"><span class="dot"></span>${escapeHtml(val.toUpperCase())}</div>
+        <span class="svc-cta">Inspect →</span>
+      </div>
+    </button>`;
   }).join('\n');
 
   const endpointRows = PUBLIC_ENDPOINT_CATALOG.map((ep) => {
@@ -377,19 +380,20 @@ export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
     const pathHtml = ep.linkable
       ? `<a class="ep-link" href="${escapeHtml(ep.path)}" target="_blank" rel="noopener noreferrer"><code>${escapeHtml(ep.path)}</code></a>`
       : `<code>${escapeHtml(ep.path)}</code>`;
-    return `<div class="ep-row" data-method="${escapeHtml(ep.method)}" data-auth="${escapeHtml(ep.auth)}">
+    const searchHay = `${ep.method} ${ep.path} ${ep.auth} ${ep.desc}`.toLowerCase();
+    return `<div class="ep-row" data-method="${escapeHtml(ep.method)}" data-auth="${escapeHtml(ep.auth)}" data-search="${escapeHtml(searchHay)}">
       <span class="ep-method ${methodCls}">${escapeHtml(ep.method)}</span>
       <div class="ep-main">${pathHtml}<small>${escapeHtml(ep.desc)}</small></div>
       <button type="button" class="copy-btn" data-copy="${escapeHtml(ep.path)}" data-i18n="copy">Copy</button>
     </div>`;
   }).join('\n');
 
-  const secCards = (sp.checks || []).slice(0, 6).map((c) => `
-    <div class="sec-item ${c.active ? '' : 'off'}">
+  const secCards = (sp.checks || []).map((c) => `
+    <button type="button" class="sec-item ${c.active ? '' : 'off'}" data-sec-id="${escapeHtml(c.id || c.label)}" data-sec-state="${c.active ? 'active' : 'pending'}">
       <span style="font-size:15px" aria-hidden="true">${c.active ? '🛡️' : '⏳'}</span>
       <b>${escapeHtml(c.label)}</b>
       <small>${c.active ? 'Active' : 'Pending'}</small>
-    </div>`).join('');
+    </button>`).join('');
 
   return `<!DOCTYPE html>
 <html lang="en" data-theme="dark">
@@ -473,54 +477,54 @@ export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
               <p id="updated">SSR rendered at ${escapeHtml(nowIso)} · Edge ${escapeHtml(colo)}</p>
             </div>
           </div>
-          <div class="hero-edge">
+          <button type="button" class="hero-edge" id="hero-edge-btn" aria-label="Inspect Edge POP telemetry">
             <span class="edge-flag" aria-hidden="true">${escapeHtml(flag)}</span>
             <div class="edge-meta">
               <small data-i18n="edge_loc">Edge Location</small>
               <strong id="edge-code">${escapeHtml(colo)}</strong>
               <span>${escapeHtml(countryName)}</span>
             </div>
-          </div>
+          </button>
         </div>
         <div class="ssr-chips">
-          <span class="chip">Host <strong>${escapeHtml(host)}</strong></span>
-          <span class="chip">Render <strong>SSR + Live Sync</strong></span>
-          <span class="chip">Cache <strong>${escapeHtml(cacheTier)}</strong></span>
-          <span class="chip">Policy <strong>Strict CSP · HSTS</strong></span>
-          <span class="chip">UTC <strong>${escapeHtml(utcDate)}</strong></span>
-          <span class="chip est">Est. 24h Traffic <strong id="hero-est-chip">~${escapeHtml(fmtCompact(iso.estimatedDailyRequests))}</strong></span>
+          <button type="button" class="chip" data-hero-chip="host">Host <strong>${escapeHtml(host)}</strong></button>
+          <button type="button" class="chip" data-hero-chip="ssr">Render <strong>SSR + Live Sync</strong></button>
+          <button type="button" class="chip" data-hero-chip="cache">Cache <strong>${escapeHtml(cacheTier)}</strong></button>
+          <button type="button" class="chip" data-hero-chip="policy">Policy <strong>Strict CSP · HSTS</strong></button>
+          <button type="button" class="chip" data-hero-chip="utc">UTC <strong>${escapeHtml(utcDate)}</strong></button>
+          <button type="button" class="chip est" data-hero-chip="est">Est. 24h Traffic <strong id="hero-est-chip">~${escapeHtml(fmtCompact(iso.estimatedDailyRequests))}</strong></button>
         </div>
       </section>
 
       <section class="kpi-grid" aria-label="Live performance metrics">
-        <div class="kpi">
+        <button type="button" class="kpi" data-kpi="latency">
           <div class="kpi-top"><div class="kpi-ico">⚡</div><span class="kpi-lbl" data-i18n="kpi_latency">API Response Latency</span></div>
           <div class="kpi-bottom">
-            <div><div class="kpi-val" id="latency">— ms</div><div class="kpi-sub">Live /api/health probe</div></div>
+            <div style="min-width:0"><div class="kpi-val" id="latency">— ms</div><div class="kpi-sub">Live /api/health probe</div></div>
             <svg class="spark" viewBox="0 0 84 30" aria-hidden="true"><path id="spark-latency" d="M 0 22 L 84 12" fill="none" stroke="var(--cyan)" stroke-width="2.2" stroke-linecap="round"/></svg>
           </div>
-        </div>
-        <div class="kpi">
+        </button>
+        <button type="button" class="kpi" data-kpi="runtime">
           <div class="kpi-top"><div class="kpi-ico green">▣</div><span class="kpi-lbl" data-i18n="kpi_runtime">Worker Success Rate</span></div>
           <div class="kpi-bottom">
-            <div><div class="kpi-val" id="success-rate">${escapeHtml(String(iso.successRatePct ?? 100))}%</div><div class="kpi-sub">Cloudflare V8 Isolate</div></div>
+            <div style="min-width:0"><div class="kpi-val" id="success-rate">${escapeHtml(String(iso.successRatePct ?? 100))}%</div><div class="kpi-sub">Cloudflare V8 Isolate</div></div>
             <svg class="spark" viewBox="0 0 84 30" aria-hidden="true"><path id="spark-runtime" d="M 0 18 L 84 6" fill="none" stroke="var(--green)" stroke-width="2.2" stroke-linecap="round"/></svg>
           </div>
-        </div>
-        <div class="kpi">
+        </button>
+        <button type="button" class="kpi" data-kpi="requests">
           <div class="kpi-top"><div class="kpi-ico purple">◈</div><span class="kpi-lbl" data-i18n="kpi_requests">Isolate Requests</span></div>
           <div class="kpi-bottom">
-            <div><div class="kpi-val" id="iso-reqs">${escapeHtml(fmtCompact(iso.requestsServed))}</div><div class="kpi-sub" id="iso-reqs-sub">Est. 24h: ~${escapeHtml(fmtCompact(iso.estimatedDailyRequests))}</div></div>
+            <div style="min-width:0"><div class="kpi-val" id="iso-reqs">${escapeHtml(fmtCompact(iso.requestsServed))}</div><div class="kpi-sub" id="iso-reqs-sub">Est. 24h: ~${escapeHtml(fmtCompact(iso.estimatedDailyRequests))}</div></div>
             <svg class="spark" viewBox="0 0 84 30" aria-hidden="true"><path id="spark-reqs" d="M 0 26 L 84 8" fill="none" stroke="var(--purple)" stroke-width="2.2" stroke-linecap="round"/></svg>
           </div>
-        </div>
-        <div class="kpi">
+        </button>
+        <button type="button" class="kpi" data-kpi="lastcheck">
           <div class="kpi-top"><div class="kpi-ico yellow">◷</div><span class="kpi-lbl" data-i18n="kpi_last">Last Check</span></div>
           <div class="kpi-bottom">
-            <div><div class="kpi-val" id="lastcheck" style="font-size:18px">SSR</div><div class="kpi-sub" id="session-sub">Session: 0m</div></div>
+            <div style="min-width:0"><div class="kpi-val" id="lastcheck" style="font-size:18px">SSR</div><div class="kpi-sub" id="session-sub">Tap to re-check now</div></div>
             <svg class="spark" viewBox="0 0 84 30" aria-hidden="true"><path id="spark-last" d="M 0 20 L 84 10" fill="none" stroke="var(--yellow)" stroke-width="2.2" stroke-linecap="round"/></svg>
           </div>
-        </div>
+        </button>
       </section>
 
       ${renderInteractiveEcosystemSection(snap, env)}
@@ -532,17 +536,23 @@ export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
               <h3 data-i18n="topo_title">Live Network Topology</h3>
               <small data-i18n="topo_sub">Real-time packet paths &amp; node health</small>
             </div>
-            <span class="pill-badge ok"><span class="live-dot"></span>Real-Time Status</span>
+            <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+              <button type="button" class="pill-badge" id="topo-motion-btn" aria-pressed="false">Pause Flow</button>
+              <span class="pill-badge ok"><span class="live-dot"></span>Real-Time Status</span>
+            </div>
           </div>
           ${renderTopologySvg()}
           <div class="topo-inspector" aria-live="polite">
-            <div><strong id="insp-title">IPxTV Core Worker</strong><br><small id="insp-proto">Cloudflare V8 Isolate · SSR v2</small></div>
-            <span class="pill-badge ok" id="insp-state">OPERATIONAL</span>
+            <div style="min-width:0"><strong id="insp-title">IPxTV Core Worker</strong><br><small id="insp-proto">Cloudflare V8 Isolate · SSR v2</small></div>
+            <div class="insp-actions">
+              <button type="button" class="pill-badge" id="insp-open-btn">Open Details →</button>
+              <span class="pill-badge ok" id="insp-state">OPERATIONAL</span>
+            </div>
           </div>
         </div>
 
         <div class="cyber-side">
-          <div class="panel">
+          <div class="panel posture-card" id="posture-card" role="button" tabindex="0" aria-label="Open full security posture checklist">
             <div class="panel-head" style="margin-bottom:6px">
               <div class="panel-title"><h3 data-i18n="posture_title">Security Posture</h3></div>
               <span class="posture-score" id="posture-score">${escapeHtml(String(sp.scorePct))}% Secure</span>
@@ -553,17 +563,18 @@ export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
               <path d="M 0 76 C 40 62, 65 72, 105 52 C 145 34, 175 60, 215 38 C 255 18, 285 32, 320 14 L 320 96 L 0 96 Z" fill="url(#postG)" fill-opacity="0.18"/>
               <path d="M 0 76 C 40 62, 65 72, 105 52 C 145 34, 175 60, 215 38 C 255 18, 285 32, 320 14" fill="none" stroke="url(#postG)" stroke-width="2.6" stroke-linecap="round"/>
             </svg>
+            <span class="posture-hint">View all ${escapeHtml(String(sp.totalCount))} safeguards →</span>
           </div>
 
           <div class="panel">
             <div class="panel-head" style="margin-bottom:10px">
               <div class="panel-title"><h3 data-i18n="asset_title">Asset Health</h3></div>
-              <span class="pill-badge">Live</span>
+              <span class="pill-badge">Tap Ring</span>
             </div>
             <div class="rings-row">
-              ${renderRingCard({ id: 'ring-servers', valId: 'ring-servers-val', label: 'Core & Edge', i18nKey: 'ring_servers', pct: ah.serversPct, stroke: 'var(--cyan)' })}
-              ${renderRingCard({ id: 'ring-data', valId: 'ring-data-val', label: 'Data & Cache', i18nKey: 'ring_data', pct: ah.dataCachePct, stroke: 'var(--purple)' })}
-              ${renderRingCard({ id: 'ring-auth', valId: 'ring-auth-val', label: 'Auth & Sec', i18nKey: 'ring_auth', pct: ah.authSecPct, stroke: 'var(--green)' })}
+              ${renderRingCard({ id: 'ring-servers', valId: 'ring-servers-val', label: 'Core & Edge', i18nKey: 'ring_servers', pct: ah.serversPct, stroke: 'var(--cyan)', group: 'servers' })}
+              ${renderRingCard({ id: 'ring-data', valId: 'ring-data-val', label: 'Data & Cache', i18nKey: 'ring_data', pct: ah.dataCachePct, stroke: 'var(--purple)', group: 'data' })}
+              ${renderRingCard({ id: 'ring-auth', valId: 'ring-auth-val', label: 'Auth & Sec', i18nKey: 'ring_auth', pct: ah.authSecPct, stroke: 'var(--green)', group: 'auth' })}
             </div>
           </div>
         </div>
@@ -585,29 +596,43 @@ export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
             <div class="panel-title"><h3 data-i18n="api_title">Public API &amp; Playlist Directory</h3></div>
             <a class="pill-badge" href="/health" target="_blank" rel="noopener noreferrer">JSON →</a>
           </div>
-          <div class="ep-filters" role="group" aria-label="Filter API endpoints">
-            <button type="button" class="filter-btn active" data-filter="all">ALL</button>
-            <button type="button" class="filter-btn" data-filter="GET">GET</button>
-            <button type="button" class="filter-btn" data-filter="POST">POST</button>
-            <button type="button" class="filter-btn" data-filter="protected">Protected</button>
+          <div class="ep-toolbar">
+            <div class="ep-search-wrap">
+              <input type="search" id="ep-search" class="ep-search" placeholder="Filter endpoints (/health, m3u, auth…)" aria-label="Search API endpoints">
+              <span class="pill-badge" id="ep-count">${PUBLIC_ENDPOINT_CATALOG.length}/${PUBLIC_ENDPOINT_CATALOG.length}</span>
+            </div>
+            <div class="ep-filters" role="group" aria-label="Filter API endpoints">
+              <button type="button" class="filter-btn active" data-filter="all">ALL</button>
+              <button type="button" class="filter-btn" data-filter="GET">GET</button>
+              <button type="button" class="filter-btn" data-filter="POST">POST</button>
+              <button type="button" class="filter-btn" data-filter="protected">Protected</button>
+            </div>
           </div>
-          <div class="ep-list">
+          <div class="ep-list" id="ep-list">
             ${endpointRows}
+            <div class="ep-empty" id="ep-empty" hidden>No matching endpoints found.</div>
           </div>
         </div>
 
         <div class="panel" id="performance">
           <div class="panel-head">
             <div class="panel-title"><h3 data-i18n="perf_title">Response Time History</h3></div>
-            <span class="pill-badge">Live Probe</span>
+            <button type="button" class="pill-badge" id="perf-probe-btn">↻ Probe Now</button>
           </div>
-          <div class="area-wrap">
-            <div class="chart-tip" id="chart-tip">Recording…</div>
-            <svg class="area-svg" id="area-svg" viewBox="0 0 420 150" preserveAspectRatio="none" aria-label="Response latency history chart"></svg>
+          <div class="perf-inner">
+            <div>
+              <div class="area-wrap">
+                <div class="chart-tip" id="chart-tip">Recording…</div>
+                <svg class="area-svg" id="area-svg" viewBox="0 0 420 150" preserveAspectRatio="none" aria-label="Response latency history chart"></svg>
+              </div>
+              <div class="chartlabels" style="margin-top:6px"><span id="chart-left">Waiting for samples</span><span>Now</span></div>
+            </div>
+            <div>
+              <div style="font-size:11px;font-family:var(--mono);color:var(--muted);margin-bottom:6px" data-i18n="req_title">Request &amp; Status Overview</div>
+              <div class="bars-wrap" id="req-bars" aria-label="Isolate status and cache distribution"></div>
+              <div class="req-detail" id="req-detail">Tap any bar for percentage share</div>
+            </div>
           </div>
-          <div class="chartlabels"><span id="chart-left">Waiting for samples</span><span>Now</span></div>
-          <div style="margin-top:12px;font-size:11px;font-family:var(--mono);color:var(--muted)" data-i18n="req_title">Request &amp; Status Overview</div>
-          <div class="bars-wrap" id="req-bars" aria-label="Isolate status and cache distribution"></div>
         </div>
       </section>
 
@@ -664,20 +689,22 @@ export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
           <div class="dept-info" id="dept-info" aria-live="polite">Operations &amp; Server Room: সার্ভার র‍্যাকের LED, API latency এবং লাইভ সিস্টেম স্বাস্থ্য পর্যবেক্ষণ করে।</div>
         </div>
 
-        <div class="panel">
+        <div class="panel" id="monitor-panel">
           <div class="panel-head">
             <div class="panel-title"><h3 data-i18n="mon_title">Monitor Details</h3></div>
             <span class="pill-badge">v${escapeHtml(snap.apiVersion || API_VERSION)}</span>
           </div>
-          <div class="region"><span>Target Host</span><strong>${escapeHtml(host)}</strong></div>
-          <div class="region"><span>Edge POP</span><strong id="colo">${escapeHtml(colo)}</strong></div>
-          <div class="region"><span>Isolate Uptime</span><strong id="mon-uptime">${Math.max(1, Math.floor((Number(iso.uptimeSec) || 60) / 60))}m</strong></div>
-          <div class="region"><span>Requests Served</span><strong id="mon-reqs">${escapeHtml(fmtCompact(iso.requestsServed))}</strong></div>
-          <div class="region"><span>Est. Daily Traffic <span class="est-tag">EST</span></span><strong id="mon-est-24h">~${escapeHtml(fmtCompact(iso.estimatedDailyRequests))}</strong></div>
-          <div class="region"><span>Cache Hit Ratio</span><strong id="mon-cache-ratio">${escapeHtml(String(iso.cacheHitRatioPct || 0))}%</strong></div>
-          <div class="region"><span>Cache Tier</span><strong>${escapeHtml(cacheTier)}</strong></div>
-          <div class="region"><span>JSON Health API</span><strong>/health · /api/health</strong></div>
-          <div class="region"><span>Last Result</span><strong id="result">SSR 200 (${escapeHtml(overallState.toUpperCase())})</strong></div>
+          <div class="mon-list">
+            <button type="button" class="region" data-mon-copy="${escapeHtml(host)}"><span>Target Host</span><strong>${escapeHtml(host)}</strong></button>
+            <button type="button" class="region" data-mon-action="edge"><span>Edge POP</span><strong id="colo">${escapeHtml(colo)}</strong></button>
+            <button type="button" class="region" data-mon-action="uptime"><span>Isolate Uptime</span><strong id="mon-uptime">${Math.max(1, Math.floor((Number(iso.uptimeSec) || 60) / 60))}m</strong></button>
+            <button type="button" class="region" data-mon-action="requests"><span>Requests Served</span><strong id="mon-reqs">${escapeHtml(fmtCompact(iso.requestsServed))}</strong></button>
+            <button type="button" class="region" data-mon-action="est"><span>Est. Daily Traffic <span class="est-tag">EST</span></span><strong id="mon-est-24h">~${escapeHtml(fmtCompact(iso.estimatedDailyRequests))}</strong></button>
+            <button type="button" class="region" data-mon-action="cache"><span>Cache Hit Ratio</span><strong id="mon-cache-ratio">${escapeHtml(String(iso.cacheHitRatioPct || 0))}%</strong></button>
+            <button type="button" class="region" data-mon-action="cache"><span>Cache Tier</span><strong>${escapeHtml(cacheTier)}</strong></button>
+            <button type="button" class="region" data-mon-copy="/api/health"><span>JSON Health API</span><strong>/health · /api/health</strong></button>
+            <button type="button" class="region" data-mon-action="refresh"><span>Last Result</span><strong id="result">SSR 200 (${escapeHtml(overallState.toUpperCase())})</strong></button>
+          </div>
         </div>
       </section>
 
@@ -685,13 +712,19 @@ export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
         <div class="panel" id="incidents">
           <div class="panel-head">
             <div class="panel-title"><h3 data-i18n="inc_title">Incident Timeline</h3></div>
-            <span class="pill-badge">Live Log</span>
+            <button type="button" class="pill-badge" id="inc-clear-btn">Clear Log</button>
           </div>
-          <div id="events">
-            <div class="incident ${overallCls === 'ok' ? '' : overallCls}">
+          <div class="ep-filters" role="group" aria-label="Filter incidents" style="margin-bottom:8px">
+            <button type="button" class="filter-btn active" data-inc-filter="all">All</button>
+            <button type="button" class="filter-btn" data-inc-filter="ok">OK</button>
+            <button type="button" class="filter-btn" data-inc-filter="warn">Warn</button>
+            <button type="button" class="filter-btn" data-inc-filter="down">Down</button>
+          </div>
+          <div class="inc-list" id="events">
+            <button type="button" class="incident ${overallCls === 'ok' ? '' : overallCls}" data-inc-level="${overallCls}">
               <b>SSR snapshot served (${escapeHtml(overallState.toUpperCase())})</b>
               <p>POP ${escapeHtml(colo)} · UTC ${escapeHtml(utcDate)} · Cache ${escapeHtml(cacheTier)}</p>
-            </div>
+            </button>
           </div>
         </div>
 
@@ -699,6 +732,11 @@ export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
           <div class="panel-head">
             <div class="panel-title"><h3 data-i18n="sec_title">Server-Side Standards &amp; Safeguards</h3></div>
             <span class="pill-badge ok">Strict CSP · HSTS</span>
+          </div>
+          <div class="ep-filters" role="group" aria-label="Filter safeguards" style="margin-bottom:8px">
+            <button type="button" class="filter-btn active" data-sec-filter="all">All (${escapeHtml(String((sp.checks || []).length))})</button>
+            <button type="button" class="filter-btn" data-sec-filter="active">Active (${escapeHtml(String(sp.activeCount))})</button>
+            <button type="button" class="filter-btn" data-sec-filter="pending">Pending (${escapeHtml(String(Math.max(0, (sp.checks || []).length - (sp.activeCount || 0))))})</button>
           </div>
           <div class="sec-badges">
             ${secCards}
@@ -713,6 +751,7 @@ export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
           </div>
           <div class="promo-actions">
             <a class="ctrl-btn brand-pill" href="${escapeHtml(portalUrl)}/PlayList/" rel="noopener noreferrer">M3U Playlists</a>
+            <a class="ctrl-btn" style="color:#fff;border-color:rgba(255,255,255,.25);background:rgba(255,255,255,.08)" href="/live/interactive" target="_blank" rel="noopener noreferrer">Live Map ↗</a>
             <a class="ctrl-btn" style="color:#fff;border-color:rgba(255,255,255,.25);background:rgba(255,255,255,.08)" href="/health" target="_blank" rel="noopener noreferrer">View /health JSON</a>
           </div>
         </div>
@@ -725,6 +764,9 @@ export function renderIpxtvStatusHtml(request, env, healthSnapshot = null) {
     </main>
   </div>
 </div>
+<div class="eco-tooltip" id="ecoTooltip" role="tooltip" aria-hidden="true"></div>
+<div class="eco-backdrop" id="ecoBackdrop"></div>
+<aside class="eco-drawer" id="ecoDrawer" role="dialog" aria-modal="true" aria-labelledby="ecoDrawerTitle" aria-hidden="true"></aside>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
 ${renderStatusClientScript(snap)}

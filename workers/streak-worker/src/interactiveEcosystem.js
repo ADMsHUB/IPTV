@@ -205,13 +205,13 @@ export function buildEcosystemModel(snap = {}, env = {}) {
 
 export function renderInteractiveEcosystemCss() {
   return `
-.eco-panel{border-color:rgba(34,211,238,.36);background:linear-gradient(160deg,var(--surface2),var(--surface));margin-bottom:16px}
+.eco-panel{border-color:rgba(34,211,238,.36);background:linear-gradient(160deg,var(--surface2),var(--surface));margin:0;min-width:0;overflow:hidden;position:relative;isolation:isolate}
 .eco-controls{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .eco-chip{cursor:pointer;min-height:32px;padding:0 11px;border-radius:9px;border:1px solid var(--line2);background:var(--surface);color:var(--muted);font-size:11px;font-weight:750;font-family:var(--mono);display:inline-flex;align-items:center;gap:5px;text-decoration:none;transition:.16s ease}
 .eco-chip:hover,.eco-chip:focus-visible{border-color:var(--cyan);color:var(--text);outline:none}
 .eco-chip[aria-pressed="true"]{border-color:var(--cyan);background:rgba(34,211,238,.16);color:var(--cyan)}
-.eco-stage{border-radius:14px;border:1px solid var(--line);background:#050b18;padding:8px;overflow-x:auto;-webkit-overflow-scrolling:touch}
-#ipxtvInteractiveSvg{width:100%;min-width:760px;height:auto;display:block}
+.eco-stage{border-radius:14px;border:1px solid var(--line);background:#050b18;padding:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+#ipxtvInteractiveSvg{width:100%;min-width:740px;height:auto;display:block}
 #ipxtvInteractiveSvg .edge-flow{animation:ecoFlow linear infinite}
 @keyframes ecoFlow{to{stroke-dashoffset:-26}}
 #ipxtvInteractiveSvg .pulse-ring{transform-box:fill-box;transform-origin:center;animation:ecoPulse 2.2s ease-out infinite}
@@ -226,7 +226,7 @@ export function renderInteractiveEcosystemCss() {
 #ipxtvInteractiveSvg .arch-edge.is-highlighted .edge-flow{stroke-opacity:1;stroke-width:2.4}
 #ipxtvInteractiveSvg.is-paused .edge-flow,#ipxtvInteractiveSvg.is-paused .pulse-ring{animation-play-state:paused!important}
 #ipxtvInteractiveSvg.is-paused .edge-particle{display:none}
-.eco-tooltip{position:fixed;z-index:70;width:min(300px,calc(100vw - 24px));background:rgba(9,17,34,.96);backdrop-filter:blur(14px);border:1px solid rgba(34,211,238,.55);border-radius:14px;padding:12px 13px;box-shadow:0 18px 42px rgba(0,0,0,.6);pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity .15s ease,transform .15s ease;color:#f1f5f9}
+.eco-tooltip{position:fixed;z-index:95;width:min(300px,calc(100vw - 24px));background:rgba(9,17,34,.96);backdrop-filter:blur(14px);border:1px solid rgba(34,211,238,.55);border-radius:14px;padding:12px 13px;box-shadow:0 18px 42px rgba(0,0,0,.6);pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity .15s ease,transform .15s ease;color:#f1f5f9}
 .eco-tooltip.is-visible{opacity:1;transform:translateY(0)}
 .eco-tooltip.is-pinned{pointer-events:auto}
 .eco-tt-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -239,9 +239,9 @@ export function renderInteractiveEcosystemCss() {
 .eco-tt-m strong{display:block;font-size:11.5px;color:#f8fafc;font-family:var(--mono)}
 .eco-tt-foot{display:flex;align-items:center;justify-content:space-between;font-size:10.5px;color:#22d3ee;font-weight:700}
 .eco-open-btn{border:1px solid #22d3ee;background:rgba(34,211,238,.16);color:#cffafe;border-radius:7px;padding:4px 9px;font-size:10.5px;font-weight:750;cursor:pointer}
-.eco-backdrop{position:fixed;inset:0;z-index:80;background:rgba(2,6,18,.58);backdrop-filter:blur(4px);opacity:0;pointer-events:none;transition:opacity .2s ease}
+.eco-backdrop{position:fixed;inset:0;z-index:100;background:rgba(2,6,18,.62);backdrop-filter:blur(4px);opacity:0;pointer-events:none;transition:opacity .2s ease}
 .eco-backdrop.is-open{opacity:1;pointer-events:auto}
-.eco-drawer{position:fixed;top:0;right:0;bottom:0;z-index:90;width:min(400px,100vw);background:#081124;color:#f8fafc;border-left:1px solid #1f385c;padding:20px;overflow-y:auto;transform:translateX(100%);transition:transform .24s cubic-bezier(.22,1,.36,1);box-shadow:-20px 0 50px rgba(0,0,0,.55)}
+.eco-drawer{position:fixed;top:0;right:0;bottom:0;z-index:110;width:min(420px,100vw);background:#081124;color:#f8fafc;border-left:1px solid #1f385c;padding:20px;overflow-y:auto;transform:translateX(100%);transition:transform .24s cubic-bezier(.22,1,.36,1);box-shadow:-20px 0 50px rgba(0,0,0,.55)}
 .eco-drawer.is-open{transform:translateX(0)}
 .eco-drawer-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
 .eco-drawer-close{min-width:40px;min-height:40px;border-radius:10px;border:1px solid #244068;background:#0e1d38;color:#f8fafc;font-size:18px;cursor:pointer}
@@ -348,14 +348,15 @@ export function renderInteractiveEcosystemSection(snap = {}, env = {}, options =
         <button type="button" class="eco-chip" data-eco-filter="edge" aria-pressed="false">Edge &amp; API</button>
         <button type="button" class="eco-chip" data-eco-filter="data" aria-pressed="false">Data &amp; Health</button>
         <button type="button" class="eco-chip" id="ecoMotionBtn" aria-pressed="false">Pause Motion</button>
+        <button type="button" class="eco-chip" id="ecoResetBtn">Reset</button>
         ${standalone ? `<a class="eco-chip" href="/">← Status Console</a>` : `<a class="eco-chip" href="${escXml(fullMapUrl)}" target="_blank" rel="noopener noreferrer">Open Full Map ↗</a>`}
       </div>
     </div>
     <div class="eco-stage">${renderInteractiveEcosystemSvg(snap, env)}</div>
   </section>
-  <div class="eco-tooltip" id="ecoTooltip" role="tooltip" aria-hidden="true"></div>
+  ${standalone ? `<div class="eco-tooltip" id="ecoTooltip" role="tooltip" aria-hidden="true"></div>
   <div class="eco-backdrop" id="ecoBackdrop"></div>
-  <aside class="eco-drawer" id="ecoDrawer" role="dialog" aria-modal="true" aria-labelledby="ecoDrawerTitle" aria-hidden="true"></aside>`;
+  <aside class="eco-drawer" id="ecoDrawer" role="dialog" aria-modal="true" aria-labelledby="ecoDrawerTitle" aria-hidden="true"></aside>` : ''}`;
 }
 
 export function renderInteractiveEcosystemClientScript(snap = {}, env = {}) {
@@ -618,6 +619,19 @@ export function renderInteractiveEcosystemClientScript(snap = {}, env = {}) {
     });
   });
 
+  const resetBtn = document.getElementById('ecoResetBtn');
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => {
+      st.filter = 'all';
+      document.querySelectorAll('[data-eco-filter]').forEach((b) => {
+        b.setAttribute('aria-pressed', b.getAttribute('data-eco-filter') === 'all' ? 'true' : 'false');
+      });
+      hideTooltip();
+      applyHighlight(null);
+      if (drawer.classList.contains('is-open')) closeDrawer();
+    });
+  }
+
   if (motionBtn) {
     motionBtn.addEventListener('click', () => { st.paused = !st.paused; applyMotion(); });
   }
@@ -626,7 +640,87 @@ export function renderInteractiveEcosystemClientScript(snap = {}, env = {}) {
     if (ev.key === 'Escape' && drawer.classList.contains('is-open')) closeDrawer();
   });
 
+  function openCustomDrawer(spec) {
+    st.lastFocus = document.activeElement;
+    hideTooltip();
+    const s = spec || {};
+    const look = statusLook(s.status || 'operational');
+    const head = document.createElement('div'); head.className = 'eco-drawer-head';
+    const meta = document.createElement('div');
+    const title = document.createElement('h3'); title.id = 'ecoDrawerTitle'; title.style.margin = '8px 0 0'; title.style.fontSize = '19px'; title.textContent = s.title || 'Details';
+    meta.append(mkBadge(s.badge || look.label, s.badgeColor || look.color, s.badgeSoft || look.soft), title);
+    const closeBtn = document.createElement('button'); closeBtn.type = 'button'; closeBtn.className = 'eco-drawer-close'; closeBtn.setAttribute('aria-label', 'Close details'); closeBtn.textContent = '×';
+    closeBtn.addEventListener('click', closeDrawer);
+    head.append(meta, closeBtn);
+
+    const nodesToShow = [head];
+    if (s.description) {
+      const desc = document.createElement('p'); desc.className = 'eco-drawer-desc'; desc.textContent = s.description;
+      nodesToShow.push(desc);
+    }
+    if (Array.isArray(s.metrics) && s.metrics.length) {
+      const mTitle = document.createElement('div'); mTitle.style.fontSize = '10.5px'; mTitle.style.fontFamily = 'ui-monospace,monospace'; mTitle.style.color = '#94a3b8'; mTitle.style.marginBottom = '6px'; mTitle.textContent = 'TELEMETRY';
+      const grid = document.createElement('div'); grid.className = 'eco-drawer-grid';
+      s.metrics.forEach((m) => {
+        const box = document.createElement('div'); box.className = 'eco-drawer-stat';
+        const k = document.createElement('span'); k.textContent = m.label;
+        const v = document.createElement('strong'); v.textContent = m.value;
+        box.append(k, v); grid.append(box);
+      });
+      nodesToShow.push(mTitle, grid);
+    }
+    if (Array.isArray(s.checks) && s.checks.length) {
+      const cWrap = document.createElement('div'); cWrap.className = 'drawer-check-list';
+      s.checks.forEach((chk) => {
+        const row = document.createElement('div'); row.className = 'drawer-check-row';
+        const left = document.createElement('div');
+        const b = document.createElement('b'); b.textContent = chk.label || '';
+        const sm = document.createElement('small'); sm.textContent = chk.detail || '';
+        left.append(b, sm);
+        const tag = mkBadge(chk.active ? 'ACTIVE' : 'PENDING', chk.active ? '#10b981' : '#f59e0b', chk.active ? 'rgba(16,185,129,0.16)' : 'rgba(245,158,11,0.16)');
+        row.append(left, tag); cWrap.append(row);
+      });
+      nodesToShow.push(cWrap);
+    }
+    if (s.probePath) {
+      const pRow = document.createElement('div'); pRow.className = 'drawer-probe-row';
+      const pBtn = document.createElement('button'); pBtn.type = 'button'; pBtn.className = 'drawer-probe-btn'; pBtn.textContent = '⚡ Run Live Probe';
+      const pOut = document.createElement('span'); pOut.className = 'drawer-probe-out'; pOut.textContent = '';
+      pBtn.addEventListener('click', async () => {
+        pBtn.disabled = true; pOut.textContent = 'Probing ' + s.probePath + '…';
+        const t0 = performance.now();
+        try {
+          const r = await fetch(s.probePath, { cache: 'no-store' });
+          const ms = Math.max(1, Math.round(performance.now() - t0));
+          pOut.style.color = r.ok ? '#34d399' : '#fbbf24';
+          pOut.textContent = 'HTTP ' + r.status + ' · ' + ms + ' ms';
+        } catch (err) {
+          pOut.style.color = '#fb7185';
+          pOut.textContent = 'Failed: ' + (err && err.message ? err.message : 'network');
+        } finally {
+          pBtn.disabled = false;
+        }
+      });
+      pRow.append(pBtn, pOut);
+      nodesToShow.push(pRow);
+    }
+    if (s.href) {
+      const cta = document.createElement('a'); cta.className = 'eco-drawer-cta'; cta.href = safeHref(s.href);
+      if (/^https?:\\/\\//.test(String(s.href || ''))) { cta.target = '_blank'; cta.rel = 'noopener noreferrer'; }
+      cta.textContent = s.hrefLabel || 'Open';
+      nodesToShow.push(cta);
+    }
+    drawer.replaceChildren.apply(drawer, nodesToShow);
+    drawer.classList.add('is-open');
+    backdrop.classList.add('is-open');
+    drawer.setAttribute('aria-hidden', 'false');
+    closeBtn.focus();
+  }
+
+  window.__IPXTV_DRAWER__ = { openCustom: openCustomDrawer, openEcoNode: openDrawer, close: closeDrawer };
+
   window.__IPXTV_ECOSYSTEM__ = {
+    openNode: openDrawer,
     syncHealth(data) {
       const svcs = (data && data.services) || {};
       const iso = (data && data.isolateMetrics) || {};
