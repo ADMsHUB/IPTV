@@ -1173,10 +1173,40 @@ test('ipxtv serves @ABsUP public status Web View for browsers while keeping /, /
     'data-node="ipxtv_api"',
     'data-node="firestore_db"',
     'data-node="status_svgs"',
-    'https://axtv.xup.workers.dev/live/interactive'
+    'https://axtv.xup.workers.dev/live/interactive',
+    'scroll-margin-top:80px',
+    'isolation:isolate',
+    '.office-stats{position:absolute;left:10px;top:10px;bottom:auto;',
+    'id="ecoResetBtn"',
+    'id="hero-edge-btn"',
+    'data-hero-chip="est"',
+    'data-kpi="latency"',
+    'data-kpi="lastcheck"',
+    'id="topo-motion-btn"',
+    'id="insp-open-btn"',
+    'id="posture-card"',
+    'data-ring-group="servers"',
+    'data-ring-group="data"',
+    'data-ring-group="auth"',
+    'data-service-key="api"',
+    'data-service-key="storage"',
+    'id="ep-search"',
+    'id="ep-count"',
+    'id="perf-probe-btn"',
+    'id="req-detail"',
+    'data-mon-action="est"',
+    'id="inc-clear-btn"',
+    'data-inc-filter="warn"',
+    'data-sec-filter="active"',
+    'data-sec-filter="pending"',
+    'window.__IPXTV_DRAWER__'
   ]) {
     assert.ok(dashHtml.includes(token), `Dashboard HTML missing expected element: ${token}`);
   }
+  assert.equal((dashHtml.match(/id="ecoDrawer"/g) || []).length, 1, 'Expected single root ecoDrawer');
+  assert.equal((dashHtml.match(/id="ecoTooltip"/g) || []).length, 1, 'Expected single root ecoTooltip');
+  assert.equal((dashHtml.match(/id="ecoBackdrop"/g) || []).length, 1, 'Expected single root ecoBackdrop');
+  assert.equal((dashHtml.match(/class="sec-item /g) || []).length, 10, 'Expected all 10 security safeguards rendered');
 
   // 9. Standalone /live/interactive endpoint on ipxtv (GET + HEAD + CSP + zero innerHTML)
   const ecoRes = await handleRequest(new Request('https://ipxtv.xup.workers.dev/live/interactive'), env);

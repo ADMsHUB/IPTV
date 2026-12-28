@@ -1,7 +1,11 @@
 /**
  * Self-contained client-side interactivity script for IPxTV Core Status Console.
- * Uses strictly safe DOM APIs (createElement, createElementNS, textContent, replaceChildren)
- * with ZERO innerHTML/outerHTML/document.write sinks.
+ * Wires live polling, scroll-spy, KPI cards, Hero chips, Topology flow & drawer,
+ * Security Posture & Standards drawers/filters, Asset Health ring highlighting,
+ * Service Component drawer + live probes, API Directory search + filters,
+ * Latency area chart hover scrubbing, clickable status bars, Monitor Details,
+ * and Incident Timeline filtering/clearing.
+ * Strictly uses safe DOM APIs (ZERO innerHTML/outerHTML/document.write sinks).
  */
 export function renderStatusClientScript(initialSnapshot = {}) {
   const safeInitJson = JSON.stringify({
@@ -10,10 +14,11 @@ export function renderStatusClientScript(initialSnapshot = {}) {
     country: String(initialSnapshot.country || 'GLOBAL'),
     countryName: String(initialSnapshot.countryName || 'Global Edge'),
     cacheTier: String(initialSnapshot.cacheTier || 'edge+ram'),
+    utcDate: String(initialSnapshot.utcDate || ''),
     services: initialSnapshot.services || {},
     details: initialSnapshot.details || {},
     isolateMetrics: initialSnapshot.isolateMetrics || {},
-    securityPosture: initialSnapshot.securityPosture || { scorePct: 80, activeCount: 8, totalCount: 10 },
+    securityPosture: initialSnapshot.securityPosture || { scorePct: 80, activeCount: 8, totalCount: 10, checks: [] },
     assetHealth: initialSnapshot.assetHealth || { serversPct: 100, dataCachePct: 80, authSecPct: 80 }
   }).replace(/</g, '\\u003c');
 
@@ -57,7 +62,7 @@ const I18N = {
     office_title: 'IPxTV Technology Office (3D Live Workspace)',
     office_desc: '18 staff, Server Room, Coffee Corner, Coding, Email, Telegram and Call activity in real-time 3D.',
     mon_title: 'Monitor Details', inc_title: 'Incident Timeline',
-    sec_title: 'Security Standards',
+    sec_title: 'Server-Side Standards & Safeguards',
     promo_title: 'Next Generation IPTV Edge',
     promo_desc: 'Zero-KV Hybrid Cache, Service Binding M3U delivery, and Telegram Envelope v2 Vault.',
     copy: 'Copy', copied: 'Copied!'
@@ -87,7 +92,7 @@ const I18N = {
     office_title: 'IPxTV টেকনোলজি অফিস (৩ডি লাইভ ওয়ার্কস্পেস)',
     office_desc: '১৮ জন কর্মী, সার্ভার রুম, কোডিং, ইমেইল, টেলিগ্রাম ও কল অ্যাক্টিভিটি রিয়েল-টাইম ৩ডি ভিউতে দেখুন।',
     mon_title: 'মনিটর বিবরণ', inc_title: 'ইনসিডেন্ট টাইমলাইন',
-    sec_title: 'নিরাপত্তা মানদণ্ড',
+    sec_title: 'নিরাপত্তা মানদণ্ড ও সুরক্ষা',
     promo_title: 'পরবর্তী প্রজন্মের IPTV এজ',
     promo_desc: 'জিরো-KV হাইব্রিড ক্যাশ, Service Binding M3U ডেলিভারি ও টেলিগ্রাম ভল্ট সুরক্ষা।',
     copy: 'কপি', copied: 'কপি হয়েছে!'
@@ -95,14 +100,29 @@ const I18N = {
 };
 
 const NODE_META = {
-  edge: { title: 'Edge POP & Viewers', proto: 'HTTPS / HTTP3 · TLS 1.3', serviceKey: 'edge' },
-  core: { title: 'IPxTV Core Worker', proto: 'Cloudflare V8 Isolate · SSR v2', serviceKey: 'api' },
-  cache: { title: 'Hybrid Cache', proto: 'RAM + Upstash Redis + Edge Cache', serviceKey: 'kv' },
-  db: { title: 'Firestore Database', proto: 'REST API v1 · Service Account JWT', serviceKey: 'db' },
-  auth: { title: 'Auth & OIDC Guard', proto: 'Firebase JWT · Telegram HMAC/OIDC', serviceKey: 'auth' },
-  vault: { title: 'Telegram Vault', proto: 'Envelope v2 Encrypted Chunks', serviceKey: 'storage' },
-  bot: { title: 'Telegram Bot Webhook', proto: '24/7 Bot Commands & Support Desk', serviceKey: 'storage' },
-  playlist: { title: 'Playlist M3U Engine', proto: 'Service Binding API_WORKER -> ipxtv', serviceKey: 'api' }
+  edge: { title: 'Edge POP & Viewers', proto: 'HTTPS / HTTP3 · TLS 1.3', serviceKey: 'edge', ecoId: 'axtv_edge' },
+  core: { title: 'IPxTV Core Worker', proto: 'Cloudflare V8 Isolate · SSR v2', serviceKey: 'api', ecoId: 'ipxtv_api' },
+  cache: { title: 'Hybrid Cache', proto: 'RAM + Upstash Redis + Edge Cache', serviceKey: 'kv', ecoId: 'hybrid_cache' },
+  db: { title: 'Firestore Database', proto: 'REST API v1 · Service Account JWT', serviceKey: 'db', ecoId: 'firestore_db' },
+  auth: { title: 'Auth & OIDC Guard', proto: 'Firebase JWT · Telegram HMAC/OIDC', serviceKey: 'auth', ecoId: 'ipstv_admin' },
+  vault: { title: 'Telegram Vault', proto: 'Envelope v2 Encrypted Chunks', serviceKey: 'storage', ecoId: 'tg_vault' },
+  bot: { title: 'Telegram Bot Webhook', proto: '24/7 Bot Commands & Support Desk', serviceKey: 'storage', ecoId: 'tg_vault' },
+  playlist: { title: 'Playlist M3U Engine', proto: 'Service Binding API_WORKER -> ipxtv', serviceKey: 'api', ecoId: 'stream_probe' }
+};
+
+const SERVICE_META = {
+  api: { name: 'Core API / SSR', probe: '/api/health', href: '/health', hrefLabel: 'Open /health JSON', ecoId: 'ipxtv_api' },
+  db: { name: 'Firestore DB', probe: '/api/health', href: '#ecosystem', hrefLabel: 'View in Ecosystem', ecoId: 'firestore_db' },
+  kv: { name: 'Hybrid Cache', probe: '/public-config', href: '/public-config', hrefLabel: 'Inspect /public-config', ecoId: 'hybrid_cache' },
+  auth: { name: 'Authentication', probe: '/auth/telegram/config', href: '/auth/telegram/config', hrefLabel: 'Open Auth Config', ecoId: 'ipstv_admin' },
+  storage: { name: 'Telegram Vault', probe: '/api/health', href: '/telegram/webhook', hrefLabel: 'Check Webhook', ecoId: 'tg_vault' },
+  edge: { name: 'Edge Runtime', probe: '/health', href: '/live/interactive', hrefLabel: 'Open Live Map', ecoId: 'axtv_edge' }
+};
+
+const RING_GROUPS = {
+  servers: ['api', 'edge'],
+  data: ['db', 'kv', 'storage'],
+  auth: ['auth']
 };
 
 let currentLang = 'en';
@@ -111,6 +131,10 @@ let pollMs = 30000;
 let pollTimer = null;
 let lastHealthData = INIT_STATE;
 let selectedNodeId = 'core';
+let activeEpFilter = 'all';
+let activeIncFilter = 'all';
+let topoPaused = false;
+let chartPts = [];
 
 const $ = (id) => document.getElementById(id);
 
@@ -119,7 +143,28 @@ function showToast(msg) {
   if (!t) return;
   t.textContent = msg;
   t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 1800);
+  clearTimeout(window.__ipxtvToastTimer);
+  window.__ipxtvToastTimer = setTimeout(() => t.classList.remove('show'), 2100);
+}
+
+function pulsePanel(id) {
+  const el = $(id);
+  if (!el) return;
+  el.classList.remove('is-pulse');
+  void el.offsetWidth;
+  el.classList.add('is-pulse');
+  setTimeout(() => el.classList.remove('is-pulse'), 1300);
+}
+
+function copyText(text, label) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(
+      () => showToast(I18N[currentLang].copied + ' ' + (label || text)),
+      () => showToast(text)
+    );
+  } else {
+    showToast(text);
+  }
 }
 
 function applyTheme(next) {
@@ -180,18 +225,46 @@ function setServiceState(id, value) {
   el.replaceChildren(dot, document.createTextNode(s.toUpperCase()));
 }
 
+function applyIncidentFilter() {
+  document.querySelectorAll('#events .incident').forEach((item) => {
+    const lvl = item.getAttribute('data-inc-level') || 'ok';
+    const show = activeIncFilter === 'all' || lvl === activeIncFilter;
+    item.classList.toggle('hidden', !show);
+  });
+}
+
 function pushEvent(title, detail, level = 'ok') {
   const events = $('events');
   if (!events) return;
-  const d = document.createElement('div');
+  const d = document.createElement('button');
+  d.type = 'button';
   d.className = 'incident' + (level === 'warn' ? ' warn' : level === 'down' ? ' down' : '');
+  d.setAttribute('data-inc-level', level);
   const b = document.createElement('b');
   b.textContent = title;
   const p = document.createElement('p');
   p.textContent = detail;
   d.append(b, p);
+  d.addEventListener('click', () => {
+    if (window.__IPXTV_DRAWER__) {
+      window.__IPXTV_DRAWER__.openCustom({
+        title,
+        status: level === 'down' ? 'offline' : (level === 'warn' ? 'degraded' : 'operational'),
+        badge: 'INCIDENT LOG · ' + level.toUpperCase(),
+        description: detail,
+        metrics: [
+          { label: 'Level', value: level.toUpperCase() },
+          { label: 'Edge POP', value: String((lastHealthData && lastHealthData.colo) || 'EDGE') }
+        ],
+        probePath: '/api/health'
+      });
+    } else {
+      showToast(title + ' — ' + detail);
+    }
+  });
   events.prepend(d);
-  while (events.children.length > 6) events.lastElementChild.remove();
+  while (events.children.length > 10) events.lastElementChild.remove();
+  applyIncidentFilter();
 }
 
 function updateRing(ringId, valId, pct) {
@@ -253,7 +326,6 @@ function drawLatencyAreaChart() {
   svg.append(defs);
 
   const w = 420, h = 150, pad = 12;
-  // Grid lines
   for (let i = 0; i <= 3; i++) {
     const gy = pad + ((h - pad * 2) * i) / 3;
     const gl = document.createElementNS(ns, 'line');
@@ -266,17 +338,18 @@ function drawLatencyAreaChart() {
 
   const samples = latencyHistory.length > 1 ? latencyHistory.slice(-24) : (latencyHistory.length === 1 ? [latencyHistory[0], latencyHistory[0]] : [40, 40]);
   const maxV = Math.max(80, ...samples);
-  const pts = samples.map((v, i) => ({
+  chartPts = samples.map((v, i) => ({
     x: (i / Math.max(1, samples.length - 1)) * w,
     y: h - pad - Math.max(4, (v / maxV) * (h - pad * 2)),
-    v
+    v,
+    idx: i + 1
   }));
 
-  let lineD = 'M ' + pts[0].x.toFixed(1) + ' ' + pts[0].y.toFixed(1);
-  for (let i = 1; i < pts.length; i++) {
-    const prev = pts[i - 1];
-    const cx = ((prev.x + pts[i].x) / 2).toFixed(1);
-    lineD += ' C ' + cx + ' ' + prev.y.toFixed(1) + ', ' + cx + ' ' + pts[i].y.toFixed(1) + ', ' + pts[i].x.toFixed(1) + ' ' + pts[i].y.toFixed(1);
+  let lineD = 'M ' + chartPts[0].x.toFixed(1) + ' ' + chartPts[0].y.toFixed(1);
+  for (let i = 1; i < chartPts.length; i++) {
+    const prev = chartPts[i - 1];
+    const cx = ((prev.x + chartPts[i].x) / 2).toFixed(1);
+    lineD += ' C ' + cx + ' ' + prev.y.toFixed(1) + ', ' + cx + ' ' + chartPts[i].y.toFixed(1) + ', ' + chartPts[i].x.toFixed(1) + ' ' + chartPts[i].y.toFixed(1);
   }
   const areaD = lineD + ' L ' + w + ' ' + h + ' L 0 ' + h + ' Z';
   const area = document.createElementNS(ns, 'path');
@@ -290,15 +363,23 @@ function drawLatencyAreaChart() {
   line.setAttribute('stroke-linecap', 'round');
   svg.append(area, line);
 
-  const last = pts[pts.length - 1];
+  const hoverLine = document.createElementNS(ns, 'line');
+  hoverLine.setAttribute('id', 'area-hover-line');
+  hoverLine.setAttribute('y1', '0'); hoverLine.setAttribute('y2', String(h));
+  hoverLine.setAttribute('stroke', 'rgba(56,214,255,0.55)');
+  hoverLine.setAttribute('stroke-dasharray', '3 3');
+  hoverLine.setAttribute('opacity', '0');
+
+  const last = chartPts[chartPts.length - 1];
   const dot = document.createElementNS(ns, 'circle');
+  dot.setAttribute('id', 'area-hover-dot');
   dot.setAttribute('cx', last.x.toFixed(1));
   dot.setAttribute('cy', last.y.toFixed(1));
   dot.setAttribute('r', '5');
   dot.setAttribute('fill', '#2ee89e');
   dot.setAttribute('stroke', '#040914');
   dot.setAttribute('stroke-width', '2');
-  svg.append(dot);
+  svg.append(hoverLine, dot);
 
   const tip = $('chart-tip');
   if (tip) tip.textContent = latencyHistory.length ? (last.v + ' ms · Now') : 'Recording…';
@@ -315,22 +396,32 @@ function drawStatusBars(iso) {
   const s5 = Number(iso.status5xx || 0);
   const ch = Number(iso.cacheHits || 0);
   const pl = Number(iso.playlistRequests || 0);
+  const totalStatus = Math.max(1, s2 + s4 + s5);
+  const totalReq = Math.max(1, Number(iso.requestsServed || totalStatus));
   const rows = [
-    { lbl: '2xx OK', val: s2, grad: 'linear-gradient(180deg,#2ee89e,#0d9488)' },
-    { lbl: '4xx', val: s4, grad: 'linear-gradient(180deg,#ffca5f,#d97706)' },
-    { lbl: '5xx', val: s5, grad: 'linear-gradient(180deg,#ff5e7d,#be123c)' },
-    { lbl: 'Cache', val: ch, grad: 'linear-gradient(180deg,#38d6ff,#2563eb)' },
-    { lbl: 'M3U', val: pl, grad: 'linear-gradient(180deg,#b07cff,#7c3aed)' }
+    { lbl: '2xx OK', val: s2, grad: 'linear-gradient(180deg,#2ee89e,#0d9488)', note: '2xx OK: ' + s2 + ' (' + ((s2 / totalStatus) * 100).toFixed(1) + '% of HTTP responses)' },
+    { lbl: '4xx', val: s4, grad: 'linear-gradient(180deg,#ffca5f,#d97706)', note: '4xx Client: ' + s4 + ' (' + ((s4 / totalStatus) * 100).toFixed(1) + '% of HTTP responses)' },
+    { lbl: '5xx', val: s5, grad: 'linear-gradient(180deg,#ff5e7d,#be123c)', note: '5xx Server: ' + s5 + ' (' + ((s5 / totalStatus) * 100).toFixed(1) + '% of HTTP responses)' },
+    { lbl: 'Cache', val: ch, grad: 'linear-gradient(180deg,#38d6ff,#2563eb)', note: 'Cache Hits: ' + ch + ' (' + ((ch / totalReq) * 100).toFixed(1) + '% hit share)' },
+    { lbl: 'M3U', val: pl, grad: 'linear-gradient(180deg,#b07cff,#7c3aed)', note: 'M3U / Playlist hits: ' + pl + ' (' + ((pl / totalReq) * 100).toFixed(1) + '% traffic share)' }
   ];
   const maxV = Math.max(1, ...rows.map((r) => r.val));
   rows.forEach((r) => {
-    const col = document.createElement('div'); col.className = 'bar-col';
+    const col = document.createElement('button');
+    col.type = 'button';
+    col.className = 'bar-col';
+    col.setAttribute('aria-label', r.note);
     const num = document.createElement('span'); num.className = 'bar-num'; num.textContent = String(r.val);
     const bar = document.createElement('div'); bar.className = 'bar-pill';
     bar.style.height = Math.max(10, Math.round((r.val / maxV) * 66)) + 'px';
     bar.style.background = r.grad;
     const lbl = document.createElement('span'); lbl.className = 'bar-lbl'; lbl.textContent = r.lbl;
     col.append(num, bar, lbl);
+    col.addEventListener('click', () => {
+      wrap.querySelectorAll('.bar-col').forEach((b) => b.classList.toggle('active', b === col));
+      if ($('req-detail')) $('req-detail').textContent = r.note;
+      showToast(r.note);
+    });
     wrap.append(col);
   });
 }
@@ -376,6 +467,60 @@ function formatNumber(n) {
   return String(num);
 }
 
+function openSecurityDrawer() {
+  const sp = (lastHealthData && lastHealthData.securityPosture) || {};
+  if (!window.__IPXTV_DRAWER__) return;
+  window.__IPXTV_DRAWER__.openCustom({
+    title: 'Security Posture & Safeguards',
+    status: (sp.scorePct || 0) >= 80 ? 'operational' : 'degraded',
+    badge: (sp.scorePct || 0) + '% SECURE · ' + (sp.activeCount || 0) + '/' + (sp.totalCount || 10),
+    description: 'Real-time evaluation of server-side Cloudflare Worker security headers, origin controls, secret isolation, and connected service credentials.',
+    checks: sp.checks || [],
+    probePath: '/api/health',
+    href: '/health',
+    hrefLabel: 'Inspect Raw /health JSON'
+  });
+}
+
+function openEdgeDrawer() {
+  const d = lastHealthData || {};
+  const iso = d.isolateMetrics || {};
+  if (!window.__IPXTV_DRAWER__) return;
+  window.__IPXTV_DRAWER__.openCustom({
+    title: 'Edge POP: ' + (d.colo || 'EDGE'),
+    status: d.status || 'operational',
+    badge: String(d.countryName || d.country || 'Global Edge'),
+    description: 'Your request is served directly by Cloudflare’s closest V8 isolate with zero cold-start SSR rendering and hybrid caching.',
+    metrics: [
+      { label: 'Colo POP', value: String(d.colo || 'EDGE') },
+      { label: 'Country', value: String(d.countryName || d.country || 'Global') },
+      { label: 'Cache Tier', value: String(d.cacheTier || 'edge+ram') },
+      { label: 'Req / Min', value: String(iso.reqPerMin ?? 0) },
+      { label: 'Isolate Reqs', value: formatNumber(iso.requestsServed || 0) },
+      { label: 'Est. Daily', value: '~' + formatNumber(iso.estimatedDailyRequests || 0) }
+    ],
+    probePath: '/health'
+  });
+}
+
+function filterEndpoints() {
+  const q = (($('ep-search') && $('ep-search').value) || '').trim().toLowerCase();
+  const rows = document.querySelectorAll('.ep-row');
+  let visible = 0;
+  rows.forEach((row) => {
+    const m = row.getAttribute('data-method') || '';
+    const a = row.getAttribute('data-auth') || '';
+    const hay = row.getAttribute('data-search') || '';
+    const methodMatch = activeEpFilter === 'all' || (activeEpFilter === 'protected' ? a !== 'Public' : m === activeEpFilter);
+    const searchMatch = !q || hay.includes(q);
+    const show = methodMatch && searchMatch;
+    row.classList.toggle('hidden', !show);
+    if (show) visible += 1;
+  });
+  if ($('ep-count')) $('ep-count').textContent = visible + '/' + rows.length;
+  if ($('ep-empty')) $('ep-empty').hidden = visible > 0;
+}
+
 async function checkHealth() {
   const t = performance.now();
   try {
@@ -400,6 +545,7 @@ async function checkHealth() {
     if ($('success-rate')) $('success-rate').textContent = Number(iso.successRatePct ?? 100).toFixed(1) + '%';
     if ($('iso-reqs')) $('iso-reqs').textContent = formatNumber(iso.requestsServed || 0);
     if ($('iso-reqs-sub')) $('iso-reqs-sub').textContent = 'Est. 24h: ~' + formatNumber(iso.estimatedDailyRequests || 0);
+    if ($('hero-est-chip')) $('hero-est-chip').textContent = '~' + formatNumber(iso.estimatedDailyRequests || 0);
     if ($('mon-reqs')) $('mon-reqs').textContent = formatNumber(iso.requestsServed || 0);
     if ($('mon-est-24h')) $('mon-est-24h').textContent = '~' + formatNumber(iso.estimatedDailyRequests || 0);
     if ($('mon-cache-ratio')) $('mon-cache-ratio').textContent = Number(iso.cacheHitRatioPct || 0).toFixed(1) + '%';
@@ -453,7 +599,7 @@ async function checkHealth() {
     pushEvent('Health check failed', e.message + ' • ' + new Date().toLocaleTimeString(), 'down');
   }
   const mins = Math.floor((Date.now() - start) / 60000);
-  if ($('session-sub')) $('session-sub').textContent = 'Session: ' + mins + 'm';
+  if ($('session-sub')) $('session-sub').textContent = 'Session: ' + mins + 'm · Tap to probe';
   if ($('clock')) $('clock').textContent = new Date().toLocaleTimeString();
 }
 
@@ -470,7 +616,7 @@ function schedulePolling(ms) {
   try { localStorage.setItem(STORE_POLL, String(pollMs)); } catch (_) {}
 }
 
-// Wire controls
+// Restore persisted prefs
 try {
   const savedTheme = localStorage.getItem(STORE_THEME);
   if (savedTheme === 'light' || savedTheme === 'dark') applyTheme(savedTheme);
@@ -483,12 +629,14 @@ try {
   }
 } catch (_) {}
 
+// Topbar controls
 if ($('theme-toggle')) $('theme-toggle').addEventListener('click', () => applyTheme(currentTheme === 'dark' ? 'light' : 'dark'));
 if ($('lang-toggle')) $('lang-toggle').addEventListener('click', () => applyLang(currentLang === 'en' ? 'bn' : 'en'));
 if ($('poll-select')) $('poll-select').addEventListener('change', (e) => schedulePolling(e.target.value));
-if ($('refresh')) $('refresh').addEventListener('click', checkHealth);
+if ($('refresh')) $('refresh').addEventListener('click', () => { checkHealth(); showToast('Running live health probe…'); });
+if ($('perf-probe-btn')) $('perf-probe-btn').addEventListener('click', () => { checkHealth(); showToast('Sampling live latency…'); });
 
-// Mobile sidebar drawer
+// Sidebar drawer + Scroll-Spy
 const sidebar = $('sidebar');
 const backdrop = $('sb-backdrop');
 const toggleSidebar = (open) => {
@@ -497,17 +645,60 @@ const toggleSidebar = (open) => {
 };
 if ($('menu-btn')) $('menu-btn').addEventListener('click', () => toggleSidebar(!(sidebar && sidebar.classList.contains('open'))));
 if (backdrop) backdrop.addEventListener('click', () => toggleSidebar(false));
+const navSections = ['#dashboard', '#ecosystem', '#topology', '#services', '#directory', '#performance', '#office', '#security', '#incidents'];
+function setActiveNav(href) {
+  document.querySelectorAll('.sb-link').forEach((x) => x.classList.toggle('active', x.getAttribute('href') === href));
+  document.querySelectorAll('.tb-link').forEach((x) => x.classList.toggle('active', x.getAttribute('href') === href));
+}
 document.querySelectorAll('.sb-link, .tb-link').forEach((link) => {
   link.addEventListener('click', () => {
     const href = link.getAttribute('href') || '';
-    if (href.startsWith('#')) {
-      document.querySelectorAll('.sb-link').forEach((x) => x.classList.toggle('active', x.getAttribute('href') === href));
-      toggleSidebar(false);
+    if (href.startsWith('#')) { setActiveNav(href); toggleSidebar(false); }
+  });
+});
+if ('IntersectionObserver' in window) {
+  const obs = new IntersectionObserver((entries) => {
+    const hit = entries.filter((e) => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+    if (hit && hit.target && hit.target.id) setActiveNav('#' + hit.target.id);
+  }, { rootMargin: '-25% 0px -55% 0px', threshold: [0.05, 0.2, 0.5] });
+  navSections.forEach((sel) => {
+    const el = document.querySelector(sel);
+    if (el) obs.observe(el);
+  });
+}
+
+// Hero interactive edge badge & chips
+if ($('hero-edge-btn')) $('hero-edge-btn').addEventListener('click', openEdgeDrawer);
+document.querySelectorAll('[data-hero-chip]').forEach((chip) => {
+  chip.addEventListener('click', () => {
+    const kind = chip.getAttribute('data-hero-chip');
+    if (kind === 'host') copyText(location.origin, location.host);
+    else if (kind === 'utc') copyText(new Date().toISOString().slice(0, 10), 'UTC Date');
+    else if (kind === 'policy') { document.getElementById('security')?.scrollIntoView({ behavior: 'smooth' }); pulsePanel('security'); }
+    else if (kind === 'cache') { document.getElementById('services')?.scrollIntoView({ behavior: 'smooth' }); pulsePanel('services'); showToast('Cache Tier: ' + ((lastHealthData && lastHealthData.cacheTier) || 'edge+ram')); }
+    else if (kind === 'est') openEdgeDrawer();
+    else showToast('Server-side HTML rendered directly from Cloudflare Worker V8 Isolate');
+  });
+});
+
+// KPI cards
+document.querySelectorAll('[data-kpi]').forEach((card) => {
+  card.addEventListener('click', () => {
+    const k = card.getAttribute('data-kpi');
+    if (k === 'latency' || k === 'requests') {
+      document.getElementById('performance')?.scrollIntoView({ behavior: 'smooth' });
+      pulsePanel('performance');
+    } else if (k === 'runtime') {
+      document.getElementById('incidents')?.scrollIntoView({ behavior: 'smooth' });
+      pulsePanel('incidents');
+    } else if (k === 'lastcheck') {
+      checkHealth();
+      showToast('Live /api/health probe refreshed');
     }
   });
 });
 
-// Topology node selection
+// Topology interactions + Flow Pause + Drawer link
 document.querySelectorAll('.topo-node').forEach((node) => {
   const select = () => {
     selectedNodeId = node.getAttribute('data-node-id') || 'core';
@@ -518,36 +709,209 @@ document.querySelectorAll('.topo-node').forEach((node) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(); }
   });
 });
+const topoMotionBtn = $('topo-motion-btn');
+if (topoMotionBtn) {
+  topoMotionBtn.addEventListener('click', () => {
+    topoPaused = !topoPaused;
+    const svg = document.querySelector('.topo-canvas');
+    if (svg) svg.classList.toggle('is-paused', topoPaused);
+    topoMotionBtn.setAttribute('aria-pressed', topoPaused ? 'true' : 'false');
+    topoMotionBtn.textContent = topoPaused ? 'Resume Flow' : 'Pause Flow';
+  });
+}
+if ($('insp-open-btn')) {
+  $('insp-open-btn').addEventListener('click', () => {
+    const meta = NODE_META[selectedNodeId] || NODE_META.core;
+    if (window.__IPXTV_DRAWER__ && meta.ecoId) window.__IPXTV_DRAWER__.openEcoNode(meta.ecoId);
+  });
+}
 
-// API directory filters & copy buttons
-document.querySelectorAll('.filter-btn').forEach((btn) => {
+// Security Posture card
+const postureCard = $('posture-card');
+if (postureCard) {
+  postureCard.addEventListener('click', openSecurityDrawer);
+  postureCard.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSecurityDrawer(); }
+  });
+}
+
+// Asset Health rings highlight corresponding Service cards
+document.querySelectorAll('[data-ring-group]').forEach((ring) => {
+  ring.addEventListener('click', () => {
+    const grp = ring.getAttribute('data-ring-group') || 'servers';
+    const keys = RING_GROUPS[grp] || [];
+    document.querySelectorAll('[data-ring-group]').forEach((r) => r.classList.toggle('active', r === ring));
+    document.querySelectorAll('[data-service-key]').forEach((svc) => {
+      svc.classList.toggle('highlighted', keys.includes(svc.getAttribute('data-service-key')));
+    });
+    document.getElementById('services')?.scrollIntoView({ behavior: 'smooth' });
+    pulsePanel('services');
+    showToast('Highlighted: ' + keys.map((k) => (SERVICE_META[k] && SERVICE_META[k].name) || k).join(', '));
+  });
+});
+
+// Service Component cards open unified detail drawer with live probe button
+document.querySelectorAll('[data-service-key]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    const mode = btn.getAttribute('data-filter') || 'all';
-    document.querySelectorAll('.filter-btn').forEach((b) => b.classList.toggle('active', b === btn));
-    document.querySelectorAll('.ep-row').forEach((row) => {
-      const m = row.getAttribute('data-method') || '';
-      const a = row.getAttribute('data-auth') || '';
-      const show = mode === 'all' || (mode === 'protected' ? a !== 'Public' : m === mode);
-      row.classList.toggle('hidden', !show);
+    const key = btn.getAttribute('data-service-key') || 'api';
+    const meta = SERVICE_META[key] || SERVICE_META.api;
+    const svcs = (lastHealthData && lastHealthData.services) || {};
+    const details = (lastHealthData && lastHealthData.details) || {};
+    const stVal = String(svcs[key] || 'operational');
+    if (!window.__IPXTV_DRAWER__) return;
+    window.__IPXTV_DRAWER__.openCustom({
+      title: meta.name,
+      status: stVal,
+      badge: 'SUBSYSTEM · ' + stVal.toUpperCase(),
+      description: String(details[key] || 'Managed server-side component on Cloudflare Workers.'),
+      metrics: [
+        { label: 'Service Key', value: key.toUpperCase() },
+        { label: 'Current State', value: stVal.toUpperCase() },
+        { label: 'Edge POP', value: String((lastHealthData && lastHealthData.colo) || 'EDGE') },
+        { label: 'Cache Tier', value: String((lastHealthData && lastHealthData.cacheTier) || 'edge+ram') }
+      ],
+      probePath: meta.probe,
+      href: meta.href,
+      hrefLabel: meta.hrefLabel
     });
   });
 });
 
+// API directory filters, live search & copy buttons
+document.querySelectorAll('.filter-btn[data-filter]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    activeEpFilter = btn.getAttribute('data-filter') || 'all';
+    document.querySelectorAll('.filter-btn[data-filter]').forEach((b) => b.classList.toggle('active', b === btn));
+    filterEndpoints();
+  });
+});
+if ($('ep-search')) $('ep-search').addEventListener('input', filterEndpoints);
 document.querySelectorAll('.copy-btn').forEach((btn) => {
-  btn.addEventListener('click', async () => {
+  btn.addEventListener('click', () => {
     const path = btn.getAttribute('data-copy') || '/';
-    const url = location.origin + path;
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(url);
+    copyText(location.origin + path, path);
+  });
+});
+
+// Interactive hover scrubbing on latency area chart
+const areaSvg = $('area-svg');
+if (areaSvg) {
+  const scrub = (ev) => {
+    if (!chartPts.length) return;
+    const rect = areaSvg.getBoundingClientRect();
+    const relX = Math.max(0, Math.min(420, ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 420));
+    let best = chartPts[0];
+    let bestDist = Infinity;
+    for (let i = 0; i < chartPts.length; i++) {
+      const dist = Math.abs(chartPts[i].x - relX);
+      if (dist < bestDist) { bestDist = dist; best = chartPts[i]; }
+    }
+    const hl = $('area-hover-line');
+    const hd = $('area-hover-dot');
+    if (hl) { hl.setAttribute('x1', best.x.toFixed(1)); hl.setAttribute('x2', best.x.toFixed(1)); hl.setAttribute('opacity', '1'); }
+    if (hd) { hd.setAttribute('cx', best.x.toFixed(1)); hd.setAttribute('cy', best.y.toFixed(1)); }
+    if ($('chart-tip')) $('chart-tip').textContent = best.v + ' ms · Sample #' + best.idx;
+  };
+  areaSvg.addEventListener('pointermove', scrub);
+  areaSvg.addEventListener('pointerdown', scrub);
+  areaSvg.addEventListener('pointerleave', () => {
+    const hl = $('area-hover-line');
+    if (hl) hl.setAttribute('opacity', '0');
+    const last = chartPts[chartPts.length - 1];
+    const hd = $('area-hover-dot');
+    if (hd && last) { hd.setAttribute('cx', last.x.toFixed(1)); hd.setAttribute('cy', last.y.toFixed(1)); }
+    if ($('chart-tip') && last) $('chart-tip').textContent = latencyHistory.length ? (last.v + ' ms · Now') : 'Recording…';
+  });
+}
+
+// Monitor Details clickable rows
+document.querySelectorAll('[data-mon-copy]').forEach((row) => {
+  row.addEventListener('click', () => {
+    const v = row.getAttribute('data-mon-copy') || '';
+    copyText(v.startsWith('/') ? location.origin + v : v, v);
+  });
+});
+document.querySelectorAll('[data-mon-action]').forEach((row) => {
+  row.addEventListener('click', () => {
+    const act = row.getAttribute('data-mon-action');
+    if (act === 'edge') openEdgeDrawer();
+    else if (act === 'refresh') { checkHealth(); showToast('Refreshing live status…'); }
+    else if (act === 'est') {
+      const iso = (lastHealthData && lastHealthData.isolateMetrics) || {};
+      if (window.__IPXTV_DRAWER__) {
+        window.__IPXTV_DRAWER__.openCustom({
+          title: 'Daily Traffic Estimate (EST)',
+          status: 'degraded',
+          badge: 'PROJECTION · ISOLATE RATE',
+          description: 'Estimated 24h traffic projects this Worker isolate’s real request counter over 86,400 seconds: max(requestsServed, round(requestsServed / max(30, uptimeSec) * 86400)).',
+          metrics: [
+            { label: 'Observed Reqs', value: String(iso.requestsServed || 0) },
+            { label: 'Uptime (sec)', value: String(iso.uptimeSec || 1) },
+            { label: 'Req / Min', value: String(iso.reqPerMin || 0) },
+            { label: 'Est. 24h', value: '~' + formatNumber(iso.estimatedDailyRequests || 0) }
+          ]
+        });
       }
-      showToast(I18N[currentLang].copied + ' ' + path);
-    } catch (_) {
-      showToast(url);
+    } else if (act === 'cache') {
+      showToast('Cache Tier: ' + ((lastHealthData && lastHealthData.cacheTier) || 'edge+ram'));
+    } else if (act === 'requests') {
+      document.getElementById('performance')?.scrollIntoView({ behavior: 'smooth' });
+      pulsePanel('performance');
+    } else if (act === 'uptime') {
+      const u = Math.max(1, Number(((lastHealthData && lastHealthData.isolateMetrics) || {}).uptimeSec || 60));
+      showToast('Current V8 isolate uptime: ' + u + 's');
     }
   });
 });
 
+// Incident Timeline filters & clear
+document.querySelectorAll('[data-inc-filter]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    activeIncFilter = btn.getAttribute('data-inc-filter') || 'all';
+    document.querySelectorAll('[data-inc-filter]').forEach((b) => b.classList.toggle('active', b === btn));
+    applyIncidentFilter();
+  });
+});
+if ($('inc-clear-btn')) {
+  $('inc-clear-btn').addEventListener('click', () => {
+    const events = $('events');
+    if (events) events.replaceChildren();
+    pushEvent('Log cleared by viewer', 'Monitoring continues live · ' + new Date().toLocaleTimeString(), 'ok');
+    showToast('Timeline reset');
+  });
+}
+
+// Security Standards filters & click-to-inspect
+document.querySelectorAll('[data-sec-filter]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const mode = btn.getAttribute('data-sec-filter') || 'all';
+    document.querySelectorAll('[data-sec-filter]').forEach((b) => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.sec-item').forEach((item) => {
+      const st = item.getAttribute('data-sec-state') || 'active';
+      item.classList.toggle('hidden', mode !== 'all' && st !== mode);
+    });
+  });
+});
+document.querySelectorAll('.sec-item').forEach((item) => {
+  item.addEventListener('click', () => {
+    const sid = item.getAttribute('data-sec-id');
+    const checks = ((lastHealthData && lastHealthData.securityPosture && lastHealthData.securityPosture.checks) || []);
+    const found = checks.find((c) => (c.id || c.label) === sid);
+    if (found && window.__IPXTV_DRAWER__) {
+      window.__IPXTV_DRAWER__.openCustom({
+        title: found.label,
+        status: found.active ? 'operational' : 'degraded',
+        badge: found.active ? 'SAFEGUARD ACTIVE' : 'SAFEGUARD PENDING',
+        description: found.detail || 'Edge safeguard check evaluated server-side.',
+        checks: [found]
+      });
+    } else {
+      openSecurityDrawer();
+    }
+  });
+});
+
+// 3D Office department & reset controls
 document.querySelectorAll('.dept, .stat-row').forEach((btn) => btn.addEventListener('click', () => {
   window.__focusOfficeDept(btn.dataset.team);
 }));
