@@ -56,7 +56,7 @@ export function buildPagesSite({
   workerSrc = WORKER_SRC,
   firebaseApiKey = process.env.FIREBASE_WEB_API_KEY || '',
   commitSha = process.env.GITHUB_SHA || process.env.CF_PAGES_COMMIT_SHA || 'local',
-  branch = process.env.PAGES_BRANCH || process.env.GITHUB_REF_NAME || process.env.CF_PAGES_BRANCH || 'main'
+  branch = process.env.PAGES_BRANCH || process.env.GITHUB_REF_NAME || process.env.CF_PAGES_BRANCH || 'AB'
 } = {}) {
   if (!fs.existsSync(sourceDir)) {
     throw new Error(`Pages source directory not found: ${sourceDir}`);
@@ -104,7 +104,7 @@ export function buildPagesSite({
     site: 'axtv.pages.dev',
     platform: 'cloudflare-pages',
     source: 'workers/pages-site',
-    branch: String(branch || 'main'),
+    branch: String(branch || 'AB'),
     commit: String(commitSha || 'local').slice(0, 12),
     firebaseConfigured: fs.existsSync(outFbConfig),
     builtAt: new Date().toISOString()
