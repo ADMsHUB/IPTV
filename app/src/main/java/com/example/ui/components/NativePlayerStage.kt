@@ -90,7 +90,9 @@ import com.example.model.AppSettings
 import com.example.model.AspectFitMode
 import com.example.model.Channel
 import com.example.player.ADMxTVPlayerManager
+import com.example.player.ChannelPreviewPlayer
 import com.example.player.PlayerRuntimeState
+import com.example.player.PreviewPlayerState
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.BroadcastCrimson
 import com.example.ui.theme.CardBorder
@@ -131,6 +133,15 @@ fun NativePlayerStage(
     isSuggestionsOpen: Boolean = false,
     onSuggestionsOpenChange: (Boolean) -> Unit = {},
     onSelectChannel: (Channel) -> Unit = {},
+    previewChannel: Channel? = null,
+    isPreviewPinned: Boolean = false,
+    previewPlayer: ChannelPreviewPlayer? = null,
+    previewPlayerState: PreviewPlayerState = PreviewPlayerState(),
+    onHoverPreview: (Channel) -> Unit = {},
+    onHoverClear: (Channel) -> Unit = {},
+    onPinPreview: (Channel) -> Unit = {},
+    onClearPreview: () -> Unit = {},
+    onTogglePreviewMute: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var controlsVisible by remember { mutableStateOf(true) }
@@ -862,7 +873,19 @@ fun NativePlayerStage(
                 onSelectChannel = { channel ->
                     onSelectChannel(channel)
                 },
-                onDismiss = { onSuggestionsOpenChange(false) },
+                onDismiss = {
+                    onClearPreview()
+                    onSuggestionsOpenChange(false)
+                },
+                previewChannel = previewChannel,
+                isPreviewPinned = isPreviewPinned,
+                previewPlayer = previewPlayer,
+                previewPlayerState = previewPlayerState,
+                onHoverPreview = onHoverPreview,
+                onHoverClear = onHoverClear,
+                onPinPreview = onPinPreview,
+                onClearPreview = onClearPreview,
+                onTogglePreviewMute = onTogglePreviewMute,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }

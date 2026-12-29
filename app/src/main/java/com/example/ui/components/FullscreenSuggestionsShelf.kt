@@ -5,9 +5,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import android.view.TextureView
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -29,9 +32,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,17 +53,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import com.example.model.Channel
+import com.example.player.ChannelPreviewPlayer
+import com.example.player.PreviewPlayerState
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.BroadcastCrimson
 import com.example.ui.theme.CardBorder
@@ -105,6 +118,15 @@ fun FullscreenSuggestionsShelf(
     favoriteNames: Set<String>,
     onSelectChannel: (Channel) -> Unit,
     onDismiss: () -> Unit,
+    previewChannel: Channel? = null,
+    isPreviewPinned: Boolean = false,
+    previewPlayer: ChannelPreviewPlayer? = null,
+    previewPlayerState: PreviewPlayerState = PreviewPlayerState(),
+    onHoverPreview: (Channel) -> Unit = {},
+    onHoverClear: (Channel) -> Unit = {},
+    onPinPreview: (Channel) -> Unit = {},
+    onClearPreview: () -> Unit = {},
+    onTogglePreviewMute: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var activeFilter by remember { mutableStateOf(SuggestFilterMode.SUGGESTED) }
@@ -301,12 +323,27 @@ fun FullscreenSuggestionsShelf(
                                 currentChannel.streamUrl == channel.streamUrl &&
                                 currentChannel.name == channel.name
                             val isFavorite = favoriteNames.contains(channel.name)
+                            val isPreviewingThis = !isPlaying && previewChannel != null &&
+                                previewChannel.streamUrl == channel.streamUrl &&
+                                previewChannel.name == channel.name
 
                             SuggestedChannelCard(
                                 channel = channel,
                                 isPlaying = isPlaying,
                                 isFavorite = isFavorite,
-                                onClick = { onSelectChannel(channel) }
+                                isPreviewing = isPreviewingThis,
+                                isPreviewPinned = isPreviewPinned && isPreviewingThis,
+                                previewPlayer = if (isPreviewingThis) previewPlayer else null,
+                                previewPlayerState = previewPlayerState,
+                                onHoverEnter = { onHoverPreview(channel) },
+                                onHoverExit = { onHoverClear(channel) },
+                                onLongPressPreview = { onPinPreview(channel) },
+                                onTogglePreviewMute = onTogglePreviewMute,
+                                onClosePreview = onClearPreview,
+                                onClick = {
+                                    onClearPreview()
+                                    onSelectChannel(channel)
+                                }
                             )
                         }
                     }
@@ -316,14 +353,27 @@ fun FullscreenSuggestionsShelf(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SuggestedChannelCard(
     channel: Channel,
     isPlaying: Boolean,
     isFavorite: Boolean,
+    isPreviewing: Boolean = false,
+    isPreviewPinned: Boolean = false,
+    previewPlayer: ChannelPreviewPlayer? = null,
+    previewPlayerState: PreviewPlayerState = PreviewPlayerState(),
+    onHoverEnter: () -> Unit = {},
+    onHoverExit: () -> Unit = {},
+    onLongPressPreview: () -> Unit = {},
+    onTogglePreviewMute: () -> Unit = {},
+    onClosePreview: () -> Unit = {},
     onClick: () -> Unit
 ) {
     val groupLabel = channel.group.ifBlank { if (channel.isMovie) "Movie" else "Live TV" }
+    val isLiveVideoVisible = isPreviewing &&
+        previewPlayerState.isVideoReady &&
+        previewPlayerState.activeUrl == channel.streamUrl
     val monogram = remember(channel.name) {
         channel.name
             .trim()
@@ -338,7 +388,24 @@ private fun SuggestedChannelCard(
         modifier = Modifier
             .width(198.dp)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .pointerInput(channel.id, isPlaying) {
+                if (isPlaying) return@pointerInput
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val isMouse = event.changes.any { it.type == PointerType.Mouse }
+                        if (!isMouse) continue
+                        when (event.type) {
+                            PointerEventType.Enter -> onHoverEnter()
+                            PointerEventType.Exit -> onHoverExit()
+                        }
+                    }
+                }
+            }
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = { if (!isPlaying) onLongPressPreview() }
+            )
             .padding(2.dp)
             .testTag("fs_suggest_card_${channel.id}")
     ) {
@@ -349,7 +416,7 @@ private fun SuggestedChannelCard(
                 .clip(RoundedCornerShape(10.dp))
                 .background(
                     Brush.linearGradient(
-                        colors = if (isPlaying) {
+                        colors = if (isPlaying || isPreviewing) {
                             listOf(Color(0xFF1A2844), Color(0xFF0E1729))
                         } else {
                             listOf(Color(0xFF171F30), Color(0xFF0D1320))
@@ -357,26 +424,57 @@ private fun SuggestedChannelCard(
                     )
                 )
         ) {
-            if (channel.logoUrl.isNotBlank()) {
-                AsyncImage(
-                    model = channel.logoUrl,
-                    contentDescription = channel.name,
-                    contentScale = if (channel.isMovie) ContentScale.Crop else ContentScale.Fit,
-                    modifier = if (channel.isMovie) {
-                        Modifier.fillMaxSize()
-                    } else {
-                        Modifier
-                            .fillMaxSize(0.76f)
-                            .align(Alignment.Center)
-                    }
+            if (isPreviewing && previewPlayer != null) {
+                AndroidView(
+                    factory = { ctx ->
+                        TextureView(ctx).apply {
+                            previewPlayer.attachTextureView(this)
+                        }
+                    },
+                    update = { tv ->
+                        previewPlayer.attachTextureView(tv)
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("fs_suggest_preview_video_${channel.id}")
                 )
-            } else {
-                Text(
-                    text = monogram,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = ElectricCyan.copy(alpha = 0.85f),
-                    modifier = Modifier.align(Alignment.Center)
+            }
+
+            val logoAlpha = if (isLiveVideoVisible) 0f else 1f
+            if (logoAlpha > 0f) {
+                if (channel.logoUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = channel.logoUrl,
+                        contentDescription = channel.name,
+                        contentScale = if (channel.isMovie) ContentScale.Crop else ContentScale.Fit,
+                        modifier = (if (channel.isMovie) {
+                            Modifier.fillMaxSize()
+                        } else {
+                            Modifier
+                                .fillMaxSize(0.76f)
+                                .align(Alignment.Center)
+                        }).alpha(logoAlpha)
+                    )
+                } else {
+                    Text(
+                        text = monogram,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = ElectricCyan.copy(alpha = 0.85f),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .alpha(logoAlpha)
+                    )
+                }
+            }
+
+            if (isPreviewing && previewPlayerState.isBuffering && !isLiveVideoVisible) {
+                CircularProgressIndicator(
+                    color = ElectricCyan,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .align(Alignment.Center)
                 )
             }
 
@@ -385,25 +483,27 @@ private fun SuggestedChannelCard(
                 color = Color.Transparent,
                 shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(
-                    width = if (isPlaying) 2.dp else 1.dp,
-                    color = if (isPlaying) ElectricCyan else CardBorder.copy(alpha = 0.85f)
+                    width = if (isPlaying || isPreviewing) 2.dp else 1.dp,
+                    color = if (isPlaying || isPreviewing) ElectricCyan else CardBorder.copy(alpha = 0.85f)
                 ),
                 modifier = Modifier.fillMaxSize()
             ) {}
 
             // Top-left status pill
             val pillColor = when {
+                isPreviewing -> BroadcastCrimson
                 isPlaying -> ElectricCyan
                 channel.isMovie -> BroadcastCrimson
                 else -> LiveEmerald
             }
             val pillText = when {
+                isPreviewing -> "PREVIEW"
                 isPlaying -> "PLAYING"
                 channel.isMovie -> "VOD"
                 else -> "LIVE"
             }
             Surface(
-                color = Color(0xCC070B14),
+                color = if (isPreviewing) BroadcastCrimson.copy(alpha = 0.9f) else Color(0xCC070B14),
                 shape = RoundedCornerShape(6.dp),
                 border = BorderStroke(1.dp, pillColor.copy(alpha = 0.65f)),
                 modifier = Modifier
@@ -414,12 +514,66 @@ private fun SuggestedChannelCard(
                     text = pillText,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = pillColor,
+                    color = if (isPreviewing) Color.White else pillColor,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }
 
-            if (isFavorite) {
+            if (isPreviewing) {
+                Row(
+                    modifier = Modifier.align(Alignment.TopEnd),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = onTogglePreviewMute,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("fs_suggest_preview_mute")
+                    ) {
+                        Surface(
+                            color = Color(0xCC070B14),
+                            shape = CircleShape,
+                            modifier = Modifier.size(26.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (previewPlayerState.isMuted) {
+                                        Icons.AutoMirrored.Filled.VolumeOff
+                                    } else {
+                                        Icons.AutoMirrored.Filled.VolumeUp
+                                    },
+                                    contentDescription = if (previewPlayerState.isMuted) "Unmute preview" else "Mute preview",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (isPreviewPinned) {
+                        IconButton(
+                            onClick = onClosePreview,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("fs_suggest_preview_close")
+                        ) {
+                            Surface(
+                                color = Color(0xCC070B14),
+                                shape = CircleShape,
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Close preview",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (isFavorite) {
                 Surface(
                     color = Color(0xCC070B14),
                     shape = CircleShape,

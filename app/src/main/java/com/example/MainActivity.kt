@@ -897,8 +897,20 @@ private fun ADMxTVMainScreen(
                     suggestedChannels = fsSuggestedPool,
                     favoriteNames = uiState.favorites.toSet(),
                     isSuggestionsOpen = isFsSuggestionsOpen,
-                    onSuggestionsOpenChange = { isFsSuggestionsOpen = it },
-                    onSelectChannel = { viewModel.selectChannel(it) }
+                    onSuggestionsOpenChange = { open ->
+                        if (!open) viewModel.clearSidebarPreview()
+                        isFsSuggestionsOpen = open
+                    },
+                    onSelectChannel = { viewModel.selectChannel(it) },
+                    previewChannel = uiState.previewChannel,
+                    isPreviewPinned = uiState.isPreviewPinned,
+                    previewPlayer = viewModel.previewPlayer,
+                    previewPlayerState = previewPlayerState,
+                    onHoverPreview = viewModel::onHoverChannelPreview,
+                    onHoverClear = viewModel::onClearHoverChannelPreview,
+                    onPinPreview = viewModel::onPinChannelPreview,
+                    onClearPreview = viewModel::clearSidebarPreview,
+                    onTogglePreviewMute = viewModel::togglePreviewMute
                 )
             }
         }

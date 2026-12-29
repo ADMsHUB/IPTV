@@ -2391,7 +2391,7 @@ function syncInlineCardPreviewMount() {
   const mode = getPreviewPlacement();
   const isOther = Boolean(previewedChannel && (!activePlayingChannel || previewedChannel.url !== activePlayingChannel.url));
 
-  document.querySelectorAll('.channel-item.inline-previewing, .movie-item.inline-previewing').forEach((el) => {
+  document.querySelectorAll('.channel-item.inline-previewing, .movie-item.inline-previewing, .fs-suggest-card.inline-previewing').forEach((el) => {
     el.classList.remove('inline-previewing');
   });
 
@@ -2401,8 +2401,13 @@ function syncInlineCardPreviewMount() {
     return;
   }
 
+  const fsOpen = isPlayerFullscreen() && document.getElementById('playerContainer')?.classList.contains('fs-suggest-open');
+  const selector = fsOpen
+    ? '#fsSuggestTrack .fs-suggest-card'
+    : '#channelGrid .channel-item, #channelGrid .movie-item';
+
   let matchedCard = null;
-  document.querySelectorAll('#channelGrid .channel-item, #channelGrid .movie-item').forEach((card) => {
+  document.querySelectorAll(selector).forEach((card) => {
     if (!matchedCard && card.dataset.url === previewedChannel.url) {
       matchedCard = card;
     }
@@ -2415,9 +2420,11 @@ function syncInlineCardPreviewMount() {
   }
 
   matchedCard.classList.add('inline-previewing');
-  const targetParent = matchedCard.classList.contains('channel-item')
-    ? (matchedCard.querySelector('.channel-logo-wrap') || matchedCard)
-    : matchedCard;
+  const targetParent = matchedCard.classList.contains('fs-suggest-card')
+    ? (matchedCard.querySelector('.fs-suggest-thumb') || matchedCard)
+    : (matchedCard.classList.contains('channel-item')
+      ? (matchedCard.querySelector('.channel-logo-wrap') || matchedCard)
+      : matchedCard);
   if (hostEl.parentElement !== targetParent) {
     targetParent.appendChild(hostEl);
   }
@@ -2636,7 +2643,7 @@ function renderSidebarPreview() {
     popupBackdropEl.classList.remove('pinned');
   }
 
-  document.querySelectorAll('.channel-item, .movie-item').forEach((item) => {
+  document.querySelectorAll('.channel-item, .movie-item, .fs-suggest-card').forEach((item) => {
     item.classList.toggle(
       'preview-highlight',
       Boolean(previewedChannel && item.dataset.url === previewedChannel.url)
@@ -5258,6 +5265,25 @@ function setupEvents() {
       toggleSidebarPreviewMute();
     };
   }
+  const inlineHostEl = document.getElementById('inlineCardPreviewHost');
+  if (inlineHostEl) {
+    inlineHostEl.addEventListener('pointerenter', () => {
+      isPointerInsidePreviewCard = true;
+      clearTimeout(previewHoverClearTimer);
+    });
+    inlineHostEl.addEventListener('pointerleave', () => {
+      isPointerInsidePreviewCard = false;
+      if (!isPreviewPinned && previewedChannel) {
+        const currentUrl = previewedChannel.url;
+        clearTimeout(previewHoverClearTimer);
+        previewHoverClearTimer = setTimeout(() => {
+          if (!isPointerInsidePreviewCard && !isPreviewPinned && previewedChannel && previewedChannel.url === currentUrl) {
+            clearSidebarPreview();
+          }
+        }, 350);
+      }
+    });
+  }
   if (inlineCloseBtn) {
     inlineCloseBtn.onclick = (e) => {
       e.stopPropagation();
@@ -6010,6 +6036,7 @@ function populateFsDrawer(query = '') {
 
 let fsSuggestFilter = 'suggested';
 let fsSuggestWheelCooldownUntil = 0;
+let suppressNextFsCardClick = false;
 
 function isPlayerFullscreen() {
   return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
@@ -6107,7 +6134,9 @@ function renderFsSuggestions() {
     const card = document.createElement('div');
     card.setAttribute('role', 'button');
     card.tabIndex = 0;
-    card.className = 'fs-suggest-card' + (isActive ? ' active' : '');
+    card.dataset.url = ch.url;
+    const isPreviewed = Boolean(previewedChannel && previewedChannel.url === ch.url);
+    card.className = 'fs-suggest-card' + (isActive ? ' active' : '') + (isPreviewed ? ' preview-highlight' : '');
     card.setAttribute('aria-label', `Play ${ch.name || 'channel'}`);
 
     const thumb = document.createElement('div');
@@ -6147,8 +6176,77 @@ function renderFsSuggestions() {
     body.append(nameEl, metaEl);
     card.append(thumb, body);
 
+    card.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'touch') return;
+      clearTimeout(previewHoverClearTimer);
+      if (!isPreviewPinned) {
+        setSidebarPreview(ch, { pinned: false, immediateVideo: false });
+      }
+    });
+    card.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'touch') return;
+      if (!isPreviewPinned && previewedChannel && previewedChannel.url === ch.url) {
+        clearTimeout(previewHoverClearTimer);
+        previewHoverClearTimer = setTimeout(() => {
+          if (!isPointerInsidePreviewCard && !isPreviewPinned && previewedChannel && previewedChannel.url === ch.url) {
+            clearSidebarPreview();
+          }
+        }, 350);
+      }
+    });
+    card.addEventListener('focusin', () => {
+      clearTimeout(previewHoverClearTimer);
+      if (!isPreviewPinned) {
+        setSidebarPreview(ch, { pinned: false, immediateVideo: false });
+      }
+    });
+
+    let fsHoldTimer = null;
+    let fsHoldTriggered = false;
+    let fsHoldStartX = 0;
+    let fsHoldStartY = 0;
+    const cancelFsHold = () => {
+      if (fsHoldTimer) {
+        clearTimeout(fsHoldTimer);
+        fsHoldTimer = null;
+      }
+    };
+    card.addEventListener('pointerdown', (e) => {
+      if (e.target && e.target.closest && e.target.closest('#inlinePreviewMuteBtn, #inlinePreviewCloseBtn')) return;
+      if (e.button && e.button !== 0) return;
+      fsHoldStartX = e.clientX;
+      fsHoldStartY = e.clientY;
+      fsHoldTriggered = false;
+      cancelFsHold();
+      fsHoldTimer = setTimeout(() => {
+        fsHoldTimer = null;
+        fsHoldTriggered = true;
+        suppressNextFsCardClick = true;
+        setSidebarPreview(ch, { pinned: true, immediateVideo: true });
+      }, 320);
+    });
+    card.addEventListener('pointermove', (e) => {
+      if (!fsHoldTimer) return;
+      if (Math.hypot(e.clientX - fsHoldStartX, e.clientY - fsHoldStartY) > 8) {
+        cancelFsHold();
+      }
+    });
+    card.addEventListener('pointerup', cancelFsHold);
+    card.addEventListener('pointercancel', cancelFsHold);
+    card.addEventListener('contextmenu', (e) => {
+      if (fsHoldTriggered || fsHoldTimer) {
+        e.preventDefault();
+      }
+    });
+
     const activateCard = (ev) => {
+      if (ev.target && ev.target.closest && ev.target.closest('#inlinePreviewMuteBtn, #inlinePreviewCloseBtn')) return;
+      if (suppressNextFsCardClick) {
+        suppressNextFsCardClick = false;
+        return;
+      }
       ev.stopPropagation();
+      clearSidebarPreview();
       playChannelFromList(ch, realIdx >= 0 ? realIdx : 0);
       renderFsSuggestions();
     };
@@ -6163,6 +6261,7 @@ function renderFsSuggestions() {
   });
 
   track.replaceChildren(frag);
+  syncInlineCardPreviewMount();
 }
 
 function setFsSuggestOpen(open, options = {}) {
@@ -6184,6 +6283,12 @@ function setFsSuggestOpen(open, options = {}) {
   if (!shouldOpen) {
     sheet.classList.remove('is-expanded');
     if (expandBtn) expandBtn.setAttribute('aria-pressed', 'false');
+    if (previewedChannel) {
+      const hostEl = document.getElementById('inlineCardPreviewHost');
+      if (hostEl && sheet.contains(hostEl)) {
+        clearSidebarPreview();
+      }
+    }
   } else if (options.expandGrid === true) {
     sheet.classList.add('is-expanded');
     if (expandBtn) expandBtn.setAttribute('aria-pressed', 'true');
