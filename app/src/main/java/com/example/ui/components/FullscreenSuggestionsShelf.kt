@@ -361,10 +361,14 @@ private fun SuggestedChannelCard(
                 AsyncImage(
                     model = channel.logoUrl,
                     contentDescription = channel.name,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(14.dp)
+                    contentScale = if (channel.isMovie) ContentScale.Crop else ContentScale.Fit,
+                    modifier = if (channel.isMovie) {
+                        Modifier.fillMaxSize()
+                    } else {
+                        Modifier
+                            .fillMaxSize(0.76f)
+                            .align(Alignment.Center)
+                    }
                 )
             } else {
                 Text(
