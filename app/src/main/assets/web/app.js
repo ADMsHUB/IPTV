@@ -1655,6 +1655,7 @@ function updateCloudSyncUi() {
   }
 
   updateFavoritesCountUi();
+  if (typeof updateLiveChatAuthUi === 'function') updateLiveChatAuthUi();
 
   if (settingsLabel && settingsBadge) {
     if (fbUser) {
@@ -3114,6 +3115,9 @@ function playChannelFromList(ch, idx, recordHistory = true) {
   });
   if (typeof renderFsSuggestions === 'function' && document.getElementById('playerContainer')?.classList.contains('fs-suggest-open')) {
     renderFsSuggestions();
+  }
+  if (typeof refreshLiveChatRoomForActiveChannel === 'function' && isLiveChatOpen) {
+    refreshLiveChatRoomForActiveChannel();
   }
 
   nowPlayingName.textContent = ch.name;
@@ -5525,6 +5529,14 @@ function setupEvents() {
   }, { passive: true });
   playerBox.addEventListener('touchend', (e) => {
     if (!e.changedTouches || !e.changedTouches[0]) return;
+    if (e.target && e.target.closest && e.target.closest('#liveChatOverlay')) {
+      const dxChat = e.changedTouches[0].clientX - touchStartX;
+      const dyChat = e.changedTouches[0].clientY - touchStartY;
+      if (dxChat > 70 && Math.abs(dxChat) > Math.abs(dyChat) * 1.25) {
+        setLiveChatOpen(false);
+      }
+      return;
+    }
     if (e.target && e.target.closest && e.target.closest('#fsSuggestSheet, #fsDrawer')) {
       const targetSheet = e.target.closest('#fsSuggestSheet');
       if (targetSheet && isPlayerFullscreen()) {
@@ -5550,7 +5562,7 @@ function setupEvents() {
     }
     const dx = e.changedTouches[0].clientX - touchStartX;
     const dy = e.changedTouches[0].clientY - touchStartY;
-    if (isPlayerFullscreen() && Math.abs(dy) > 55 && Math.abs(dy) > Math.abs(dx) * 1.25) {
+    if (isPlayerFullscreen() && !isLiveChatOpen && Math.abs(dy) > 55 && Math.abs(dy) > Math.abs(dx) * 1.25) {
       if (dy < 0) {
         setFsSuggestOpen(true);
         return;
@@ -5560,10 +5572,18 @@ function setupEvents() {
         return;
       }
     }
-    if (Math.abs(dx) > 95 && Math.abs(dx) > Math.abs(dy) * 1.25 && !isMoviePlaying && !playerBox.classList.contains('fs-suggest-open')) {
-      const list = getCurrentChannelList();
-      if (dx > 0 && currentIndex > 0) playChannel(currentIndex - 1);
-      else if (dx < 0 && currentIndex < list.length - 1) playChannel(currentIndex + 1);
+    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+      if (dx < 0) {
+        setLiveChatOpen(true);
+        return;
+      }
+      if (isLiveChatOpen) {
+        setLiveChatOpen(false);
+        return;
+      }
+      if (!isMoviePlaying && !playerBox.classList.contains('fs-suggest-open') && currentIndex > 0) {
+        playChannel(currentIndex - 1);
+      }
     }
   }, { passive: true });
 
@@ -5914,6 +5934,7 @@ function setupEvents() {
     }, 250);
   });
   bindFsSuggestionsEvents();
+  bindLiveChatEvents();
 
   // Global Desktop & TV Remote keyboard shortcuts
   document.addEventListener('keydown', (e) => {
@@ -5934,6 +5955,7 @@ function setupEvents() {
     if (e.key === 'Escape') {
       if (addModal && addModal.classList.contains('show')) { closeAddPlaylistModal(); return; }
       if (sleepModal && sleepModal.classList.contains('show')) { sleepModal.classList.remove('show'); return; }
+      if (isLiveChatOpen) { setLiveChatOpen(false); return; }
       if (document.getElementById('playerContainer')?.classList.contains('fs-suggest-open')) { setFsSuggestOpen(false); return; }
       if (fsDrawer && fsDrawer.classList.contains('open')) { fsDrawer.classList.remove('open'); return; }
       return;
@@ -6273,6 +6295,9 @@ function setFsSuggestOpen(open, options = {}) {
 
   const shouldOpen = Boolean(open) && isPlayerFullscreen();
   if (shouldOpen) {
+    if (typeof setLiveChatOpen === 'function' && isLiveChatOpen) {
+      setLiveChatOpen(false);
+    }
     document.getElementById('fsDrawer')?.classList.remove('open');
     renderFsSuggestions();
   }
@@ -6391,7 +6416,376 @@ function bindFsSuggestionsEvents() {
   }, { passive: false });
 }
 
+/* =========================================================
+   REAL-TIME LIVE CHAT OVERLAY (Firestore per-channel rooms)
+   ========================================================= */
+let liveChatUnsub = null;
+let liveChatRoomKey = '';
+let isLiveChatOpen = false;
+let isLiveChatSending = false;
+let liveChatSubscribeSeq = 0;
+
+function getLiveChatPlatform() {
+  if (window.admxtvUpdater) return 'desktop';
+  if (window.AndroidADMxTV) return 'android';
+  if (/iphone|ipad|ipod/i.test(navigator.userAgent || '')) return 'ios';
+  return 'web';
+}
+
+function getLiveChatPlatformBadge(platform) {
+  const p = String(platform || 'web').toLowerCase();
+  if (p === 'android') return 'AND';
+  if (p === 'desktop') return 'PC';
+  if (p === 'ios') return 'iOS';
+  return 'WEB';
+}
+
+function setLiveChatError(msg) {
+  const el = document.getElementById('liveChatError');
+  if (!el) return;
+  if (msg) {
+    el.textContent = String(msg);
+    el.hidden = false;
+  } else {
+    el.textContent = '';
+    el.hidden = true;
+  }
+}
+
+function updateLiveChatAuthUi() {
+  const formEl = document.getElementById('liveChatForm');
+  const signInBarEl = document.getElementById('liveChatSignInBar');
+  const signedIn = Boolean(fbUser && fbUser.uid);
+  if (formEl) formEl.hidden = !signedIn;
+  if (signInBarEl) signInBarEl.hidden = signedIn;
+}
+
+function formatLiveChatTime(ts) {
+  try {
+    if (!ts) return 'now';
+    const d = typeof ts.toDate === 'function' ? ts.toDate() : new Date(ts);
+    if (Number.isNaN(d.getTime())) return 'now';
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return `${hh}:${mm}`;
+  } catch (_) {
+    return 'now';
+  }
+}
+
+function clearLiveChatSubscription() {
+  liveChatSubscribeSeq += 1;
+  if (liveChatUnsub) {
+    try { liveChatUnsub(); } catch (_) {}
+    liveChatUnsub = null;
+  }
+  liveChatRoomKey = '';
+}
+
+function renderLiveChatMessages(items) {
+  const listEl = document.getElementById('liveChatMessages');
+  const countEl = document.getElementById('liveChatCount');
+  if (countEl) countEl.textContent = String(items.length);
+  if (!listEl) return;
+
+  if (!items.length) {
+    const empty = document.createElement('div');
+    empty.className = 'live-chat-empty';
+    const ico = document.createElement('i');
+    ico.className = 'far fa-comment-dots';
+    ico.setAttribute('aria-hidden', 'true');
+    const txt = document.createElement('span');
+    txt.textContent = activePlayingChannel ? 'No messages yet. Say hello!' : 'Select a channel to join live chat.';
+    empty.append(ico, txt);
+    listEl.replaceChildren(empty);
+    return;
+  }
+
+  const currentUid = fbUser && fbUser.uid ? String(fbUser.uid) : '';
+  const frag = document.createDocumentFragment();
+
+  items.forEach((msg) => {
+    const isMine = Boolean(currentUid && msg.userId === currentUid);
+    const row = document.createElement('div');
+    row.className = 'live-chat-msg' + (isMine ? ' is-mine' : '');
+
+    const avatar = document.createElement('div');
+    avatar.className = 'live-chat-avatar';
+    const rawPhoto = typeof msg.senderPhotoUrl === 'string' ? msg.senderPhotoUrl.trim() : '';
+    const senderName = String(msg.senderName || 'Viewer').trim() || 'Viewer';
+    if (rawPhoto.startsWith('https://') && rawPhoto.length <= 500) {
+      const img = document.createElement('img');
+      img.src = rawPhoto;
+      img.alt = senderName;
+      img.loading = 'lazy';
+      img.referrerPolicy = 'no-referrer';
+      img.onerror = () => {
+        avatar.textContent = senderName.charAt(0).toUpperCase() || 'V';
+      };
+      avatar.appendChild(img);
+    } else {
+      avatar.textContent = senderName.charAt(0).toUpperCase() || 'V';
+    }
+
+    const body = document.createElement('div');
+    body.className = 'live-chat-msg-body';
+
+    const meta = document.createElement('div');
+    meta.className = 'live-chat-msg-meta';
+
+    const nameEl = document.createElement('span');
+    nameEl.className = 'live-chat-sender';
+    nameEl.textContent = senderName;
+
+    const platEl = document.createElement('span');
+    platEl.className = 'live-chat-platform';
+    platEl.textContent = getLiveChatPlatformBadge(msg.platform);
+
+    const timeEl = document.createElement('span');
+    timeEl.className = 'live-chat-time';
+    timeEl.textContent = formatLiveChatTime(msg.createdAt);
+
+    meta.append(nameEl, platEl, timeEl);
+
+    const textEl = document.createElement('div');
+    textEl.className = 'live-chat-text';
+    textEl.textContent = String(msg.text || '');
+
+    body.append(meta, textEl);
+    row.append(avatar, body);
+
+    if (isMine && msg.id && liveChatRoomKey) {
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'live-chat-delete-btn';
+      delBtn.setAttribute('aria-label', 'Delete message');
+      delBtn.title = 'Delete message';
+      const delIcon = document.createElement('i');
+      delIcon.className = 'far fa-trash-alt';
+      delIcon.setAttribute('aria-hidden', 'true');
+      delBtn.appendChild(delIcon);
+      const targetKey = liveChatRoomKey;
+      const targetId = msg.id;
+      delBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        deleteLiveChatMessage(targetKey, targetId);
+      });
+      row.appendChild(delBtn);
+    }
+
+    frag.appendChild(row);
+  });
+
+  listEl.replaceChildren(frag);
+  listEl.scrollTop = listEl.scrollHeight;
+}
+
+async function refreshLiveChatRoomForActiveChannel() {
+  const chNameEl = document.getElementById('liveChatChannelName');
+  const ch = activePlayingChannel;
+  if (chNameEl) {
+    chNameEl.textContent = ch && ch.name ? ch.name : 'Select a channel';
+  }
+  updateLiveChatAuthUi();
+  setLiveChatError('');
+
+  if (!isLiveChatOpen) return;
+  if (!ch) {
+    clearLiveChatSubscription();
+    renderLiveChatMessages([]);
+    return;
+  }
+
+  const seq = ++liveChatSubscribeSeq;
+  const ready = await ensureFirebaseInitialized();
+  if (seq !== liveChatSubscribeSeq || !isLiveChatOpen) return;
+  if (!ready || !fbSdk || !fbDb) {
+    renderLiveChatMessages([]);
+    setLiveChatError('Live Chat is unavailable right now.');
+    return;
+  }
+
+  const key = await computeChannelStatsKey(ch);
+  if (seq !== liveChatSubscribeSeq || !isLiveChatOpen) return;
+  if (liveChatRoomKey === key && liveChatUnsub) return;
+
+  if (liveChatUnsub) {
+    try { liveChatUnsub(); } catch (_) {}
+    liveChatUnsub = null;
+  }
+  liveChatRoomKey = key;
+
+  const listEl = document.getElementById('liveChatMessages');
+  if (listEl) {
+    const loading = document.createElement('div');
+    loading.className = 'live-chat-empty';
+    loading.textContent = 'Connecting to live chat...';
+    listEl.replaceChildren(loading);
+  }
+
+  try {
+    const { fsMod } = fbSdk;
+    const msgCol = fsMod.collection(fbDb, 'live_chat_rooms', key, 'messages');
+    const q = fsMod.query(msgCol, fsMod.orderBy('createdAt', 'desc'), fsMod.limit(50));
+    liveChatUnsub = fsMod.onSnapshot(
+      q,
+      { includeMetadataChanges: false },
+      (snapshot) => {
+        if (seq !== liveChatSubscribeSeq) return;
+        const rows = [];
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data({ serverTimestamps: 'estimate' }) || {};
+          rows.push({
+            id: docSnap.id,
+            userId: String(data.userId || ''),
+            senderName: String(data.senderName || 'Viewer'),
+            senderPhotoUrl: typeof data.senderPhotoUrl === 'string' ? data.senderPhotoUrl : '',
+            text: String(data.text || ''),
+            platform: String(data.platform || 'web'),
+            createdAt: data.createdAt || null
+          });
+        });
+        rows.reverse();
+        setLiveChatError('');
+        renderLiveChatMessages(rows);
+      },
+      () => {
+        if (seq !== liveChatSubscribeSeq) return;
+        setLiveChatError('Couldn\'t load chat messages.');
+      }
+    );
+  } catch (_) {
+    setLiveChatError('Couldn\'t connect to live chat.');
+  }
+}
+
+async function sendLiveChatMessage(rawText) {
+  if (isLiveChatSending) return;
+  const ch = activePlayingChannel;
+  const text = String(rawText || '').trim().slice(0, 300);
+  if (!ch || !text) return;
+  if (!fbUser || !fbUser.uid) {
+    setLiveChatError('Please sign in to send messages.');
+    updateLiveChatAuthUi();
+    return;
+  }
+
+  isLiveChatSending = true;
+  setLiveChatError('');
+  const sendBtn = document.getElementById('liveChatSendBtn');
+  const inputEl = document.getElementById('liveChatInput');
+  if (sendBtn) sendBtn.disabled = true;
+
+  try {
+    const ready = await ensureFirebaseInitialized();
+    if (!ready || !fbSdk || !fbDb) {
+      setLiveChatError('Live Chat is unavailable right now.');
+      return;
+    }
+    const { fsMod } = fbSdk;
+    const key = liveChatRoomKey || (await computeChannelStatsKey(ch));
+    const msgId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const senderName = String(fbUser.displayName || fbUser.email || 'Viewer').trim().slice(0, 60) || 'Viewer';
+    const channelName = String(ch.name || 'Live Channel').trim().slice(0, 160) || 'Live Channel';
+    const payload = {
+      userId: String(fbUser.uid),
+      senderName,
+      text,
+      channelName,
+      platform: getLiveChatPlatform(),
+      createdAt: fsMod.serverTimestamp()
+    };
+    const photo = typeof fbUser.photoURL === 'string' ? fbUser.photoURL.trim() : '';
+    if (photo.startsWith('https://') && photo.length <= 500) {
+      payload.senderPhotoUrl = photo;
+    }
+    await fsMod.setDoc(fsMod.doc(fbDb, 'live_chat_rooms', key, 'messages', msgId), payload);
+    if (inputEl) inputEl.value = '';
+  } catch (_) {
+    setLiveChatError('Failed to send message.');
+  } finally {
+    isLiveChatSending = false;
+    if (sendBtn) sendBtn.disabled = false;
+  }
+}
+
+async function deleteLiveChatMessage(roomKey, messageId) {
+  if (!roomKey || !messageId || !fbUser || !fbUser.uid) return;
+  try {
+    const ready = await ensureFirebaseInitialized();
+    if (!ready || !fbSdk || !fbDb) return;
+    const { fsMod } = fbSdk;
+    await fsMod.deleteDoc(fsMod.doc(fbDb, 'live_chat_rooms', roomKey, 'messages', messageId));
+  } catch (_) {
+    setLiveChatError('Could not delete message.');
+  }
+}
+
+function setLiveChatOpen(open) {
+  const playerBox = document.getElementById('playerContainer');
+  const overlay = document.getElementById('liveChatOverlay');
+  const tab = document.getElementById('liveChatEdgeTab');
+  if (!playerBox || !overlay || !tab) return;
+
+  const shouldOpen = Boolean(open);
+  isLiveChatOpen = shouldOpen;
+  if (shouldOpen) {
+    if (playerBox.classList.contains('fs-suggest-open') && typeof setFsSuggestOpen === 'function') {
+      setFsSuggestOpen(false);
+    }
+    document.getElementById('fsDrawer')?.classList.remove('open');
+  }
+  playerBox.classList.toggle('live-chat-open', shouldOpen);
+  overlay.setAttribute('aria-hidden', shouldOpen ? 'false' : 'true');
+  tab.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+
+  if (shouldOpen) {
+    refreshLiveChatRoomForActiveChannel();
+  } else {
+    clearLiveChatSubscription();
+    setLiveChatError('');
+  }
+}
+
+function bindLiveChatEvents() {
+  const tab = document.getElementById('liveChatEdgeTab');
+  const closeBtn = document.getElementById('liveChatCloseBtn');
+  const form = document.getElementById('liveChatForm');
+  const input = document.getElementById('liveChatInput');
+  const signInBtn = document.getElementById('liveChatSignInBtn');
+  const overlay = document.getElementById('liveChatOverlay');
+
+  updateLiveChatAuthUi();
+
+  tab?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setLiveChatOpen(true);
+  });
+  closeBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setLiveChatOpen(false);
+  });
+  overlay?.addEventListener('click', (e) => {
+    e.stopPropagation();
+  });
+  form?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (input) sendLiveChatMessage(input.value);
+  });
+  input?.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape') {
+      setLiveChatOpen(false);
+    }
+  });
+  signInBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    handleCloudSyncButton();
+  });
+}
+
 window.__admxtvCleanup = () => {
+  try { clearLiveChatSubscription(); } catch (_) {}
   try { clearInterval(streamPollTimer); } catch (_) {}
   try { clearInterval(streamSnapshotPollTimer); } catch (_) {}
   try { clearTimeout(streamPollDebounceTimer); } catch (_) {}

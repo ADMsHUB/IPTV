@@ -592,6 +592,21 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "utcDate", "platform", "accumulatedSeconds", "startedAtMs", "lastHeartbeatMs", "consumed", "createdAt"]
+    },
+    "LiveChatMessage": {
+      "title": "LiveChatMessage",
+      "description": "Immutable real-time viewer chat message scoped to a deterministic channel room key.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "channelName": { "type": "string" },
+        "platform": { "type": "string", "enum": ["android", "web", "desktop", "ios"] },
+        "senderPhotoUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "senderName", "text", "channelName", "platform", "createdAt"]
     }
   },
   "firestore": {
@@ -714,6 +729,12 @@
         "$ref": "#/entities/AdUnlockReceipt"
       },
       "description": "Per-session 24-hour Rewarded Ad unlock verification receipts updated by ad unlock & S2S postback receivers."
+    },
+    "/live_chat_rooms/{channelKey}/messages/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/LiveChatMessage"
+      },
+      "description": "Per-channel real-time Live Chat messages readable in bounded queries and writable only by signed-in users."
     }
   }
 }

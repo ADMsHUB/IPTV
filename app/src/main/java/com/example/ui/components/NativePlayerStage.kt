@@ -142,6 +142,12 @@ fun NativePlayerStage(
     onPinPreview: (Channel) -> Unit = {},
     onClearPreview: () -> Unit = {},
     onTogglePreviewMute: () -> Unit = {},
+    isLiveChatOpen: Boolean = false,
+    onLiveChatOpenChange: (Boolean) -> Unit = {},
+    liveChatUserId: String? = null,
+    liveChatUserName: String? = null,
+    liveChatUserPhotoUrl: String? = null,
+    onLiveChatSignIn: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var controlsVisible by remember { mutableStateOf(true) }
@@ -187,11 +193,13 @@ fun NativePlayerStage(
         modifier = stageModifier
             .clipToBounds()
             .background(Color.Black)
-            .pointerInput(currentChannel, isPinLocked, isSuggestionsOpen) {
+            .pointerInput(currentChannel, isPinLocked, isSuggestionsOpen, isLiveChatOpen) {
                 detectTapGestures(
                     onTap = {
                         if (!isPinLocked) {
-                            if (isSuggestionsOpen) {
+                            if (isLiveChatOpen) {
+                                onLiveChatOpenChange(false)
+                            } else if (isSuggestionsOpen) {
                                 onSuggestionsOpenChange(false)
                             } else {
                                 controlsVisible = !controlsVisible
@@ -199,7 +207,7 @@ fun NativePlayerStage(
                         }
                     },
                     onDoubleTap = { offset ->
-                        if (isPinLocked || isSuggestionsOpen) return@detectTapGestures
+                        if (isPinLocked || isSuggestionsOpen || isLiveChatOpen) return@detectTapGestures
                         val isLeft = offset.x < size.width / 2f
                         if (currentChannel?.isMovie == true) {
                             val delta = if (isLeft) -10_000L else 10_000L
@@ -217,30 +225,36 @@ fun NativePlayerStage(
                     }
                 )
             }
-            .pointerInput(currentChannel, isPinLocked, isSuggestionsOpen) {
+            .pointerInput(currentChannel, isPinLocked, isSuggestionsOpen, isLiveChatOpen) {
                 detectHorizontalDragGestures(
                     onDragStart = { dragAccumulated = 0f },
                     onHorizontalDrag = { _, dragAmount -> dragAccumulated += dragAmount },
                     onDragEnd = {
-                        if (!isPinLocked && !isSuggestionsOpen && currentChannel?.isMovie != true) {
-                            if (dragAccumulated > 90f) {
-                                onPrevChannel()
-                                gestureFlashText = "Prev Channel"
-                            } else if (dragAccumulated < -90f) {
-                                onNextChannel()
-                                gestureFlashText = "Next Channel"
+                        if (!isPinLocked) {
+                            if (dragAccumulated < -75f) {
+                                if (isSuggestionsOpen) {
+                                    onSuggestionsOpenChange(false)
+                                }
+                                onLiveChatOpenChange(true)
+                            } else if (dragAccumulated > 75f) {
+                                if (isLiveChatOpen) {
+                                    onLiveChatOpenChange(false)
+                                } else if (!isSuggestionsOpen && currentChannel?.isMovie != true) {
+                                    onPrevChannel()
+                                    gestureFlashText = "Prev Channel"
+                                }
                             }
                         }
                         dragAccumulated = 0f
                     }
                 )
             }
-            .pointerInput(isFullscreen, isPinLocked, isSuggestionsOpen) {
+            .pointerInput(isFullscreen, isPinLocked, isSuggestionsOpen, isLiveChatOpen) {
                 detectVerticalDragGestures(
                     onDragStart = { verticalDragAccumulated = 0f },
                     onVerticalDrag = { _, dragAmount -> verticalDragAccumulated += dragAmount },
                     onDragEnd = {
-                        if (isFullscreen && !isPinLocked) {
+                        if (isFullscreen && !isPinLocked && !isLiveChatOpen) {
                             if (verticalDragAccumulated < -75f && !isSuggestionsOpen) {
                                 onSuggestionsOpenChange(true)
                             } else if (verticalDragAccumulated > 75f && isSuggestionsOpen) {
@@ -574,7 +588,7 @@ fun NativePlayerStage(
 
         // Bottom Playback & AI Controls Bar
         AnimatedVisibility(
-            visible = controlsVisible && !isPinLocked && !isSuggestionsOpen,
+            visible = controlsVisible && !isPinLocked && !isSuggestionsOpen && !isLiveChatOpen,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter)
@@ -851,7 +865,7 @@ fun NativePlayerStage(
 
         // YouTube-style circular chevron-up handle in fullscreen
         AnimatedVisibility(
-            visible = isFullscreen && !isPinLocked && !isSuggestionsOpen,
+            visible = isFullscreen && !isPinLocked && !isSuggestionsOpen && !isLiveChatOpen,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -860,6 +874,23 @@ fun NativePlayerStage(
         ) {
             FullscreenSuggestHandle(
                 onClick = { onSuggestionsOpenChange(true) }
+            )
+        }
+
+        // Right-edge compact Live Chat tab (tap or swipe right-to-left to open)
+        AnimatedVisibility(
+            visible = !isPinLocked && !isLiveChatOpen && !isSuggestionsOpen && (controlsVisible || isFullscreen),
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(vertical = 8.dp)
+        ) {
+            LiveChatEdgeTab(
+                onClick = {
+                    if (isSuggestionsOpen) onSuggestionsOpenChange(false)
+                    onLiveChatOpenChange(true)
+                }
             )
         }
 
@@ -889,6 +920,18 @@ fun NativePlayerStage(
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
+
+        // Real-time Live Chat Overlay (slides in from right edge)
+        LiveChatOverlay(
+            visible = isLiveChatOpen && !isPinLocked,
+            channel = currentChannel,
+            currentUserId = liveChatUserId,
+            currentUserName = liveChatUserName,
+            currentUserPhotoUrl = liveChatUserPhotoUrl,
+            onSignInClick = onLiveChatSignIn,
+            onDismiss = { onLiveChatOpenChange(false) },
+            modifier = Modifier.align(Alignment.CenterEnd)
+        )
     }
 }
 

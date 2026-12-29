@@ -538,6 +538,7 @@ private fun ADMxTVMainScreen(
     }
 
     var isFsSuggestionsOpen by remember(uiState.isFullscreen) { mutableStateOf(false) }
+    var isLiveChatOpen by remember { mutableStateOf(false) }
 
     val fsSuggestedPool = remember(
         filteredChannels,
@@ -549,8 +550,13 @@ private fun ADMxTVMainScreen(
             .distinctBy { "${it.name}|${it.streamUrl}" }
     }
 
+    BackHandler(enabled = isLiveChatOpen && !uiState.isFullscreen) {
+        isLiveChatOpen = false
+    }
     BackHandler(enabled = uiState.isFullscreen) {
-        if (isFsSuggestionsOpen) {
+        if (isLiveChatOpen) {
+            isLiveChatOpen = false
+        } else if (isFsSuggestionsOpen) {
             isFsSuggestionsOpen = false
         } else {
             viewModel.setFullscreen(false)
@@ -663,7 +669,13 @@ private fun ADMxTVMainScreen(
                             isChannelNotifyEnabled = isCurrentChannelNotifyEnabled,
                             onToggleChannelNotify = { requestToggleChannelNotification(uiState.currentChannel) },
                             onOpenLiveTranslation = { viewModel.openLiveTranslation() },
-                            onToggleFullscreen = { viewModel.setFullscreen(true) }
+                            onToggleFullscreen = { viewModel.setFullscreen(true) },
+                            isLiveChatOpen = isLiveChatOpen,
+                            onLiveChatOpenChange = { isLiveChatOpen = it },
+                            liveChatUserId = activeFirebaseUser?.uid,
+                            liveChatUserName = activeFirebaseUser?.displayName ?: userEmail,
+                            liveChatUserPhotoUrl = activeFirebaseUser?.photoUrl?.toString(),
+                            onLiveChatSignIn = onSignIn
                         )
                         NowPlayingBroadcastBar(
                             currentChannel = uiState.currentChannel,
@@ -773,7 +785,13 @@ private fun ADMxTVMainScreen(
                         isChannelNotifyEnabled = isCurrentChannelNotifyEnabled,
                         onToggleChannelNotify = { requestToggleChannelNotification(uiState.currentChannel) },
                         onOpenLiveTranslation = { viewModel.openLiveTranslation() },
-                        onToggleFullscreen = { viewModel.setFullscreen(true) }
+                        onToggleFullscreen = { viewModel.setFullscreen(true) },
+                        isLiveChatOpen = isLiveChatOpen,
+                        onLiveChatOpenChange = { isLiveChatOpen = it },
+                        liveChatUserId = activeFirebaseUser?.uid,
+                        liveChatUserName = activeFirebaseUser?.displayName ?: userEmail,
+                        liveChatUserPhotoUrl = activeFirebaseUser?.photoUrl?.toString(),
+                        onLiveChatSignIn = onSignIn
                     )
                     NowPlayingBroadcastBar(
                         currentChannel = uiState.currentChannel,
@@ -857,7 +875,9 @@ private fun ADMxTVMainScreen(
     if (uiState.isFullscreen) {
         Dialog(
             onDismissRequest = {
-                if (isFsSuggestionsOpen) {
+                if (isLiveChatOpen) {
+                    isLiveChatOpen = false
+                } else if (isFsSuggestionsOpen) {
                     isFsSuggestionsOpen = false
                 } else {
                     viewModel.setFullscreen(false)
@@ -910,7 +930,13 @@ private fun ADMxTVMainScreen(
                     onHoverClear = viewModel::onClearHoverChannelPreview,
                     onPinPreview = viewModel::onPinChannelPreview,
                     onClearPreview = viewModel::clearSidebarPreview,
-                    onTogglePreviewMute = viewModel::togglePreviewMute
+                    onTogglePreviewMute = viewModel::togglePreviewMute,
+                    isLiveChatOpen = isLiveChatOpen,
+                    onLiveChatOpenChange = { isLiveChatOpen = it },
+                    liveChatUserId = activeFirebaseUser?.uid,
+                    liveChatUserName = activeFirebaseUser?.displayName ?: userEmail,
+                    liveChatUserPhotoUrl = activeFirebaseUser?.photoUrl?.toString(),
+                    onLiveChatSignIn = onSignIn
                 )
             }
         }

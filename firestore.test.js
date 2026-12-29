@@ -885,3 +885,129 @@ test("Admin /AB rules: rejects unverified spoofed admin email; allows verified o
   // Audit logs remain immutable even to admin clients
   await assertFails(realAdminDb.collection("auditLogs").doc("au_1").set({ actorUid: "admin_uid", action: "forge", detail: "x", createdAt: new Date(Date.now() - 1000) }));
 });
+
+test("Live chat rooms: allow bounded ordered reads and auth-bound immutable creates; deny guest writes, spoofing, updates, cross-user deletes, unbounded lists, and oversized payloads", async () => {
+  const guestDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const adminDb = testEnv.authenticatedContext("admin_uid", {
+    email: "hotgirlbybbc@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  const chKey = "ch_0123456789abcdef0123456789abcdef";
+  const msgId = "msg_1765545600_ab12cd";
+  const aliceMsgRef = aliceDb.collection("live_chat_rooms").doc(chKey).collection("messages").doc(msgId);
+  const t1 = new Date(Date.now() - 1000);
+
+  // Guest cannot send chat message
+  await assertFails(
+    guestDb.collection("live_chat_rooms").doc(chKey).collection("messages").doc("msg_guest_1").set({
+      userId: "guest_1",
+      senderName: "Guest",
+      text: "Hello",
+      channelName: "T Sports HD",
+      platform: "web",
+      createdAt: t1,
+    })
+  );
+
+  // Signed-in Alice cannot spoof Bob's userId
+  await assertFails(
+    aliceDb.collection("live_chat_rooms").doc(chKey).collection("messages").doc("msg_spoof_1").set({
+      userId: BOB_UID,
+      senderName: "Alice",
+      text: "Spoof",
+      channelName: "T Sports HD",
+      platform: "android",
+      createdAt: t1,
+    })
+  );
+
+  // Valid message create by Alice succeeds
+  await assertSucceeds(
+    aliceMsgRef.set({
+      userId: ALICE_UID,
+      senderName: "Alice",
+      text: "Goal!! Amazing match!",
+      channelName: "T Sports HD",
+      platform: "android",
+      senderPhotoUrl: "https://example.com/avatar.png",
+      createdAt: t1,
+    })
+  );
+
+  // Guest and Bob can read single message and bounded ordered list
+  await assertSucceeds(guestDb.collection("live_chat_rooms").doc(chKey).collection("messages").doc(msgId).get());
+  await assertSucceeds(
+    guestDb.collection("live_chat_rooms").doc(chKey).collection("messages").orderBy("createdAt", "desc").limit(50).get()
+  );
+
+  // Unbounded list and limit > 60 fail
+  await assertFails(guestDb.collection("live_chat_rooms").doc(chKey).collection("messages").get());
+  await assertFails(guestDb.collection("live_chat_rooms").doc(chKey).collection("messages").limit(80).get());
+
+  // Insecure photo URL, future timestamp, oversized text, ghost field fail
+  await assertFails(
+    aliceDb.collection("live_chat_rooms").doc(chKey).collection("messages").doc("msg_http_photo").set({
+      userId: ALICE_UID,
+      senderName: "Alice",
+      text: "Hi",
+      channelName: "T Sports HD",
+      platform: "web",
+      senderPhotoUrl: "http://insecure.example/a.png",
+      createdAt: t1,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("live_chat_rooms").doc(chKey).collection("messages").doc("msg_future").set({
+      userId: ALICE_UID,
+      senderName: "Alice",
+      text: "Hi",
+      channelName: "T Sports HD",
+      platform: "web",
+      createdAt: new Date(Date.now() + 60000),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("live_chat_rooms").doc(chKey).collection("messages").doc("msg_long").set({
+      userId: ALICE_UID,
+      senderName: "Alice",
+      text: "x".repeat(301),
+      channelName: "T Sports HD",
+      platform: "web",
+      createdAt: t1,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("live_chat_rooms").doc(chKey).collection("messages").doc("msg_ghost").set({
+      userId: ALICE_UID,
+      senderName: "Alice",
+      text: "Hi",
+      channelName: "T Sports HD",
+      platform: "web",
+      email: "alice@example.com",
+      createdAt: t1,
+    })
+  );
+
+  // Messages are immutable (no updates allowed)
+  await assertFails(aliceMsgRef.update({ text: "Edited" }));
+
+  // Bob cannot delete Alice's message; Alice can delete her own; admin can delete another
+  await assertFails(bobDb.collection("live_chat_rooms").doc(chKey).collection("messages").doc(msgId).delete());
+  await assertSucceeds(aliceMsgRef.delete());
+
+  const bobMsgRef = bobDb.collection("live_chat_rooms").doc(chKey).collection("messages").doc("msg_bob_1");
+  await assertSucceeds(
+    bobMsgRef.set({
+      userId: BOB_UID,
+      senderName: "Bob",
+      text: "Nice goal",
+      channelName: "T Sports HD",
+      platform: "web",
+      createdAt: t1,
+    })
+  );
+  await assertSucceeds(adminDb.collection("live_chat_rooms").doc(chKey).collection("messages").doc("msg_bob_1").delete());
+});

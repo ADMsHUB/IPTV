@@ -814,5 +814,47 @@ service cloud.firestore {
     match /playlistTrafficDaily/{dateId} {
       allow read, write: if false;
     }
+
+    // Per-channel Real-Time Live Chat rooms (immutable messages, auth-bound writes, bounded reads)
+    function isValidLiveChatMessage(data) {
+      return data.keys().hasAll(['userId', 'senderName', 'text', 'channelName', 'platform', 'createdAt']) &&
+             data.keys().hasOnly(['userId', 'senderName', 'text', 'channelName', 'platform', 'senderPhotoUrl', 'createdAt']) &&
+             isSignedIn() &&
+             data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.senderName is string &&
+             data.senderName.size() >= 1 &&
+             data.senderName.size() <= 60 &&
+             data.text is string &&
+             data.text.size() >= 1 &&
+             data.text.size() <= 300 &&
+             data.channelName is string &&
+             data.channelName.size() >= 1 &&
+             data.channelName.size() <= 160 &&
+             data.platform is string &&
+             data.platform in ['android', 'web', 'desktop', 'ios'] &&
+             (!('senderPhotoUrl' in data) || (
+               data.senderPhotoUrl is string &&
+               data.senderPhotoUrl.size() <= 500 &&
+               data.senderPhotoUrl.matches('^https://.*')
+             )) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
+    match /live_chat_rooms/{channelKey}/messages/{messageId} {
+      allow get: if isValidChannelKey(channelKey) && isValidId(messageId);
+      allow list: if isValidChannelKey(channelKey) &&
+                     request.query.limit != null &&
+                     request.query.limit <= 60;
+      allow create: if isValidChannelKey(channelKey) &&
+                       isValidId(messageId) &&
+                       isValidLiveChatMessage(incoming());
+      allow update: if false;
+      allow delete: if isValidChannelKey(channelKey) &&
+                       isValidId(messageId) &&
+                       isSignedIn() &&
+                       (existing().userId == request.auth.uid || isAdmin());
+    }
   }
 }
