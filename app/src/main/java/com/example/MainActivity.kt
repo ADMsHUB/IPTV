@@ -537,8 +537,24 @@ private fun ADMxTVMainScreen(
         viewModel.upNextChannels(uiState)
     }
 
+    var isFsSuggestionsOpen by remember(uiState.isFullscreen) { mutableStateOf(false) }
+
+    val fsSuggestedPool = remember(
+        filteredChannels,
+        uiState.liveChannels,
+        uiState.mainChannels,
+        uiState.movieChannels
+    ) {
+        (filteredChannels + uiState.liveChannels + uiState.mainChannels + uiState.movieChannels)
+            .distinctBy { "${it.name}|${it.streamUrl}" }
+    }
+
     BackHandler(enabled = uiState.isFullscreen) {
-        viewModel.setFullscreen(false)
+        if (isFsSuggestionsOpen) {
+            isFsSuggestionsOpen = false
+        } else {
+            viewModel.setFullscreen(false)
+        }
     }
     BackHandler(
         enabled = uiState.experienceMode == AppExperienceMode.NATIVE_PLAYER &&
@@ -840,7 +856,13 @@ private fun ADMxTVMainScreen(
 
     if (uiState.isFullscreen) {
         Dialog(
-            onDismissRequest = { viewModel.setFullscreen(false) },
+            onDismissRequest = {
+                if (isFsSuggestionsOpen) {
+                    isFsSuggestionsOpen = false
+                } else {
+                    viewModel.setFullscreen(false)
+                }
+            },
             properties = DialogProperties(
                 usePlatformDefaultWidth = false,
                 decorFitsSystemWindows = false
@@ -871,7 +893,12 @@ private fun ADMxTVMainScreen(
                     isChannelNotifyEnabled = isCurrentChannelNotifyEnabled,
                     onToggleChannelNotify = { requestToggleChannelNotification(uiState.currentChannel) },
                     onOpenLiveTranslation = { viewModel.openLiveTranslation() },
-                    onToggleFullscreen = { viewModel.setFullscreen(false) }
+                    onToggleFullscreen = { viewModel.setFullscreen(false) },
+                    suggestedChannels = fsSuggestedPool,
+                    favoriteNames = uiState.favorites.toSet(),
+                    isSuggestionsOpen = isFsSuggestionsOpen,
+                    onSuggestionsOpenChange = { isFsSuggestionsOpen = it },
+                    onSelectChannel = { viewModel.selectChannel(it) }
                 )
             }
         }

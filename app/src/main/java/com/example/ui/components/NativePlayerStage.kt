@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -125,6 +126,11 @@ fun NativePlayerStage(
     onToggleChannelNotify: () -> Unit = {},
     onOpenLiveTranslation: () -> Unit = {},
     onToggleFullscreen: () -> Unit,
+    suggestedChannels: List<Channel> = emptyList(),
+    favoriteNames: Set<String> = emptySet(),
+    isSuggestionsOpen: Boolean = false,
+    onSuggestionsOpenChange: (Boolean) -> Unit = {},
+    onSelectChannel: (Channel) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var controlsVisible by remember { mutableStateOf(true) }
@@ -132,6 +138,7 @@ fun NativePlayerStage(
     var clockText by remember { mutableStateOf("") }
     var pinInput by remember { mutableStateOf("") }
     var dragAccumulated by remember { mutableFloatStateOf(0f) }
+    var verticalDragAccumulated by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(controlsVisible, playerState.isPlaying) {
         if (controlsVisible && playerState.isPlaying && !playerState.hasError) {
@@ -169,13 +176,19 @@ fun NativePlayerStage(
         modifier = stageModifier
             .clipToBounds()
             .background(Color.Black)
-            .pointerInput(currentChannel, isPinLocked) {
+            .pointerInput(currentChannel, isPinLocked, isSuggestionsOpen) {
                 detectTapGestures(
                     onTap = {
-                        if (!isPinLocked) controlsVisible = !controlsVisible
+                        if (!isPinLocked) {
+                            if (isSuggestionsOpen) {
+                                onSuggestionsOpenChange(false)
+                            } else {
+                                controlsVisible = !controlsVisible
+                            }
+                        }
                     },
                     onDoubleTap = { offset ->
-                        if (isPinLocked) return@detectTapGestures
+                        if (isPinLocked || isSuggestionsOpen) return@detectTapGestures
                         val isLeft = offset.x < size.width / 2f
                         if (currentChannel?.isMovie == true) {
                             val delta = if (isLeft) -10_000L else 10_000L
@@ -193,12 +206,12 @@ fun NativePlayerStage(
                     }
                 )
             }
-            .pointerInput(currentChannel, isPinLocked) {
+            .pointerInput(currentChannel, isPinLocked, isSuggestionsOpen) {
                 detectHorizontalDragGestures(
                     onDragStart = { dragAccumulated = 0f },
                     onHorizontalDrag = { _, dragAmount -> dragAccumulated += dragAmount },
                     onDragEnd = {
-                        if (!isPinLocked && currentChannel?.isMovie != true) {
+                        if (!isPinLocked && !isSuggestionsOpen && currentChannel?.isMovie != true) {
                             if (dragAccumulated > 90f) {
                                 onPrevChannel()
                                 gestureFlashText = "Prev Channel"
@@ -208,6 +221,22 @@ fun NativePlayerStage(
                             }
                         }
                         dragAccumulated = 0f
+                    }
+                )
+            }
+            .pointerInput(isFullscreen, isPinLocked, isSuggestionsOpen) {
+                detectVerticalDragGestures(
+                    onDragStart = { verticalDragAccumulated = 0f },
+                    onVerticalDrag = { _, dragAmount -> verticalDragAccumulated += dragAmount },
+                    onDragEnd = {
+                        if (isFullscreen && !isPinLocked) {
+                            if (verticalDragAccumulated < -75f && !isSuggestionsOpen) {
+                                onSuggestionsOpenChange(true)
+                            } else if (verticalDragAccumulated > 75f && isSuggestionsOpen) {
+                                onSuggestionsOpenChange(false)
+                            }
+                        }
+                        verticalDragAccumulated = 0f
                     }
                 )
             }
@@ -534,7 +563,7 @@ fun NativePlayerStage(
 
         // Bottom Playback & AI Controls Bar
         AnimatedVisibility(
-            visible = controlsVisible && !isPinLocked,
+            visible = controlsVisible && !isPinLocked && !isSuggestionsOpen,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter)
@@ -807,6 +836,35 @@ fun NativePlayerStage(
                     }
                 }
             }
+        }
+
+        // YouTube-style circular chevron-up handle in fullscreen
+        AnimatedVisibility(
+            visible = isFullscreen && !isPinLocked && !isSuggestionsOpen,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = if (controlsVisible) 66.dp else 14.dp)
+        ) {
+            FullscreenSuggestHandle(
+                onClick = { onSuggestionsOpenChange(true) }
+            )
+        }
+
+        // Fullscreen Suggested Channels Shelf
+        if (isFullscreen && !isPinLocked) {
+            FullscreenSuggestionsShelf(
+                visible = isSuggestionsOpen,
+                currentChannel = currentChannel,
+                channels = suggestedChannels,
+                favoriteNames = favoriteNames,
+                onSelectChannel = { channel ->
+                    onSelectChannel(channel)
+                },
+                onDismiss = { onSuggestionsOpenChange(false) },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
     }
 }
