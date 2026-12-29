@@ -6104,8 +6104,9 @@ function renderFsSuggestions() {
     const isActive = Boolean(currentVideoUrl && currentVideoUrl === ch.url);
     const isFav = isFavoriteName(ch.name);
     const health = getChannelHealthStatus(ch.url);
-    const card = document.createElement('button');
-    card.type = 'button';
+    const card = document.createElement('div');
+    card.setAttribute('role', 'button');
+    card.tabIndex = 0;
     card.className = 'fs-suggest-card' + (isActive ? ' active' : '');
     card.setAttribute('aria-label', `Play ${ch.name || 'channel'}`);
 
@@ -6146,10 +6147,17 @@ function renderFsSuggestions() {
     body.append(nameEl, metaEl);
     card.append(thumb, body);
 
-    card.addEventListener('click', (ev) => {
+    const activateCard = (ev) => {
       ev.stopPropagation();
       playChannelFromList(ch, realIdx >= 0 ? realIdx : 0);
       renderFsSuggestions();
+    };
+    card.addEventListener('click', activateCard);
+    card.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        activateCard(ev);
+      }
     });
     frag.appendChild(card);
   });
