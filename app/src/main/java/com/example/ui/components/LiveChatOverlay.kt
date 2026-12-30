@@ -31,10 +31,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,6 +48,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,12 +75,14 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.LiveChatMessage
 import com.example.data.LiveChatRepository
+import com.example.data.LiveChatXpEntry
 import com.example.model.Channel
 import com.example.ui.theme.BroadcastCrimson
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.LiveEmerald
 import com.example.ui.theme.TextMuted
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -141,21 +147,49 @@ fun LiveChatOverlay(
     val listState = rememberLazyListState()
 
     var messages by remember { mutableStateOf<List<LiveChatMessage>>(emptyList()) }
+    var leaderboard by remember { mutableStateOf<List<LiveChatXpEntry>>(emptyList()) }
+    var showLeaderboard by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var draftText by remember { mutableStateOf("") }
     var isSending by remember { mutableStateOf(false) }
+    var xpFlashText by remember { mutableStateOf<String?>(null) }
     var dragRightAccumulated by remember { mutableFloatStateOf(0f) }
+
+    val rankByUserId = remember(leaderboard) {
+        leaderboard.mapIndexed { idx, entry -> entry.userId to (idx + 1) }.toMap()
+    }
+    val myXp = remember(leaderboard, currentUserId) {
+        if (currentUserId.isNullOrBlank()) 0L
+        else leaderboard.firstOrNull { it.userId == currentUserId }?.xp ?: 0L
+    }
+
+    LaunchedEffect(xpFlashText) {
+        if (xpFlashText != null) {
+            delay(1500L)
+            xpFlashText = null
+        }
+    }
 
     LaunchedEffect(visible, channel?.streamUrl, channel?.name) {
         if (!visible || channel == null) return@LaunchedEffect
         errorMessage = null
         if (!repository.isConfigured) {
             messages = emptyList()
+            leaderboard = emptyList()
             errorMessage = "Live Chat is unavailable right now."
             return@LaunchedEffect
         }
         isLoading = true
+        launch {
+            repository.observeLeaderboard(channel)
+                .catch { err ->
+                    if (err is CancellationException) throw err
+                }
+                .collect { entries ->
+                    leaderboard = entries
+                }
+        }
         repository.observeMessages(channel)
             .catch { err ->
                 if (err is CancellationException) throw err
@@ -165,7 +199,7 @@ fun LiveChatOverlay(
             .collect { list ->
                 isLoading = false
                 messages = list
-                if (list.isNotEmpty()) {
+                if (list.isNotEmpty() && !showLeaderboard) {
                     listState.animateScrollToItem(list.lastIndex)
                 }
             }
@@ -187,8 +221,11 @@ fun LiveChatOverlay(
                     rawText = text
                 )
                 isSending = false
-                res.onSuccess {
+                res.onSuccess { xpEarned ->
                     draftText = ""
+                    if (xpEarned > 0) {
+                        xpFlashText = "+${xpEarned} XP"
+                    }
                 }.onFailure { err ->
                     errorMessage = err.message ?: "Failed to send message."
                 }
@@ -264,31 +301,68 @@ fun LiveChatOverlay(
                                     .background(LiveEmerald)
                             )
                             Text(
-                                text = "Live Chat",
+                                text = if (showLeaderboard) "Top Chatters" else "Live Chat",
                                 style = MaterialTheme.typography.titleSmall.copy(shadow = readableShadow),
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Surface(
                                 color = ElectricCyan.copy(alpha = 0.22f),
                                 shape = RoundedCornerShape(999.dp)
                             ) {
                                 Text(
-                                    text = "${messages.size}",
+                                    text = if (showLeaderboard) "${leaderboard.size}" else "${messages.size}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = ElectricCyan,
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                 )
                             }
                         }
                         Text(
-                            text = channel?.name ?: "Select a channel",
+                            text = xpFlashText ?: (channel?.name ?: "Select a channel"),
                             style = MaterialTheme.typography.labelSmall.copy(shadow = readableShadow),
-                            color = Color.White.copy(alpha = 0.8f),
+                            color = if (xpFlashText != null) Color(0xFFFFD54F) else Color.White.copy(alpha = 0.8f),
+                            fontWeight = if (xpFlashText != null) FontWeight.Bold else FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+
+                    // YouTube-style clickable XP pill (opens Top Chatters leaderboard)
+                    Surface(
+                        onClick = { showLeaderboard = !showLeaderboard },
+                        color = if (showLeaderboard) Color(0xFFE11D48).copy(alpha = 0.85f) else Color(0x66000000),
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (showLeaderboard) Color(0xFFFF6B8A) else Color.White.copy(alpha = 0.24f)
+                        ),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .padding(end = 2.dp)
+                            .testTag("live_chat_xp_pill")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (showLeaderboard) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.WorkspacePremium,
+                                contentDescription = if (showLeaderboard) "Back to chat" else "View XP leaderboard",
+                                tint = if (showLeaderboard) Color.White else Color(0xFFFFD54F),
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (showLeaderboard) "Chat" else "${myXp}XP",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            )
+                        }
                     }
 
                     IconButton(
@@ -305,13 +379,20 @@ fun LiveChatOverlay(
                     }
                 }
 
-                // Messages Feed
+                // Messages Feed OR Top Chatters XP Leaderboard
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
                     when {
+                        showLeaderboard -> {
+                            LiveChatLeaderboardView(
+                                entries = leaderboard,
+                                currentUserId = currentUserId,
+                                textShadow = readableShadow
+                            )
+                        }
                         isLoading && messages.isEmpty() -> {
                             CircularProgressIndicator(
                                 color = ElectricCyan,
@@ -336,7 +417,7 @@ fun LiveChatOverlay(
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "No messages yet. Say hello!",
+                                    text = "No messages yet. Say hello to earn +5 XP!",
                                     style = MaterialTheme.typography.bodySmall.copy(shadow = readableShadow),
                                     color = Color.White.copy(alpha = 0.85f)
                                 )
@@ -356,9 +437,11 @@ fun LiveChatOverlay(
                                     key = { it.id.ifBlank { "${it.userId}_${it.text.hashCode()}" } }
                                 ) { msg ->
                                     val isMine = !currentUserId.isNullOrBlank() && msg.userId == currentUserId
+                                    val rank = rankByUserId[msg.userId]?.takeIf { it <= 3 }
                                     LiveChatMessageRow(
                                         message = msg,
                                         isMine = isMine,
+                                        rank = rank,
                                         onDelete = {
                                             val target = channel ?: return@LiveChatMessageRow
                                             scope.launch {
@@ -480,9 +563,153 @@ fun LiveChatOverlay(
 }
 
 @Composable
+private fun LiveChatLeaderboardView(
+    entries: List<LiveChatXpEntry>,
+    currentUserId: String?,
+    textShadow: Shadow
+) {
+    if (entries.isEmpty()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.EmojiEvents,
+                contentDescription = null,
+                tint = Color(0xFFFFD54F),
+                modifier = Modifier.size(34.dp)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "No XP earned in this room yet.\nSend a message for +5 XP (+10 XP for 25+ chars)!",
+                style = MaterialTheme.typography.bodySmall.copy(shadow = textShadow),
+                color = Color.White.copy(alpha = 0.85f)
+            )
+        }
+        return
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("live_chat_leaderboard_list")
+    ) {
+        items(
+            items = entries.mapIndexed { idx, e -> idx + 1 to e },
+            key = { (_, e) -> e.userId }
+        ) { (rank, entry) ->
+            val isMine = !currentUserId.isNullOrBlank() && entry.userId == currentUserId
+            val level = LiveChatRepository.levelForXp(entry.xp)
+            val badgeBg = when (rank) {
+                1 -> Color(0xFFE11D48)
+                2 -> Color(0xFF0891B2)
+                3 -> Color(0xFFD97706)
+                else -> Color(0x55334155)
+            }
+            val initial = entry.displayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "V"
+            Surface(
+                color = if (isMine) Color(0x59042C36) else Color(0x4D000000),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (isMine) ElectricCyan.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.12f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
+                ) {
+                    Surface(
+                        color = badgeBg,
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            if (rank <= 3) {
+                                Icon(
+                                    imageVector = Icons.Default.WorkspacePremium,
+                                    contentDescription = "Rank $rank",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
+                            Text(
+                                text = "#$rank",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x881F2B4D)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val photo = entry.photoUrl
+                        if (!photo.isNullOrBlank() && photo.startsWith("https://")) {
+                            AsyncImage(
+                                model = photo,
+                                contentDescription = entry.displayName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Text(
+                                text = initial,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = entry.displayName,
+                            style = MaterialTheme.typography.labelSmall.copy(shadow = textShadow),
+                            fontWeight = FontWeight.Bold,
+                            color = if (isMine) ElectricCyan else Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Lv $level • ${entry.messageCount} msgs",
+                            style = MaterialTheme.typography.labelSmall.copy(shadow = textShadow),
+                            color = Color.White.copy(alpha = 0.72f)
+                        )
+                    }
+
+                    Text(
+                        text = "${entry.xp} XP",
+                        style = MaterialTheme.typography.labelSmall.copy(shadow = textShadow),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFFFFD54F)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun LiveChatMessageRow(
     message: LiveChatMessage,
     isMine: Boolean,
+    rank: Int?,
     onDelete: () -> Unit
 ) {
     val timeText = remember(message.createdAt) {
@@ -563,6 +790,36 @@ private fun LiveChatMessageRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
+                    if (rank != null) {
+                        val rankColor = when (rank) {
+                            1 -> Color(0xFFE11D48)
+                            2 -> Color(0xFF0891B2)
+                            else -> Color(0xFFD97706)
+                        }
+                        Surface(
+                            color = rankColor,
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.WorkspacePremium,
+                                    contentDescription = "Top $rank chatter",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(10.dp)
+                                )
+                                Text(
+                                    text = "#$rank",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
                     Text(
                         text = platformBadge,
                         style = MaterialTheme.typography.labelSmall.copy(shadow = textShadow),

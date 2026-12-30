@@ -607,6 +607,21 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "senderName", "text", "channelName", "platform", "createdAt"]
+    },
+    "LiveChatXpEntry": {
+      "title": "LiveChatXpEntry",
+      "description": "Per-channel YouTube-style Live Chat XP score and message counter backing top-chatter rank badges and leaderboards.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "xp": { "type": "integer" },
+        "messageCount": { "type": "integer" },
+        "platform": { "type": "string", "enum": ["android", "web", "desktop", "ios"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "xp", "messageCount", "platform", "updatedAt"]
     }
   },
   "firestore": {
@@ -735,6 +750,12 @@
         "$ref": "#/entities/LiveChatMessage"
       },
       "description": "Per-channel real-time Live Chat messages readable in bounded queries and writable only by signed-in users."
+    },
+    "/live_chat_rooms/{channelKey}/xp/{userId}": {
+      "schema": {
+        "$ref": "#/entities/LiveChatXpEntry"
+      },
+      "description": "Per-channel Live Chat XP points and Top Chatter leaderboard entries with anti-cheat increment bounds."
     }
   }
 }

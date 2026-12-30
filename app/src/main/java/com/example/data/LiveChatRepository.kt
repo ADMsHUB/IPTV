@@ -36,6 +36,19 @@ data class LiveChatMessage(
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 
+@Keep
+@IgnoreExtraProperties
+data class LiveChatXpEntry(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val displayName: String = "Viewer",
+    val photoUrl: String? = null,
+    val xp: Long = 0L,
+    val messageCount: Long = 0L,
+    val platform: String = "android",
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
 class LiveChatRepository(
     private val db: FirebaseFirestore?
 ) {
@@ -83,13 +96,48 @@ class LiveChatRepository(
         )
     }
 
+    fun observeLeaderboard(channel: Channel): Flow<List<LiveChatXpEntry>> = flow {
+        val firestore = db ?: return@flow emitAll(emptyFlow())
+        val key = ChannelStatsUtils.channelKey(channel.streamUrl, channel.name)
+        val path = "live_chat_rooms/$key/xp"
+        emitAll(
+            firestore.collection("live_chat_rooms")
+                .document(key)
+                .collection("xp")
+                .orderBy("xp", Query.Direction.DESCENDING)
+                .limit(MAX_LEADERBOARD_LIMIT)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.documents.mapNotNull { doc ->
+                        doc.toObject(
+                            LiveChatXpEntry::class.java,
+                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                        )
+                    }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null) {
+                        runCatching {
+                            handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                        }
+                    }
+                    throw error
+                }
+        )
+    }
+
     suspend fun sendMessage(
         channel: Channel,
         userId: String,
         senderName: String,
         senderPhotoUrl: String?,
         rawText: String
-    ): Result<Unit> {
+    ): Result<Int> {
         val firestore = db ?: return Result.failure(
             IllegalStateException("Live Chat requires Firebase Firestore configuration.")
         )
@@ -130,13 +178,76 @@ class LiveChatRepository(
                 .document(msgId)
                 .set(payload.filterValues { it != null })
                 .await()
-            Result.success(Unit)
+
+            val xpDelta = computeXpDelta(cleanText)
+            val xpAwarded = runCatching {
+                awardXpForMessage(
+                    firestore = firestore,
+                    channelKey = key,
+                    userId = cleanUid,
+                    displayName = cleanSender,
+                    photoUrl = safePhoto,
+                    xpDelta = xpDelta
+                )
+            }.getOrDefault(0)
+            Result.success(xpAwarded)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             runCatching { handleFirestoreError(e, OperationType.CREATE, path) }
             Result.failure(e)
         }
+    }
+
+    private suspend fun awardXpForMessage(
+        firestore: FirebaseFirestore,
+        channelKey: String,
+        userId: String,
+        displayName: String,
+        photoUrl: String?,
+        xpDelta: Int
+    ): Int {
+        val safeDelta = xpDelta.coerceIn(1, MAX_XP_PER_MESSAGE)
+        val xpRef = firestore.collection("live_chat_rooms")
+            .document(channelKey)
+            .collection("xp")
+            .document(userId)
+
+        firestore.runTransaction { transaction ->
+            val snap = transaction.get(xpRef)
+            if (!snap.exists()) {
+                val createPayload = mutableMapOf<String, Any>(
+                    "userId" to userId,
+                    "displayName" to displayName,
+                    "xp" to safeDelta.toLong(),
+                    "messageCount" to 1L,
+                    "platform" to "android",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (photoUrl != null) {
+                    createPayload["photoUrl"] = photoUrl
+                }
+                transaction.set(xpRef, createPayload)
+            } else {
+                val prevXp = snap.getLong("xp") ?: 0L
+                val prevCount = snap.getLong("messageCount") ?: 0L
+                val nextXp = (prevXp + safeDelta).coerceAtMost(MAX_TOTAL_XP)
+                val nextCount = (prevCount + 1L).coerceAtMost(MAX_MESSAGE_COUNT)
+                val updatePayload = mutableMapOf<String, Any>(
+                    "userId" to userId,
+                    "displayName" to displayName,
+                    "xp" to nextXp,
+                    "messageCount" to nextCount,
+                    "platform" to "android",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (photoUrl != null) {
+                    updatePayload["photoUrl"] = photoUrl
+                }
+                transaction.update(xpRef, updatePayload)
+            }
+        }.await()
+        return safeDelta
     }
 
     suspend fun deleteMessage(channel: Channel, messageId: String): Result<Unit> {
@@ -167,9 +278,23 @@ class LiveChatRepository(
 
     companion object {
         const val MAX_FETCH_LIMIT = 50L
+        const val MAX_LEADERBOARD_LIMIT = 20L
         const val MAX_TEXT_LENGTH = 300
+        const val BASE_XP_PER_MESSAGE = 5
+        const val BONUS_XP_LONG_MESSAGE = 10
+        const val MAX_XP_PER_MESSAGE = 15
+        private const val MAX_TOTAL_XP = 1_000_000L
+        private const val MAX_MESSAGE_COUNT = 100_000L
         private const val MAX_SENDER_LENGTH = 60
         private const val MAX_CHANNEL_LENGTH = 160
         private const val MAX_PHOTO_URL_LENGTH = 500
+
+        fun computeXpDelta(cleanText: String): Int =
+            if (cleanText.length >= 25) BONUS_XP_LONG_MESSAGE else BASE_XP_PER_MESSAGE
+
+        fun levelForXp(xp: Long): Int {
+            val safe = xp.coerceAtLeast(0L)
+            return kotlin.math.sqrt(safe / 10.0).toInt() + 1
+        }
     }
 }

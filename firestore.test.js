@@ -1011,3 +1011,109 @@ test("Live chat rooms: allow bounded ordered reads and auth-bound immutable crea
   );
   await assertSucceeds(adminDb.collection("live_chat_rooms").doc(chKey).collection("messages").doc("msg_bob_1").delete());
 });
+
+test("Live chat XP leaderboard enforces auth-bound writes, +1..+15 anti-cheat bounds, bounded list, and owner delete", async () => {
+  const guestDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const chKey = "ch_0123456789abcdef0123456789abcdef";
+  const aliceXpRef = aliceDb.collection("live_chat_rooms").doc(chKey).collection("xp").doc(ALICE_UID);
+  const t1 = new Date(Date.now() - 2000);
+  const t2 = new Date(Date.now() - 1000);
+
+  // Guest cannot create XP doc
+  await assertFails(
+    guestDb.collection("live_chat_rooms").doc(chKey).collection("xp").doc("guest_1").set({
+      userId: "guest_1",
+      displayName: "Guest",
+      xp: 5,
+      messageCount: 1,
+      platform: "web",
+      updatedAt: t1,
+    })
+  );
+
+  // Alice cannot write Bob's XP doc or spoof userId
+  await assertFails(
+    aliceDb.collection("live_chat_rooms").doc(chKey).collection("xp").doc(BOB_UID).set({
+      userId: ALICE_UID,
+      displayName: "Alice",
+      xp: 5,
+      messageCount: 1,
+      platform: "android",
+      updatedAt: t1,
+    })
+  );
+
+  // Initial XP cannot exceed 15 or skip messageCount
+  await assertFails(
+    aliceXpRef.set({
+      userId: ALICE_UID,
+      displayName: "Alice",
+      xp: 100,
+      messageCount: 1,
+      platform: "android",
+      updatedAt: t1,
+    })
+  );
+  await assertFails(
+    aliceXpRef.set({
+      userId: ALICE_UID,
+      displayName: "Alice",
+      xp: 5,
+      messageCount: 5,
+      platform: "android",
+      updatedAt: t1,
+    })
+  );
+
+  // Valid create (+5 XP, messageCount 1)
+  await assertSucceeds(
+    aliceXpRef.set({
+      userId: ALICE_UID,
+      displayName: "Alice",
+      photoUrl: "https://example.com/alice.png",
+      xp: 5,
+      messageCount: 1,
+      platform: "android",
+      updatedAt: t1,
+    })
+  );
+
+  // Guest can read single doc and bounded top list; unbounded / limit > 30 fail
+  await assertSucceeds(guestDb.collection("live_chat_rooms").doc(chKey).collection("xp").doc(ALICE_UID).get());
+  await assertSucceeds(
+    guestDb.collection("live_chat_rooms").doc(chKey).collection("xp").orderBy("xp", "desc").limit(20).get()
+  );
+  await assertFails(guestDb.collection("live_chat_rooms").doc(chKey).collection("xp").get());
+  await assertFails(guestDb.collection("live_chat_rooms").doc(chKey).collection("xp").limit(50).get());
+
+  // Valid update (+10 XP, messageCount 2)
+  await assertSucceeds(
+    aliceXpRef.update({
+      xp: 15,
+      messageCount: 2,
+      updatedAt: t2,
+    })
+  );
+
+  // Reject bulk jump (+50 XP), decrement, or wrong messageCount jump
+  await assertFails(aliceXpRef.update({ xp: 65, messageCount: 3, updatedAt: t2 }));
+  await assertFails(aliceXpRef.update({ xp: 10, messageCount: 3, updatedAt: t2 }));
+  await assertFails(aliceXpRef.update({ xp: 20, messageCount: 5, updatedAt: t2 }));
+
+  // Reject insecure http:// photo URL
+  await assertFails(
+    aliceXpRef.update({
+      photoUrl: "http://insecure.example/a.png",
+      xp: 20,
+      messageCount: 3,
+      updatedAt: t2,
+    })
+  );
+
+  // Bob cannot update or delete Alice's XP; Alice can delete her own
+  await assertFails(bobDb.collection("live_chat_rooms").doc(chKey).collection("xp").doc(ALICE_UID).delete());
+  await assertSucceeds(aliceXpRef.delete());
+});
+

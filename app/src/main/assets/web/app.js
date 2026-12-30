@@ -6418,13 +6418,28 @@ function bindFsSuggestionsEvents() {
 }
 
 /* =========================================================
-   REAL-TIME LIVE CHAT OVERLAY (Firestore per-channel rooms)
+   REAL-TIME LIVE CHAT OVERLAY (Firestore per-channel rooms + XP)
    ========================================================= */
 let liveChatUnsub = null;
+let liveChatXpUnsub = null;
 let liveChatRoomKey = '';
 let isLiveChatOpen = false;
 let isLiveChatSending = false;
+let isLiveChatLeaderboardOpen = false;
 let liveChatSubscribeSeq = 0;
+let liveChatMessagesCache = [];
+let liveChatLeaderboardCache = [];
+let liveChatRankMap = new Map();
+let liveChatXpFlashTimer = null;
+
+function resolveLiveChatUser() {
+  if (typeof fbUser !== 'undefined' && fbUser && fbUser.uid) return fbUser;
+  if (typeof fbAuth !== 'undefined' && fbAuth && fbAuth.currentUser && fbAuth.currentUser.uid) return fbAuth.currentUser;
+  if (typeof window !== 'undefined' && window.__ADMXTV_FB_USER__ && window.__ADMXTV_FB_USER__.uid) {
+    return window.__ADMXTV_FB_USER__;
+  }
+  return null;
+}
 
 function getLiveChatPlatform() {
   if (window.admxtvUpdater) return 'desktop';
@@ -6441,6 +6456,15 @@ function getLiveChatPlatformBadge(platform) {
   return 'WEB';
 }
 
+function computeLiveChatXpDelta(cleanText) {
+  return String(cleanText || '').length >= 25 ? 10 : 5;
+}
+
+function computeLiveChatLevel(xp) {
+  const safe = Math.max(0, Number(xp) || 0);
+  return Math.floor(Math.sqrt(safe / 10)) + 1;
+}
+
 function setLiveChatError(msg) {
   const el = document.getElementById('liveChatError');
   if (!el) return;
@@ -6453,12 +6477,71 @@ function setLiveChatError(msg) {
   }
 }
 
+function flashLiveChatXpGain(amount) {
+  const chNameEl = document.getElementById('liveChatChannelName');
+  if (!chNameEl || !amount) return;
+  clearTimeout(liveChatXpFlashTimer);
+  chNameEl.textContent = `+${amount} XP earned!`;
+  chNameEl.classList.add('xp-flash');
+  liveChatXpFlashTimer = setTimeout(() => {
+    chNameEl.classList.remove('xp-flash');
+    chNameEl.textContent = activePlayingChannel && activePlayingChannel.name ? activePlayingChannel.name : 'Select a channel';
+  }, 1600);
+}
+
 function updateLiveChatAuthUi() {
   const formEl = document.getElementById('liveChatForm');
   const signInBarEl = document.getElementById('liveChatSignInBar');
-  const signedIn = Boolean(fbUser && fbUser.uid);
-  if (formEl) formEl.hidden = !signedIn;
-  if (signInBarEl) signInBarEl.hidden = signedIn;
+  const activeUser = resolveLiveChatUser();
+  const signedIn = Boolean(activeUser && activeUser.uid);
+  if (formEl) {
+    formEl.hidden = !signedIn;
+    formEl.style.display = signedIn ? 'flex' : 'none';
+  }
+  if (signInBarEl) {
+    signInBarEl.hidden = signedIn;
+    signInBarEl.style.display = signedIn ? 'none' : 'flex';
+  }
+  updateLiveChatXpPillUi();
+}
+
+function updateLiveChatXpPillUi() {
+  const pill = document.getElementById('liveChatXpPill');
+  const valEl = document.getElementById('liveChatXpValue');
+  const titleEl = document.getElementById('liveChatTitle');
+  const countEl = document.getElementById('liveChatCount');
+  const activeUser = resolveLiveChatUser();
+  const uid = activeUser && activeUser.uid ? String(activeUser.uid) : '';
+  const mine = uid ? liveChatLeaderboardCache.find((e) => e.userId === uid) : null;
+  const myXp = mine ? Math.max(0, Number(mine.xp) || 0) : 0;
+
+  if (pill) {
+    pill.classList.toggle('active', isLiveChatLeaderboardOpen);
+    pill.setAttribute('aria-pressed', isLiveChatLeaderboardOpen ? 'true' : 'false');
+  }
+  if (valEl) {
+    valEl.textContent = isLiveChatLeaderboardOpen ? 'Chat' : `${myXp}XP`;
+  }
+  if (titleEl) {
+    titleEl.textContent = isLiveChatLeaderboardOpen ? 'Top Chatters' : 'Live Chat';
+  }
+  if (countEl) {
+    countEl.textContent = String(isLiveChatLeaderboardOpen ? liveChatLeaderboardCache.length : liveChatMessagesCache.length);
+  }
+}
+
+function setLiveChatLeaderboardOpen(open) {
+  isLiveChatLeaderboardOpen = Boolean(open);
+  const msgEl = document.getElementById('liveChatMessages');
+  const lbEl = document.getElementById('liveChatLeaderboard');
+  if (msgEl) msgEl.hidden = isLiveChatLeaderboardOpen;
+  if (lbEl) lbEl.hidden = !isLiveChatLeaderboardOpen;
+  updateLiveChatXpPillUi();
+  if (isLiveChatLeaderboardOpen) {
+    renderLiveChatLeaderboard(liveChatLeaderboardCache);
+  } else {
+    renderLiveChatMessages(liveChatMessagesCache);
+  }
 }
 
 function formatLiveChatTime(ts) {
@@ -6480,13 +6563,94 @@ function clearLiveChatSubscription() {
     try { liveChatUnsub(); } catch (_) {}
     liveChatUnsub = null;
   }
+  if (liveChatXpUnsub) {
+    try { liveChatXpUnsub(); } catch (_) {}
+    liveChatXpUnsub = null;
+  }
   liveChatRoomKey = '';
+}
+
+function renderLiveChatLeaderboard(entries) {
+  const lbEl = document.getElementById('liveChatLeaderboard');
+  if (!lbEl) return;
+
+  if (!entries.length) {
+    const empty = document.createElement('div');
+    empty.className = 'live-chat-empty';
+    const ico = document.createElement('i');
+    ico.className = 'fas fa-trophy';
+    ico.style.color = '#ffd54f';
+    ico.setAttribute('aria-hidden', 'true');
+    const txt = document.createElement('span');
+    txt.textContent = 'No XP yet in this room. Send a message for +5 XP (+10 XP for 25+ chars)!';
+    empty.append(ico, txt);
+    lbEl.replaceChildren(empty);
+    return;
+  }
+
+  const activeUser = resolveLiveChatUser();
+  const currentUid = activeUser && activeUser.uid ? String(activeUser.uid) : '';
+  const frag = document.createDocumentFragment();
+
+  entries.forEach((entry, idx) => {
+    const rank = idx + 1;
+    const isMine = Boolean(currentUid && entry.userId === currentUid);
+    const row = document.createElement('div');
+    row.className = 'live-chat-lb-row' + (isMine ? ' is-mine' : '');
+    row.setAttribute('role', 'listitem');
+
+    const rankEl = document.createElement('span');
+    rankEl.className = 'live-chat-lb-rank' + (rank <= 3 ? ` rank-${rank}` : '');
+    if (rank <= 3) {
+      const crown = document.createElement('i');
+      crown.className = 'fas fa-crown';
+      crown.setAttribute('aria-hidden', 'true');
+      rankEl.appendChild(crown);
+    }
+    rankEl.appendChild(document.createTextNode(`#${rank}`));
+
+    const avatar = document.createElement('div');
+    avatar.className = 'live-chat-avatar';
+    const rawPhoto = typeof entry.photoUrl === 'string' ? entry.photoUrl.trim() : '';
+    const displayName = String(entry.displayName || 'Viewer').trim() || 'Viewer';
+    if (rawPhoto.startsWith('https://') && rawPhoto.length <= 500) {
+      const img = document.createElement('img');
+      img.src = rawPhoto;
+      img.alt = displayName;
+      img.loading = 'lazy';
+      img.referrerPolicy = 'no-referrer';
+      img.onerror = () => {
+        avatar.textContent = displayName.charAt(0).toUpperCase() || 'V';
+      };
+      avatar.appendChild(img);
+    } else {
+      avatar.textContent = displayName.charAt(0).toUpperCase() || 'V';
+    }
+
+    const meta = document.createElement('div');
+    meta.className = 'live-chat-lb-meta';
+    const nameEl = document.createElement('div');
+    nameEl.className = 'live-chat-lb-name';
+    nameEl.textContent = displayName;
+    const subEl = document.createElement('div');
+    subEl.className = 'live-chat-lb-sub';
+    subEl.textContent = `Lv ${computeLiveChatLevel(entry.xp)} • ${Number(entry.messageCount) || 0} msgs`;
+    meta.append(nameEl, subEl);
+
+    const xpEl = document.createElement('span');
+    xpEl.className = 'live-chat-lb-xp';
+    xpEl.textContent = `${Number(entry.xp) || 0} XP`;
+
+    row.append(rankEl, avatar, meta, xpEl);
+    frag.appendChild(row);
+  });
+
+  lbEl.replaceChildren(frag);
 }
 
 function renderLiveChatMessages(items) {
   const listEl = document.getElementById('liveChatMessages');
-  const countEl = document.getElementById('liveChatCount');
-  if (countEl) countEl.textContent = String(items.length);
+  updateLiveChatXpPillUi();
   if (!listEl) return;
 
   if (!items.length) {
@@ -6496,13 +6660,14 @@ function renderLiveChatMessages(items) {
     ico.className = 'far fa-comment-dots';
     ico.setAttribute('aria-hidden', 'true');
     const txt = document.createElement('span');
-    txt.textContent = activePlayingChannel ? 'No messages yet. Say hello!' : 'Select a channel to join live chat.';
+    txt.textContent = activePlayingChannel ? 'No messages yet. Say hello to earn +5 XP!' : 'Select a channel to join live chat.';
     empty.append(ico, txt);
     listEl.replaceChildren(empty);
     return;
   }
 
-  const currentUid = fbUser && fbUser.uid ? String(fbUser.uid) : '';
+  const activeUser = resolveLiveChatUser();
+  const currentUid = activeUser && activeUser.uid ? String(activeUser.uid) : '';
   const frag = document.createDocumentFragment();
 
   items.forEach((msg) => {
@@ -6538,6 +6703,19 @@ function renderLiveChatMessages(items) {
     nameEl.className = 'live-chat-sender';
     nameEl.textContent = senderName;
 
+    meta.appendChild(nameEl);
+
+    const rank = liveChatRankMap.get(msg.userId);
+    if (rank && rank <= 3) {
+      const rankBadge = document.createElement('span');
+      rankBadge.className = `live-chat-rank-badge rank-${rank}`;
+      const crown = document.createElement('i');
+      crown.className = 'fas fa-crown';
+      crown.setAttribute('aria-hidden', 'true');
+      rankBadge.append(crown, document.createTextNode(`#${rank}`));
+      meta.appendChild(rankBadge);
+    }
+
     const platEl = document.createElement('span');
     platEl.className = 'live-chat-platform';
     platEl.textContent = getLiveChatPlatformBadge(msg.platform);
@@ -6546,7 +6724,7 @@ function renderLiveChatMessages(items) {
     timeEl.className = 'live-chat-time';
     timeEl.textContent = formatLiveChatTime(msg.createdAt);
 
-    meta.append(nameEl, platEl, timeEl);
+    meta.append(platEl, timeEl);
 
     const textEl = document.createElement('div');
     textEl.className = 'live-chat-text';
@@ -6584,7 +6762,7 @@ function renderLiveChatMessages(items) {
 async function refreshLiveChatRoomForActiveChannel() {
   const chNameEl = document.getElementById('liveChatChannelName');
   const ch = activePlayingChannel;
-  if (chNameEl) {
+  if (chNameEl && !chNameEl.classList.contains('xp-flash')) {
     chNameEl.textContent = ch && ch.name ? ch.name : 'Select a channel';
   }
   updateLiveChatAuthUi();
@@ -6593,7 +6771,11 @@ async function refreshLiveChatRoomForActiveChannel() {
   if (!isLiveChatOpen) return;
   if (!ch) {
     clearLiveChatSubscription();
+    liveChatMessagesCache = [];
+    liveChatLeaderboardCache = [];
+    liveChatRankMap = new Map();
     renderLiveChatMessages([]);
+    renderLiveChatLeaderboard([]);
     return;
   }
 
@@ -6614,6 +6796,10 @@ async function refreshLiveChatRoomForActiveChannel() {
     try { liveChatUnsub(); } catch (_) {}
     liveChatUnsub = null;
   }
+  if (liveChatXpUnsub) {
+    try { liveChatXpUnsub(); } catch (_) {}
+    liveChatXpUnsub = null;
+  }
   liveChatRoomKey = key;
 
   const listEl = document.getElementById('liveChatMessages');
@@ -6626,6 +6812,41 @@ async function refreshLiveChatRoomForActiveChannel() {
 
   try {
     const { fsMod } = fbSdk;
+    const xpCol = fsMod.collection(fbDb, 'live_chat_rooms', key, 'xp');
+    const xpQ = fsMod.query(xpCol, fsMod.orderBy('xp', 'desc'), fsMod.limit(20));
+    liveChatXpUnsub = fsMod.onSnapshot(
+      xpQ,
+      { includeMetadataChanges: false },
+      (snap) => {
+        if (seq !== liveChatSubscribeSeq) return;
+        const entries = [];
+        const nextMap = new Map();
+        snap.forEach((docSnap) => {
+          const data = docSnap.data({ serverTimestamps: 'estimate' }) || {};
+          const userId = String(data.userId || docSnap.id);
+          entries.push({
+            userId,
+            displayName: String(data.displayName || 'Viewer'),
+            photoUrl: typeof data.photoUrl === 'string' ? data.photoUrl : '',
+            xp: Number(data.xp) || 0,
+            messageCount: Number(data.messageCount) || 0,
+            platform: String(data.platform || 'web')
+          });
+        });
+        entries.sort((a, b) => b.xp - a.xp);
+        entries.forEach((e, i) => nextMap.set(e.userId, i + 1));
+        liveChatLeaderboardCache = entries;
+        liveChatRankMap = nextMap;
+        updateLiveChatXpPillUi();
+        if (isLiveChatLeaderboardOpen) {
+          renderLiveChatLeaderboard(entries);
+        } else if (liveChatMessagesCache.length) {
+          renderLiveChatMessages(liveChatMessagesCache);
+        }
+      },
+      () => {}
+    );
+
     const msgCol = fsMod.collection(fbDb, 'live_chat_rooms', key, 'messages');
     const q = fsMod.query(msgCol, fsMod.orderBy('createdAt', 'desc'), fsMod.limit(50));
     liveChatUnsub = fsMod.onSnapshot(
@@ -6647,8 +6868,13 @@ async function refreshLiveChatRoomForActiveChannel() {
           });
         });
         rows.reverse();
+        liveChatMessagesCache = rows;
         setLiveChatError('');
-        renderLiveChatMessages(rows);
+        if (!isLiveChatLeaderboardOpen) {
+          renderLiveChatMessages(rows);
+        } else {
+          updateLiveChatXpPillUi();
+        }
       },
       () => {
         if (seq !== liveChatSubscribeSeq) return;
@@ -6660,12 +6886,81 @@ async function refreshLiveChatRoomForActiveChannel() {
   }
 }
 
+async function awardLiveChatXp(roomKey, activeUser, displayName, photoUrl, xpDelta) {
+  if (!fbSdk || !fbDb || !roomKey || !activeUser || !activeUser.uid) return 0;
+  const { fsMod } = fbSdk;
+  const safeDelta = Math.max(1, Math.min(15, Math.floor(xpDelta)));
+  const uid = String(activeUser.uid);
+  const xpRef = fsMod.doc(fbDb, 'live_chat_rooms', roomKey, 'xp', uid);
+
+  if (typeof fsMod.runTransaction === 'function') {
+    await fsMod.runTransaction(fbDb, async (tx) => {
+      const snap = await tx.get(xpRef);
+      if (!snap.exists()) {
+        const createData = {
+          userId: uid,
+          displayName,
+          xp: safeDelta,
+          messageCount: 1,
+          platform: getLiveChatPlatform(),
+          updatedAt: fsMod.serverTimestamp()
+        };
+        if (photoUrl) createData.photoUrl = photoUrl;
+        tx.set(xpRef, createData);
+      } else {
+        const data = snap.data() || {};
+        const prevXp = Number(data.xp) || 0;
+        const prevCount = Number(data.messageCount) || 0;
+        const updateData = {
+          userId: uid,
+          displayName,
+          xp: Math.min(1000000, prevXp + safeDelta),
+          messageCount: Math.min(100000, prevCount + 1),
+          platform: getLiveChatPlatform(),
+          updatedAt: fsMod.serverTimestamp()
+        };
+        if (photoUrl) updateData.photoUrl = photoUrl;
+        tx.update(xpRef, updateData);
+      }
+    });
+    return safeDelta;
+  }
+
+  const snap = await fsMod.getDoc(xpRef);
+  if (!snap.exists()) {
+    const createData = {
+      userId: uid,
+      displayName,
+      xp: safeDelta,
+      messageCount: 1,
+      platform: getLiveChatPlatform(),
+      updatedAt: fsMod.serverTimestamp()
+    };
+    if (photoUrl) createData.photoUrl = photoUrl;
+    await fsMod.setDoc(xpRef, createData);
+  } else {
+    const data = snap.data() || {};
+    const updateData = {
+      userId: uid,
+      displayName,
+      xp: Math.min(1000000, (Number(data.xp) || 0) + safeDelta),
+      messageCount: Math.min(100000, (Number(data.messageCount) || 0) + 1),
+      platform: getLiveChatPlatform(),
+      updatedAt: fsMod.serverTimestamp()
+    };
+    if (photoUrl) updateData.photoUrl = photoUrl;
+    await fsMod.updateDoc(xpRef, updateData);
+  }
+  return safeDelta;
+}
+
 async function sendLiveChatMessage(rawText) {
   if (isLiveChatSending) return;
   const ch = activePlayingChannel;
   const text = String(rawText || '').trim().slice(0, 300);
   if (!ch || !text) return;
-  if (!fbUser || !fbUser.uid) {
+  const activeUser = resolveLiveChatUser();
+  if (!activeUser || !activeUser.uid) {
     setLiveChatError('Please sign in to send messages.');
     updateLiveChatAuthUi();
     return;
@@ -6686,22 +6981,28 @@ async function sendLiveChatMessage(rawText) {
     const { fsMod } = fbSdk;
     const key = liveChatRoomKey || (await computeChannelStatsKey(ch));
     const msgId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    const senderName = String(fbUser.displayName || fbUser.email || 'Viewer').trim().slice(0, 60) || 'Viewer';
+    const senderName = String(activeUser.displayName || activeUser.email || 'Viewer').trim().slice(0, 60) || 'Viewer';
     const channelName = String(ch.name || 'Live Channel').trim().slice(0, 160) || 'Live Channel';
     const payload = {
-      userId: String(fbUser.uid),
+      userId: String(activeUser.uid),
       senderName,
       text,
       channelName,
       platform: getLiveChatPlatform(),
       createdAt: fsMod.serverTimestamp()
     };
-    const photo = typeof fbUser.photoURL === 'string' ? fbUser.photoURL.trim() : '';
-    if (photo.startsWith('https://') && photo.length <= 500) {
-      payload.senderPhotoUrl = photo;
+    const photo = typeof activeUser.photoURL === 'string' ? activeUser.photoURL.trim() : '';
+    const safePhoto = photo.startsWith('https://') && photo.length <= 500 ? photo : '';
+    if (safePhoto) {
+      payload.senderPhotoUrl = safePhoto;
     }
     await fsMod.setDoc(fsMod.doc(fbDb, 'live_chat_rooms', key, 'messages', msgId), payload);
     if (inputEl) inputEl.value = '';
+    if (isLiveChatLeaderboardOpen) setLiveChatLeaderboardOpen(false);
+    const xpDelta = computeLiveChatXpDelta(text);
+    awardLiveChatXp(key, activeUser, senderName, safePhoto, xpDelta)
+      .then((earned) => { if (earned > 0) flashLiveChatXpGain(earned); })
+      .catch(() => {});
   } catch (_) {
     setLiveChatError('Failed to send message.');
   } finally {
@@ -6711,7 +7012,8 @@ async function sendLiveChatMessage(rawText) {
 }
 
 async function deleteLiveChatMessage(roomKey, messageId) {
-  if (!roomKey || !messageId || !fbUser || !fbUser.uid) return;
+  const activeUser = resolveLiveChatUser();
+  if (!roomKey || !messageId || !activeUser || !activeUser.uid) return;
   try {
     const ready = await ensureFirebaseInitialized();
     if (!ready || !fbSdk || !fbDb) return;
@@ -6751,12 +7053,19 @@ function setLiveChatOpen(open) {
 function bindLiveChatEvents() {
   const tab = document.getElementById('liveChatEdgeTab');
   const closeBtn = document.getElementById('liveChatCloseBtn');
+  const xpPill = document.getElementById('liveChatXpPill');
   const form = document.getElementById('liveChatForm');
   const input = document.getElementById('liveChatInput');
   const signInBtn = document.getElementById('liveChatSignInBtn');
   const overlay = document.getElementById('liveChatOverlay');
 
   updateLiveChatAuthUi();
+  window.addEventListener('admxtv:auth-state', () => {
+    updateLiveChatAuthUi();
+    if (isLiveChatOpen && liveChatMessagesCache.length) {
+      renderLiveChatMessages(liveChatMessagesCache);
+    }
+  });
 
   tab?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -6765,6 +7074,10 @@ function bindLiveChatEvents() {
   closeBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
     setLiveChatOpen(false);
+  });
+  xpPill?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setLiveChatLeaderboardOpen(!isLiveChatLeaderboardOpen);
   });
   overlay?.addEventListener('click', (e) => {
     e.stopPropagation();
