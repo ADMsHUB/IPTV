@@ -18,7 +18,11 @@ import {
   ALL_ALLOWED_UPDATES,
   ENABLED_BOT_MODES
 } from './telegramBot.js';
-import { verifyGuardJoinFromMiniApp } from './telegramModes.js';
+import {
+  verifyGuardJoinFromMiniApp,
+  findAvailableManagedBotUsername,
+  listUserManagedBots
+} from './telegramModes.js';
 import {
   verifyTelegramLoginWidget,
   verifyTelegramWebAppInitData,
@@ -641,6 +645,74 @@ export async function handleRequest(request, env = {}, ctx = null) {
       verifiedUser: verified.user
     }, guardTgApi);
     return jsonResponse(result, result.ok ? 200 : (result.status || 400), corsHeaders);
+  }
+
+  // POST /api/telegram/managed-bots/suggest — Returns available <Username>x<Num>Bot handle & t.me/newbot link
+  if (request.method === 'POST' && route === '/api/telegram/managed-bots/suggest') {
+    const parsedBody = await readJsonBody(request);
+    if (parsedBody.error) {
+      return jsonResponse({ ok: false, error: parsedBody.error }, parsedBody.status, corsHeaders);
+    }
+    const body = parsedBody.value || {};
+    const botToken = String(env.TELEGRAM_BOT_TOKEN || '').trim();
+    let tgUser = null;
+
+    if (body.initData && botToken) {
+      const verified = await verifyTelegramWebAppInitData(body.initData, botToken);
+      if (verified.ok && verified.user) {
+        tgUser = verified.user;
+      }
+    }
+
+    if (!tgUser) {
+      const authHeader = request.headers.get('authorization');
+      if (authHeader && projectId) {
+        try {
+          const decoded = await verifyFirebaseIdToken(authHeader, projectId);
+          if (decoded && decoded.uid) {
+            let userDoc = {};
+            if (fs && fs.configured) {
+              const snap = await fs.getDocument(`users/${decoded.uid}`).catch(() => null);
+              if (snap && snap.exists && snap.data) userDoc = snap.data();
+            }
+            const claimTgId = String(decoded.telegramId || userDoc.telegramId || '').replace(/[^0-9]/g, '');
+            tgUser = {
+              id: claimTgId || '',
+              username: String(userDoc.telegramUsername || decoded.telegramUsername || '').replace(/^@/, ''),
+              first_name: String(userDoc.displayName || decoded.name || '').split(/\s+/)[0] || '',
+            };
+          }
+        } catch (_) {}
+      }
+    }
+
+    if (!tgUser) {
+      return jsonResponse(
+        { ok: false, code: 'UNAUTHORIZED', error: 'Sign in with Telegram or your account to create a managed bot.' },
+        401,
+        corsHeaders
+      );
+    }
+
+    const startFrom = Math.max(1, Math.min(99999, parseInt(body.startFrom, 10) || 1));
+    const exclude = Array.isArray(body.exclude)
+      ? body.exclude.slice(0, 10).map((s) => String(s || '').slice(0, 40))
+      : [];
+
+    const [suggestion, bots] = await Promise.all([
+      findAvailableManagedBotUsername({
+        username: tgUser.username || '',
+        firstName: tgUser.first_name || '',
+        userId: tgUser.id || '',
+        env,
+        fs,
+        startFrom,
+        exclude,
+      }),
+      listUserManagedBots(tgUser.id || '', fs),
+    ]);
+
+    return jsonResponse({ ok: true, ...suggestion, bots }, 200, corsHeaders);
   }
 
   if (request.method === 'POST' && route === '/telegram/webhook') {

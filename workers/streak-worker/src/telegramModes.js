@@ -718,7 +718,219 @@ export async function handleSecretaryCallback(cq, env, fs, tgApi) {
   return { ok: true, handled: `sec:${op}`, autoReplyEnabled: nextAuto };
 }
 
-// --- 5. Bot Management Mode (managed_bot) ---
+// --- 5. Bot Management Mode (managed_bot & https://t.me/newbot/<manager>/<candidate>) ---
+const BOT_USERNAME_REGEX = /^[A-Za-z][A-Za-z0-9_]{4,31}$/;
+const TELEGRAM_WEB_CHECK_TIMEOUT_MS = 2800;
+
+export function sanitizeBotUsernamePrefix(raw, fallback = 'ADMx') {
+  const clean = (s) => String(s || '')
+    .replace(/^@/, '')
+    .replace(/[^A-Za-z0-9_]/g, '')
+    .replace(/_+/g, '_')
+    .replace(/^[0-9_]+/, '')
+    .replace(/_+$/, '');
+  const primary = clean(raw);
+  if (primary) return primary;
+  const fb = clean(fallback);
+  return fb || 'ADMx';
+}
+
+export function buildManagedBotCandidate(prefix, num) {
+  const safeNum = Math.max(1, Math.min(999999, Math.floor(Number(num) || 1)));
+  const suffix = `x${safeNum}Bot`;
+  const maxPrefixLen = Math.max(1, 32 - suffix.length);
+  let base = sanitizeBotUsernamePrefix(prefix, 'ADMx')
+    .slice(0, maxPrefixLen)
+    .replace(/_+$/, '');
+  if (!base || !/^[A-Za-z]/.test(base)) base = 'A';
+  let candidate = `${base}${suffix}`;
+  if (candidate.length < 5) {
+    candidate = `A${candidate}`.slice(0, 32);
+  }
+  return candidate;
+}
+
+export async function checkTelegramHandleTaken(username, fetchFn = fetch) {
+  const clean = String(username || '').trim();
+  if (!BOT_USERNAME_REGEX.test(clean)) return true;
+  if (typeof fetchFn !== 'function') return null;
+
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = controller
+    ? setTimeout(() => controller.abort(), TELEGRAM_WEB_CHECK_TIMEOUT_MS)
+    : null;
+  try {
+    // Hardcoded https://t.me/ origin with strict regex-validated username (no SSRF)
+    const res = await fetchFn(`https://t.me/${clean}`, {
+      method: 'GET',
+      redirect: 'follow',
+      signal: controller ? controller.signal : undefined,
+      headers: { Accept: 'text/html' },
+    });
+    if (!res || !res.ok) return null;
+    const html = String(await res.text()).slice(0, 65536);
+    if (html.includes('tgme_page_title') || html.includes('tgme_page_extra')) {
+      return true;
+    }
+    return false;
+  } catch (_) {
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function loadTakenManagedBotHandles(fs) {
+  const taken = new Set();
+  if (!fs || !fs.configured) return taken;
+  try {
+    const docs = await fs.runQuery({
+      structuredQuery: {
+        from: [{ collectionId: 'tgManagedBots' }],
+        select: { fields: [{ fieldPath: 'botUsername' }] },
+        limit: 200,
+      },
+    });
+    for (const d of docs) {
+      const data = d.data ? d.data() : {};
+      const handle = String(data.botUsername || '').replace(/^@/, '').toLowerCase();
+      if (handle) taken.add(handle);
+    }
+  } catch (_) {}
+  return taken;
+}
+
+export async function findAvailableManagedBotUsername({
+  username = '',
+  firstName = '',
+  userId = '',
+  env = {},
+  fs = null,
+  fetchFn = fetch,
+  startFrom = 1,
+  exclude = [],
+  randomFn = Math.random,
+} = {}) {
+  const managerBot = cleanBotHandle(env);
+  const idTail = String(userId || '').replace(/[^0-9]/g, '').slice(-3);
+  const fallbackSeed = firstName ? `${firstName}${idTail}` : (idTail ? `ADMx${idTail}` : 'ADMx');
+  const prefix = sanitizeBotUsernamePrefix(username, fallbackSeed);
+
+  const takenSet = await loadTakenManagedBotHandles(fs);
+  const excludeList = Array.isArray(exclude) ? exclude : [];
+  for (const item of excludeList) {
+    const norm = String(item || '').trim().replace(/^@/, '').toLowerCase();
+    if (norm) takenSet.add(norm);
+  }
+
+  const parsedStart = Math.max(1, Math.min(99999, Math.floor(Number(startFrom) || 1)));
+  const probeNums = [];
+  for (let i = 0; i < 6; i += 1) {
+    probeNums.push(parsedStart + i);
+  }
+  for (let i = 0; i < 2; i += 1) {
+    const r = 10 + Math.floor(randomFn() * 990);
+    if (!probeNums.includes(r)) probeNums.push(r);
+  }
+
+  let selected = '';
+  let selectedNum = parsedStart;
+  let availability = 'unchecked';
+  let firstUnknown = null;
+
+  for (const num of probeNums) {
+    const candidate = buildManagedBotCandidate(prefix, num);
+    const key = candidate.toLowerCase();
+    if (takenSet.has(key)) continue;
+
+    const taken = await checkTelegramHandleTaken(candidate, fetchFn);
+    if (taken === false) {
+      selected = candidate;
+      selectedNum = num;
+      availability = 'available';
+      break;
+    }
+    if (taken === null && !firstUnknown) {
+      firstUnknown = { candidate, num };
+    }
+    if (taken === true) {
+      takenSet.add(key);
+    }
+  }
+
+  if (!selected && firstUnknown) {
+    selected = firstUnknown.candidate;
+    selectedNum = firstUnknown.num;
+    availability = 'unchecked';
+  }
+  if (!selected) {
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const randNum = 100 + Math.floor(randomFn() * 9900);
+      const candidate = buildManagedBotCandidate(prefix, randNum);
+      if (!takenSet.has(candidate.toLowerCase())) {
+        selected = candidate;
+        selectedNum = randNum;
+        availability = 'unchecked';
+        break;
+      }
+    }
+  }
+  if (!selected) {
+    selectedNum = parsedStart + 7;
+    selected = buildManagedBotCandidate(prefix, selectedNum);
+    availability = 'unchecked';
+  }
+
+  const baseDisplay = String(firstName || username || prefix)
+    .replace(/[\r\n\t]+/g, ' ')
+    .trim()
+    .slice(0, 56);
+  const displayName = `${baseDisplay || 'ADMxTV'} Bot`.slice(0, 64);
+  const createUrl = `https://t.me/newbot/${managerBot}/${selected}?name=${encodeURIComponent(displayName)}`;
+
+  return {
+    managerBot,
+    username: selected,
+    displayName,
+    number: selectedNum,
+    prefix,
+    createUrl,
+    availability,
+  };
+}
+
+export async function listUserManagedBots(ownerUserId, fs) {
+  if (!fs || !fs.configured || !ownerUserId) return [];
+  try {
+    const docs = await fs.runQuery({
+      structuredQuery: {
+        from: [{ collectionId: 'tgManagedBots' }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: 'ownerUserId' },
+            op: 'EQUAL',
+            value: { stringValue: String(ownerUserId) },
+          },
+        },
+        limit: 15,
+      },
+    });
+    return docs
+      .map((d) => (d.data ? d.data() : {}))
+      .filter((b) => b && b.botId)
+      .map((b) => ({
+        botId: String(b.botId),
+        botUsername: String(b.botUsername || '').replace(/^@/, '').slice(0, 64),
+        firstName: String(b.firstName || 'Managed Bot').slice(0, 64),
+        status: String(b.status || 'active').slice(0, 24),
+        createdVia: String(b.createdVia || 'managed_bot').slice(0, 32),
+        updatedAtMs: Number(b.updatedAtMs || 0),
+      }));
+  } catch (_) {
+    return [];
+  }
+}
+
 export async function handleManagedBotUpdate(ev, env, fs, tgApi) {
   if (!ev || !ev.bot || !ev.user) return { ok: true, ignored: true };
   const ownerId = cleanUserId(ev.user.id);
@@ -737,6 +949,7 @@ export async function handleManagedBotUpdate(ev, env, fs, tgApi) {
         botUsername,
         firstName: botFirstName,
         status: 'active',
+        createdVia: 't_me_newbot',
         updatedAtMs: Date.now(),
       },
       { merge: true, serverTimestampFields: ['createdAt', 'updatedAt'] }
@@ -751,7 +964,7 @@ export async function handleManagedBotUpdate(ev, env, fs, tgApi) {
       `Name: <b>${escHtml(botFirstName)}</b>`,
       botUsername ? `Handle: @${escHtml(botUsername)}` : `Bot ID: <code>${escHtml(botId)}</code>`,
       ``,
-      `Use /mybots to view your managed bots.`,
+      `Use /mybots to view your managed bots or create another one.`,
     ].join('\n'),
     parse_mode: 'HTML',
   }).catch(() => {});
@@ -759,42 +972,103 @@ export async function handleManagedBotUpdate(ev, env, fs, tgApi) {
   return { ok: true, handled: 'managed_bot', botId };
 }
 
-export async function buildMyBotsMessage(ownerUserId, fs) {
-  let bots = [];
-  if (fs && fs.configured && ownerUserId) {
-    try {
-      const docs = await fs.runQuery({
-        structuredQuery: {
-          from: [{ collectionId: 'tgManagedBots' }],
-          where: {
-            fieldFilter: {
-              field: { fieldPath: 'ownerUserId' },
-              op: 'EQUAL',
-              value: { stringValue: String(ownerUserId) },
-            },
-          },
-          limit: 15,
-        },
-      });
-      bots = docs.map((d) => (d.data ? d.data() : {})).filter((b) => b && b.botId);
-    } catch (_) {}
-  }
+export async function buildMyBotsView(fromUser, env, fs, opts = {}) {
+  const userObj = fromUser && typeof fromUser === 'object' ? fromUser : { id: String(fromUser || '') };
+  const ownerUserId = cleanUserId(userObj.id);
+  const lang = opts.lang === 'en' ? 'en' : 'bn';
+  const [bots, suggestion] = await Promise.all([
+    listUserManagedBots(ownerUserId, fs),
+    findAvailableManagedBotUsername({
+      username: userObj.username || '',
+      firstName: userObj.first_name || '',
+      userId: ownerUserId,
+      env: env || {},
+      fs,
+      fetchFn: opts.fetchFn || fetch,
+      startFrom: opts.startFrom || 1,
+      exclude: opts.exclude || [],
+    }),
+  ]);
+
+  const statusTag = suggestion.availability === 'available'
+    ? (lang === 'en' ? '✅ Available' : '✅ অ্যাভেইলেবল')
+    : (lang === 'en' ? '⚡ Ready to claim' : '⚡ তৈরির জন্য প্রস্তুত');
+  const nextStart = Math.min(99999, (suggestion.number || 1) + 1);
+
+  const lines = [
+    `🤖 <b>ADMxTV Bot Management</b>`,
+    `━━━━━━━━━━━━━━━━━━━━━━`,
+    lang === 'en'
+      ? `Create your own managed bot linked to @${escHtml(suggestion.managerBot)}:`
+      : `@${escHtml(suggestion.managerBot)}-এর অধীনে নিজের নতুন বট তৈরি করুন:`,
+    `Suggested handle: <code>@${escHtml(suggestion.username)}</code> (${statusTag})`,
+    `Display name: <b>${escHtml(suggestion.displayName)}</b>`,
+    ``,
+  ];
 
   if (bots.length === 0) {
-    return [
-      `🤖 <b>ADMxTV Bot Management</b>`,
-      `━━━━━━━━━━━━━━━━━━━━━━`,
-      `You don't have any managed child bots linked yet.`,
-      `Create or connect a bot through Bot Management Mode to monitor it right here.`,
-    ].join('\n');
+    lines.push(
+      lang === 'en'
+        ? `No managed bots linked yet. Tap <b>Create My Bot</b> below to launch Telegram Bot Management.`
+        : `এখনো কোনো ম্যানেজড বট যুক্ত নেই। নিচের <b>Create My Bot</b> বাটনে ট্যাপ করে তৈরি করুন।`
+    );
+  } else {
+    lines.push(`<b>Your Managed Bots (${bots.length})</b>`);
+    for (const b of bots) {
+      lines.push(`• <b>${escHtml(b.firstName || 'Bot')}</b>${b.botUsername ? ` (@${escHtml(b.botUsername)})` : ''} — <code>${escHtml(b.status || 'active')}</code>`);
+    }
   }
 
-  const lines = bots.map((b) => `• <b>${escHtml(b.firstName || 'Bot')}</b>${b.botUsername ? ` (@${escHtml(b.botUsername)})` : ''} — <code>${escHtml(b.status || 'active')}</code>`);
-  return [
-    `🤖 <b>Your Managed Bots (${bots.length})</b>`,
-    `━━━━━━━━━━━━━━━━━━━━━━`,
-    ...lines,
-  ].join('\n');
+  const replyMarkup = {
+    inline_keyboard: [
+      [{ text: `➕ Create @${suggestion.username}`, url: suggestion.createUrl }],
+      [
+        { text: '🔄 New Name', callback_data: `mb:newname:${nextStart}:${lang}` },
+        { text: '📺 Mini App', web_app: { url: `${MINI_APP_URL}?tab=mybots` } },
+      ],
+      [{ text: lang === 'en' ? '⬅️ Menu' : '⬅️ মেনু', callback_data: `cmd:home:${lang}` }],
+    ],
+  };
+
+  return { text: lines.join('\n'), replyMarkup, suggestion, bots };
+}
+
+export async function handleManagedBotCallback(cq, env, fs, tgApi, opts = {}) {
+  const parts = String((cq && cq.data) || '').split(':');
+  const op = parts[1] || '';
+  if (op !== 'newname') {
+    await tgApi(env, 'answerCallbackQuery', { callback_query_id: cq.id });
+    return { ok: true, ignored: true };
+  }
+  const startFrom = Math.max(1, Math.min(99999, parseInt(parts[2], 10) || 2));
+  const lang = parts[3] === 'en' ? 'en' : 'bn';
+  const view = await buildMyBotsView(cq.from || {}, env, fs, {
+    lang,
+    startFrom,
+    fetchFn: opts.fetchFn || fetch,
+  });
+
+  await tgApi(env, 'answerCallbackQuery', {
+    callback_query_id: cq.id,
+    text: `Suggested @${view.suggestion.username}`,
+  });
+
+  if (cq.message && cq.message.chat && cq.message.message_id) {
+    await tgApi(env, 'editMessageText', {
+      chat_id: cq.message.chat.id,
+      message_id: cq.message.message_id,
+      text: view.text,
+      parse_mode: 'HTML',
+      reply_markup: view.replyMarkup,
+    }).catch(() => {});
+  }
+
+  return { ok: true, handled: 'mb:newname', suggestion: view.suggestion };
+}
+
+export async function buildMyBotsMessage(ownerUserId, fs, env = {}) {
+  const view = await buildMyBotsView({ id: String(ownerUserId || '') }, env, fs, { fetchFn: null });
+  return view.text;
 }
 
 // --- 6. Bot-to-Bot Communication Mode (with strict anti-loop guard) ---

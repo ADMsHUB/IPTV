@@ -10,6 +10,9 @@ import {
 import {
   resetPeerBotRateLimitsForTests,
   verifyGuardJoinFromMiniApp,
+  sanitizeBotUsernamePrefix,
+  buildManagedBotCandidate,
+  findAvailableManagedBotUsername,
 } from './src/telegramModes.js';
 import { handleRequest } from './src/index.js';
 
@@ -351,3 +354,109 @@ test('GET /telegram/webhook exposes enabled modes without leaking secrets and Gu
   );
   assert.equal(badGuard.status, 401);
 });
+
+test('Managed Bot username sanitizer and candidate builder enforce <User>x<Num>Bot and 32-char Telegram limit', () => {
+  assert.equal(sanitizeBotUsernamePrefix('@AR1SLAM'), 'AR1SLAM');
+  assert.equal(buildManagedBotCandidate('AR1SLAM', 1), 'AR1SLAMx1Bot');
+  assert.equal(sanitizeBotUsernamePrefix('123__bad-name!'), 'badname');
+  assert.equal(sanitizeBotUsernamePrefix('123__bad__name!'), 'bad_name');
+  assert.equal(sanitizeBotUsernamePrefix('', 'fallbackUser'), 'fallbackUser');
+  assert.equal(sanitizeBotUsernamePrefix('999', ''), 'ADMx');
+
+  const veryLong = buildManagedBotCandidate('VeryLongTelegramUsernameExceedingLimit', 42);
+  assert.ok(veryLong.length <= 32 && veryLong.length >= 5);
+  assert.ok(veryLong.endsWith('x42Bot'));
+  assert.match(veryLong, /^[A-Za-z][A-Za-z0-9_]{4,31}$/);
+});
+
+test('findAvailableManagedBotUsername skips taken handles from Firestore and t.me and emits exact t.me/newbot URL', async () => {
+  const fs = createMemoryFs();
+  fs.store.set('tgManagedBots/1', { botId: '1', ownerUserId: '99', botUsername: 'AR1SLAMx1Bot' });
+
+  const probed = [];
+  const fakeFetch = async (url) => {
+    probed.push(url);
+    if (url === 'https://t.me/AR1SLAMx2Bot') {
+      return { ok: true, async text() { return '<div class="tgme_page_title">Taken Bot</div>'; } };
+    }
+    return { ok: true, async text() { return '<html><body>If you have Telegram, you can contact</body></html>'; } };
+  };
+
+  const res = await findAvailableManagedBotUsername({
+    username: 'AR1SLAM',
+    firstName: 'AR1SLAM',
+    userId: '5001',
+    env: { TELEGRAM_BOT_USERNAME: 'ABsTVBOT' },
+    fs,
+    fetchFn: fakeFetch,
+  });
+
+  assert.equal(res.username, 'AR1SLAMx3Bot');
+  assert.equal(res.number, 3);
+  assert.equal(res.availability, 'available');
+  assert.equal(
+    res.createUrl,
+    'https://t.me/newbot/ABsTVBOT/AR1SLAMx3Bot?name=AR1SLAM%20Bot'
+  );
+  assert.ok(!probed.includes('https://t.me/AR1SLAMx1Bot'), 'must skip Firestore-registered handle');
+  assert.ok(probed.includes('https://t.me/AR1SLAMx2Bot'));
+  assert.ok(probed.includes('https://t.me/AR1SLAMx3Bot'));
+});
+
+test('/newbot command emits t.me/newbot/ABsTVBOT button and mb:newname callback refreshes suggestion', async () => {
+  const calls = [];
+  const restore = mockTgFetch(calls);
+  const fs = createMemoryFs();
+  const env = { TELEGRAM_BOT_TOKEN: '123:tok', TELEGRAM_BOT_USERNAME: 'ABsTVBOT' };
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).startsWith('https://t.me/')) {
+      return { ok: true, async text() { return '<html><body>available</body></html>'; } };
+    }
+    return origFetch(url, opts);
+  };
+  try {
+    const newBotRes = await handleTelegramUpdate(
+      { message: { message_id: 21, chat: { id: 6002, type: 'private' }, from: { id: 6002, username: 'AR1SLAM', first_name: 'AR1SLAM' }, text: '/newbot' } },
+      env,
+      fs
+    );
+    assert.equal(newBotRes.handled, '/newbot');
+    const sent = calls.find((c) => c.method === 'sendMessage');
+    assert.ok(sent);
+    const createBtn = sent.body.reply_markup.inline_keyboard[0][0];
+    assert.ok(createBtn.url.startsWith('https://t.me/newbot/ABsTVBOT/AR1SLAMx1Bot?name='));
+
+    const rollRes = await handleTelegramUpdate(
+      {
+        callback_query: {
+          id: 'cb_mb_1',
+          from: { id: 6002, username: 'AR1SLAM', first_name: 'AR1SLAM' },
+          data: 'mb:newname:2:en',
+          message: { chat: { id: 6002 }, message_id: 22 },
+        },
+      },
+      env,
+      fs
+    );
+    assert.equal(rollRes.handled, 'mb:newname');
+    assert.equal(rollRes.suggestion.username, 'AR1SLAMx2Bot');
+    assert.ok(calls.some((c) => c.method === 'editMessageText' && c.body.text.includes('@AR1SLAMx2Bot')));
+  } finally {
+    globalThis.fetch = origFetch;
+    restore();
+  }
+});
+
+test('POST /api/telegram/managed-bots/suggest returns 401 without Telegram initData or Firebase token', async () => {
+  const res = await handleRequest(
+    new Request('https://ipxtv.xup.workers.dev/api/telegram/managed-bots/suggest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ startFrom: 1 }),
+    }),
+    { TELEGRAM_BOT_TOKEN: 'secret_tok_999' }
+  );
+  assert.equal(res.status, 401);
+});
+

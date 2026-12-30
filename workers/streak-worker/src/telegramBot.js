@@ -35,7 +35,8 @@ import {
   buildSecretaryMenu,
   handleSecretaryCallback,
   handleManagedBotUpdate,
-  buildMyBotsMessage,
+  buildMyBotsView,
+  handleManagedBotCallback,
   handlePeerBotMessage,
 } from './telegramModes.js';
 
@@ -82,7 +83,8 @@ export const BOT_COMMANDS = [
   { command: 'lang', description: 'Switch language (বাংলা / English)' },
   { command: 'support', description: 'Contact Support (send message to team)' },
   { command: 'secretary', description: 'Secretary / Chat Automation settings' },
-  { command: 'mybots', description: 'View your managed child bots' },
+  { command: 'newbot', description: 'Create your own managed bot via @ABsTVBOT' },
+  { command: 'mybots', description: 'View & create your managed child bots' },
   { command: 'guard', description: 'Group Guard join-request queue (Admin)' },
   { command: 'help', description: 'View all commands & guide' },
   { command: 'id', description: 'Show your Telegram Chat ID' },
@@ -267,6 +269,7 @@ export function buildHelpMessage(isAdmin = false, lang = 'bn') {
       `/streak — Daily Watch Streak &amp; Ad-Free rules`,
       `/support — Send a message to the ADMxTV Support Team`,
       `/secretary — Configure Secretary / Chat Automation triggers`,
+      `/newbot — Create your own managed bot via @ABsTVBOT`,
       `/mybots — View bots created under Bot Management Mode`,
       `/lang — Switch language (English / বাংলা)`,
       `/id — Show your Telegram Chat ID`,
@@ -291,6 +294,7 @@ export function buildHelpMessage(isAdmin = false, lang = 'bn') {
     `/streak — Daily Watch Streak ও Ad-Free রিওয়ার্ড নিয়ম`,
     `/support — সাপোর্ট টিমে সরাসরি মেসেজ পাঠান`,
     `/secretary — Secretary / অটো-রিপ্লাই সেটিংস`,
+    `/newbot — @ABsTVBOT দিয়ে নিজের ম্যানেজড বট তৈরি করুন`,
     `/mybots — Bot Management-এ যুক্ত বট তালিকা`,
     `/lang — ভাষা পরিবর্তন (বাংলা / English)`,
     `/id — আপনার Telegram Chat ID দেখুন`,
@@ -754,6 +758,10 @@ export async function handleTelegramUpdate(update, env, fs) {
       return handleSecretaryCallback(cq, env, fs, tgApi);
     }
 
+    if (parts[0] === 'mb') {
+      return handleManagedBotCallback(cq, env, fs, tgApi);
+    }
+
     const toast = action === 'cmd:lang'
       ? (lang === 'en' ? 'Language switched to English' : 'ভাষা বাংলায় পরিবর্তন হয়েছে')
       : undefined;
@@ -1007,9 +1015,10 @@ export async function handleTelegramUpdate(update, env, fs) {
     const secView = await buildSecretaryMenu(String(senderId), fs);
     text = secView.text;
     replyMarkup = secView.replyMarkup;
-  } else if (rawCmd === '/mybots') {
-    text = await buildMyBotsMessage(String(senderId), fs);
-    replyMarkup = buildBackToMenuKeyboard(lang);
+  } else if (rawCmd === '/mybots' || rawCmd === '/newbot') {
+    const mbView = await buildMyBotsView(message.from || { id: senderId, first_name: firstName }, env, fs, { lang });
+    text = mbView.text;
+    replyMarkup = mbView.replyMarkup;
   } else if (rawCmd === '/guard') {
     if (!admin) {
       text = lang === 'en'
