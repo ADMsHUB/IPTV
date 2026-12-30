@@ -528,6 +528,23 @@
     });
   })();
 </script>
+<script>
+  (function preserveReferralOnPortalHome() {
+    try {
+      var params = new URLSearchParams(window.location.search || '');
+      var rawRef = (params.get('ref') || params.get('r') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      if (!rawRef || rawRef.length < 4 || rawRef.length > 24) return;
+      try { localStorage.setItem('admxtv_pending_ref_v1', rawRef); } catch (_) {}
+      try { sessionStorage.setItem('admxtv_pending_ref_v1', rawRef); } catch (_) {}
+      document.querySelectorAll('a[href^="WEB/"]').forEach(function (anchor) {
+        var href = anchor.getAttribute('href') || 'WEB/';
+        if (href.indexOf('ref=') !== -1) return;
+        var sep = href.indexOf('?') !== -1 ? '&' : '?';
+        anchor.setAttribute('href', href + sep + 'ref=' + encodeURIComponent(rawRef) + '&tab=rewards');
+      });
+    } catch (_) {}
+  })();
+</script>
 <script src="streak-client.js?v=1.0.1"></script>
 <script src="runtime-config.js?v=1.0.0" defer></script>
 </body>

@@ -9304,6 +9304,7 @@ function initWebFiveTabShell() {
       if (typeof filterChannels === 'function') filterChannels('live', 1);
     } else if (tab === 'rewards') {
       syncWebRewardsAndProfile();
+      if (webReferralCtrl && typeof webReferralCtrl.refresh === 'function') webReferralCtrl.refresh();
     } else if (tab === 'profile') {
       syncWebRewardsAndProfile();
       pingWebServers();
@@ -9343,7 +9344,40 @@ function initWebFiveTabShell() {
   });
   document.getElementById('webPingServersBtn')?.addEventListener('click', pingWebServers);
 
-  window.addEventListener('admxtv:auth-state', syncWebRewardsAndProfile);
+  let webReferralCtrl = null;
+  if (window.ADMxTVReferralUI && typeof window.ADMxTVReferralUI.create === 'function') {
+    const capturedRef = window.ADMxTVReferralUI.capturePendingReferralCode();
+    if (capturedRef && typeof showToast === 'function') {
+      setTimeout(() => showToast(`Invite code ${capturedRef} ready! Sign in to claim your Welcome Bonus.`), 900);
+    }
+    webReferralCtrl = window.ADMxTVReferralUI.create({
+      container: 'webReferralMount',
+      watchStreakPane: 'webRewardsWatchStreakPane',
+      source: /Android/i.test(navigator.userAgent || '') ? 'android_web' : 'web',
+      initialSubTab: 'refer',
+      getIdToken: async () => {
+        const u = (typeof fbUser !== 'undefined' && fbUser) || window.__ADMXTV_FB_USER__ || null;
+        if (u && typeof u.getIdToken === 'function') {
+          return u.getIdToken();
+        }
+        if (window.ADMxTVStreak && typeof window.ADMxTVStreak.getIdToken === 'function') {
+          return window.ADMxTVStreak.getIdToken();
+        }
+        return '';
+      },
+      onToast: (msg) => {
+        if (typeof showToast === 'function') showToast(msg);
+      },
+      onSignInClick: () => {
+        document.getElementById('webRewardsAuthBtn')?.click();
+      }
+    });
+  }
+
+  window.addEventListener('admxtv:auth-state', () => {
+    syncWebRewardsAndProfile();
+    if (webReferralCtrl && typeof webReferralCtrl.refresh === 'function') webReferralCtrl.refresh();
+  });
   setInterval(syncWebRewardsAndProfile, 1000);
 
   let homeDash = null;
@@ -9384,8 +9418,14 @@ function initWebFiveTabShell() {
 
   const params = new URLSearchParams(window.location.search);
   const tabParam = (params.get('tab') || '').toLowerCase();
+  const hashClean = String(window.location.hash || '').replace(/^#/, '').toLowerCase();
   if (VALID_TABS.has(tabParam)) {
     setActiveWebTab(tabParam, { skipScroll: true });
+  } else if (hashClean === 'rewards' || hashClean === 'refer' || hashClean === 'leaderboard') {
+    setActiveWebTab('rewards', { skipScroll: true });
+    if (webReferralCtrl && typeof webReferralCtrl.setSubTab === 'function') {
+      webReferralCtrl.setSubTab(hashClean === 'leaderboard' ? 'leaderboard' : 'refer');
+    }
   } else {
     setActiveWebTab('live', { skipScroll: true });
   }

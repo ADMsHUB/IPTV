@@ -179,7 +179,7 @@ export function calculateRevokedExpiration({ currentExpiresAtMs, revokedBonusMin
   };
 }
 
-export function evaluateCheckInTransition({ currentState, nowMs, config, activeSeconds }) {
+export function evaluateCheckInTransition({ currentState, nowMs, config, activeSeconds, bonusFreezes = 0 }) {
   const cfg = normalizeConfig(config);
   if (!cfg.enabled) {
     return { ok: false, code: 'SYSTEM_DISABLED', error: 'Daily Watch Streak system is currently paused.' };
@@ -228,6 +228,8 @@ export function evaluateCheckInTransition({ currentState, nowMs, config, activeS
   let brokenDate = null;
   let outcome = 'started';
 
+  let usedBonusFreeze = false;
+
   if (lastCheckInDate && prevStreak > 0) {
     const gap = diffUtcDays(lastCheckInDate, todayUtc);
     if (gap !== null && gap < 0) {
@@ -245,6 +247,13 @@ export function evaluateCheckInTransition({ currentState, nowMs, config, activeS
       nextStreak = prevStreak + 1;
       outcome = 'freeze_saved';
       status = 'frozen';
+    } else if (gap === 2 && Math.max(0, Number(bonusFreezes) || 0) > 0) {
+      freezeConsumedDate = addUtcDays(lastCheckInDate, 1);
+      lastFreezeDate = freezeConsumedDate;
+      nextStreak = prevStreak + 1;
+      outcome = 'freeze_saved';
+      status = 'frozen';
+      usedBonusFreeze = true;
     } else {
       brokenDate = addUtcDays(lastCheckInDate, 1);
       nextStreak = 1;
@@ -265,6 +274,7 @@ export function evaluateCheckInTransition({ currentState, nowMs, config, activeS
     weekKey,
     outcome,
     freezeConsumedDate,
+    usedBonusFreeze,
     brokenDate,
     matchedMilestone,
     nextMilestone,

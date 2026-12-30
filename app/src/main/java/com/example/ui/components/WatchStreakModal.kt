@@ -28,10 +28,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.model.ReferralUiState
 import com.example.model.StreakUiState
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.BroadcastCrimson
@@ -148,15 +157,27 @@ fun GuestStreakPromptDialog(
 @Composable
 fun WatchStreakModal(
     state: StreakUiState,
+    referralState: ReferralUiState = ReferralUiState(),
+    initialTab: String = "refer",
     todayUtcKey: String,
     onSignInClick: () -> Unit,
     onVerifyCheckIn: () -> Unit,
     onClaimReward: (String) -> Unit,
     onChangeClaimMode: (String) -> Unit,
     onMarkNotificationRead: (String) -> Unit,
+    onClaimDailyReward: () -> Unit = {},
+    onApplyReferralCode: (String) -> Unit = {},
+    onClaimReferralMilestone: (Int) -> Unit = {},
+    onSelectLeaderboardPeriod: (String) -> Unit = {},
+    onToggleLeaderboardOptOut: (Boolean) -> Unit = {},
+    onRedeemStoreItem: (String) -> Unit = {},
+    onToastMessage: (String) -> Unit = {},
     onOpenAdminConsole: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
+    var isBn by remember { mutableStateOf(false) }
+
     val streakNum = state.streak?.currentStreak ?: 0
     val longest = state.streak?.longestStreak ?: 0
     val totalDays = state.streak?.totalActiveDays ?: 0
@@ -188,18 +209,62 @@ fun WatchStreakModal(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(ElevatedSlate)
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Default.LocalFireDepartment, contentDescription = null, tint = AmberGold)
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
-                            Text("Daily Watch Streak", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                            Text("UTC Verified • 5-Min Active • Weekly Freeze", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                            Text(
+                                text = if (isBn) "রিওয়ার্ড ও গ্রোথ হাব" else "Rewards & Growth Hub",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = if (isBn) "স্ট্রিক • রেফার অ্যান্ড আর্ন • স্টোর" else "Streak • Refer & Earn • Wallet",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted
+                            )
                         }
+                    }
+                    TextButton(
+                        onClick = { isBn = !isBn },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("rewards_lang_toggle")
+                    ) {
+                        Text(if (isBn) "EN" else "বাং", color = ElectricCyan, fontWeight = FontWeight.ExtraBold)
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.testTag("streak_modal_close")) {
                         Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                    }
+                }
+
+                val subTabs = listOf(
+                    "daily" to if (isBn) "🎁 ডেইলি" else "🎁 Daily",
+                    "streak" to if (isBn) "🔥 স্ট্রিক" else "🔥 Streak",
+                    "refer" to if (isBn) "🚀 রেফার" else "🚀 Refer",
+                    "leaders" to if (isBn) "🏆 লিডার" else "🏆 Leaders",
+                    "wallet" to if (isBn) "💎 ওয়ালেট" else "💎 Wallet"
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ElevatedSlate.copy(alpha = 0.7f))
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    subTabs.forEach { (id, label) ->
+                        FilterChip(
+                            selected = selectedTab == id,
+                            onClick = { selectedTab = id },
+                            label = { Text(label, fontWeight = FontWeight.Bold) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = ElectricCyan.copy(alpha = 0.22f),
+                                selectedLabelColor = ElectricCyan
+                            ),
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("rewards_tab_$id")
+                        )
                     }
                 }
 
@@ -210,6 +275,38 @@ fun WatchStreakModal(
                         .verticalScroll(rememberScrollState())
                         .padding(16.dp)
                 ) {
+                    when (selectedTab) {
+                        "daily" -> DailyRewardsTabContent(
+                            state = referralState,
+                            isSignedIn = state.isSignedIn,
+                            isBn = isBn,
+                            onSignInClick = onSignInClick,
+                            onClaimDaily = onClaimDailyReward
+                        )
+                        "refer" -> ReferAndEarnTabContent(
+                            state = referralState,
+                            isSignedIn = state.isSignedIn,
+                            isBn = isBn,
+                            onSignInClick = onSignInClick,
+                            onApplyCode = onApplyReferralCode,
+                            onClaimMilestone = onClaimReferralMilestone,
+                            onToastMessage = onToastMessage
+                        )
+                        "leaders" -> ReferralLeaderboardTabContent(
+                            state = referralState,
+                            isSignedIn = state.isSignedIn,
+                            isBn = isBn,
+                            onSelectPeriod = onSelectLeaderboardPeriod,
+                            onToggleOptOut = onToggleLeaderboardOptOut
+                        )
+                        "wallet" -> MyRewardsWalletTabContent(
+                            state = referralState,
+                            isSignedIn = state.isSignedIn,
+                            isBn = isBn,
+                            onRedeemItem = onRedeemStoreItem
+                        )
+                        else -> {
+                            // Existing Watch Streak Content preserved inside "streak" tab
                     if (!state.statusMessage.isNullOrBlank()) {
                         Surface(
                             color = ElectricCyan.copy(alpha = 0.12f),
@@ -478,6 +575,8 @@ fun WatchStreakModal(
                             Text("Open Developer Admin Console (/AB)", fontWeight = FontWeight.Bold)
                         }
                     }
+                        } // end else streak tab
+                    } // end when selectedTab
                 }
             }
         }

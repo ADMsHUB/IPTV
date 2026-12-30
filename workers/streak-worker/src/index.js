@@ -64,6 +64,11 @@ import {
   handlePublicPlaylistRoute,
   handleStudioPlaylistRoute
 } from './playlistRoutes.js';
+import {
+  handlePublicReferralRoute,
+  handleReferralRoute,
+  handleReferralProgressOnStreakActivity
+} from './referralRoutes.js';
 
 const DEFAULT_DB_ID = 'ai-studio-android-livefyip-9ed7463e-d4ae-44f6-8059-01ca3f252c79';
 const DEFAULT_PROJECT_ID = 'gen-lang-client-0569752142';
@@ -711,6 +716,30 @@ export async function handleRequest(request, env = {}, ctx = null) {
       });
     }
 
+    // Public referral code validation & active promotional campaigns
+    if (
+      (request.method === 'POST' && route === '/api/v1/referrals/resolve') ||
+      (request.method === 'GET' && route === '/api/v1/referrals/campaigns')
+    ) {
+      let publicBody = {};
+      if (request.method === 'POST') {
+        const parsedPub = await readJsonBody(request, MAX_BODY_BYTES);
+        if (parsedPub.error) {
+          return jsonResponse({ ok: false, error: parsedPub.error }, parsedPub.status, corsHeaders);
+        }
+        publicBody = parsedPub.value;
+      }
+      const pubRefRes = await handlePublicReferralRoute({
+        route,
+        request,
+        body: publicBody,
+        fs,
+        corsHeaders,
+        jsonResponse
+      });
+      if (pubRefRes) return pubRefRes;
+    }
+
     // All remaining endpoints require cryptographically verified Firebase Auth ID token
     const decoded = await verifyFirebaseIdToken(request.headers.get('authorization'), projectId);
     if (!decoded) {
@@ -766,6 +795,25 @@ export async function handleRequest(request, env = {}, ctx = null) {
         jsonResponse,
         writeAuditLog: boundWriteAuditLog
       });
+    }
+
+    // --- Referral & Rewards API (/api/v1/referrals/* & /api/v1/rewards/*) ---
+    if (route.startsWith('/api/v1/referrals/') || route.startsWith('/api/v1/rewards/')) {
+      const refRes = await handleReferralRoute({
+        route,
+        request,
+        urlObj,
+        body,
+        decoded,
+        uid,
+        env,
+        fs,
+        corsHeaders,
+        jsonResponse,
+        emitAdminAlert,
+        pushUserNotification
+      });
+      if (refRes) return refRes;
     }
 
     // POST /session/start — Issue a server-side foreground session nonce with O(1) rate limiting
@@ -896,6 +944,14 @@ export async function handleRequest(request, env = {}, ctx = null) {
       if (!result.ok) {
         return jsonResponse({ ok: false, error: result.error }, result.status || 400, corsHeaders);
       }
+      if (result.readyToCheckIn) {
+        const refProgJob = handleReferralProgressOnStreakActivity(fs, uid, {
+          activeSeconds: result.accumulatedSeconds,
+          pushUserNotification
+        }).catch(() => {});
+        if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(refProgJob);
+        else await refProgJob;
+      }
       return jsonResponse(result, 200, corsHeaders);
     }
 
@@ -912,12 +968,14 @@ export async function handleRequest(request, env = {}, ctx = null) {
       const sessionPath = `streakSessions/${sessionId}`;
       const streakPath = `users/${uid}/engagement/streak`;
       const entPath = `users/${uid}/entitlements/adFree`;
+      const walletPath = `reward_wallets/${uid}`;
 
       const txResult = await fs.runTransaction(async (tx) => {
-        const [sessionSnap, streakSnap, entSnap] = await Promise.all([
+        const [sessionSnap, streakSnap, entSnap, walletSnap] = await Promise.all([
           tx.get(sessionPath),
           tx.get(streakPath),
-          tx.get(entPath)
+          tx.get(entPath),
+          tx.get(walletPath)
         ]);
 
         if (!sessionSnap.exists) {
@@ -938,11 +996,14 @@ export async function handleRequest(request, env = {}, ctx = null) {
         const totalActiveSec = Number(session.accumulatedSeconds || 0) + finalDelta;
 
         const currentState = streakSnap.exists ? streakSnap.data() : null;
+        const walletData = walletSnap.exists ? (walletSnap.data() || {}) : {};
+        const bonusFreezes = Math.max(0, Number(walletData.bonusFreezes || 0));
         const evalRes = evaluateCheckInTransition({
           currentState,
           nowMs,
           config,
-          activeSeconds: totalActiveSec
+          activeSeconds: totalActiveSec,
+          bonusFreezes
         });
         if (!evalRes.ok) {
           return { ok: false, status: 400, code: evalRes.code, error: evalRes.error };
@@ -952,6 +1013,14 @@ export async function handleRequest(request, env = {}, ctx = null) {
         const todayHistSnap = await tx.get(todayHistPath);
         if (todayHistSnap.exists) {
           return { ok: false, status: 409, code: 'ALREADY_CHECKED_IN', error: 'Daily check-in already recorded.' };
+        }
+
+        if (evalRes.usedBonusFreeze) {
+          tx.set(
+            walletPath,
+            { bonusFreezes: Math.max(0, bonusFreezes - 1) },
+            { merge: true, serverTimestampFields: ['updatedAt'] }
+          );
         }
 
         tx.update(sessionPath, {
@@ -1151,6 +1220,15 @@ export async function handleRequest(request, env = {}, ctx = null) {
         }
       }
 
+      const streakRefJob = handleReferralProgressOnStreakActivity(fs, uid, {
+        streakAfter: streakDay,
+        totalActiveDays: txResult.streak.totalActiveDays,
+        activeSeconds: 300,
+        pushUserNotification
+      }).catch(() => {});
+      if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(streakRefJob);
+      else await streakRefJob;
+
       return jsonResponse(txResult, 200, corsHeaders);
     }
 
@@ -1307,6 +1385,14 @@ export async function handleRequest(request, env = {}, ctx = null) {
         if (docs.length > 0) {
           await fs.batchDelete(docs.map((d) => d.name));
         }
+      }
+      const wSnapDel = await fs.getDocument(`reward_wallets/${uid}`).catch(() => ({ exists: false }));
+      if (wSnapDel.exists) {
+        const refCodeDel = String((wSnapDel.data() || {}).referralCode || '').trim();
+        if (refCodeDel) {
+          await fs.deleteDocument(`referral_codes/${refCodeDel}`).catch(() => {});
+        }
+        await fs.deleteDocument(`reward_wallets/${uid}`).catch(() => {});
       }
       await fs.deleteDocument(`users/${uid}`).catch(() => {});
       await writeAuditLog(

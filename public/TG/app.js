@@ -180,6 +180,7 @@
   let hlsInstance = null;
   let ghLoaded = false;
   let tgHomeDash = null;
+  let tgReferralUi = null;
   let pendingHashApplied = false;
 
   // Firebase + Streak state
@@ -319,6 +320,7 @@
     if (valid === 'home' && tgHomeDash) tgHomeDash.refresh();
     if (valid === 'saved') renderSaved();
     if (valid === 'live') renderChannels();
+    if (valid === 'rewards' && tgReferralUi) tgReferralUi.refresh();
     if (valid === 'profile') {
       initDeviceSpotlight();
       pingServers();
@@ -1434,6 +1436,7 @@
 
     startStreakSession();
     renderStreakUi();
+    if (tgReferralUi) tgReferralUi.refresh();
   }
 
   function renderStreakUi() {
@@ -1848,6 +1851,22 @@
       });
     }
 
+    if (window.ADMxTVReferralUI && typeof window.ADMxTVReferralUI.create === 'function') {
+      const capturedTgRef = window.ADMxTVReferralUI.capturePendingReferralCode();
+      if (capturedTgRef) {
+        setTimeout(() => notify(`Invite code ${capturedTgRef} ready! Sign in to unlock Welcome Bonus.`), 800);
+      }
+      tgReferralUi = window.ADMxTVReferralUI.create({
+        container: 'tgReferralMount',
+        watchStreakPane: 'tgStreakPaneWrap',
+        source: 'telegram_miniapp',
+        initialSubTab: 'refer',
+        getIdToken: async () => (currentFbUser ? currentFbUser.getIdToken() : ''),
+        onToast: (msg) => notify(msg),
+        onSignInClick: () => go('profile'),
+      });
+    }
+
     // Handle URL hash channel deep-link updates (e.g. #deshe-bideshe)
     window.addEventListener('hashchange', () => {
       if (getChannelSlugFromHash()) {
@@ -1856,15 +1875,18 @@
       }
     });
 
-    // Handle Bot deep-links (?tab=tv, ?tab=apps, ?tab=streak, or ?page=...)
+    // Handle Bot deep-links (?tab=tv, ?tab=apps, ?tab=streak, ?tab=rewards, or startapp=ref_CODE)
     const params = new URLSearchParams(window.location.search);
     const tabParam = (params.get('tab') || params.get('page') || '').toLowerCase();
+    const startParam = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || params.get('startapp') || '';
     if (getChannelSlugFromHash()) go('live');
     else if (tabParam === 'home') go('home');
     else if (tabParam === 'tv' || tabParam === 'live') go('live');
     else if (tabParam === 'apps') go('profile', 'appsHub');
-    else if (tabParam === 'streak' || tabParam === 'rewards') go('rewards');
-    else if (tabParam === 'saved') go('saved');
+    else if (tabParam === 'streak' || tabParam === 'rewards' || /^ref_/i.test(startParam) || params.has('ref')) {
+      go('rewards');
+      if (tgReferralUi && tabParam === 'streak') tgReferralUi.setSubTab('streak');
+    } else if (tabParam === 'saved') go('saved');
     else if (tabParam === 'profile') go('profile');
     else go('live');
 

@@ -12,6 +12,7 @@
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
   <link rel="stylesheet" href="./styles.css?v=1.1.0">
   <link rel="stylesheet" href="../home-dashboard.css?v=1.1.0">
+  <link rel="stylesheet" href="../referral-ui.css?v=1.0.0">
 </head>
 <body>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -250,56 +251,59 @@
 
       <!-- PAGE 4: WATCH STREAK & REWARDS -->
       <section class="page" id="rewards" data-page="rewards">
-        <div class="profilebox">
-          <div class="streak-flame-badge" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path fill="currentColor" d="M12.7 2.3a.7.7 0 0 0-1.1.3C10.5 5 9 6.6 7.5 8.1 5.6 10 4.5 12 4.5 14.5a7.5 7.5 0 0 0 15 0c0-3.3-1.8-6.4-4.7-8.7-.4-.3-1 .1-.9.6.2 1.2-.3 2.5-1.4 3.1.2-2.2.3-5-.8-7.2Z"/></svg>
-          </div>
-          <h2 data-i18n="rewards_title">Daily Watch Streak</h2>
-          <p class="muted" id="rewardsSubNote">Watch actively for 5 minutes daily (UTC) to stack Ad-Free Passes.</p>
+        <div id="tgReferralMount"></div>
+        <div id="tgStreakPaneWrap">
+          <div class="profilebox">
+            <div class="streak-flame-badge" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path fill="currentColor" d="M12.7 2.3a.7.7 0 0 0-1.1.3C10.5 5 9 6.6 7.5 8.1 5.6 10 4.5 12 4.5 14.5a7.5 7.5 0 0 0 15 0c0-3.3-1.8-6.4-4.7-8.7-.4-.3-1 .1-.9.6.2 1.2-.3 2.5-1.4 3.1.2-2.2.3-5-.8-7.2Z"/></svg>
+            </div>
+            <h2 data-i18n="rewards_title">Daily Watch Streak</h2>
+            <p class="muted" id="rewardsSubNote">Watch actively for 5 minutes daily (UTC) to stack Ad-Free Passes.</p>
 
-          <div class="stats">
-            <div class="stat">
-              <b id="rstreak">0</b>
-              <small data-i18n="day_streak">Day Streak</small>
+            <div class="stats">
+              <div class="stat">
+                <b id="rstreak">0</b>
+                <small data-i18n="day_streak">Day Streak</small>
+              </div>
+              <div class="stat">
+                <b id="rlongest">0</b>
+                <small data-i18n="longest">Longest</small>
+              </div>
+              <div class="stat">
+                <b id="radfree">STANDARD</b>
+                <small data-i18n="ad_free">Ad-Free</small>
+              </div>
             </div>
-            <div class="stat">
-              <b id="rlongest">0</b>
-              <small data-i18n="longest">Longest</small>
+
+            <div class="session-box">
+              <div class="session-head">
+                <span id="sessionStatusLabel">Today's 5-Min Session</span>
+                <span class="utc-clock" id="utcResetClock">UTC --:--:--</span>
+              </div>
+              <div class="progress-bar"><span id="sessionProgressFill" style="width:0%"></span></div>
+              <div class="session-foot">
+                <span id="sessionTimerText">0:00 / 5:00</span>
+                <span id="freezeInfoText">Freeze: 1 / 1 wk</span>
+              </div>
             </div>
-            <div class="stat">
-              <b id="radfree">STANDARD</b>
-              <small data-i18n="ad_free">Ad-Free</small>
+
+            <div class="rewards-btn-row">
+              <button type="button" class="cta" id="btnVerifyCheckIn" disabled>Watch 5:00 to Verify</button>
+              <div class="mode-toggle" role="group" aria-label="Reward Claim Mode">
+                <button type="button" class="mode-btn" id="btnModeAuto" data-mode="auto">Auto</button>
+                <button type="button" class="mode-btn active" id="btnModeManual" data-mode="manual">Manual</button>
+              </div>
             </div>
+            <p class="muted feedback-line" id="streakFeedbackLine" hidden></p>
           </div>
 
-          <div class="session-box">
-            <div class="session-head">
-              <span id="sessionStatusLabel">Today's 5-Min Session</span>
-              <span class="utc-clock" id="utcResetClock">UTC --:--:--</span>
+          <div class="section">
+            <div class="sectionhead">
+              <h3 data-i18n="milestones_heading">Milestone Rewards</h3>
+              <span class="badge" id="freezePill">UTC STRICT</span>
             </div>
-            <div class="progress-bar"><span id="sessionProgressFill" style="width:0%"></span></div>
-            <div class="session-foot">
-              <span id="sessionTimerText">0:00 / 5:00</span>
-              <span id="freezeInfoText">Freeze: 1 / 1 wk</span>
-            </div>
+            <div id="milestonesContainer"></div>
           </div>
-
-          <div class="rewards-btn-row">
-            <button type="button" class="cta" id="btnVerifyCheckIn" disabled>Watch 5:00 to Verify</button>
-            <div class="mode-toggle" role="group" aria-label="Reward Claim Mode">
-              <button type="button" class="mode-btn" id="btnModeAuto" data-mode="auto">Auto</button>
-              <button type="button" class="mode-btn active" id="btnModeManual" data-mode="manual">Manual</button>
-            </div>
-          </div>
-          <p class="muted feedback-line" id="streakFeedbackLine" hidden></p>
-        </div>
-
-        <div class="section">
-          <div class="sectionhead">
-            <h3 data-i18n="milestones_heading">Milestone Rewards</h3>
-            <span class="badge" id="freezePill">UTC STRICT</span>
-          </div>
-          <div id="milestonesContainer"></div>
         </div>
       </section>
 
@@ -491,7 +495,8 @@
   </nav>
 
   <script src="../home-dashboard.js?v=1.1.0" defer></script>
-  <script src="./app.js?v=1.2.4" defer></script>
+  <script src="../referral-ui.js?v=1.0.0" defer></script>
+  <script src="./app.js?v=1.2.5" defer></script>
   <script src="../runtime-config.js?v=1.0.0" defer></script>
 </body>
 </html>

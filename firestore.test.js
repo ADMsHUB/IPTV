@@ -1208,4 +1208,107 @@ test("Live chat supports immutable replies and auth-bound per-user emoji reactio
   );
 });
 
+test("Referral & Rewards zero-trust rules protect wallets, ledgers, risk queue, and public config", async () => {
+  const guestDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const adminDb = testEnv.authenticatedContext("admin_uid_1", {
+    email: "hotgirlbybbc@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("systemConfig").doc("referralRewards").set({
+      enabled: true,
+      registrationPoints: 50,
+    });
+    await db.collection("referral_codes").doc("AB12XY").set({
+      code: "AB12XY",
+      ownerUid: ALICE_UID,
+      active: true,
+    });
+    await db.collection("reward_wallets").doc(ALICE_UID).set({
+      uid: ALICE_UID,
+      referralCode: "AB12XY",
+      earnedPoints: 250,
+      availablePoints: 200,
+      pendingPoints: 50,
+    });
+    await db.collection("reward_transactions").doc("tx_alice_1").set({
+      txId: "tx_alice_1",
+      uid: ALICE_UID,
+      type: "earn",
+      pointsDelta: 50,
+      title: "Registration Bonus",
+      status: "completed",
+    });
+    await db.collection("referrals").doc(BOB_UID).set({
+      inviteeUid: BOB_UID,
+      inviterUid: ALICE_UID,
+      referralCode: "AB12XY",
+      status: "qualified",
+      earnedForInviter: 200,
+    });
+    await db.collection("referral_campaigns").doc("camp_double").set({
+      campaignId: "camp_double",
+      title: "2x Weekend",
+      multiplier: 2,
+      active: true,
+    });
+    await db.collection("referral_leaderboard").doc("all_1").set({
+      entryId: "all_1",
+      period: "all",
+      displayName: "A***e",
+      qualifiedCount: 5,
+      points: 1200,
+    });
+    await db.collection("referral_risk_events").doc("risk_1").set({
+      riskId: "risk_1",
+      inviterUid: ALICE_UID,
+      inviteeUid: BOB_UID,
+      reason: "velocity_spike",
+      status: "pending_review",
+    });
+  });
+
+  // Public reads for referralRewards config, active campaigns, and bounded leaderboard
+  await assertSucceeds(guestDb.collection("systemConfig").doc("referralRewards").get());
+  await assertSucceeds(guestDb.collection("referral_campaigns").limit(10).get());
+  await assertSucceeds(guestDb.collection("referral_leaderboard").limit(20).get());
+  await assertFails(guestDb.collection("referral_leaderboard").get());
+
+  // Wallet & ledger: Alice can read her own wallet & own filtered transactions; Bob and guests cannot
+  await assertSucceeds(aliceDb.collection("reward_wallets").doc(ALICE_UID).get());
+  await assertFails(bobDb.collection("reward_wallets").doc(ALICE_UID).get());
+  await assertFails(guestDb.collection("reward_wallets").doc(ALICE_UID).get());
+  await assertFails(
+    aliceDb.collection("reward_wallets").doc(ALICE_UID).update({ availablePoints: 999999 })
+  );
+
+  await assertSucceeds(aliceDb.collection("reward_transactions").doc("tx_alice_1").get());
+  await assertSucceeds(
+    aliceDb.collection("reward_transactions").where("uid", "==", ALICE_UID).limit(20).get()
+  );
+  await assertFails(bobDb.collection("reward_transactions").doc("tx_alice_1").get());
+  await assertFails(
+    aliceDb.collection("reward_transactions").doc("tx_fake").set({ uid: ALICE_UID, pointsDelta: 500 })
+  );
+
+  // Referral code & attribution: Bob cannot steal or overwrite referral codes or referrals
+  await assertSucceeds(aliceDb.collection("referral_codes").doc("AB12XY").get());
+  await assertFails(bobDb.collection("referral_codes").doc("AB12XY").get());
+  await assertFails(
+    bobDb.collection("referrals").doc(BOB_UID).update({ status: "rewarded", inviterUid: BOB_UID })
+  );
+  await assertSucceeds(bobDb.collection("referrals").doc(BOB_UID).get());
+
+  // Risk queue strictly admin-only
+  await assertFails(aliceDb.collection("referral_risk_events").doc("risk_1").get());
+  await assertSucceeds(adminDb.collection("referral_risk_events").doc("risk_1").get());
+  await assertSucceeds(adminDb.collection("referral_risk_events").limit(20).get());
+  await assertFails(adminDb.collection("referral_risk_events").doc("risk_1").update({ status: "approved" }));
+});
+
+
 

@@ -648,7 +648,7 @@ service cloud.firestore {
     }
 
     match /systemConfig/{configId} {
-      allow get: if isValidId(configId) && configId in ['streakRewards', 'platform', 'adsControl'];
+      allow get: if isValidId(configId) && configId in ['streakRewards', 'platform', 'adsControl', 'referralRewards'];
       allow list: if false;
       allow create, update: if isValidId(configId) &&
                                configId == 'streakRewards' &&
@@ -946,6 +946,67 @@ service cloud.firestore {
                        isValidId(userId) &&
                        isSignedIn() &&
                        (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // --- ADMxTV Referral & Growth System (Server-Authoritative Zero-Trust) ---
+
+    match /referral_codes/{code} {
+      allow get: if isValidId(code) &&
+                    ((isSignedIn() && resource != null && resource.data.ownerUid == request.auth.uid) || isAdmin());
+      allow list: if isAdmin() && request.query.limit != null && request.query.limit <= 100;
+      allow create, update, delete: if false;
+    }
+
+    match /referrals/{inviteeUid} {
+      allow get: if isValidId(inviteeUid) && (isOwner(inviteeUid) || isAdmin());
+      allow list: if isAdmin() && request.query.limit != null && request.query.limit <= 100;
+      allow create, update, delete: if false;
+    }
+
+    match /referral_events/{eventId} {
+      allow get: if isValidId(eventId) && isAdmin();
+      allow list: if isAdmin() && request.query.limit != null && request.query.limit <= 100;
+      allow create, update, delete: if false;
+    }
+
+    match /reward_wallets/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    match /reward_transactions/{txId} {
+      allow get: if isValidId(txId) &&
+                    (isAdmin() || (isSignedIn() && resource != null && resource.data.uid == request.auth.uid));
+      allow list: if isAdmin() ||
+                     (isSignedIn() && request.query.limit != null && request.query.limit <= 50 && resource.data.uid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    match /referral_campaigns/{campaignId} {
+      allow get: if isValidId(campaignId);
+      allow list: if request.query.limit != null && request.query.limit <= 20;
+      allow create, update, delete: if false;
+    }
+
+    match /referral_milestones/{milestoneRecordId} {
+      allow get: if isValidId(milestoneRecordId) &&
+                    (isAdmin() || (isSignedIn() && resource != null && resource.data.uid == request.auth.uid));
+      allow list: if isAdmin() ||
+                     (isSignedIn() && request.query.limit != null && request.query.limit <= 50 && resource.data.uid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    match /referral_leaderboard/{entryId} {
+      allow get: if isValidId(entryId);
+      allow list: if request.query.limit != null && request.query.limit <= 50;
+      allow create, update, delete: if false;
+    }
+
+    match /referral_risk_events/{riskId} {
+      allow get: if isValidId(riskId) && isAdmin();
+      allow list: if isAdmin() && request.query.limit != null && request.query.limit <= 100;
+      allow create, update, delete: if false;
     }
   }
 }

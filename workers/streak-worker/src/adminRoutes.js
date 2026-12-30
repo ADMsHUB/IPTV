@@ -12,6 +12,7 @@ import { handleSupportRoute } from './supportRoutes.js';
 import { handleRoadmapRoute } from './roadmapRoutes.js';
 import { listCapabilities } from './roadmapLogic.js';
 import { handlePlaylistAdminRoute } from './playlistRoutes.js';
+import { handleReferralAdminRoute } from './referralRoutes.js';
 
 export const ROLE_LEVEL = {
   analyst: 1,
@@ -417,6 +418,24 @@ export async function handleAdminRoute({
       jsonResponse,
       requireRole,
       writeAuditLog
+    });
+  }
+
+  if (route.startsWith('/admin/referrals/')) {
+    return handleReferralAdminRoute({
+      route,
+      request,
+      body,
+      decoded,
+      uid,
+      env,
+      fs,
+      corsHeaders,
+      jsonResponse,
+      requireRole,
+      writeAuditLog,
+      emitAdminAlert,
+      pushUserNotification
     });
   }
 

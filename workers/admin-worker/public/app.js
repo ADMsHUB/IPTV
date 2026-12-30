@@ -52,6 +52,10 @@ import {
   initPlaylists,
   onPlaylistsShown
 } from './playlists.js';
+import {
+  initReferrals,
+  onReferralsShown
+} from './referrals.js';
 
 const DEFAULT_API_URL = 'https://ipxtv.xup.workers.dev';
 const ROLE_LEVEL = { analyst: 1, developer: 1, moderator: 2, admin: 3, owner: 4 };
@@ -142,6 +146,7 @@ function showPage(id) {
   if (id === 'support') onSupportShown();
   if (id === 'roadmap') onRoadmapShown();
   if (id === 'playlists') onPlaylistsShown();
+  if (id === 'rewards') onReferralsShown();
 }
 
 function openModal(title, htmlContent) {
@@ -1099,6 +1104,13 @@ async function bootstrap() {
     closeModal
   });
   initPlaylists({
+    apiFetch,
+    toast,
+    openModal,
+    closeModal,
+    roleAtLeast
+  });
+  initReferrals({
     apiFetch,
     toast,
     openModal,

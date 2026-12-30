@@ -626,6 +626,154 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "displayName", "xp", "messageCount", "platform", "updatedAt"]
+    },
+    "ReferralCode": {
+      "title": "ReferralCode",
+      "description": "Permanent unique uppercase referral code mapped to a canonical owner UID.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "ownerUid", "active", "createdAt"]
+    },
+    "ReferralAttribution": {
+      "title": "ReferralAttribution",
+      "description": "Immutable first-touch attribution binding between invitee UID and inviter UID.",
+      "type": "object",
+      "properties": {
+        "inviteeUid": { "type": "string" },
+        "inviterUid": { "type": "string" },
+        "referralCode": { "type": "string" },
+        "status": { "type": "string", "enum": ["invited", "registered", "verification_pending", "verified", "activation_pending", "qualified", "rewarded", "held", "rejected", "reversed"] },
+        "source": { "type": "string" },
+        "maskedInviteeName": { "type": "string" },
+        "riskScore": { "type": "integer" },
+        "riskFlags": { "type": "array", "items": { "type": "string" } },
+        "earnedForInviter": { "type": "integer" },
+        "awardedStages": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["inviteeUid", "inviterUid", "referralCode", "status", "earnedForInviter", "createdAt", "updatedAt"]
+    },
+    "ReferralEvent": {
+      "title": "ReferralEvent",
+      "description": "Idempotent server-verified referral funnel or welcome bonus event record.",
+      "type": "object",
+      "properties": {
+        "eventKey": { "type": "string" },
+        "eventType": { "type": "string" },
+        "inviterUid": { "type": "string" },
+        "inviteeUid": { "type": "string" },
+        "pointsAwarded": { "type": "integer" },
+        "multiplierApplied": { "type": "number" },
+        "status": { "type": "string", "enum": ["awarded", "held", "rejected", "reversed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventKey", "eventType", "inviterUid", "inviteeUid", "pointsAwarded", "status", "createdAt"]
+    },
+    "RewardWallet": {
+      "title": "RewardWallet",
+      "description": "Authoritative user rewards wallet tracking lifetime, available, pending points, badges, freezes, and referral totals.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "referralCode": { "type": "string" },
+        "invitedCount": { "type": "integer" },
+        "registeredCount": { "type": "integer" },
+        "verifiedCount": { "type": "integer" },
+        "successfulReferrals": { "type": "integer" },
+        "earnedPoints": { "type": "integer" },
+        "availablePoints": { "type": "integer" },
+        "pendingPoints": { "type": "integer" },
+        "bonusFreezes": { "type": "integer" },
+        "unlockedBadges": { "type": "array", "items": { "type": "string" } },
+        "leaderboardOptOut": { "type": "boolean" },
+        "lastDailyClaimDate": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "referralCode", "earnedPoints", "availablePoints", "pendingPoints", "updatedAt"]
+    },
+    "RewardTransaction": {
+      "title": "RewardTransaction",
+      "description": "Immutable financial-grade ledger record of earned, redeemed, or reversed reward points and entitlements.",
+      "type": "object",
+      "properties": {
+        "txId": { "type": "string" },
+        "uid": { "type": "string" },
+        "type": { "type": "string", "enum": ["earn", "redeem", "welcome", "milestone", "daily", "reverse", "admin_adjust"] },
+        "pointsDelta": { "type": "integer" },
+        "title": { "type": "string" },
+        "detail": { "type": "string" },
+        "status": { "type": "string", "enum": ["completed", "pending", "reversed"] },
+        "referenceId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["txId", "uid", "type", "pointsDelta", "title", "status", "createdAt"]
+    },
+    "ReferralCampaign": {
+      "title": "ReferralCampaign",
+      "description": "Time-boxed promotional referral campaign with reward multipliers (e.g. 2x Double Rewards).",
+      "type": "object",
+      "properties": {
+        "campaignId": { "type": "string" },
+        "title": { "type": "string" },
+        "titleBn": { "type": "string" },
+        "multiplier": { "type": "number" },
+        "active": { "type": "boolean" },
+        "startsAt": { "type": "string", "format": "date-time" },
+        "endsAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["campaignId", "title", "multiplier", "active"]
+    },
+    "ReferralMilestoneRecord": {
+      "title": "ReferralMilestoneRecord",
+      "description": "Per-user referral tier milestone progress & claim state.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string" },
+        "uid": { "type": "string" },
+        "tier": { "type": "integer" },
+        "bonusPoints": { "type": "integer" },
+        "badgeId": { "type": "string" },
+        "claimed": { "type": "boolean" },
+        "claimedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recordId", "uid", "tier", "bonusPoints", "claimed"]
+    },
+    "ReferralLeaderboardEntry": {
+      "title": "ReferralLeaderboardEntry",
+      "description": "Privacy-safe opted-in leaderboard projection (no UID, email, or raw PII exposed).",
+      "type": "object",
+      "properties": {
+        "entryId": { "type": "string" },
+        "period": { "type": "string", "enum": ["daily", "weekly", "monthly", "all"] },
+        "displayName": { "type": "string" },
+        "tierLabel": { "type": "string" },
+        "qualifiedCount": { "type": "integer" },
+        "points": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["entryId", "period", "displayName", "qualifiedCount", "points", "updatedAt"]
+    },
+    "ReferralRiskEvent": {
+      "title": "ReferralRiskEvent",
+      "description": "Admin moderation & anti-fraud signal entry for flagged referral velocity or abuse checks.",
+      "type": "object",
+      "properties": {
+        "riskId": { "type": "string" },
+        "inviterUid": { "type": "string" },
+        "inviteeUid": { "type": "string" },
+        "referralCode": { "type": "string" },
+        "reason": { "type": "string" },
+        "riskScore": { "type": "integer" },
+        "status": { "type": "string", "enum": ["pending_review", "held", "approved", "rejected", "reversed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["riskId", "inviterUid", "inviteeUid", "reason", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -760,6 +908,42 @@
         "$ref": "#/entities/LiveChatXpEntry"
       },
       "description": "Per-channel Live Chat XP points and Top Chatter leaderboard entries with anti-cheat increment bounds."
+    },
+    "/referral_codes/{code}": {
+      "schema": { "$ref": "#/entities/ReferralCode" },
+      "description": "Permanent unique referral codes owned by canonical UIDs."
+    },
+    "/referrals/{inviteeUid}": {
+      "schema": { "$ref": "#/entities/ReferralAttribution" },
+      "description": "First-touch attribution bindings between invitee UID and inviter UID."
+    },
+    "/referral_events/{eventId}": {
+      "schema": { "$ref": "#/entities/ReferralEvent" },
+      "description": "Idempotent server-verified referral funnel event ledger."
+    },
+    "/reward_wallets/{userId}": {
+      "schema": { "$ref": "#/entities/RewardWallet" },
+      "description": "Server-authoritative reward points wallet, freeze credits, and badge unlocks."
+    },
+    "/reward_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/RewardTransaction" },
+      "description": "Immutable financial ledger of reward points earned, redeemed, and reversed."
+    },
+    "/referral_campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/ReferralCampaign" },
+      "description": "Publicly readable promotional referral multiplier campaigns."
+    },
+    "/referral_milestones/{milestoneRecordId}": {
+      "schema": { "$ref": "#/entities/ReferralMilestoneRecord" },
+      "description": "Per-user claimed referral milestone tier records."
+    },
+    "/referral_leaderboard/{entryId}": {
+      "schema": { "$ref": "#/entities/ReferralLeaderboardEntry" },
+      "description": "Privacy-safe public referral leaderboard rankings."
+    },
+    "/referral_risk_events/{riskId}": {
+      "schema": { "$ref": "#/entities/ReferralRiskEvent" },
+      "description": "Admin-only referral anti-fraud & moderation queue."
     }
   }
 }

@@ -57,6 +57,7 @@ export const BOT_COMMANDS = [
   { command: 'apps', description: 'Download Android, Desktop & iOS apps' },
   { command: 'status', description: 'Check live server status & latency' },
   { command: 'streak', description: 'Daily Watch Streak & Ad-Free rewards' },
+  { command: 'ref', description: 'Refer & Earn Rewards (Invite link)' },
   { command: 'lang', description: 'Switch language (বাংলা / English)' },
   { command: 'support', description: 'Contact Support (send message to team)' },
   { command: 'help', description: 'View all commands & guide' },
@@ -829,8 +830,41 @@ export async function handleTelegramUpdate(update, env, fs) {
       });
       return { ok: linkRes.ok, handled: 'telegram_account_link' };
     }
-    text = withMaintenanceBanner(buildWelcomeMessage(firstName, lang), platformFlags, lang);
-    attachPersistentBar = isPrivateChat;
+    if (isPrivateChat && startArg.startsWith('ref_')) {
+      const refCode = startArg.slice(4).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
+      if (refCode) {
+        const tgRefUrl = `${MINI_APP_URL}?ref=${encodeURIComponent(refCode)}&tab=rewards`;
+        const webRefUrl = `${WEB_PLAYER_URL}?ref=${encodeURIComponent(refCode)}`;
+        text = lang === 'en'
+          ? `🎁 <b>Welcome to ADMxTV, ${escHtml(firstName)}!</b>\n━━━━━━━━━━━━━━━━━━━━━━\nInvite Code: <code>${escHtml(refCode)}</code>\n\nTap below to activate your <b>Welcome Bonus Points</b> &amp; <b>Ad-Free Trial Pass</b> automatically!`
+          : `🎁 <b>ADMxTV-তে স্বাগতম, ${escHtml(firstName)}!</b>\n━━━━━━━━━━━━━━━━━━━━━━\nইনভাইট কোড: <code>${escHtml(refCode)}</code>\n\nনিচের বাটনে ট্যাপ করে আপনার <b>ওয়েলকাম বোনাস পয়েন্ট</b> ও <b>বিজ্ঞাপন-মুক্ত ট্রায়াল পাস</b> সংগ্রহ করুন!`;
+        replyMarkup = {
+          inline_keyboard: [
+            [{ text: lang === 'en' ? '🎁 Claim Welcome Bonus (Mini App)' : '🎁 ওয়েলকাম বোনাস নিন (Mini App)', web_app: { url: tgRefUrl } }],
+            [{ text: lang === 'en' ? '🌐 Open in Web Player' : '🌐 ওয়েব প্লেয়ারে খুলুন', url: webRefUrl }]
+          ]
+        };
+        attachPersistentBar = true;
+      } else {
+        text = withMaintenanceBanner(buildWelcomeMessage(firstName, lang), platformFlags, lang);
+        attachPersistentBar = isPrivateChat;
+      }
+    } else {
+      text = withMaintenanceBanner(buildWelcomeMessage(firstName, lang), platformFlags, lang);
+      attachPersistentBar = isPrivateChat;
+    }
+  } else if (rawCmd === '/ref' || rawCmd === '/invite' || rawCmd === '/refer') {
+    const tgRewardsUrl = `${MINI_APP_URL}?tab=rewards`;
+    text = lang === 'en'
+      ? `🚀 <b>ADMxTV Refer &amp; Earn</b>\n━━━━━━━━━━━━━━━━━━━━━━\nInvite friends to ADMxTV and earn points for Ad-Free Passes, Streak Freezes &amp; exclusive Badges.\n\nInvited friends also receive Welcome Points + a Welcome Ad-Free Trial!`
+      : `🚀 <b>ADMxTV রেফার অ্যান্ড আর্ন</b>\n━━━━━━━━━━━━━━━━━━━━━━\nবন্ধুদের আমন্ত্রণ জানান এবং বিজ্ঞাপন-মুক্ত পাস, স্ট্রিক ফ্রিজ ও এক্সক্লুসিভ ব্যাজ জিতুন।\n\nআমন্ত্রিত বন্ধুরাও পাবেন ওয়েলকাম পয়েন্ট ও বিজ্ঞাপন-মুক্ত স্বাগত ট্রায়াল!`;
+    replyMarkup = buildMiniAppActionKeyboard(
+      lang === 'en' ? '🚀 Open Refer & Earn Hub' : '🚀 রেফারেল হাব খুলুন',
+      tgRewardsUrl,
+      lang === 'en' ? '🌐 Open Web Rewards' : '🌐 ওয়েব রিওয়ার্ডস খুলুন',
+      `${WEB_PLAYER_URL}#rewards`,
+      lang
+    );
   } else if (rawCmd === '/app' || rawCmd === '/miniapp') {
     text = withMaintenanceBanner(buildMiniAppMessage(lang), platformFlags, lang);
     replyMarkup = buildMiniAppActionKeyboard(

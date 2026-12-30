@@ -1035,6 +1035,9 @@
         renderAll();
       }
     });
+    window.addEventListener('admxtv:rewards-updated', () => {
+      if (state.user && typeof applyAuthUser === 'function') applyAuthUser(state.user);
+    });
   }
 
   window.ADMxTVStreak = {
@@ -1044,6 +1047,7 @@
     getEffectiveAdFreeExpiresAtMs,
     getRemainingAdFreeMs: () => Math.max(0, getEffectiveAdFreeExpiresAtMs() - getServerNowMs()),
     syncAdsWebUnlockExpiry,
+    getIdToken: () => (state.user && typeof state.user.getIdToken === 'function' ? state.user.getIdToken() : Promise.resolve('')),
     isAdmin: () => state.isAdmin
   };
 

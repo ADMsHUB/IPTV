@@ -126,6 +126,7 @@ import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.ADMxTVTheme
 import com.example.data.LivePlatformConfigRepository
+import com.example.data.ReferralRepository
 import com.example.data.WatchStreakRepository
 import com.example.ui.components.AdminConsoleDialog
 import com.example.ui.components.GuestStreakPromptDialog
@@ -318,7 +319,8 @@ class MainActivity : ComponentActivity() {
                             authErrorMessage = null
                             signOut(credentialManager, scope)
                         },
-                        isWideLayout = isWideLayout
+                        isWideLayout = isWideLayout,
+                        latestIntentUri = rootIntent?.data
                     )
                 }
             }
@@ -336,7 +338,8 @@ private fun ADMxTVMainScreen(
     onSignIn: () -> Unit,
     onWebSignInRequested: (onResult: (idToken: String?, error: String?) -> Unit) -> Unit,
     onSignOut: () -> Unit,
-    isWideLayout: Boolean
+    isWideLayout: Boolean,
+    latestIntentUri: Uri? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
@@ -355,6 +358,8 @@ private fun ADMxTVMainScreen(
 
     val streakRepo = remember(context) { WatchStreakRepository(context) }
     val streakUiState by streakRepo.state.collectAsStateWithLifecycle()
+    val referralRepo = remember(context) { ReferralRepository(context) }
+    val referralUiState by referralRepo.state.collectAsStateWithLifecycle()
     val livePlatformCfg by LivePlatformConfigRepository.platformConfig.collectAsStateWithLifecycle()
     var isStreakModalOpen by remember { mutableStateOf(false) }
     var isAdminConsoleOpen by remember { mutableStateOf(false) }
@@ -370,8 +375,17 @@ private fun ADMxTVMainScreen(
         LivePlatformConfigRepository.refreshFromWorker()
     }
 
+    LaunchedEffect(latestIntentUri) {
+        val refCode = referralRepo.capturePendingCodeFromUri(latestIntentUri)
+        if (refCode.isNotEmpty()) {
+            referralRepo.resolvePendingPublic()
+            isStreakModalOpen = true
+        }
+    }
+
     LaunchedEffect(activeFirebaseUser?.uid) {
         streakRepo.bindUser(activeFirebaseUser)
+        referralRepo.bindUser(activeFirebaseUser)
     }
 
     DisposableEffect(streakRepo) {
@@ -1061,6 +1075,8 @@ private fun ADMxTVMainScreen(
     if (isStreakModalOpen) {
         WatchStreakModal(
             state = streakUiState,
+            referralState = referralUiState,
+            initialTab = "refer",
             todayUtcKey = streakRepo.todayUtcKey(),
             onSignInClick = {
                 isStreakModalOpen = false
@@ -1069,6 +1085,7 @@ private fun ADMxTVMainScreen(
             onVerifyCheckIn = {
                 scope.launch {
                     val res = streakRepo.verifyCheckIn(activeFirebaseUser)
+                    referralRepo.refreshAll(activeFirebaseUser)
                     snackbarHostState.showSnackbar(res.getOrElse { it.message ?: "Check-in failed" })
                 }
             },
@@ -1083,6 +1100,46 @@ private fun ADMxTVMainScreen(
             },
             onMarkNotificationRead = { notifId ->
                 scope.launch { streakRepo.markNotificationRead(activeFirebaseUser, notifId) }
+            },
+            onClaimDailyReward = {
+                scope.launch {
+                    val res = referralRepo.claimDailyReward(activeFirebaseUser)
+                    snackbarHostState.showSnackbar(res.getOrElse { it.message ?: "Daily claim failed" })
+                }
+            },
+            onApplyReferralCode = { code ->
+                scope.launch {
+                    val res = referralRepo.applyReferralCode(activeFirebaseUser, code)
+                    if (res.isSuccess) streakRepo.bindUser(activeFirebaseUser)
+                    snackbarHostState.showSnackbar(res.getOrElse { it.message ?: "Could not apply code" })
+                }
+            },
+            onClaimReferralMilestone = { tier ->
+                scope.launch {
+                    val res = referralRepo.claimMilestoneTier(activeFirebaseUser, tier)
+                    snackbarHostState.showSnackbar(res.getOrElse { it.message ?: "Milestone claim failed" })
+                }
+            },
+            onSelectLeaderboardPeriod = { period ->
+                scope.launch { referralRepo.loadLeaderboard(activeFirebaseUser, period) }
+            },
+            onToggleLeaderboardOptOut = { optOut ->
+                scope.launch {
+                    val res = referralRepo.setLeaderboardOptOut(activeFirebaseUser, optOut)
+                    if (res.isSuccess) {
+                        snackbarHostState.showSnackbar(if (optOut) "Hidden from public leaderboard" else "Visible on public leaderboard")
+                    }
+                }
+            },
+            onRedeemStoreItem = { itemId ->
+                scope.launch {
+                    val res = referralRepo.redeemItem(activeFirebaseUser, itemId)
+                    if (res.isSuccess) streakRepo.bindUser(activeFirebaseUser)
+                    snackbarHostState.showSnackbar(res.getOrElse { it.message ?: "Redemption failed" })
+                }
+            },
+            onToastMessage = { msg ->
+                scope.launch { snackbarHostState.showSnackbar(msg) }
             },
             onOpenAdminConsole = {
                 isStreakModalOpen = false

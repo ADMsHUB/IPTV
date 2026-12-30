@@ -327,6 +327,14 @@
         const returnBtn = document.getElementById('returnToAppBtn');
         if (returnBtn) returnBtn.setAttribute('href', nextParam);
       }
+      const refParam = (earlyParams.get('ref') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
+      if (refParam && /^[A-Z0-9]{4,16}$/.test(refParam)) {
+        try {
+          localStorage.setItem('admxtv_pending_ref_v1', refParam);
+          sessionStorage.setItem('admxtv_pending_ref_v1', refParam);
+        } catch (_) {}
+        infoMsg.textContent = `🎁 Invite code ${refParam} active! Sign in to unlock your Welcome Bonus & Ad-Free Trial.`;
+      }
     }
 
     // Tab switching (works immediately even before config loads)
