@@ -1,9 +1,188 @@
 {
-  "generatedAt": "2026-12-30T12:22:33.483Z",
+  "generatedAt": "2026-12-30T15:58:40.768Z",
   "repo": "ADMsHUB/IPTV",
   "branch": "AB",
   "syncedBy": "@ABsUP",
   "commits": [
+    {
+      "sha": "0941199e027df931c5c9c5bc6194dc837089e81b",
+      "shortSha": "0941199",
+      "author": "GIRLsAB",
+      "date": "2026-12-30T21:58:18+06:00",
+      "message": "feat(chat): add emojis, message replies, and quick reactions",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/0941199e027df931c5c9c5bc6194dc837089e81b",
+      "filesCount": 14,
+      "totalAdditions": 3249,
+      "totalDeletions": 168,
+      "files": [
+        {
+          "path": "app/src/main/assets/web/WEB/index.html",
+          "status": "modified",
+          "additions": 56,
+          "deletions": 10,
+          "patch": "@@ -23,5 +23,5 @@\n   <link href=\"https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap\" rel=\"stylesheet\">\n   <link href=\"https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css\" rel=\"stylesheet\">\n-  <link rel=\"stylesheet\" href=\"../styles.css?v=1.1.51\">\n+  <link rel=\"stylesheet\" href=\"../styles.css?v=1.1.52\">\n   <link rel=\"stylesheet\" href=\"../home-dashboard.css?v=1.1.0\">\n   <script src=\"https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js\"></script>\n@@ -270,14 +270,38 @@\n           <div class=\"live-chat-messages\" id=\"liveChatMessages\" role=\"log\" aria-live=\"polite\" aria-relevant=\"additions\"></div>\n           <div class=\"live-chat-leaderboard\" id=\"liveChatLeaderboard\" role=\"list\" aria-label=\"Top Chatters XP Leaderboard\" hidden></div>\n+          <div class=\"live-chat-floating-bursts\" id=\"liveChatFloatingBursts\" aria-hidden=\"true\"></div>\n+          <div class=\"live-chat-quick-react\" id=\"liveChatQuickReactMenu\" role=\"menu\" aria-label=\"Quick reactions\" hidden></div>\n           <div class=\"live-chat-error\" id=\"liveChatError\" role=\"alert\" hidden></div>\n+          <div class=\"live-chat-reply-bar\" id=\"liveChatReplyBar\" hidden>\n+            <i class=\"fas fa-reply live-chat-reply-bar-icon\" aria-hidden=\"true\"></i>\n+            <div class=\"live-chat-reply-bar-text\">\n+              <span class=\"live-chat-reply-bar-name\" id=\"liveChatReplyName\"></span>\n+              <span class=\"live-chat-reply-bar-snippet\" id=\"liveChatReplySnippet\"></span>\n+            </div>\n+            <button type=\"button\" class=\"live-chat-reply-cancel-btn\" id=\"liveChatReplyCancelBtn\" aria-label=\"Cancel reply\" title=\"Cancel reply\">\n+              <i class=\"fas fa-times\" aria-hidden=\"true\"></i>\n+            </button>\n+          </div>\n           <div class=\"live-chat-footer\" id=\"liveChatFooter\">\n             <form class=\"live-chat-form\" id=\"liveChatForm\" autocomplete=\"off\" hidden>\n-              <input\n-                type=\"text\"\n-                class=\"live-chat-input\"\n-                id=\"liveChatInput\"\n-                maxlength=\"300\"\n-                placeholder=\"Say something...\"\n-                aria-label=\"Live chat message\">\n+              <div class=\"live-chat-input-wrap\">\n+                <input\n+                  type=\"text\"\n+                  class=\"live-chat-input\"\n+                  id=\"liv\n... [diff truncated]"
+        },
+        {
+          "path": "app/src/main/assets/web/app.js",
+          "status": "modified",
+          "additions": 540,
+          "deletions": 18,
+          "patch": "@@ -6432,4 +6432,364 @@ let liveChatLeaderboardCache = [];\n let liveChatRankMap = new Map();\n let liveChatXpFlashTimer = null;\n+let liveChatReplyTarget = null;\n+let isLiveChatEmojiOpen = false;\n+let isLiveChatQuickReactOpen = false;\n+let liveChatEmojiCategory = 'featured';\n+let liveChatEmojiSearch = '';\n+let liveChatActiveReactMsgId = '';\n+\n+const LIVE_CHAT_ALLOWED_REACTIONS = ['❤️', '😂', '🎉', '😲', '💯', '👍', '🔥', '👏'];\n+const LIVE_CHAT_QUICK_REACTIONS = ['❤️', '😂', '🎉', '😲', '💯'];\n+const LIVE_CHAT_EMOJI_CATEGORIES = [\n+  { id: 'featured', label: 'Featured', icon: 'fas fa-star' },\n+  { id: 'smileys', label: 'Smileys', icon: 'far fa-smile' },\n+  { id: 'reactions', label: 'Reactions', icon: 'far fa-thumbs-up' },\n+  { id: 'sports', label: 'Sports', icon: 'fas fa-futbol' },\n+  { id: 'party', label: 'Party', icon: 'fas fa-birthday-cake' },\n+  { id: 'animals', label: 'Animals', icon: 'fas fa-paw' },\n+  { id: 'objects', label: 'Objects', icon: 'far fa-lightbulb' }\n+];\n+const LIVE_CHAT_EMOJI_CATALOG = [\n+  ['❤️', 'red heart love', 'featured'],\n+  ['😂', 'laughing tears joy funny', 'featured'],\n+  ['🎉', 'party popper celebration', 'featured'],\n+  ['😲', 'astonished wow surprised', 'featured'],\n+  ['💯', 'hundred perfect 100', 'featured'],\n+  ['🔥', 'fire lit hot', 'featured'],\n+  ['👍', 'thumbs up like ok', 'featured'],\n+  ['👏', 'clap applause bravo', 'featured'],\n+  ['🙌', 'raised hands yay', 'featured'],\n+  ['😍', 'heart eyes love', 'featured'],\n+  ['🤩', 'star struck amazing', 'featured'],\n+  ['😭', 'crying sobbing sad', 'featured'],\n+  ['🤣', 'rofl laughing hard', 'featured'],\n+  ['🙏', 'pray please thanks', 'featured'],\n+  ['👑', 'crown king queen top', 'featured'],\n+  ['🚀', 'rocket launch hype', 'featured'],\n+  ['😀', 'grinning smile happy', 'smileys'],\n+  ['😄', 'happy smile eyes', 'smileys'],\n+  ['😁', 'beaming grin', 'smileys'],\n+  ['😊', 'blush warm smile', 'smileys'],\n... [591 more lines]"
+        },
+        {
+          "path": "app/src/main/assets/web/styles.css",
+          "status": "modified",
+          "additions": 471,
+          "deletions": 1,
+          "patch": "@@ -5011,5 +5011,9 @@ body.web-five-tab[data-web-tab=\"profile\"] #webProfileView {\n .live-chat-error[hidden],\n .live-chat-messages[hidden],\n-.live-chat-leaderboard[hidden] {\n+.live-chat-leaderboard[hidden],\n+.live-chat-reply-bar[hidden],\n+.live-chat-emoji-picker[hidden],\n+.live-chat-quick-react[hidden],\n+.live-chat-send-btn[hidden] {\n   display: none !important;\n }\n@@ -5172,4 +5176,470 @@ body.web-five-tab[data-web-tab=\"profile\"] #webProfileView {\n }\n \n+/* Live Chat Emoji Button, Searchable Picker, Quick Reactions, Floating Bursts & Replies */\n+.live-chat-msg {\n+  flex-direction: column;\n+  gap: 2px;\n+  padding: 7px 8px 3px;\n+}\n+\n+.live-chat-msg-main {\n+  display: flex;\n+  align-items: flex-start;\n+  gap: 8px;\n+  width: 100%;\n+}\n+\n+.live-chat-reply-quote {\n+  display: flex;\n+  align-items: center;\n+  gap: 4px;\n+  margin-top: 3px;\n+  padding: 3px 6px;\n+  border-radius: 6px;\n+  background: rgba(0, 0, 0, 0.28);\n+  border-left: 2px solid rgba(0, 229, 255, 0.72);\n+  font-size: 10.5px;\n+  color: rgba(241, 245, 249, 0.82);\n+  white-space: nowrap;\n+  overflow: hidden;\n+  text-overflow: ellipsis;\n... [441 more lines]"
+        },
+        {
+          "path": "app/src/main/java/com/example/data/LiveChatRepository.kt",
+          "status": "modified",
+          "additions": 78,
+          "deletions": 1,
+          "patch": "@@ -34,4 +34,8 @@ data class LiveChatMessage(\n     val platform: String = \"android\",\n     val senderPhotoUrl: String? = null,\n+    val replyToId: String? = null,\n+    val replyToName: String? = null,\n+    val replyToText: String? = null,\n+    val reactionUsers: Map<String, String> = emptyMap(),\n     @ServerTimestamp val createdAt: Timestamp? = null\n )\n@@ -137,5 +141,6 @@ class LiveChatRepository(\n         senderName: String,\n         senderPhotoUrl: String?,\n-        rawText: String\n+        rawText: String,\n+        replyTo: LiveChatMessage? = null\n     ): Result<Int> {\n         val firestore = db ?: return Result.failure(\n@@ -171,4 +176,14 @@ class LiveChatRepository(\n             payload[\"senderPhotoUrl\"] = safePhoto\n         }\n+        if (replyTo != null && replyTo.id.isNotBlank()) {\n+            val cleanReplyId = replyTo.id.trim().take(MAX_REPLY_ID_LENGTH)\n+            val cleanReplyName = replyTo.senderName.trim().ifBlank { \"Viewer\" }.take(MAX_SENDER_LENGTH)\n+            val cleanReplyText = replyTo.text.trim().take(MAX_REPLY_TEXT_LENGTH)\n+            if (cleanReplyId.isNotEmpty() && cleanReplyName.isNotEmpty() && cleanReplyText.isNotEmpty()) {\n+                payload[\"replyToId\"] = cleanReplyId\n+                payload[\"replyToName\"] = cleanReplyName\n+                payload[\"replyToText\"] = cleanReplyText\n+            }\n+        }\n \n         return try {\n@@ -200,4 +215,60 @@ class LiveChatRepository(\n     }\n \n+    suspend fun toggleReaction(\n+        channel: Channel,\n+        messageId: String,\n+        userId: String,\n+        emoji: String\n+    ): Result<Unit> {\n+        val firestore = db ?: return Result.failure(\n... [63 more lines]"
+        },
+        {
+          "path": "app/src/main/java/com/example/ui/components/LiveChatEmojiComponents.kt",
+          "status": "added",
+          "additions": 426,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,426 @@\n+package com.example.ui.components\n+\n+import androidx.compose.animation.core.Animatable\n+import androidx.compose.animation.core.LinearOutSlowInEasing\n+import androidx.compose.animation.core.tween\n+import androidx.compose.foundation.BorderStroke\n+import androidx.compose.foundation.background\n+import androidx.compose.foundation.clickable\n+import androidx.compose.foundation.layout.Arrangement\n+import androidx.compose.foundation.layout.Box\n+import androidx.compose.foundation.layout.Column\n+import androidx.compose.foundation.layout.PaddingValues\n+import androidx.compose.foundation.layout.Row\n+import androidx.compose.foundation.layout.fillMaxSize\n+import androidx.compose.foundation.layout.fillMaxWidth\n+import androidx.compose.foundation.layout.height\n+import androidx.compose.foundation.layout.heightIn\n+import androidx.compose.foundation.layout.offset\n+import androidx.compose.foundation.layout.padding\n+import androidx.compose.foundation.layout.size\n+import androidx.compose.foundation.lazy.LazyRow\n+import androidx.compose.foundation.lazy.grid.GridCells\n+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid\n+import androidx.compose.foundation.lazy.grid.items\n+import androidx.compose.foundation.lazy.items\n+import androidx.compose.foundation.shape.RoundedCornerShape\n+import androidx.compose.material.icons.Icons\n+import androidx.compose.material.icons.filled.Celebration\n+import androidx.compose.material.icons.filled.EmojiEmotions\n+import androidx.compose.material.icons.filled.Lightbulb\n+import androidx.compose.material.icons.filled.Pets\n+import androidx.compose.material.icons.filled.Search\n+import androidx.compose.material.icons.filled.SportsSoccer\n+import androidx.compose.material.icons.filled.Star\n+import androidx.compose.material.icons.filled.ThumbUp\n+import androidx.compose.material3.Icon\n+import androidx.compose.material3.MaterialTheme\n+import androidx.compose.material3.OutlinedTextField\n+import androidx.compose.material3.OutlinedTextFieldDefaults\n+import androidx.compose.material3.Surface\n+import androidx.compose.material3.Text\n... [386 more lines]"
+        },
+        {
+          "path": "app/src/main/java/com/example/ui/components/LiveChatOverlay.kt",
+          "status": "modified",
+          "additions": 471,
+          "deletions": 105,
+          "patch": "@@ -8,8 +8,11 @@ import androidx.compose.animation.slideOutHorizontally\n import androidx.compose.foundation.BorderStroke\n import androidx.compose.foundation.background\n+import androidx.compose.foundation.clickable\n import androidx.compose.foundation.gestures.detectHorizontalDragGestures\n import androidx.compose.foundation.layout.Arrangement\n import androidx.compose.foundation.layout.Box\n import androidx.compose.foundation.layout.Column\n+import androidx.compose.foundation.layout.ExperimentalLayoutApi\n+import androidx.compose.foundation.layout.FlowRow\n import androidx.compose.foundation.layout.PaddingValues\n import androidx.compose.foundation.layout.Row\n@@ -33,9 +36,14 @@ import androidx.compose.foundation.text.KeyboardOptions\n import androidx.compose.material.icons.Icons\n import androidx.compose.material.icons.automirrored.filled.ArrowBack\n+import androidx.compose.material.icons.automirrored.filled.Reply\n import androidx.compose.material.icons.automirrored.filled.Send\n+import androidx.compose.material.icons.filled.AddReaction\n import androidx.compose.material.icons.filled.ChatBubbleOutline\n import androidx.compose.material.icons.filled.Close\n import androidx.compose.material.icons.filled.DeleteOutline\n import androidx.compose.material.icons.filled.EmojiEvents\n+import androidx.compose.material.icons.filled.Favorite\n+import androidx.compose.material.icons.filled.FavoriteBorder\n+import androidx.compose.material.icons.filled.SentimentSatisfiedAlt\n import androidx.compose.material.icons.filled.WorkspacePremium\n import androidx.compose.material3.Button\n@@ -54,4 +62,5 @@ import androidx.compose.runtime.LaunchedEffect\n import androidx.compose.runtime.getValue\n import androidx.compose.runtime.mutableFloatStateOf\n+import androidx.compose.runtime.mutableLongStateOf\n import androidx.compose.runtime.mutableStateOf\n import androidx.compose.runtime.remember\n@@ -73,4 +82,5 @@ import androidx.compose.ui.text.input.ImeAction\n import androidx.compose.ui.text.style.TextOverflow\n import androidx.compose.ui.unit.dp\n+import androidx.compose.ui.unit.sp\n import coil.compose.AsyncImage\n import com.example.data.LiveChatMessage\n@@ -88,4 +98,5 @@ import kotlinx.coroutines.launch\n import java.text.SimpleDateFormat\n import java.util.Locale\n... [688 more lines]"
+        },
+        {
+          "path": "firebase-blueprint.json",
+          "status": "modified",
+          "additions": 5,
+          "deletions": 1,
+          "patch": "@@ -596,5 +596,5 @@\n     \"LiveChatMessage\": {\n       \"title\": \"LiveChatMessage\",\n-      \"description\": \"Immutable real-time viewer chat message scoped to a deterministic channel room key.\",\n+      \"description\": \"Real-time viewer chat message with immutable content, optional reply quote metadata, and per-user emoji reactions scoped to a deterministic channel room key.\",\n       \"type\": \"object\",\n       \"properties\": {\n@@ -605,4 +605,8 @@\n         \"platform\": { \"type\": \"string\", \"enum\": [\"android\", \"web\", \"desktop\", \"ios\"] },\n         \"senderPhotoUrl\": { \"type\": \"string\" },\n+        \"replyToId\": { \"type\": \"string\" },\n+        \"replyToName\": { \"type\": \"string\" },\n+        \"replyToText\": { \"type\": \"string\" },\n+        \"reactionUsers\": { \"type\": \"object\" },\n         \"createdAt\": { \"type\": \"string\", \"format\": \"date-time\" }\n       },\n"
+        },
+        {
+          "path": "firestore.rules",
+          "status": "modified",
+          "additions": 43,
+          "deletions": 3,
+          "patch": "@@ -816,8 +816,17 @@ service cloud.firestore {\n     }\n \n-    // Per-channel Real-Time Live Chat rooms (immutable messages, auth-bound writes, bounded reads)\n+    // Per-channel Real-Time Live Chat rooms (immutable message content, replies, auth-bound reactions)\n+    function isValidLiveChatEmoji(emoji) {\n+      return emoji is string &&\n+             emoji in ['❤️', '😂', '🎉', '😲', '💯', '👍', '🔥', '👏'];\n+    }\n+\n     function isValidLiveChatMessage(data) {\n       return data.keys().hasAll(['userId', 'senderName', 'text', 'channelName', 'platform', 'createdAt']) &&\n-             data.keys().hasOnly(['userId', 'senderName', 'text', 'channelName', 'platform', 'senderPhotoUrl', 'createdAt']) &&\n+             data.keys().hasOnly([\n+               'userId', 'senderName', 'text', 'channelName', 'platform',\n+               'senderPhotoUrl', 'createdAt',\n+               'replyToId', 'replyToName', 'replyToText'\n+             ]) &&\n              isSignedIn() &&\n              data.userId is string &&\n@@ -839,8 +848,37 @@ service cloud.firestore {\n                data.senderPhotoUrl.matches('^https://.*')\n              )) &&\n+             (!('replyToId' in data) || (\n+               data.replyToId is string &&\n+               data.replyToId.size() >= 1 &&\n+               data.replyToId.size() <= 100\n+             )) &&\n+             (!('replyToName' in data) || (\n+               data.replyToName is string &&\n+               data.replyToName.size() >= 1 &&\n+               data.replyToName.size() <= 60\n+             )) &&\n+             (!('replyToText' in data) || (\n+               data.replyToText is string &&\n+               data.replyToText.size() >= 1 &&\n+               data.replyToText.size() <= 120\n+             )) &&\n              data.createdAt is timestamp &&\n              data.createdAt <= request.time;\n     }\n \n... [26 more lines]"
+        },
+        {
+          "path": "firestore.test.js",
+          "status": "added",
+          "additions": 92,
+          "deletions": 0,
+          "patch": "@@ -1118,2 +1118,94 @@ test(\"Live chat XP leaderboard enforces auth-bound writes, +1..+15 anti-cheat bo\n });\n \n+test(\"Live chat supports immutable replies and auth-bound per-user emoji reactions\", async () => {\n+  const guestDb = testEnv.unauthenticatedContext().firestore();\n+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();\n+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();\n+  const chKey = \"ch_0123456789abcdef0123456789abcdef\";\n+  const aliceMsgRef = aliceDb.collection(\"live_chat_rooms\").doc(chKey).collection(\"messages\").doc(\"msg_orig_1\");\n+  const bobReplyRef = bobDb.collection(\"live_chat_rooms\").doc(chKey).collection(\"messages\").doc(\"msg_reply_1\");\n+  const t1 = new Date(Date.now() - 1000);\n+\n+  await assertSucceeds(\n+    aliceMsgRef.set({\n+      userId: ALICE_UID,\n+      senderName: \"Alice\",\n+      text: \"Great goal!\",\n+      channelName: \"T Sports HD\",\n+      platform: \"android\",\n+      createdAt: t1,\n+    })\n+  );\n+\n+  // Valid reply by Bob with optional reply metadata\n+  await assertSucceeds(\n+    bobReplyRef.set({\n+      userId: BOB_UID,\n+      senderName: \"Bob\",\n+      text: \"Totally agree!\",\n+      channelName: \"T Sports HD\",\n+      platform: \"web\",\n+      replyToId: \"msg_orig_1\",\n+      replyToName: \"Alice\",\n+      replyToText: \"Great goal!\",\n+      createdAt: t1,\n+    })\n+  );\n+\n+  // Guest cannot react\n+  await assertFails(\n+    guestDb.collection(\"live_chat_rooms\").doc(chKey).collection(\"messages\").doc(\"msg_orig_1\").update({\n+      reactionUsers: { guest_1: \"❤️\" },\n... [54 more lines]"
+        },
+        {
+          "path": "public/WEB/index.html",
+          "status": "modified",
+          "additions": 56,
+          "deletions": 10,
+          "patch": "@@ -23,5 +23,5 @@\n   <link href=\"https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap\" rel=\"stylesheet\">\n   <link href=\"https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css\" rel=\"stylesheet\">\n-  <link rel=\"stylesheet\" href=\"../styles.css?v=1.1.51\">\n+  <link rel=\"stylesheet\" href=\"../styles.css?v=1.1.52\">\n   <link rel=\"stylesheet\" href=\"../home-dashboard.css?v=1.1.0\">\n   <script src=\"https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js\"></script>\n@@ -270,14 +270,38 @@\n           <div class=\"live-chat-messages\" id=\"liveChatMessages\" role=\"log\" aria-live=\"polite\" aria-relevant=\"additions\"></div>\n           <div class=\"live-chat-leaderboard\" id=\"liveChatLeaderboard\" role=\"list\" aria-label=\"Top Chatters XP Leaderboard\" hidden></div>\n+          <div class=\"live-chat-floating-bursts\" id=\"liveChatFloatingBursts\" aria-hidden=\"true\"></div>\n+          <div class=\"live-chat-quick-react\" id=\"liveChatQuickReactMenu\" role=\"menu\" aria-label=\"Quick reactions\" hidden></div>\n           <div class=\"live-chat-error\" id=\"liveChatError\" role=\"alert\" hidden></div>\n+          <div class=\"live-chat-reply-bar\" id=\"liveChatReplyBar\" hidden>\n+            <i class=\"fas fa-reply live-chat-reply-bar-icon\" aria-hidden=\"true\"></i>\n+            <div class=\"live-chat-reply-bar-text\">\n+              <span class=\"live-chat-reply-bar-name\" id=\"liveChatReplyName\"></span>\n+              <span class=\"live-chat-reply-bar-snippet\" id=\"liveChatReplySnippet\"></span>\n+            </div>\n+            <button type=\"button\" class=\"live-chat-reply-cancel-btn\" id=\"liveChatReplyCancelBtn\" aria-label=\"Cancel reply\" title=\"Cancel reply\">\n+              <i class=\"fas fa-times\" aria-hidden=\"true\"></i>\n+            </button>\n+          </div>\n           <div class=\"live-chat-footer\" id=\"liveChatFooter\">\n             <form class=\"live-chat-form\" id=\"liveChatForm\" autocomplete=\"off\" hidden>\n-              <input\n-                type=\"text\"\n-                class=\"live-chat-input\"\n-                id=\"liveChatInput\"\n-                maxlength=\"300\"\n-                placeholder=\"Say something...\"\n-                aria-label=\"Live chat message\">\n+              <div class=\"live-chat-input-wrap\">\n+                <input\n+                  type=\"text\"\n+                  class=\"live-chat-input\"\n+                  id=\"liv\n... [diff truncated]"
+        },
+        {
+          "path": "public/app.js",
+          "status": "modified",
+          "additions": 540,
+          "deletions": 18,
+          "patch": "@@ -6432,4 +6432,364 @@ let liveChatLeaderboardCache = [];\n let liveChatRankMap = new Map();\n let liveChatXpFlashTimer = null;\n+let liveChatReplyTarget = null;\n+let isLiveChatEmojiOpen = false;\n+let isLiveChatQuickReactOpen = false;\n+let liveChatEmojiCategory = 'featured';\n+let liveChatEmojiSearch = '';\n+let liveChatActiveReactMsgId = '';\n+\n+const LIVE_CHAT_ALLOWED_REACTIONS = ['❤️', '😂', '🎉', '😲', '💯', '👍', '🔥', '👏'];\n+const LIVE_CHAT_QUICK_REACTIONS = ['❤️', '😂', '🎉', '😲', '💯'];\n+const LIVE_CHAT_EMOJI_CATEGORIES = [\n+  { id: 'featured', label: 'Featured', icon: 'fas fa-star' },\n+  { id: 'smileys', label: 'Smileys', icon: 'far fa-smile' },\n+  { id: 'reactions', label: 'Reactions', icon: 'far fa-thumbs-up' },\n+  { id: 'sports', label: 'Sports', icon: 'fas fa-futbol' },\n+  { id: 'party', label: 'Party', icon: 'fas fa-birthday-cake' },\n+  { id: 'animals', label: 'Animals', icon: 'fas fa-paw' },\n+  { id: 'objects', label: 'Objects', icon: 'far fa-lightbulb' }\n+];\n+const LIVE_CHAT_EMOJI_CATALOG = [\n+  ['❤️', 'red heart love', 'featured'],\n+  ['😂', 'laughing tears joy funny', 'featured'],\n+  ['🎉', 'party popper celebration', 'featured'],\n+  ['😲', 'astonished wow surprised', 'featured'],\n+  ['💯', 'hundred perfect 100', 'featured'],\n+  ['🔥', 'fire lit hot', 'featured'],\n+  ['👍', 'thumbs up like ok', 'featured'],\n+  ['👏', 'clap applause bravo', 'featured'],\n+  ['🙌', 'raised hands yay', 'featured'],\n+  ['😍', 'heart eyes love', 'featured'],\n+  ['🤩', 'star struck amazing', 'featured'],\n+  ['😭', 'crying sobbing sad', 'featured'],\n+  ['🤣', 'rofl laughing hard', 'featured'],\n+  ['🙏', 'pray please thanks', 'featured'],\n+  ['👑', 'crown king queen top', 'featured'],\n+  ['🚀', 'rocket launch hype', 'featured'],\n+  ['😀', 'grinning smile happy', 'smileys'],\n+  ['😄', 'happy smile eyes', 'smileys'],\n+  ['😁', 'beaming grin', 'smileys'],\n+  ['😊', 'blush warm smile', 'smileys'],\n... [591 more lines]"
+        },
+        {
+          "path": "public/assets/aistudio/image_0603255c.png",
+          "status": "modified",
+          "additions": 0,
+          "deletions": 0,
+          "patch": "[binary asset modified]"
+        },
+        {
+          "path": "public/assets/aistudio/image_f1f9720d.png",
+          "status": "modified",
+          "additions": 0,
+          "deletions": 0,
+          "patch": "[binary asset modified]"
+        },
+        {
+          "path": "public/styles.css",
+          "status": "modified",
+          "additions": 471,
+          "deletions": 1,
+          "patch": "@@ -5011,5 +5011,9 @@ body.web-five-tab[data-web-tab=\"profile\"] #webProfileView {\n .live-chat-error[hidden],\n .live-chat-messages[hidden],\n-.live-chat-leaderboard[hidden] {\n+.live-chat-leaderboard[hidden],\n+.live-chat-reply-bar[hidden],\n+.live-chat-emoji-picker[hidden],\n+.live-chat-quick-react[hidden],\n+.live-chat-send-btn[hidden] {\n   display: none !important;\n }\n@@ -5172,4 +5176,470 @@ body.web-five-tab[data-web-tab=\"profile\"] #webProfileView {\n }\n \n+/* Live Chat Emoji Button, Searchable Picker, Quick Reactions, Floating Bursts & Replies */\n+.live-chat-msg {\n+  flex-direction: column;\n+  gap: 2px;\n+  padding: 7px 8px 3px;\n+}\n+\n+.live-chat-msg-main {\n+  display: flex;\n+  align-items: flex-start;\n+  gap: 8px;\n+  width: 100%;\n+}\n+\n+.live-chat-reply-quote {\n+  display: flex;\n+  align-items: center;\n+  gap: 4px;\n+  margin-top: 3px;\n+  padding: 3px 6px;\n+  border-radius: 6px;\n+  background: rgba(0, 0, 0, 0.28);\n+  border-left: 2px solid rgba(0, 229, 255, 0.72);\n+  font-size: 10.5px;\n+  color: rgba(241, 245, 249, 0.82);\n+  white-space: nowrap;\n+  overflow: hidden;\n+  text-overflow: ellipsis;\n... [441 more lines]"
+        }
+      ]
+    },
+    {
+      "sha": "7bf4fff0bf230870bdb8e38ae06175fdfc017472",
+      "shortSha": "7bf4fff",
+      "author": "ABsUP",
+      "date": "2026-12-30T13:24:46Z",
+      "message": "chore(ai-knowledge): sync global zero-credit AI search index",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/7bf4fff0bf230870bdb8e38ae06175fdfc017472",
+      "filesCount": 2,
+      "totalAdditions": 26,
+      "totalDeletions": 26,
+      "files": [
+        {
+          "path": "app/src/main/assets/web/data/ai-knowledge.json",
+          "status": "modified",
+          "additions": 13,
+          "deletions": 13,
+          "patch": "@@ -1,6 +1,6 @@\n {\n   \"version\": 1,\n-  \"generatedAt\": \"2026-12-30T04:09:14.593Z\",\n-  \"catalogCount\": 7222,\n+  \"generatedAt\": \"2026-12-30T13:24:45.640Z\",\n+  \"catalogCount\": 7226,\n   \"learnedCount\": 0,\n   \"synonyms\": {\n@@ -823,12 +823,9 @@\n   },\n   \"groupKeywords\": {\n-    \"cricket\": [\n-      \"Australia vs New Zealand - 3rd Test - New Zealand Tour of Australia 2026/27\"\n-    ],\n     \"welcome to playz tv | new app\": [\n       \"Welcome to PlayZ TV\"\n     ],\n     \"live event\": [\n-      \"Northern Brave vs Central Hinds - 30 Dec 2026  [ENG] - Women's Super Smash 2026/27\"\n+      \"Northern Brave vs Central Stags - 30 Dec 2026  [ENG] - Men's Super Smash 2026/27\"\n     ],\n     \"akash go\": [\n@@ -1024,12 +1021,12 @@\n     ],\n     \"unknown\": [\n-      \"RTV (720p)\",\n       \"Deshi TV (720p)\",\n+      \"RTV (720p)\",\n       \"Rajdhani TV (1080p)\",\n       \"Ekushey TV (480p)\"\n     ],\n     \"india\": [\n-      \"Pardesi TV\",\n       \"Sony TV HD\",\n+      \"Pardesi TV\",\n       \"Bhojpuri Cinema\"\n     ],\n@@ -1080,4 +1077,7 @@\n       \"FaithNFreedomTV (720p)\"\n     ],\n+    \"bd\": [\n... [31 more lines]"
+        },
+        {
+          "path": "public/data/ai-knowledge.json",
+          "status": "modified",
+          "additions": 13,
+          "deletions": 13,
+          "patch": "@@ -1,6 +1,6 @@\n {\n   \"version\": 1,\n-  \"generatedAt\": \"2026-12-30T04:09:14.593Z\",\n-  \"catalogCount\": 7222,\n+  \"generatedAt\": \"2026-12-30T13:24:45.640Z\",\n+  \"catalogCount\": 7226,\n   \"learnedCount\": 0,\n   \"synonyms\": {\n@@ -823,12 +823,9 @@\n   },\n   \"groupKeywords\": {\n-    \"cricket\": [\n-      \"Australia vs New Zealand - 3rd Test - New Zealand Tour of Australia 2026/27\"\n-    ],\n     \"welcome to playz tv | new app\": [\n       \"Welcome to PlayZ TV\"\n     ],\n     \"live event\": [\n-      \"Northern Brave vs Central Hinds - 30 Dec 2026  [ENG] - Women's Super Smash 2026/27\"\n+      \"Northern Brave vs Central Stags - 30 Dec 2026  [ENG] - Men's Super Smash 2026/27\"\n     ],\n     \"akash go\": [\n@@ -1024,12 +1021,12 @@\n     ],\n     \"unknown\": [\n-      \"RTV (720p)\",\n       \"Deshi TV (720p)\",\n+      \"RTV (720p)\",\n       \"Rajdhani TV (1080p)\",\n       \"Ekushey TV (480p)\"\n     ],\n     \"india\": [\n-      \"Pardesi TV\",\n       \"Sony TV HD\",\n+      \"Pardesi TV\",\n       \"Bhojpuri Cinema\"\n     ],\n@@ -1080,4 +1077,7 @@\n       \"FaithNFreedomTV (720p)\"\n     ],\n+    \"bd\": [\n... [31 more lines]"
+        }
+      ]
+    },
+    {
+      "sha": "a20f1c0dd925bc36cbfedfa24a625195e09be463",
+      "shortSha": "a20f1c0",
+      "author": "ABsUP",
+      "date": "2026-12-30T12:22:34Z",
+      "message": "chore(status): sync live traffic analytics, change logs & uptime (@ABsUP)",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/a20f1c0dd925bc36cbfedfa24a625195e09be463",
+      "filesCount": 4,
+      "totalAdditions": 644,
+      "totalDeletions": 754,
+      "files": [
+        {
+          "path": "app/src/main/assets/web/data/change-logs.json",
+          "status": "modified",
+          "additions": 244,
+          "deletions": 299,
+          "patch": "@@ -1,8 +1,150 @@\n {\n-  \"generatedAt\": \"2026-12-30T06:01:36.667Z\",\n+  \"generatedAt\": \"2026-12-30T12:22:33.483Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"d3389dcd689c19cee2e6a4aba45042e704dae50a\",\n+      \"shortSha\": \"d3389dc\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-30T08:29:38Z\",\n+      \"message\": \"chore(stream-status): update live/offline/maintenance channel badges\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/d3389dcd689c19cee2e6a4aba45042e704dae50a\",\n+      \"filesCount\": 2,\n+      \"totalAdditions\": 1730,\n+      \"totalDeletions\": 1730,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/data/stream-status.json\",\n+          \"status\": \"modified\",\n+          \"additions\": 865,\n+          \"deletions\": 865,\n+          \"patch\": \"@@ -1,4 +1,4 @@\\n {\\n-  \\\"generatedAt\\\": \\\"2026-12-30T06:01:47.858Z\\\",\\n+  \\\"generatedAt\\\": \\\"2026-12-30T08:29:31.591Z\\\",\\n   \\\"summary\\\": {\\n     \\\"total\\\": 420,\\n@@ -8,81 +8,87 @@\\n   },\\n   \\\"channels\\\": {\\n-    \\\"https://tencent-cdn.tapmad.com/v1/01a14ab8af8915fc600b1e3e9683f0/01a14ab953dd1ea540a81c2b41b75f/main.m3u8\\\": {\\n+    \\\"https://tencent-cdn.tapmad.com/v1/01a14abbcff31ea540a81c2b41b760/01a14abc06421567ee931e109fa577/main.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 757,\\n-      \\\"checkedAt\\\": \\\"2026-12-30T06:01:28.163Z\\\"\\n+      \\\"latencyMs\\\": 1018,\\n+      \\\"checkedAt\\\": \\\"2026-12-30T08:29:10.924Z\\\"\\n+    },\\n+    \\\"https://serieAleague.akamaized.net/hls/live/2107107/A1@25853-tapmad/master.m3u8\\\": {\\n+      \\\"status\\\": \\\"live\\\",\\n+      \\\"code\\\": 403,\\n+      \\\"latencyMs\\\": 1112,\\n+      \\\"checkedAt\\\": \\\"2026-12-30T08:29:10.664Z\\\"\\n     },\\n     \\\"https://playztv.pages.dev/promo/master.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 200,\\n-      \\\"latencyMs\\\": 74,\\n-      \\\"checkedAt\\\": \\\"2026-12-30T06:01:26.989Z\\\"\\n+      \\\"latencyMs\\\": 184,\\n+      \\\"checkedAt\\\": \\\"2026-12-30T08:29:09.544Z\\\"\\n     },\\n-    \\\"https://sonyeventsglobal.akamaized.net/hls/live/2120299/Criclive2912/ENG/std_lrh-800300010.m3u8?hdnea=exp=1798634587~acl=/*~id=16362048559586234003178172055892~hmac=30737c05000f414db4ec24296e03ba04c302e33d541ed95e35a3fceb20d486e4\\\": {\\n+    \\\"https://sonyeventsglobal.akamaized.net/hls/live/2120300/Criclive3012/ENG/std_lrh-800300010.m3u8?hdnea=exp=1798658220~acl=\n... [diff truncated]"
+        },
+        {
+          "path": "app/src/main/assets/web/data/status.json",
+          "status": "modified",
+          "additions": 78,
+          "deletions": 78,
+          "patch": "@@ -1,6 +1,6 @@\n {\n-  \"generatedAt\": \"2026-12-30T06:01:30.585Z\",\n+  \"generatedAt\": \"2026-12-30T12:22:26.965Z\",\n   \"overallStatus\": \"operational\",\n-  \"uptimePercent\": 98.89,\n+  \"uptimePercent\": 100,\n   \"endpoints\": [\n     {\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 113\n+      \"latencyMs\": 251\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 73\n+      \"latencyMs\": 254\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 107\n+      \"latencyMs\": 199\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 136\n+      \"latencyMs\": 209\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 151\n+      \"latencyMs\": 193\n... [246 more lines]"
+        },
+        {
+          "path": "public/data/change-logs.json",
+          "status": "modified",
+          "additions": 244,
+          "deletions": 299,
+          "patch": "@@ -1,8 +1,150 @@\n {\n-  \"generatedAt\": \"2026-12-30T06:01:36.667Z\",\n+  \"generatedAt\": \"2026-12-30T12:22:33.483Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"d3389dcd689c19cee2e6a4aba45042e704dae50a\",\n+      \"shortSha\": \"d3389dc\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-30T08:29:38Z\",\n+      \"message\": \"chore(stream-status): update live/offline/maintenance channel badges\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/d3389dcd689c19cee2e6a4aba45042e704dae50a\",\n+      \"filesCount\": 2,\n+      \"totalAdditions\": 1730,\n+      \"totalDeletions\": 1730,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/data/stream-status.json\",\n+          \"status\": \"modified\",\n+          \"additions\": 865,\n+          \"deletions\": 865,\n+          \"patch\": \"@@ -1,4 +1,4 @@\\n {\\n-  \\\"generatedAt\\\": \\\"2026-12-30T06:01:47.858Z\\\",\\n+  \\\"generatedAt\\\": \\\"2026-12-30T08:29:31.591Z\\\",\\n   \\\"summary\\\": {\\n     \\\"total\\\": 420,\\n@@ -8,81 +8,87 @@\\n   },\\n   \\\"channels\\\": {\\n-    \\\"https://tencent-cdn.tapmad.com/v1/01a14ab8af8915fc600b1e3e9683f0/01a14ab953dd1ea540a81c2b41b75f/main.m3u8\\\": {\\n+    \\\"https://tencent-cdn.tapmad.com/v1/01a14abbcff31ea540a81c2b41b760/01a14abc06421567ee931e109fa577/main.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 403,\\n-      \\\"latencyMs\\\": 757,\\n-      \\\"checkedAt\\\": \\\"2026-12-30T06:01:28.163Z\\\"\\n+      \\\"latencyMs\\\": 1018,\\n+      \\\"checkedAt\\\": \\\"2026-12-30T08:29:10.924Z\\\"\\n+    },\\n+    \\\"https://serieAleague.akamaized.net/hls/live/2107107/A1@25853-tapmad/master.m3u8\\\": {\\n+      \\\"status\\\": \\\"live\\\",\\n+      \\\"code\\\": 403,\\n+      \\\"latencyMs\\\": 1112,\\n+      \\\"checkedAt\\\": \\\"2026-12-30T08:29:10.664Z\\\"\\n     },\\n     \\\"https://playztv.pages.dev/promo/master.m3u8\\\": {\\n       \\\"status\\\": \\\"live\\\",\\n       \\\"code\\\": 200,\\n-      \\\"latencyMs\\\": 74,\\n-      \\\"checkedAt\\\": \\\"2026-12-30T06:01:26.989Z\\\"\\n+      \\\"latencyMs\\\": 184,\\n+      \\\"checkedAt\\\": \\\"2026-12-30T08:29:09.544Z\\\"\\n     },\\n-    \\\"https://sonyeventsglobal.akamaized.net/hls/live/2120299/Criclive2912/ENG/std_lrh-800300010.m3u8?hdnea=exp=1798634587~acl=/*~id=16362048559586234003178172055892~hmac=30737c05000f414db4ec24296e03ba04c302e33d541ed95e35a3fceb20d486e4\\\": {\\n+    \\\"https://sonyeventsglobal.akamaized.net/hls/live/2120300/Criclive3012/ENG/std_lrh-800300010.m3u8?hdnea=exp=1798658220~acl=\n... [diff truncated]"
+        },
+        {
+          "path": "public/data/status.json",
+          "status": "modified",
+          "additions": 78,
+          "deletions": 78,
+          "patch": "@@ -1,6 +1,6 @@\n {\n-  \"generatedAt\": \"2026-12-30T06:01:30.585Z\",\n+  \"generatedAt\": \"2026-12-30T12:22:26.965Z\",\n   \"overallStatus\": \"operational\",\n-  \"uptimePercent\": 98.89,\n+  \"uptimePercent\": 100,\n   \"endpoints\": [\n     {\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 113\n+      \"latencyMs\": 251\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 73\n+      \"latencyMs\": 254\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 107\n+      \"latencyMs\": 199\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 136\n+      \"latencyMs\": 209\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 151\n+      \"latencyMs\": 193\n... [246 more lines]"
+        }
+      ]
+    },
     {
       "sha": "d3389dcd689c19cee2e6a4aba45042e704dae50a",
       "shortSha": "d3389dc",
@@ -558,28 +737,28 @@
           "status": "modified",
           "additions": 210,
           "deletions": 245,
-          "patch": "@@ -1,8 +1,150 @@\n {\n-  \"generatedAt\": \"2026-12-29T21:22:33.265Z\",\n+  \"generatedAt\": \"2026-12-29T23:58:20.376Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"e2ada78d5a8cbc16d04ac6014c0163cc0b395774\",\n+      \"shortSha\": \"e2ada78\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-29T22:56:43Z\",\n+      \"message\": \"chore(ai-knowledge): sync global zero-credit AI search index\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/e2ada78d5a8cbc16d04ac6014c0163cc0b395774\",\n+      \"filesCount\": 2,\n+      \"totalAdditions\": 626,\n+      \"totalDeletions\": 648,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/data/ai-knowledge.json\",\n+          \"status\": \"modified\",\n+          \"additions\": 313,\n+          \"deletions\": 324,\n+          \"patch\": \"@@ -1,6 +1,6 @@\\n {\\n   \\\"version\\\": 1,\\n-  \\\"generatedAt\\\": \\\"2026-12-29T14:13:43.664Z\\\",\\n-  \\\"catalogCount\\\": 7229,\\n+  \\\"generatedAt\\\": \\\"2026-12-29T22:56:42.750Z\\\",\\n+  \\\"catalogCount\\\": 7218,\\n   \\\"learnedCount\\\": 0,\\n   \\\"synonyms\\\": {\\n@@ -1018,12 +1018,12 @@\\n     ],\\n     \\\"unknown\\\": [\\n-      \\\"Deshi TV (720p)\\\",\\n       \\\"RTV (720p)\\\",\\n+      \\\"Deshi TV (720p)\\\",\\n       \\\"Rajdhani TV (1080p)\\\",\\n       \\\"Ekushey TV (480p)\\\"\\n     ],\\n     \\\"india\\\": [\\n-      \\\"Sony TV HD\\\",\\n       \\\"Pardesi TV\\\",\\n+      \\\"Sony TV HD\\\",\\n       \\\"Bhojpuri Cinema\\\"\\n     ],\\n@@ -1031,138 +1031,23 @@\\n       \\\"DW\\\"\\n     ],\\n-    \\\"sofast\\\": [\\n-      \\\"4K Travel TV (1080p)\\\",\\n-      \\\"Absinthe TV (1080p)\\\",\\n-      \\\"Ace TV (1080p)\\\",\\n-      \\\"America's Boating Channel (1080p)\\\",\\n-      \\\"Automotion (1080p)\\\",\\n-      \\\"Bang Bang TV (1080p)\\\",\\n-      \\\"Best Action TV (1080p)\\\",\\n-      \\\"Best Drama TV (1080p)\\\",\\n-      \\\"Best Thriller TV (1080p)\\\",\\n-      \\\"Billiards+ (1080p)\\\",\\n-      \\\"Bollywood 4U (1080p)\\\",\\n-      \\\"Bollywood Masala (1080p)\\\",\\n-      \\\"Cartoon Classics (1080p)\\\",\\n-      \\\"Chrono (1080p)\\\",\\n... [671 more lines]\"\n+        },\n+        {\n+          \"path\": \"public/data/ai-knowledge.json\",\n+          \"status\": \"modified\",\n+          \"additions\": 313,\n+          \"deletions\": 324,\n+          \"patch\": \"@@ -1,6 +1,6 @@\\n {\\n   \\\"version\\\": 1,\\n-  \\\"generatedAt\\\": \\\"2026-12-29T14:13:43.664Z\\\",\\n-  \\\"catalogCount\\\": 7229,\\n+  \\\"generatedAt\\\": \\\"2026-12-29T22:56:42.750Z\\\",\\n+  \\\"catalogCount\\\": 7218,\\n   \\\"learnedCount\\\": \n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/data/status.json",
           "status": "modified",
           "additions": 66,
           "deletions": 66,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-29T21:22:32.590Z\",\n+  \"generatedAt\": \"2026-12-29T23:58:19.503Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 178\n+      \"latencyMs\": 219\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 127\n+      \"latencyMs\": 165\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 140\n+      \"latencyMs\": 158\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 131\n+      \"latencyMs\": 151\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 208\n+      \"latencyMs\": 194\n     },\n     {\n@@ -50,5 +50,5 @@\n... [223 more lines]"
+          "patch": ""
         },
         {
           "path": "public/data/change-logs.json",
           "status": "modified",
           "additions": 210,
           "deletions": 245,
-          "patch": "@@ -1,8 +1,150 @@\n {\n-  \"generatedAt\": \"2026-12-29T21:22:33.265Z\",\n+  \"generatedAt\": \"2026-12-29T23:58:20.376Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"e2ada78d5a8cbc16d04ac6014c0163cc0b395774\",\n+      \"shortSha\": \"e2ada78\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-29T22:56:43Z\",\n+      \"message\": \"chore(ai-knowledge): sync global zero-credit AI search index\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/e2ada78d5a8cbc16d04ac6014c0163cc0b395774\",\n+      \"filesCount\": 2,\n+      \"totalAdditions\": 626,\n+      \"totalDeletions\": 648,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/data/ai-knowledge.json\",\n+          \"status\": \"modified\",\n+          \"additions\": 313,\n+          \"deletions\": 324,\n+          \"patch\": \"@@ -1,6 +1,6 @@\\n {\\n   \\\"version\\\": 1,\\n-  \\\"generatedAt\\\": \\\"2026-12-29T14:13:43.664Z\\\",\\n-  \\\"catalogCount\\\": 7229,\\n+  \\\"generatedAt\\\": \\\"2026-12-29T22:56:42.750Z\\\",\\n+  \\\"catalogCount\\\": 7218,\\n   \\\"learnedCount\\\": 0,\\n   \\\"synonyms\\\": {\\n@@ -1018,12 +1018,12 @@\\n     ],\\n     \\\"unknown\\\": [\\n-      \\\"Deshi TV (720p)\\\",\\n       \\\"RTV (720p)\\\",\\n+      \\\"Deshi TV (720p)\\\",\\n       \\\"Rajdhani TV (1080p)\\\",\\n       \\\"Ekushey TV (480p)\\\"\\n     ],\\n     \\\"india\\\": [\\n-      \\\"Sony TV HD\\\",\\n       \\\"Pardesi TV\\\",\\n+      \\\"Sony TV HD\\\",\\n       \\\"Bhojpuri Cinema\\\"\\n     ],\\n@@ -1031,138 +1031,23 @@\\n       \\\"DW\\\"\\n     ],\\n-    \\\"sofast\\\": [\\n-      \\\"4K Travel TV (1080p)\\\",\\n-      \\\"Absinthe TV (1080p)\\\",\\n-      \\\"Ace TV (1080p)\\\",\\n-      \\\"America's Boating Channel (1080p)\\\",\\n-      \\\"Automotion (1080p)\\\",\\n-      \\\"Bang Bang TV (1080p)\\\",\\n-      \\\"Best Action TV (1080p)\\\",\\n-      \\\"Best Drama TV (1080p)\\\",\\n-      \\\"Best Thriller TV (1080p)\\\",\\n-      \\\"Billiards+ (1080p)\\\",\\n-      \\\"Bollywood 4U (1080p)\\\",\\n-      \\\"Bollywood Masala (1080p)\\\",\\n-      \\\"Cartoon Classics (1080p)\\\",\\n-      \\\"Chrono (1080p)\\\",\\n... [671 more lines]\"\n+        },\n+        {\n+          \"path\": \"public/data/ai-knowledge.json\",\n+          \"status\": \"modified\",\n+          \"additions\": 313,\n+          \"deletions\": 324,\n+          \"patch\": \"@@ -1,6 +1,6 @@\\n {\\n   \\\"version\\\": 1,\\n-  \\\"generatedAt\\\": \\\"2026-12-29T14:13:43.664Z\\\",\\n-  \\\"catalogCount\\\": 7229,\\n+  \\\"generatedAt\\\": \\\"2026-12-29T22:56:42.750Z\\\",\\n+  \\\"catalogCount\\\": 7218,\\n   \\\"learnedCount\\\": \n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "public/data/status.json",
           "status": "modified",
           "additions": 66,
           "deletions": 66,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-29T21:22:32.590Z\",\n+  \"generatedAt\": \"2026-12-29T23:58:19.503Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 178\n+      \"latencyMs\": 219\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 127\n+      \"latencyMs\": 165\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 140\n+      \"latencyMs\": 158\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 131\n+      \"latencyMs\": 151\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 208\n+      \"latencyMs\": 194\n     },\n     {\n@@ -50,5 +50,5 @@\n... [223 more lines]"
+          "patch": ""
         }
       ]
     },
@@ -599,14 +778,14 @@
           "status": "modified",
           "additions": 313,
           "deletions": 324,
-          "patch": "@@ -1,6 +1,6 @@\n {\n   \"version\": 1,\n-  \"generatedAt\": \"2026-12-29T14:13:43.664Z\",\n-  \"catalogCount\": 7229,\n+  \"generatedAt\": \"2026-12-29T22:56:42.750Z\",\n+  \"catalogCount\": 7218,\n   \"learnedCount\": 0,\n   \"synonyms\": {\n@@ -1018,12 +1018,12 @@\n     ],\n     \"unknown\": [\n-      \"Deshi TV (720p)\",\n       \"RTV (720p)\",\n+      \"Deshi TV (720p)\",\n       \"Rajdhani TV (1080p)\",\n       \"Ekushey TV (480p)\"\n     ],\n     \"india\": [\n-      \"Sony TV HD\",\n       \"Pardesi TV\",\n+      \"Sony TV HD\",\n       \"Bhojpuri Cinema\"\n     ],\n@@ -1031,138 +1031,23 @@\n       \"DW\"\n     ],\n-    \"sofast\": [\n-      \"4K Travel TV (1080p)\",\n-      \"Absinthe TV (1080p)\",\n-      \"Ace TV (1080p)\",\n-      \"America's Boating Channel (1080p)\",\n-      \"Automotion (1080p)\",\n-      \"Bang Bang TV (1080p)\",\n-      \"Best Action TV (1080p)\",\n-      \"Best Drama TV (1080p)\",\n-      \"Best Thriller TV (1080p)\",\n-      \"Billiards+ (1080p)\",\n-      \"Bollywood 4U (1080p)\",\n-      \"Bollywood Masala (1080p)\",\n-      \"Cartoon Classics (1080p)\",\n-      \"Chrono (1080p)\",\n... [671 more lines]"
+          "patch": ""
         },
         {
           "path": "public/data/ai-knowledge.json",
           "status": "modified",
           "additions": 313,
           "deletions": 324,
-          "patch": "@@ -1,6 +1,6 @@\n {\n   \"version\": 1,\n-  \"generatedAt\": \"2026-12-29T14:13:43.664Z\",\n-  \"catalogCount\": 7229,\n+  \"generatedAt\": \"2026-12-29T22:56:42.750Z\",\n+  \"catalogCount\": 7218,\n   \"learnedCount\": 0,\n   \"synonyms\": {\n@@ -1018,12 +1018,12 @@\n     ],\n     \"unknown\": [\n-      \"Deshi TV (720p)\",\n       \"RTV (720p)\",\n+      \"Deshi TV (720p)\",\n       \"Rajdhani TV (1080p)\",\n       \"Ekushey TV (480p)\"\n     ],\n     \"india\": [\n-      \"Sony TV HD\",\n       \"Pardesi TV\",\n+      \"Sony TV HD\",\n       \"Bhojpuri Cinema\"\n     ],\n@@ -1031,138 +1031,23 @@\n       \"DW\"\n     ],\n-    \"sofast\": [\n-      \"4K Travel TV (1080p)\",\n-      \"Absinthe TV (1080p)\",\n-      \"Ace TV (1080p)\",\n-      \"America's Boating Channel (1080p)\",\n-      \"Automotion (1080p)\",\n-      \"Bang Bang TV (1080p)\",\n-      \"Best Action TV (1080p)\",\n-      \"Best Drama TV (1080p)\",\n-      \"Best Thriller TV (1080p)\",\n-      \"Billiards+ (1080p)\",\n-      \"Bollywood 4U (1080p)\",\n-      \"Bollywood Masala (1080p)\",\n-      \"Cartoon Classics (1080p)\",\n-      \"Chrono (1080p)\",\n... [671 more lines]"
+          "patch": ""
         }
       ]
     },
@@ -626,28 +805,28 @@
           "status": "modified",
           "additions": 442,
           "deletions": 385,
-          "patch": "@@ -1,8 +1,254 @@\n {\n-  \"generatedAt\": \"2026-12-29T18:39:00.610Z\",\n+  \"generatedAt\": \"2026-12-29T21:22:33.265Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"f4ff0ed4508eab53de6c045cf613271247e678f5\",\n+      \"shortSha\": \"f4ff0ed\",\n+      \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-30T03:21:30+06:00\",\n+      \"message\": \"feat(chat): add real-time live chat overlay and repository\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/f4ff0ed4508eab53de6c045cf613271247e678f5\",\n+      \"filesCount\": 13,\n+      \"totalAdditions\": 2830,\n+      \"totalDeletions\": 34,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/WEB/index.html\",\n+          \"status\": \"modified\",\n+          \"additions\": 66,\n+          \"deletions\": 2,\n+          \"patch\": \"@@ -23,5 +23,5 @@\\n   <link href=\\\"https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap\\\" rel=\\\"stylesheet\\\">\\n   <link href=\\\"https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css\\\" rel=\\\"stylesheet\\\">\\n-  <link rel=\\\"stylesheet\\\" href=\\\"../styles.css?v=1.1.48\\\">\\n+  <link rel=\\\"stylesheet\\\" href=\\\"../styles.css?v=1.1.49\\\">\\n   <link rel=\\\"stylesheet\\\" href=\\\"../home-dashboard.css?v=1.1.0\\\">\\n   <script src=\\\"https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js\\\"></script>\\n@@ -221,4 +221,68 @@\\n         </section>\\n \\n+        <button\\n+          type=\\\"button\\\"\\n+          class=\\\"live-chat-edge-tab\\\"\\n+          id=\\\"liveChatEdgeTab\\\"\\n+          aria-expanded=\\\"false\\\"\\n+          aria-controls=\\\"liveChatOverlay\\\"\\n+          aria-label=\\\"Open live chat\\\"\\n+          title=\\\"Swipe left or click to open Live Chat\\\">\\n+          <span class=\\\"live-chat-edge-dot\\\" aria-hidden=\\\"true\\\"></span>\\n+          <i class=\\\"far fa-comment-dots\\\" aria-hidden=\\\"true\\\"></i>\\n+          <span>Chat</span>\\n+        </button>\\n+\\n+        <aside\\n+          class=\\\"live-chat-overlay\\\"\\n+          id=\\\"liveChatOverlay\\\"\\n+          role=\\\"region\\\"\\n+          aria-label=\\\"Live Chat\\\"\\n+          aria-hidden=\\\"true\\\">\\n+          <div class=\\\"live-chat-header\\\">\\n+            <div class=\\\"live-chat-title-col\\\">\\n+              <div class=\\\"live-chat-title-row\\\">\\n+                <span class=\\\"live-chat-live-dot\\\" aria-hidden=\\\"true\\\"></span>\\n+               \n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/data/status.json",
           "status": "modified",
           "additions": 90,
           "deletions": 90,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-29T18:38:53.988Z\",\n+  \"generatedAt\": \"2026-12-29T21:22:32.590Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 146\n+      \"latencyMs\": 127\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 199\n+      \"latencyMs\": 140\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 167\n+      \"latencyMs\": 131\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 196\n+      \"latencyMs\": 208\n     },\n     {\n@@ -50,5 +50,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 164\n+      \"latencyMs\": 178\n     },\n     {\n@@ -57,6 +57,6 @@\n... [264 more lines]"
+          "patch": ""
         },
         {
           "path": "public/data/change-logs.json",
           "status": "modified",
           "additions": 442,
           "deletions": 385,
-          "patch": "@@ -1,8 +1,254 @@\n {\n-  \"generatedAt\": \"2026-12-29T18:39:00.610Z\",\n+  \"generatedAt\": \"2026-12-29T21:22:33.265Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"f4ff0ed4508eab53de6c045cf613271247e678f5\",\n+      \"shortSha\": \"f4ff0ed\",\n+      \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-30T03:21:30+06:00\",\n+      \"message\": \"feat(chat): add real-time live chat overlay and repository\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/f4ff0ed4508eab53de6c045cf613271247e678f5\",\n+      \"filesCount\": 13,\n+      \"totalAdditions\": 2830,\n+      \"totalDeletions\": 34,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/WEB/index.html\",\n+          \"status\": \"modified\",\n+          \"additions\": 66,\n+          \"deletions\": 2,\n+          \"patch\": \"@@ -23,5 +23,5 @@\\n   <link href=\\\"https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap\\\" rel=\\\"stylesheet\\\">\\n   <link href=\\\"https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css\\\" rel=\\\"stylesheet\\\">\\n-  <link rel=\\\"stylesheet\\\" href=\\\"../styles.css?v=1.1.48\\\">\\n+  <link rel=\\\"stylesheet\\\" href=\\\"../styles.css?v=1.1.49\\\">\\n   <link rel=\\\"stylesheet\\\" href=\\\"../home-dashboard.css?v=1.1.0\\\">\\n   <script src=\\\"https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js\\\"></script>\\n@@ -221,4 +221,68 @@\\n         </section>\\n \\n+        <button\\n+          type=\\\"button\\\"\\n+          class=\\\"live-chat-edge-tab\\\"\\n+          id=\\\"liveChatEdgeTab\\\"\\n+          aria-expanded=\\\"false\\\"\\n+          aria-controls=\\\"liveChatOverlay\\\"\\n+          aria-label=\\\"Open live chat\\\"\\n+          title=\\\"Swipe left or click to open Live Chat\\\">\\n+          <span class=\\\"live-chat-edge-dot\\\" aria-hidden=\\\"true\\\"></span>\\n+          <i class=\\\"far fa-comment-dots\\\" aria-hidden=\\\"true\\\"></i>\\n+          <span>Chat</span>\\n+        </button>\\n+\\n+        <aside\\n+          class=\\\"live-chat-overlay\\\"\\n+          id=\\\"liveChatOverlay\\\"\\n+          role=\\\"region\\\"\\n+          aria-label=\\\"Live Chat\\\"\\n+          aria-hidden=\\\"true\\\">\\n+          <div class=\\\"live-chat-header\\\">\\n+            <div class=\\\"live-chat-title-col\\\">\\n+              <div class=\\\"live-chat-title-row\\\">\\n+                <span class=\\\"live-chat-live-dot\\\" aria-hidden=\\\"true\\\"></span>\\n+               \n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "public/data/status.json",
           "status": "modified",
           "additions": 90,
           "deletions": 90,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-29T18:38:53.988Z\",\n+  \"generatedAt\": \"2026-12-29T21:22:32.590Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 98.89,\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 146\n+      \"latencyMs\": 127\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 199\n+      \"latencyMs\": 140\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 167\n+      \"latencyMs\": 131\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 196\n+      \"latencyMs\": 208\n     },\n     {\n@@ -50,5 +50,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 164\n+      \"latencyMs\": 178\n     },\n     {\n@@ -57,6 +57,6 @@\n... [264 more lines]"
+          "patch": ""
         }
       ]
     },
@@ -1359,111 +1538,163 @@
           "patch": ""
         }
       ]
-    },
-    {
-      "sha": "679f16de5847371bc63182de31946eca85721946",
-      "shortSha": "679f16d",
-      "author": "ABsUP",
-      "date": "2026-12-29T23:58:13+06:00",
-      "message": "fix(ui): improve layout and scaling for fullscreen suggestions shelf",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/679f16de5847371bc63182de31946eca85721946",
-      "filesCount": 6,
-      "totalAdditions": 108,
-      "totalDeletions": 44,
-      "files": [
-        {
-          "path": "app/src/main/assets/web/WEB/index.html",
-          "status": "modified",
-          "additions": 1,
-          "deletions": 1,
-          "patch": ""
-        },
-        {
-          "path": "app/src/main/assets/web/styles.css",
-          "status": "modified",
-          "additions": 49,
-          "deletions": 19,
-          "patch": ""
-        },
-        {
-          "path": "app/src/main/java/com/example/ui/components/FullscreenSuggestionsShelf.kt",
-          "status": "modified",
-          "additions": 8,
-          "deletions": 4,
-          "patch": ""
-        },
-        {
-          "path": "public/WEB/index.html",
-          "status": "modified",
-          "additions": 1,
-          "deletions": 1,
-          "patch": ""
-        },
-        {
-          "path": "public/assets/aistudio/image_754b47ff.png",
-          "status": "modified",
-          "additions": 0,
-          "deletions": 0,
-          "patch": ""
-        },
-        {
-          "path": "public/styles.css",
-          "status": "modified",
-          "additions": 49,
-          "deletions": 19,
-          "patch": ""
-        }
-      ]
-    },
-    {
-      "sha": "c017ba25240dfcd85e932e569eb86cdc848047f7",
-      "shortSha": "c017ba2",
-      "author": "ABsUP",
-      "date": "2026-12-29T17:42:44Z",
-      "message": "chore(stream-status): update live/offline/maintenance channel badges",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/c017ba25240dfcd85e932e569eb86cdc848047f7",
-      "filesCount": 2,
-      "totalAdditions": 1716,
-      "totalDeletions": 1716,
-      "files": [
-        {
-          "path": "app/src/main/assets/web/data/stream-status.json",
-          "status": "modified",
-          "additions": 858,
-          "deletions": 858,
-          "patch": ""
-        },
-        {
-          "path": "public/data/stream-status.json",
-          "status": "modified",
-          "additions": 858,
-          "deletions": 858,
-          "patch": ""
-        }
-      ]
-    },
-    {
-      "sha": "c3ee8724f8825430f8bac7b629e21e355b928d82",
-      "shortSha": "c3ee872",
-      "author": "ABsUP",
-      "date": "2026-12-29T17:42:41Z",
-      "message": "chore(contributors): credit @ABsUP as primary author [skip ci]",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/c3ee8724f8825430f8bac7b629e21e355b928d82",
-      "filesCount": 1,
-      "totalAdditions": 1,
-      "totalDeletions": 1,
-      "files": [
-        {
-          "path": "AUTHORS.md",
-          "status": "modified",
-          "additions": 1,
-          "deletions": 1,
-          "patch": ""
-        }
-      ]
     }
   ],
   "workflowRuns": [
+    {
+      "id": 52786306509,
+      "name": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
+      "displayTitle": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "0941199",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-30T15:58:29Z",
+      "updatedAt": "2026-12-30T15:58:37Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52786306509"
+    },
+    {
+      "id": 52786306315,
+      "name": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
+      "displayTitle": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "0941199",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-30T15:58:29Z",
+      "updatedAt": "2026-12-30T15:58:37Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52786306315"
+    },
+    {
+      "id": 52786306120,
+      "name": "📺 ADMxTV STREAM PULSE • AB",
+      "displayTitle": "📺 ADMxTV STREAM PULSE • AB",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "0941199",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-30T15:58:29Z",
+      "updatedAt": "2026-12-30T15:58:36Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52786306120"
+    },
+    {
+      "id": 52786306098,
+      "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
+      "displayTitle": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "0941199",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-30T15:58:29Z",
+      "updatedAt": "2026-12-30T15:58:35Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52786306098"
+    },
+    {
+      "id": 52786306097,
+      "name": "🗺️ ADMxTV ROADMAP SYNC • AB",
+      "displayTitle": "🗺️ ADMxTV ROADMAP SYNC • AB",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "0941199",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-30T15:58:29Z",
+      "updatedAt": "2026-12-30T15:58:36Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52786306097"
+    },
+    {
+      "id": 52786306076,
+      "name": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
+      "displayTitle": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
+      "event": "push",
+      "status": "pending",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "0941199",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-30T15:58:29Z",
+      "updatedAt": "2026-12-30T15:58:30Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52786306076"
+    },
+    {
+      "id": 52786306020,
+      "name": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
+      "displayTitle": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "0941199",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-30T15:58:29Z",
+      "updatedAt": "2026-12-30T15:58:38Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52786306020"
+    },
+    {
+      "id": 52786305955,
+      "name": "📄 PAGES REBUILD • AB • axtv.pages.dev",
+      "displayTitle": "📄 PAGES REBUILD • AB • axtv.pages.dev",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "0941199",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-30T15:58:29Z",
+      "updatedAt": "2026-12-30T15:58:37Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52786305955"
+    },
+    {
+      "id": 52786303550,
+      "name": ".github/workflows/firebase-hosting.yml",
+      "displayTitle": "feat(chat): add emojis, message replies, and quick reactions",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "branch": "AB",
+      "headSha": "0941199",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-30T15:58:28Z",
+      "updatedAt": "2026-12-30T15:58:28Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52786303550"
+    },
+    {
+      "id": 52786301629,
+      "name": ".github/workflows/firebase-hosting-preview.yml",
+      "displayTitle": "feat(chat): add emojis, message replies, and quick reactions",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "branch": "AB",
+      "headSha": "0941199",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-30T15:58:27Z",
+      "updatedAt": "2026-12-30T15:58:27Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52786301629"
+    },
+    {
+      "id": 52763846463,
+      "name": "🧠 ADMxTV AI KNOWLEDGE • AB",
+      "displayTitle": "🧠 ADMxTV AI KNOWLEDGE • AB",
+      "event": "schedule",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "AB",
+      "headSha": "7d1cb1e",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-30T13:52:11Z",
+      "updatedAt": "2026-12-30T13:52:32Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52763846463"
+    },
     {
       "id": 52741411262,
       "name": "📺 ADMxTV STREAM PULSE • AB",
@@ -1589,171 +1820,9 @@
       "createdAt": "2026-12-30T06:01:18Z",
       "updatedAt": "2026-12-30T06:02:24Z",
       "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52691220374"
-    },
-    {
-      "id": 52691220360,
-      "name": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
-      "displayTitle": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "0e6cdb5",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-30T06:01:18Z",
-      "updatedAt": "2026-12-30T06:01:48Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52691220360"
-    },
-    {
-      "id": 52691220347,
-      "name": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "displayTitle": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "0e6cdb5",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-30T06:01:18Z",
-      "updatedAt": "2026-12-30T06:01:42Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52691220347"
-    },
-    {
-      "id": 52691218087,
-      "name": ".github/workflows/firebase-hosting.yml",
-      "displayTitle": "feat(chat): add YouTube-style live chat XP and leaderboards",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "failure",
-      "branch": "AB",
-      "headSha": "0e6cdb5",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-30T06:01:17Z",
-      "updatedAt": "2026-12-30T06:01:17Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52691218087"
-    },
-    {
-      "id": 52691216377,
-      "name": ".github/workflows/firebase-hosting-preview.yml",
-      "displayTitle": "feat(chat): add YouTube-style live chat XP and leaderboards",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "failure",
-      "branch": "AB",
-      "headSha": "0e6cdb5",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-30T06:01:16Z",
-      "updatedAt": "2026-12-30T06:01:16Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52691216377"
-    },
-    {
-      "id": 52689387623,
-      "name": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "displayTitle": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "event": "schedule",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "942d0f2",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-30T05:47:02Z",
-      "updatedAt": "2026-12-30T05:47:36Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52689387623"
-    },
-    {
-      "id": 52688080704,
-      "name": "🗺️ ADMxTV ROADMAP SYNC • AB",
-      "displayTitle": "🗺️ ADMxTV ROADMAP SYNC • AB",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "7987318",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-30T05:36:51Z",
-      "updatedAt": "2026-12-30T05:37:12Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52688080704"
-    },
-    {
-      "id": 52688080599,
-      "name": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "displayTitle": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "failure",
-      "branch": "AB",
-      "headSha": "7987318",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-30T05:36:51Z",
-      "updatedAt": "2026-12-30T05:37:12Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52688080599"
-    },
-    {
-      "id": 52688080588,
-      "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
-      "displayTitle": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "7987318",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-30T05:36:51Z",
-      "updatedAt": "2026-12-30T05:37:37Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52688080588"
-    },
-    {
-      "id": 52688080579,
-      "name": "📺 ADMxTV STREAM PULSE • AB",
-      "displayTitle": "📺 ADMxTV STREAM PULSE • AB",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "7987318",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-30T05:36:51Z",
-      "updatedAt": "2026-12-30T05:37:51Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52688080579"
-    },
-    {
-      "id": 52688080574,
-      "name": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
-      "displayTitle": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "7987318",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-30T05:36:51Z",
-      "updatedAt": "2026-12-30T05:37:28Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52688080574"
-    },
-    {
-      "id": 52688080553,
-      "name": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
-      "displayTitle": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "7987318",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-30T05:36:51Z",
-      "updatedAt": "2026-12-30T05:38:48Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52688080553"
     }
   ],
   "probeTransitions": [
-    {
-      "id": "stream_sum_1798139866072",
-      "kind": "stream_health",
-      "severity": "warning",
-      "target": "Playlist Health Probe",
-      "detail": "Live: 244 (was 245), Maintenance: 1, Offline: 175",
-      "timestamp": "2026-12-24T17:54:00.295Z"
-    },
     {
       "id": "stream_sum_1798144222152",
       "kind": "stream_health",
@@ -2119,42 +2188,42 @@
     "endpoints": {
       "gh_home": {
         "status": "up",
-        "latencyMs": 251,
+        "latencyMs": 165,
         "httpCode": 200
       },
       "gh_web": {
         "status": "up",
-        "latencyMs": 254,
+        "latencyMs": 156,
         "httpCode": 200
       },
       "gh_apps": {
         "status": "up",
-        "latencyMs": 199,
+        "latencyMs": 107,
         "httpCode": 200
       },
       "gh_roadmap": {
         "status": "up",
-        "latencyMs": 209,
+        "latencyMs": 103,
         "httpCode": 200
       },
       "gh_status": {
         "status": "up",
-        "latencyMs": 193,
+        "latencyMs": 138,
         "httpCode": 200
       },
       "fb_home": {
         "status": "up",
-        "latencyMs": 137,
+        "latencyMs": 84,
         "httpCode": 200
       },
       "gh_api": {
         "status": "up",
-        "latencyMs": 312,
+        "latencyMs": 185,
         "httpCode": 200
       },
       "hls_proxy": {
         "status": "up",
-        "latencyMs": 165,
+        "latencyMs": 88,
         "httpCode": 400
       }
     },
@@ -2187,8 +2256,8 @@
     {
       "route": "/WEB/",
       "rel": "WEB/index.html",
-      "bytes": 68481,
-      "sha256Prefix": "53f2b0807f3db852"
+      "bytes": 70870,
+      "sha256Prefix": "1d86c7ccf55f8282"
     },
     {
       "route": "/ADsWEB/",
@@ -2199,14 +2268,14 @@
     {
       "route": "/app.js",
       "rel": "app.js",
-      "bytes": 337378,
-      "sha256Prefix": "ad19e7d97f10db12"
+      "bytes": 357874,
+      "sha256Prefix": "b0e17159fc81279a"
     },
     {
       "route": "/styles.css",
       "rel": "styles.css",
-      "bytes": 131255,
-      "sha256Prefix": "9b7cccd389e0125b"
+      "bytes": 141064,
+      "sha256Prefix": "7379583e0857f5ae"
     },
     {
       "route": "/APPs/",
