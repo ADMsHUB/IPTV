@@ -1,9 +1,119 @@
 {
-  "generatedAt": "2026-12-30T19:57:20.390Z",
+  "generatedAt": "2026-12-30T20:07:28.826Z",
   "repo": "ADMsHUB/IPTV",
   "branch": "AB",
   "syncedBy": "@ABsUP",
   "commits": [
+    {
+      "sha": "ca687b21d375dc65bc7c7e2d34148bcba1fbfed5",
+      "shortSha": "ca687b2",
+      "author": "GIRLsAB",
+      "date": "2026-12-31T02:06:57+06:00",
+      "message": "feat(tg): add managed bot creation hub and interface",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/ca687b21d375dc65bc7c7e2d34148bcba1fbfed5",
+      "filesCount": 8,
+      "totalAdditions": 826,
+      "totalDeletions": 42,
+      "files": [
+        {
+          "path": "app/src/main/assets/web/TG/app.js",
+          "status": "added",
+          "additions": 137,
+          "deletions": 0,
+          "patch": "@@ -442,4 +442,127 @@\n   }\n \n+  const managedBotState = {\n+    suggestion: null,\n+    startFrom: 1,\n+    exclude: [],\n+    loading: false,\n+  };\n+\n+  function renderManagedBotsList(bots) {\n+    const listEl = document.getElementById('myBotsList');\n+    if (!listEl) return;\n+    listEl.textContent = '';\n+    if (!Array.isArray(bots) || bots.length === 0) return;\n+\n+    bots.forEach((b) => {\n+      if (!b || !b.botId) return;\n+      const row = document.createElement('div');\n+      row.className = 'setting-row';\n+      const grow = document.createElement('div');\n+      grow.className = 'grow';\n+      const title = document.createElement('b');\n+      title.textContent = b.firstName || 'Managed Bot';\n+      const sub = document.createElement('small');\n+      sub.className = 'muted';\n+      sub.textContent = b.botUsername ? `@${b.botUsername} · ${b.status || 'active'}` : `ID ${b.botId} · ${b.status || 'active'}`;\n+      grow.appendChild(title);\n+      grow.appendChild(sub);\n+      row.appendChild(grow);\n+\n+      if (b.botUsername && /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(b.botUsername)) {\n+        const openBtn = document.createElement('button');\n+        openBtn.type = 'button';\n+        openBtn.className = 'textbtn';\n+        openBtn.textContent = 'Open';\n+        openBtn.addEventListener('click', () => openExternalUrl(`https://t.me/${b.botUsername}`, true));\n+        row.appendChild(openBtn);\n+      }\n+      listEl.appendChild(row);\n+    });\n+  }\n... [116 more lines]"
+        },
+        {
+          "path": "app/src/main/assets/web/TG/index.html",
+          "status": "modified",
+          "additions": 24,
+          "deletions": 1,
+          "patch": "@@ -353,4 +353,27 @@\n         </div>\n \n+        <!-- Bot Management: Create Your Own Managed Bot -->\n+        <div class=\"section\" id=\"myBotsHub\">\n+          <div class=\"sectionhead\">\n+            <h3>Create Your Own Bot</h3>\n+            <span class=\"badge\" id=\"myBotAvailBadge\">READY</span>\n+          </div>\n+\n+          <div class=\"device-spotlight\">\n+            <div class=\"grow\">\n+              <span class=\"eyebrow-sm\">BOT MANAGEMENT · @ABsTVBOT</span>\n+              <b id=\"myBotSuggestedHandle\">Sign in to generate your handle</b>\n+              <small class=\"muted\" id=\"myBotSuggestedMeta\">Format: &lt;YourUsername&gt;x&lt;AvailableNumber&gt;Bot</small>\n+            </div>\n+          </div>\n+\n+          <div class=\"auth-btns-col\">\n+            <button type=\"button\" class=\"cta\" id=\"btnCreateManagedBot\" disabled>➕ Create Bot on Telegram</button>\n+            <button type=\"button\" class=\"secondary\" id=\"btnNextManagedBot\">🔄 Try Another Number</button>\n+          </div>\n+\n+          <div id=\"myBotsList\"></div>\n+        </div>\n+\n         <!-- Apps & Downloads Hub -->\n         <div class=\"section\" id=\"appsHub\">\n@@ -510,5 +533,5 @@\n   <script src=\"../home-dashboard.js?v=1.1.0\" defer></script>\n   <script src=\"../referral-ui.js?v=1.0.0\" defer></script>\n-  <script src=\"./app.js?v=1.2.7\" defer></script>\n+  <script src=\"./app.js?v=1.2.8\" defer></script>\n   <script src=\"../runtime-config.js?v=1.0.0\" defer></script>\n </body>\n"
+        },
+        {
+          "path": "public/TG/app.js",
+          "status": "added",
+          "additions": 137,
+          "deletions": 0,
+          "patch": "@@ -442,4 +442,127 @@\n   }\n \n+  const managedBotState = {\n+    suggestion: null,\n+    startFrom: 1,\n+    exclude: [],\n+    loading: false,\n+  };\n+\n+  function renderManagedBotsList(bots) {\n+    const listEl = document.getElementById('myBotsList');\n+    if (!listEl) return;\n+    listEl.textContent = '';\n+    if (!Array.isArray(bots) || bots.length === 0) return;\n+\n+    bots.forEach((b) => {\n+      if (!b || !b.botId) return;\n+      const row = document.createElement('div');\n+      row.className = 'setting-row';\n+      const grow = document.createElement('div');\n+      grow.className = 'grow';\n+      const title = document.createElement('b');\n+      title.textContent = b.firstName || 'Managed Bot';\n+      const sub = document.createElement('small');\n+      sub.className = 'muted';\n+      sub.textContent = b.botUsername ? `@${b.botUsername} · ${b.status || 'active'}` : `ID ${b.botId} · ${b.status || 'active'}`;\n+      grow.appendChild(title);\n+      grow.appendChild(sub);\n+      row.appendChild(grow);\n+\n+      if (b.botUsername && /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(b.botUsername)) {\n+        const openBtn = document.createElement('button');\n+        openBtn.type = 'button';\n+        openBtn.className = 'textbtn';\n+        openBtn.textContent = 'Open';\n+        openBtn.addEventListener('click', () => openExternalUrl(`https://t.me/${b.botUsername}`, true));\n+        row.appendChild(openBtn);\n+      }\n+      listEl.appendChild(row);\n+    });\n+  }\n... [116 more lines]"
+        },
+        {
+          "path": "public/TG/index.html",
+          "status": "modified",
+          "additions": 24,
+          "deletions": 1,
+          "patch": "@@ -353,4 +353,27 @@\n         </div>\n \n+        <!-- Bot Management: Create Your Own Managed Bot -->\n+        <div class=\"section\" id=\"myBotsHub\">\n+          <div class=\"sectionhead\">\n+            <h3>Create Your Own Bot</h3>\n+            <span class=\"badge\" id=\"myBotAvailBadge\">READY</span>\n+          </div>\n+\n+          <div class=\"device-spotlight\">\n+            <div class=\"grow\">\n+              <span class=\"eyebrow-sm\">BOT MANAGEMENT · @ABsTVBOT</span>\n+              <b id=\"myBotSuggestedHandle\">Sign in to generate your handle</b>\n+              <small class=\"muted\" id=\"myBotSuggestedMeta\">Format: &lt;YourUsername&gt;x&lt;AvailableNumber&gt;Bot</small>\n+            </div>\n+          </div>\n+\n+          <div class=\"auth-btns-col\">\n+            <button type=\"button\" class=\"cta\" id=\"btnCreateManagedBot\" disabled>➕ Create Bot on Telegram</button>\n+            <button type=\"button\" class=\"secondary\" id=\"btnNextManagedBot\">🔄 Try Another Number</button>\n+          </div>\n+\n+          <div id=\"myBotsList\"></div>\n+        </div>\n+\n         <!-- Apps & Downloads Hub -->\n         <div class=\"section\" id=\"appsHub\">\n@@ -510,5 +533,5 @@\n   <script src=\"../home-dashboard.js?v=1.1.0\" defer></script>\n   <script src=\"../referral-ui.js?v=1.0.0\" defer></script>\n-  <script src=\"./app.js?v=1.2.7\" defer></script>\n+  <script src=\"./app.js?v=1.2.8\" defer></script>\n   <script src=\"../runtime-config.js?v=1.0.0\" defer></script>\n </body>\n"
+        },
+        {
+          "path": "workers/streak-worker/src/index.js",
+          "status": "modified",
+          "additions": 73,
+          "deletions": 1,
+          "patch": "@@ -19,5 +19,9 @@ import {\n   ENABLED_BOT_MODES\n } from './telegramBot.js';\n-import { verifyGuardJoinFromMiniApp } from './telegramModes.js';\n+import {\n+  verifyGuardJoinFromMiniApp,\n+  findAvailableManagedBotUsername,\n+  listUserManagedBots\n+} from './telegramModes.js';\n import {\n   verifyTelegramLoginWidget,\n@@ -644,4 +648,72 @@ export async function handleRequest(request, env = {}, ctx = null) {\n   }\n \n+  // POST /api/telegram/managed-bots/suggest — Returns available <Username>x<Num>Bot handle & t.me/newbot link\n+  if (request.method === 'POST' && route === '/api/telegram/managed-bots/suggest') {\n+    const parsedBody = await readJsonBody(request);\n+    if (parsedBody.error) {\n+      return jsonResponse({ ok: false, error: parsedBody.error }, parsedBody.status, corsHeaders);\n+    }\n+    const body = parsedBody.value || {};\n+    const botToken = String(env.TELEGRAM_BOT_TOKEN || '').trim();\n+    let tgUser = null;\n+\n+    if (body.initData && botToken) {\n+      const verified = await verifyTelegramWebAppInitData(body.initData, botToken);\n+      if (verified.ok && verified.user) {\n+        tgUser = verified.user;\n+      }\n+    }\n+\n+    if (!tgUser) {\n+      const authHeader = request.headers.get('authorization');\n+      if (authHeader && projectId) {\n+        try {\n+          const decoded = await verifyFirebaseIdToken(authHeader, projectId);\n+          if (decoded && decoded.uid) {\n+            let userDoc = {};\n+            if (fs && fs.configured) {\n+              const snap = await fs.getDocument(`users/${decoded.uid}`).catch(() => null);\n+              if (snap && snap.exists && snap.data) userDoc = snap.data();\n+            }\n... [43 more lines]"
+        },
+        {
+          "path": "workers/streak-worker/src/telegramBot.js",
+          "status": "modified",
+          "additions": 14,
+          "deletions": 5,
+          "patch": "@@ -36,5 +36,6 @@ import {\n   handleSecretaryCallback,\n   handleManagedBotUpdate,\n-  buildMyBotsMessage,\n+  buildMyBotsView,\n+  handleManagedBotCallback,\n   handlePeerBotMessage,\n } from './telegramModes.js';\n@@ -83,5 +84,6 @@ export const BOT_COMMANDS = [\n   { command: 'support', description: 'Contact Support (send message to team)' },\n   { command: 'secretary', description: 'Secretary / Chat Automation settings' },\n-  { command: 'mybots', description: 'View your managed child bots' },\n+  { command: 'newbot', description: 'Create your own managed bot via @ABsTVBOT' },\n+  { command: 'mybots', description: 'View & create your managed child bots' },\n   { command: 'guard', description: 'Group Guard join-request queue (Admin)' },\n   { command: 'help', description: 'View all commands & guide' },\n@@ -268,4 +270,5 @@ export function buildHelpMessage(isAdmin = false, lang = 'bn') {\n       `/support — Send a message to the ADMxTV Support Team`,\n       `/secretary — Configure Secretary / Chat Automation triggers`,\n+      `/newbot — Create your own managed bot via @ABsTVBOT`,\n       `/mybots — View bots created under Bot Management Mode`,\n       `/lang — Switch language (English / বাংলা)`,\n@@ -292,4 +295,5 @@ export function buildHelpMessage(isAdmin = false, lang = 'bn') {\n     `/support — সাপোর্ট টিমে সরাসরি মেসেজ পাঠান`,\n     `/secretary — Secretary / অটো-রিপ্লাই সেটিংস`,\n+    `/newbot — @ABsTVBOT দিয়ে নিজের ম্যানেজড বট তৈরি করুন`,\n     `/mybots — Bot Management-এ যুক্ত বট তালিকা`,\n     `/lang — ভাষা পরিবর্তন (বাংলা / English)`,\n@@ -755,4 +759,8 @@ export async function handleTelegramUpdate(update, env, fs) {\n     }\n \n+    if (parts[0] === 'mb') {\n+      return handleManagedBotCallback(cq, env, fs, tgApi);\n+    }\n+\n     const toast = action === 'cmd:lang'\n       ? (lang === 'en' ? 'Language switched to English' : 'ভাষা বাংলায় পরিবর্তন হয়েছে')\n@@ -1008,7 +1016,8 @@ export async function handleTelegramUpdate(update, env, fs) {\n     text = secView.text;\n     replyMarkup = secView.replyMarkup;\n-  } else if (rawCmd === '/mybots') {\n-    text = await buildMyBotsMessage(String(senderId), fs);\n... [8 more lines]"
+        },
+        {
+          "path": "workers/streak-worker/src/telegramModes.js",
+          "status": "modified",
+          "additions": 308,
+          "deletions": 34,
+          "patch": "@@ -719,5 +719,217 @@ export async function handleSecretaryCallback(cq, env, fs, tgApi) {\n }\n \n-// --- 5. Bot Management Mode (managed_bot) ---\n+// --- 5. Bot Management Mode (managed_bot & https://t.me/newbot/<manager>/<candidate>) ---\n+const BOT_USERNAME_REGEX = /^[A-Za-z][A-Za-z0-9_]{4,31}$/;\n+const TELEGRAM_WEB_CHECK_TIMEOUT_MS = 2800;\n+\n+export function sanitizeBotUsernamePrefix(raw, fallback = 'ADMx') {\n+  const clean = (s) => String(s || '')\n+    .replace(/^@/, '')\n+    .replace(/[^A-Za-z0-9_]/g, '')\n+    .replace(/_+/g, '_')\n+    .replace(/^[0-9_]+/, '')\n+    .replace(/_+$/, '');\n+  const primary = clean(raw);\n+  if (primary) return primary;\n+  const fb = clean(fallback);\n+  return fb || 'ADMx';\n+}\n+\n+export function buildManagedBotCandidate(prefix, num) {\n+  const safeNum = Math.max(1, Math.min(999999, Math.floor(Number(num) || 1)));\n+  const suffix = `x${safeNum}Bot`;\n+  const maxPrefixLen = Math.max(1, 32 - suffix.length);\n+  let base = sanitizeBotUsernamePrefix(prefix, 'ADMx')\n+    .slice(0, maxPrefixLen)\n+    .replace(/_+$/, '');\n+  if (!base || !/^[A-Za-z]/.test(base)) base = 'A';\n+  let candidate = `${base}${suffix}`;\n+  if (candidate.length < 5) {\n+    candidate = `A${candidate}`.slice(0, 32);\n+  }\n+  return candidate;\n+}\n+\n+export async function checkTelegramHandleTaken(username, fetchFn = fetch) {\n+  const clean = String(username || '').trim();\n+  if (!BOT_USERNAME_REGEX.test(clean)) return true;\n+  if (typeof fetchFn !== 'function') return null;\n+\n+  const controller = typeof AbortController === 'function' ? new AbortController() : null;\n... [325 more lines]"
+        },
+        {
+          "path": "workers/streak-worker/telegramModes.test.mjs",
+          "status": "added",
+          "additions": 109,
+          "deletions": 0,
+          "patch": "@@ -11,4 +11,7 @@ import {\n   resetPeerBotRateLimitsForTests,\n   verifyGuardJoinFromMiniApp,\n+  sanitizeBotUsernamePrefix,\n+  buildManagedBotCandidate,\n+  findAvailableManagedBotUsername,\n } from './src/telegramModes.js';\n import { handleRequest } from './src/index.js';\n@@ -352,2 +355,108 @@ test('GET /telegram/webhook exposes enabled modes without leaking secrets and Gu\n   assert.equal(badGuard.status, 401);\n });\n+\n+test('Managed Bot username sanitizer and candidate builder enforce <User>x<Num>Bot and 32-char Telegram limit', () => {\n+  assert.equal(sanitizeBotUsernamePrefix('@AR1SLAM'), 'AR1SLAM');\n+  assert.equal(buildManagedBotCandidate('AR1SLAM', 1), 'AR1SLAMx1Bot');\n+  assert.equal(sanitizeBotUsernamePrefix('123__bad-name!'), 'badname');\n+  assert.equal(sanitizeBotUsernamePrefix('123__bad__name!'), 'bad_name');\n+  assert.equal(sanitizeBotUsernamePrefix('', 'fallbackUser'), 'fallbackUser');\n+  assert.equal(sanitizeBotUsernamePrefix('999', ''), 'ADMx');\n+\n+  const veryLong = buildManagedBotCandidate('VeryLongTelegramUsernameExceedingLimit', 42);\n+  assert.ok(veryLong.length <= 32 && veryLong.length >= 5);\n+  assert.ok(veryLong.endsWith('x42Bot'));\n+  assert.match(veryLong, /^[A-Za-z][A-Za-z0-9_]{4,31}$/);\n+});\n+\n+test('findAvailableManagedBotUsername skips taken handles from Firestore and t.me and emits exact t.me/newbot URL', async () => {\n+  const fs = createMemoryFs();\n+  fs.store.set('tgManagedBots/1', { botId: '1', ownerUserId: '99', botUsername: 'AR1SLAMx1Bot' });\n+\n+  const probed = [];\n+  const fakeFetch = async (url) => {\n+    probed.push(url);\n+    if (url === 'https://t.me/AR1SLAMx2Bot') {\n+      return { ok: true, async text() { return '<div class=\"tgme_page_title\">Taken Bot</div>'; } };\n+    }\n+    return { ok: true, async text() { return '<html><body>If you have Telegram, you can contact</body></html>'; } };\n+  };\n+\n+  const res = await findAvailableManagedBotUsername({\n+    username: 'AR1SLAM',\n+    firstName: 'AR1SLAM',\n... [76 more lines]"
+        }
+      ]
+    },
+    {
+      "sha": "441af620fd36ea610d02e84340745db9ef3c56c9",
+      "shortSha": "441af62",
+      "author": "ABsUP",
+      "date": "2026-12-30T19:57:21Z",
+      "message": "chore(status): sync live traffic analytics, change logs & uptime (@ABsUP)",
+      "url": "https://github.com/ADMsHUB/IPTV/commit/441af620fd36ea610d02e84340745db9ef3c56c9",
+      "filesCount": 4,
+      "totalAdditions": 344,
+      "totalDeletions": 486,
+      "files": [
+        {
+          "path": "app/src/main/assets/web/data/change-logs.json",
+          "status": "modified",
+          "additions": 135,
+          "deletions": 206,
+          "patch": "@@ -1,8 +1,96 @@\n {\n-  \"generatedAt\": \"2026-12-30T19:47:04.063Z\",\n+  \"generatedAt\": \"2026-12-30T19:57:20.390Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"5b15c43d16838ef0128b2c02d2e2eb125a761248\",\n+      \"shortSha\": \"5b15c43\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-30T19:47:24Z\",\n+      \"message\": \"chore(contributors): credit @ABsUP as primary author [skip ci]\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/5b15c43d16838ef0128b2c02d2e2eb125a761248\",\n+      \"filesCount\": 1,\n+      \"totalAdditions\": 1,\n+      \"totalDeletions\": 1,\n+      \"files\": [\n+        {\n+          \"path\": \"AUTHORS.md\",\n+          \"status\": \"modified\",\n+          \"additions\": 1,\n+          \"deletions\": 1,\n+          \"patch\": \"@@ -5,4 +5,4 @@\\n - **Upstream Origin:** [ADMsHUB/IPTV](https://github.com/ADMsHUB/IPTV)\\n - **Default Branch:** `AB`\\n-- **Last Attributed Commit:** `afecc044347184df0f4417d63d6d4dcc1b2b85d3`\\n+- **Last Attributed Commit:** `8300cebdfee1042b886b755d6a9da134d693f668`\\n - **Community Channel:** [💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️](https://t.me/s/ABWEBS)\\n\"\n+        }\n+      ]\n+    },\n+    {\n+      \"sha\": \"8300cebdfee1042b886b755d6a9da134d693f668\",\n+      \"shortSha\": \"8300ceb\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-30T19:47:04Z\",\n+      \"message\": \"chore(status): sync live traffic analytics, change logs & uptime (@ABsUP)\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/8300cebdfee1042b886b755d6a9da134d693f668\",\n+      \"filesCount\": 4,\n+      \"totalAdditions\": 784,\n+      \"totalDeletions\": 686,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/data/change-logs.json\",\n+          \"status\": \"modified\",\n... [505 more lines]"
+        },
+        {
+          "path": "app/src/main/assets/web/data/status.json",
+          "status": "modified",
+          "additions": 37,
+          "deletions": 37,
+          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-30T19:46:57.979Z\",\n+  \"generatedAt\": \"2026-12-30T19:57:14.092Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 100,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 127\n+      \"latencyMs\": 185\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 151\n+      \"latencyMs\": 123\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 139\n+      \"latencyMs\": 166\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 129\n+      \"latencyMs\": 117\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 96\n+      \"latencyMs\": 132\n     },\n     {\n@@ -50,5 +50,5 @@\n... [102 more lines]"
+        },
+        {
+          "path": "public/data/change-logs.json",
+          "status": "modified",
+          "additions": 135,
+          "deletions": 206,
+          "patch": "@@ -1,8 +1,96 @@\n {\n-  \"generatedAt\": \"2026-12-30T19:47:04.063Z\",\n+  \"generatedAt\": \"2026-12-30T19:57:20.390Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"5b15c43d16838ef0128b2c02d2e2eb125a761248\",\n+      \"shortSha\": \"5b15c43\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-30T19:47:24Z\",\n+      \"message\": \"chore(contributors): credit @ABsUP as primary author [skip ci]\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/5b15c43d16838ef0128b2c02d2e2eb125a761248\",\n+      \"filesCount\": 1,\n+      \"totalAdditions\": 1,\n+      \"totalDeletions\": 1,\n+      \"files\": [\n+        {\n+          \"path\": \"AUTHORS.md\",\n+          \"status\": \"modified\",\n+          \"additions\": 1,\n+          \"deletions\": 1,\n+          \"patch\": \"@@ -5,4 +5,4 @@\\n - **Upstream Origin:** [ADMsHUB/IPTV](https://github.com/ADMsHUB/IPTV)\\n - **Default Branch:** `AB`\\n-- **Last Attributed Commit:** `afecc044347184df0f4417d63d6d4dcc1b2b85d3`\\n+- **Last Attributed Commit:** `8300cebdfee1042b886b755d6a9da134d693f668`\\n - **Community Channel:** [💻𝗔𝗕𝘀⚡𝗪𝗘𝗕🛡️](https://t.me/s/ABWEBS)\\n\"\n+        }\n+      ]\n+    },\n+    {\n+      \"sha\": \"8300cebdfee1042b886b755d6a9da134d693f668\",\n+      \"shortSha\": \"8300ceb\",\n+      \"author\": \"ABsUP\",\n+      \"date\": \"2026-12-30T19:47:04Z\",\n+      \"message\": \"chore(status): sync live traffic analytics, change logs & uptime (@ABsUP)\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/8300cebdfee1042b886b755d6a9da134d693f668\",\n+      \"filesCount\": 4,\n+      \"totalAdditions\": 784,\n+      \"totalDeletions\": 686,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/data/change-logs.json\",\n+          \"status\": \"modified\",\n... [505 more lines]"
+        },
+        {
+          "path": "public/data/status.json",
+          "status": "modified",
+          "additions": 37,
+          "deletions": 37,
+          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-30T19:46:57.979Z\",\n+  \"generatedAt\": \"2026-12-30T19:57:14.092Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 100,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 127\n+      \"latencyMs\": 185\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 151\n+      \"latencyMs\": 123\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 139\n+      \"latencyMs\": 166\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 129\n+      \"latencyMs\": 117\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 96\n+      \"latencyMs\": 132\n     },\n     {\n@@ -50,5 +50,5 @@\n... [102 more lines]"
+        }
+      ]
+    },
     {
       "sha": "5b15c43d16838ef0128b2c02d2e2eb125a761248",
       "shortSha": "5b15c43",
@@ -711,28 +821,28 @@
           "status": "modified",
           "additions": 355,
           "deletions": 286,
-          "patch": "@@ -1,8 +1,187 @@\n {\n-  \"generatedAt\": \"2026-12-30T12:22:33.483Z\",\n+  \"generatedAt\": \"2026-12-30T15:58:40.768Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"0941199e027df931c5c9c5bc6194dc837089e81b\",\n+      \"shortSha\": \"0941199\",\n+      \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-30T21:58:18+06:00\",\n+      \"message\": \"feat(chat): add emojis, message replies, and quick reactions\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/0941199e027df931c5c9c5bc6194dc837089e81b\",\n+      \"filesCount\": 14,\n+      \"totalAdditions\": 3249,\n+      \"totalDeletions\": 168,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/WEB/index.html\",\n+          \"status\": \"modified\",\n+          \"additions\": 56,\n+          \"deletions\": 10,\n+          \"patch\": \"@@ -23,5 +23,5 @@\\n   <link href=\\\"https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap\\\" rel=\\\"stylesheet\\\">\\n   <link href=\\\"https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css\\\" rel=\\\"stylesheet\\\">\\n-  <link rel=\\\"stylesheet\\\" href=\\\"../styles.css?v=1.1.51\\\">\\n+  <link rel=\\\"stylesheet\\\" href=\\\"../styles.css?v=1.1.52\\\">\\n   <link rel=\\\"stylesheet\\\" href=\\\"../home-dashboard.css?v=1.1.0\\\">\\n   <script src=\\\"https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js\\\"></script>\\n@@ -270,14 +270,38 @@\\n           <div class=\\\"live-chat-messages\\\" id=\\\"liveChatMessages\\\" role=\\\"log\\\" aria-live=\\\"polite\\\" aria-relevant=\\\"additions\\\"></div>\\n           <div class=\\\"live-chat-leaderboard\\\" id=\\\"liveChatLeaderboard\\\" role=\\\"list\\\" aria-label=\\\"Top Chatters XP Leaderboard\\\" hidden></div>\\n+          <div class=\\\"live-chat-floating-bursts\\\" id=\\\"liveChatFloatingBursts\\\" aria-hidden=\\\"true\\\"></div>\\n+          <div class=\\\"live-chat-quick-react\\\" id=\\\"liveChatQuickReactMenu\\\" role=\\\"menu\\\" aria-label=\\\"Quick reactions\\\" hidden></div>\\n           <div class=\\\"live-chat-error\\\" id=\\\"liveChatError\\\" role=\\\"alert\\\" hidden></div>\\n+          <div class=\\\"live-chat-reply-bar\\\" id=\\\"liveChatReplyBar\\\" hidden>\\n+            <i class=\\\"fas fa-reply live-chat-reply-bar-icon\\\" aria-hidden=\\\"true\\\"></i>\\n+            <div class=\\\"live-chat-reply-bar-text\\\">\\n+              <span class=\\\"live-chat-reply-bar-name\\\" id=\\\"liveChatReplyName\\\"></span>\\n+              <spa\n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "app/src/main/assets/web/data/status.json",
           "status": "modified",
           "additions": 63,
           "deletions": 63,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-30T12:22:26.965Z\",\n+  \"generatedAt\": \"2026-12-30T15:58:40.031Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 100,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 251\n+      \"latencyMs\": 165\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 254\n+      \"latencyMs\": 156\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 199\n+      \"latencyMs\": 107\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 209\n+      \"latencyMs\": 103\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 193\n+      \"latencyMs\": 138\n     },\n     {\n@@ -50,5 +50,5 @@\n... [217 more lines]"
+          "patch": ""
         },
         {
           "path": "public/data/change-logs.json",
           "status": "modified",
           "additions": 355,
           "deletions": 286,
-          "patch": "@@ -1,8 +1,187 @@\n {\n-  \"generatedAt\": \"2026-12-30T12:22:33.483Z\",\n+  \"generatedAt\": \"2026-12-30T15:58:40.768Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n   \"syncedBy\": \"@ABsUP\",\n   \"commits\": [\n+    {\n+      \"sha\": \"0941199e027df931c5c9c5bc6194dc837089e81b\",\n+      \"shortSha\": \"0941199\",\n+      \"author\": \"GIRLsAB\",\n+      \"date\": \"2026-12-30T21:58:18+06:00\",\n+      \"message\": \"feat(chat): add emojis, message replies, and quick reactions\",\n+      \"url\": \"https://github.com/ADMsHUB/IPTV/commit/0941199e027df931c5c9c5bc6194dc837089e81b\",\n+      \"filesCount\": 14,\n+      \"totalAdditions\": 3249,\n+      \"totalDeletions\": 168,\n+      \"files\": [\n+        {\n+          \"path\": \"app/src/main/assets/web/WEB/index.html\",\n+          \"status\": \"modified\",\n+          \"additions\": 56,\n+          \"deletions\": 10,\n+          \"patch\": \"@@ -23,5 +23,5 @@\\n   <link href=\\\"https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap\\\" rel=\\\"stylesheet\\\">\\n   <link href=\\\"https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css\\\" rel=\\\"stylesheet\\\">\\n-  <link rel=\\\"stylesheet\\\" href=\\\"../styles.css?v=1.1.51\\\">\\n+  <link rel=\\\"stylesheet\\\" href=\\\"../styles.css?v=1.1.52\\\">\\n   <link rel=\\\"stylesheet\\\" href=\\\"../home-dashboard.css?v=1.1.0\\\">\\n   <script src=\\\"https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js\\\"></script>\\n@@ -270,14 +270,38 @@\\n           <div class=\\\"live-chat-messages\\\" id=\\\"liveChatMessages\\\" role=\\\"log\\\" aria-live=\\\"polite\\\" aria-relevant=\\\"additions\\\"></div>\\n           <div class=\\\"live-chat-leaderboard\\\" id=\\\"liveChatLeaderboard\\\" role=\\\"list\\\" aria-label=\\\"Top Chatters XP Leaderboard\\\" hidden></div>\\n+          <div class=\\\"live-chat-floating-bursts\\\" id=\\\"liveChatFloatingBursts\\\" aria-hidden=\\\"true\\\"></div>\\n+          <div class=\\\"live-chat-quick-react\\\" id=\\\"liveChatQuickReactMenu\\\" role=\\\"menu\\\" aria-label=\\\"Quick reactions\\\" hidden></div>\\n           <div class=\\\"live-chat-error\\\" id=\\\"liveChatError\\\" role=\\\"alert\\\" hidden></div>\\n+          <div class=\\\"live-chat-reply-bar\\\" id=\\\"liveChatReplyBar\\\" hidden>\\n+            <i class=\\\"fas fa-reply live-chat-reply-bar-icon\\\" aria-hidden=\\\"true\\\"></i>\\n+            <div class=\\\"live-chat-reply-bar-text\\\">\\n+              <span class=\\\"live-chat-reply-bar-name\\\" id=\\\"liveChatReplyName\\\"></span>\\n+              <spa\n... [diff truncated]"
+          "patch": ""
         },
         {
           "path": "public/data/status.json",
           "status": "modified",
           "additions": 63,
           "deletions": 63,
-          "patch": "@@ -1,4 +1,4 @@\n {\n-  \"generatedAt\": \"2026-12-30T12:22:26.965Z\",\n+  \"generatedAt\": \"2026-12-30T15:58:40.031Z\",\n   \"overallStatus\": \"operational\",\n   \"uptimePercent\": 100,\n@@ -10,5 +10,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 251\n+      \"latencyMs\": 165\n     },\n     {\n@@ -18,5 +18,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 254\n+      \"latencyMs\": 156\n     },\n     {\n@@ -26,5 +26,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 199\n+      \"latencyMs\": 107\n     },\n     {\n@@ -34,5 +34,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 209\n+      \"latencyMs\": 103\n     },\n     {\n@@ -42,5 +42,5 @@\n       \"status\": \"up\",\n       \"httpCode\": 200,\n-      \"latencyMs\": 193\n+      \"latencyMs\": 138\n     },\n     {\n@@ -50,5 +50,5 @@\n... [217 more lines]"
+          "patch": ""
         }
       ]
     },
@@ -752,14 +862,14 @@
           "status": "modified",
           "additions": 28,
           "deletions": 25,
-          "patch": "@@ -1,5 +1,5 @@\n {\n   \"schemaVersion\": 1,\n-  \"generatedAt\": \"2026-12-30T06:01:23.373Z\",\n+  \"generatedAt\": \"2026-12-30T15:58:39.426Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n@@ -8,10 +8,10 @@\n   \"latestVersion\": \"v1.1.07\",\n   \"latestCommit\": {\n-    \"sha\": \"0e6cdb57b8ca25e105f4b58c2e4a32cb185a64c2\",\n-    \"shortSha\": \"0e6cdb5\",\n-    \"date\": \"2026-12-30T12:01:07+06:00\",\n-    \"message\": \"feat(chat): add YouTube-style live chat XP and leaderboards\",\n+    \"sha\": \"0941199e027df931c5c9c5bc6194dc837089e81b\",\n+    \"shortSha\": \"0941199\",\n+    \"date\": \"2026-12-30T21:58:18+06:00\",\n+    \"message\": \"feat(chat): add emojis, message replies, and quick reactions\",\n     \"author\": \"GIRLsAB\",\n-    \"url\": \"https://github.com/ADMsHUB/IPTV/commit/0e6cdb57b8ca25e105f4b58c2e4a32cb185a64c2\"\n+    \"url\": \"https://github.com/ADMsHUB/IPTV/commit/0941199e027df931c5c9c5bc6194dc837089e81b\"\n   },\n   \"stats\": {\n@@ -22,12 +22,12 @@\n     \"avgProgress\": 79,\n     \"totalUpdates\": 50,\n-    \"totalTrackedCommits\": 52,\n-    \"skippedAutoSync\": 136,\n+    \"totalTrackedCommits\": 51,\n+    \"skippedAutoSync\": 135,\n     \"byCategory\": {\n-      \"feat\": 39,\n+      \"feat\": 40,\n       \"refactor\": 2,\n       \"fix\": 5,\n       \"security\": 2,\n-      \"docs\": 2\n+      \"docs\": 1\n     }\n   },\n@@ -249,4 +249,22 @@\n   ],\n... [42 more lines]"
+          "patch": ""
         },
         {
           "path": "public/data/roadmap.json",
           "status": "modified",
           "additions": 28,
           "deletions": 25,
-          "patch": "@@ -1,5 +1,5 @@\n {\n   \"schemaVersion\": 1,\n-  \"generatedAt\": \"2026-12-30T06:01:23.373Z\",\n+  \"generatedAt\": \"2026-12-30T15:58:39.426Z\",\n   \"repo\": \"ADMsHUB/IPTV\",\n   \"branch\": \"AB\",\n@@ -8,10 +8,10 @@\n   \"latestVersion\": \"v1.1.07\",\n   \"latestCommit\": {\n-    \"sha\": \"0e6cdb57b8ca25e105f4b58c2e4a32cb185a64c2\",\n-    \"shortSha\": \"0e6cdb5\",\n-    \"date\": \"2026-12-30T12:01:07+06:00\",\n-    \"message\": \"feat(chat): add YouTube-style live chat XP and leaderboards\",\n+    \"sha\": \"0941199e027df931c5c9c5bc6194dc837089e81b\",\n+    \"shortSha\": \"0941199\",\n+    \"date\": \"2026-12-30T21:58:18+06:00\",\n+    \"message\": \"feat(chat): add emojis, message replies, and quick reactions\",\n     \"author\": \"GIRLsAB\",\n-    \"url\": \"https://github.com/ADMsHUB/IPTV/commit/0e6cdb57b8ca25e105f4b58c2e4a32cb185a64c2\"\n+    \"url\": \"https://github.com/ADMsHUB/IPTV/commit/0941199e027df931c5c9c5bc6194dc837089e81b\"\n   },\n   \"stats\": {\n@@ -22,12 +22,12 @@\n     \"avgProgress\": 79,\n     \"totalUpdates\": 50,\n-    \"totalTrackedCommits\": 52,\n-    \"skippedAutoSync\": 136,\n+    \"totalTrackedCommits\": 51,\n+    \"skippedAutoSync\": 135,\n     \"byCategory\": {\n-      \"feat\": 39,\n+      \"feat\": 40,\n       \"refactor\": 2,\n       \"fix\": 5,\n       \"security\": 2,\n-      \"docs\": 2\n+      \"docs\": 1\n     }\n   },\n@@ -249,4 +249,22 @@\n   ],\n... [42 more lines]"
+          "patch": ""
         }
       ]
     },
@@ -1547,77 +1657,149 @@
           "patch": ""
         }
       ]
-    },
-    {
-      "sha": "0aa7b05c9402e77d2c98b89f25d1b99cca62c012",
-      "shortSha": "0aa7b05",
-      "author": "ABsUP",
-      "date": "2026-12-29T21:22:33Z",
-      "message": "chore(status): sync live traffic analytics, change logs & uptime (@ABsUP)",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/0aa7b05c9402e77d2c98b89f25d1b99cca62c012",
-      "filesCount": 4,
-      "totalAdditions": 1064,
-      "totalDeletions": 950,
-      "files": [
-        {
-          "path": "app/src/main/assets/web/data/change-logs.json",
-          "status": "modified",
-          "additions": 442,
-          "deletions": 385,
-          "patch": ""
-        },
-        {
-          "path": "app/src/main/assets/web/data/status.json",
-          "status": "modified",
-          "additions": 90,
-          "deletions": 90,
-          "patch": ""
-        },
-        {
-          "path": "public/data/change-logs.json",
-          "status": "modified",
-          "additions": 442,
-          "deletions": 385,
-          "patch": ""
-        },
-        {
-          "path": "public/data/status.json",
-          "status": "modified",
-          "additions": 90,
-          "deletions": 90,
-          "patch": ""
-        }
-      ]
-    },
-    {
-      "sha": "6fbb435a576f7151efda03de67b402b013e63491",
-      "shortSha": "6fbb435",
-      "author": "ABsUP",
-      "date": "2026-12-29T21:22:17Z",
-      "message": "chore(stream-status): update live/offline/maintenance channel badges",
-      "url": "https://github.com/ADMsHUB/IPTV/commit/6fbb435a576f7151efda03de67b402b013e63491",
-      "filesCount": 2,
-      "totalAdditions": 1732,
-      "totalDeletions": 1732,
-      "files": [
-        {
-          "path": "app/src/main/assets/web/data/stream-status.json",
-          "status": "modified",
-          "additions": 866,
-          "deletions": 866,
-          "patch": ""
-        },
-        {
-          "path": "public/data/stream-status.json",
-          "status": "modified",
-          "additions": 866,
-          "deletions": 866,
-          "patch": ""
-        }
-      ]
     }
   ],
   "workflowRuns": [
+    {
+      "id": 52830127009,
+      "name": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
+      "displayTitle": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
+      "event": "push",
+      "status": "queued",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "ca687b2",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-30T20:07:07Z",
+      "updatedAt": "2026-12-30T20:07:07Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52830127009"
+    },
+    {
+      "id": 52830126504,
+      "name": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
+      "displayTitle": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "ca687b2",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-30T20:07:07Z",
+      "updatedAt": "2026-12-30T20:07:14Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52830126504"
+    },
+    {
+      "id": 52830126347,
+      "name": "🗺️ ADMxTV ROADMAP SYNC • AB",
+      "displayTitle": "🗺️ ADMxTV ROADMAP SYNC • AB",
+      "event": "push",
+      "status": "queued",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "ca687b2",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-30T20:07:07Z",
+      "updatedAt": "2026-12-30T20:07:07Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52830126347"
+    },
+    {
+      "id": 52830126317,
+      "name": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
+      "displayTitle": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "ca687b2",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-30T20:07:07Z",
+      "updatedAt": "2026-12-30T20:07:26Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52830126317"
+    },
+    {
+      "id": 52830126302,
+      "name": "📺 ADMxTV STREAM PULSE • AB",
+      "displayTitle": "📺 ADMxTV STREAM PULSE • AB",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "ca687b2",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-30T20:07:07Z",
+      "updatedAt": "2026-12-30T20:07:16Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52830126302"
+    },
+    {
+      "id": 52830126297,
+      "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
+      "displayTitle": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "ca687b2",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-30T20:07:07Z",
+      "updatedAt": "2026-12-30T20:07:14Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52830126297"
+    },
+    {
+      "id": 52830126263,
+      "name": "📄 PAGES REBUILD • AB • axtv.pages.dev",
+      "displayTitle": "📄 PAGES REBUILD • AB • axtv.pages.dev",
+      "event": "push",
+      "status": "in_progress",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "ca687b2",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-30T20:07:07Z",
+      "updatedAt": "2026-12-30T20:07:14Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52830126263"
+    },
+    {
+      "id": 52830126229,
+      "name": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
+      "displayTitle": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
+      "event": "push",
+      "status": "pending",
+      "conclusion": "in_progress",
+      "branch": "AB",
+      "headSha": "ca687b2",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-30T20:07:07Z",
+      "updatedAt": "2026-12-30T20:07:08Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52830126229"
+    },
+    {
+      "id": 52830123513,
+      "name": ".github/workflows/firebase-hosting.yml",
+      "displayTitle": "feat(tg): add managed bot creation hub and interface",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "branch": "AB",
+      "headSha": "ca687b2",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-30T20:07:06Z",
+      "updatedAt": "2026-12-30T20:07:06Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52830123513"
+    },
+    {
+      "id": 52830120962,
+      "name": ".github/workflows/firebase-hosting-preview.yml",
+      "displayTitle": "feat(tg): add managed bot creation hub and interface",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "branch": "AB",
+      "headSha": "ca687b2",
+      "actor": "ABsUP",
+      "createdAt": "2026-12-30T20:07:05Z",
+      "updatedAt": "2026-12-30T20:07:05Z",
+      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52830120962"
+    },
     {
       "id": 52826692106,
       "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
@@ -1757,146 +1939,6 @@
       "createdAt": "2026-12-30T19:46:36Z",
       "updatedAt": "2026-12-30T19:46:36Z",
       "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52826687536"
-    },
-    {
-      "id": 52821063366,
-      "name": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "displayTitle": "🧬 ABxAG AUTHOR • @ABsUP • IDENTITY SYNC",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "09ac013",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-30T19:13:46Z",
-      "updatedAt": "2026-12-30T19:14:36Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52821063366"
-    },
-    {
-      "id": 52821063207,
-      "name": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
-      "displayTitle": "📡 ABxAG TELEMETRY • AB • ENDPOINT PULSE",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "09ac013",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-30T19:13:46Z",
-      "updatedAt": "2026-12-30T19:14:18Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52821063207"
-    },
-    {
-      "id": 52821063138,
-      "name": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
-      "displayTitle": "🛸 ABxAG LIVE • @ABsUP • AB • axtv / ipxtv / ipstv",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "09ac013",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-30T19:13:46Z",
-      "updatedAt": "2026-12-30T19:15:21Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52821063138"
-    },
-    {
-      "id": 52821063080,
-      "name": "📺 ADMxTV STREAM PULSE • AB",
-      "displayTitle": "📺 ADMxTV STREAM PULSE • AB",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "09ac013",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-30T19:13:46Z",
-      "updatedAt": "2026-12-30T19:14:33Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52821063080"
-    },
-    {
-      "id": 52821063042,
-      "name": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
-      "displayTitle": "🔥 ABxAG FIREBASE • AB • HOSTING & RULES",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "09ac013",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-30T19:13:46Z",
-      "updatedAt": "2026-12-30T19:14:27Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52821063042"
-    },
-    {
-      "id": 52821062991,
-      "name": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
-      "displayTitle": "🌍 ABxAG PAGES • AB • LIVE DEPLOYMENT",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "09ac013",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-30T19:13:46Z",
-      "updatedAt": "2026-12-30T19:14:32Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52821062991"
-    },
-    {
-      "id": 52821062971,
-      "name": "📄 PAGES REBUILD • AB • axtv.pages.dev",
-      "displayTitle": "📄 PAGES REBUILD • AB • axtv.pages.dev",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "09ac013",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-30T19:13:46Z",
-      "updatedAt": "2026-12-30T19:14:36Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52821062971"
-    },
-    {
-      "id": 52821062962,
-      "name": "🗺️ ADMxTV ROADMAP SYNC • AB",
-      "displayTitle": "🗺️ ADMxTV ROADMAP SYNC • AB",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "success",
-      "branch": "AB",
-      "headSha": "09ac013",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-30T19:13:46Z",
-      "updatedAt": "2026-12-30T19:14:04Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52821062962"
-    },
-    {
-      "id": 52821060587,
-      "name": ".github/workflows/firebase-hosting.yml",
-      "displayTitle": "feat(auth): add multi-account Telegram WebApp auth guard",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "failure",
-      "branch": "AB",
-      "headSha": "09ac013",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-30T19:13:45Z",
-      "updatedAt": "2026-12-30T19:13:45Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52821060587"
-    },
-    {
-      "id": 52821058123,
-      "name": ".github/workflows/firebase-hosting-preview.yml",
-      "displayTitle": "feat(auth): add multi-account Telegram WebApp auth guard",
-      "event": "push",
-      "status": "completed",
-      "conclusion": "failure",
-      "branch": "AB",
-      "headSha": "09ac013",
-      "actor": "ABsUP",
-      "createdAt": "2026-12-30T19:13:44Z",
-      "updatedAt": "2026-12-30T19:13:44Z",
-      "url": "https://github.com/ADMsHUB/IPTV/actions/runs/52821058123"
     }
   ],
   "probeTransitions": [
@@ -2265,42 +2307,42 @@
     "endpoints": {
       "gh_home": {
         "status": "up",
-        "latencyMs": 185,
+        "latencyMs": 252,
         "httpCode": 200
       },
       "gh_web": {
         "status": "up",
-        "latencyMs": 123,
+        "latencyMs": 186,
         "httpCode": 200
       },
       "gh_apps": {
         "status": "up",
-        "latencyMs": 166,
+        "latencyMs": 206,
         "httpCode": 200
       },
       "gh_roadmap": {
         "status": "up",
-        "latencyMs": 117,
+        "latencyMs": 166,
         "httpCode": 200
       },
       "gh_status": {
         "status": "up",
-        "latencyMs": 132,
+        "latencyMs": 170,
         "httpCode": 200
       },
       "fb_home": {
         "status": "up",
-        "latencyMs": 190,
+        "latencyMs": 294,
         "httpCode": 200
       },
       "gh_api": {
         "status": "up",
-        "latencyMs": 259,
+        "latencyMs": 328,
         "httpCode": 200
       },
       "hls_proxy": {
         "status": "up",
-        "latencyMs": 248,
+        "latencyMs": 177,
         "httpCode": 400
       }
     },
