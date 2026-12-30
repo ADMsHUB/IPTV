@@ -296,7 +296,13 @@ test('/TG/ Telegram Mini App uses @ABsUP design with live TV, streak, auth, zero
   assert.ok(tgJs.includes('overlay.hidden = true'), 'TG/app.js must set overlay.hidden = true when playing');
   assert.ok(tgJs.includes('LIVE_SPORTS_URL') && tgJs.includes('MAIN_URL') && tgJs.includes('MOVIES_URL'), 'TG/app.js must use /WEB/ unified channel catalog');
   assert.ok(tgJs.includes('fetchTextWithProxyFallback'), 'TG/app.js must use proxy fallback like /WEB/');
+  assert.ok(tgJs.includes('getActiveTelegramId') && tgJs.includes('scopedStorageKey'), 'TG/app.js must isolate storage per Telegram account');
+  assert.ok(tgJs.includes('handlePossibleTelegramAccountSwitch') && tgJs.includes('mismatchedByClaim'), 'TG/app.js must auto-switch when Telegram account changes');
   assert.ok(tgHtml.includes('data-web-cat="live"') && tgHtml.includes('data-web-cat="movies"') && tgHtml.includes('data-web-cat="Bangla"'), 'TG/index.html must expose /WEB/ categories');
+  const authHtml = fs.readFileSync(path.resolve('public/auth.html'), 'utf8');
+  const appAuthHtml = fs.readFileSync(path.resolve('app/src/main/assets/web/auth.html'), 'utf8');
+  assert.equal(authHtml, appAuthHtml, 'public/auth.html and app/src/main/assets/web/auth.html must stay in sync');
+  assert.ok(authHtml.includes('getAuthTgInitData') && authHtml.includes('tgSwitchInFlight'), 'auth.html must auto-switch Telegram accounts inside Mini App');
 
   const webHtml = fs.readFileSync(path.resolve('public/WEB/index.html'), 'utf8');
   const webCss = fs.readFileSync(path.resolve('public/styles.css'), 'utf8');

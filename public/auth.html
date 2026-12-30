@@ -537,8 +537,60 @@
     }
 
     let resolvingUnifiedSession = false;
+    let tgSwitchInFlight = false;
+
+    function getAuthTgInitData() {
+      const webapp = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+      if (webapp && typeof webapp.initData === 'string' && webapp.initData.trim().length > 0) {
+        return webapp.initData.trim();
+      }
+      try {
+        for (const raw of [String(location.hash || '').replace(/^#/, ''), String(location.search || '').replace(/^\?/, '')]) {
+          if (!raw || !raw.includes('tgWebAppData=')) continue;
+          const val = new URLSearchParams(raw).get('tgWebAppData') || '';
+          if (val && val.includes('hash=')) return val;
+        }
+      } catch (_) {}
+      return '';
+    }
+
+    function getAuthActiveTgId(initDataRaw) {
+      const webapp = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+      if (webapp && webapp.initDataUnsafe && webapp.initDataUnsafe.user && webapp.initDataUnsafe.user.id != null) {
+        return String(webapp.initDataUnsafe.user.id).trim();
+      }
+      if (!initDataRaw) return '';
+      try {
+        const parsed = JSON.parse(new URLSearchParams(initDataRaw).get('user') || '{}');
+        return parsed && parsed.id != null ? String(parsed.id).trim() : '';
+      } catch (_) {
+        return '';
+      }
+    }
+
     onAuthStateChanged(auth, async (user) => {
-      if (user && !redirectScheduled && !resolvingUnifiedSession) {
+      if (user && !redirectScheduled && !resolvingUnifiedSession && !tgSwitchInFlight) {
+        // Inside Telegram Mini App, always verify the persisted Firebase session matches the active Telegram account
+        const liveInitData = getAuthTgInitData();
+        const liveTgId = getAuthActiveTgId(liveInitData);
+        if (liveInitData && /^[0-9]{1,20}$/.test(liveTgId)) {
+          let claimTgId = '';
+          try {
+            const tr = await user.getIdTokenResult();
+            claimTgId = tr && tr.claims && tr.claims.telegramId != null ? String(tr.claims.telegramId).trim() : '';
+          } catch (_) {}
+          const uidTgId = String(user.uid || '').startsWith('tg_') ? String(user.uid).slice(3) : '';
+          if ((claimTgId && claimTgId !== liveTgId) || (uidTgId && uidTgId !== liveTgId)) {
+            tgSwitchInFlight = true;
+            try {
+              await completeTelegramExchange({ mode: 'webapp', initData: liveInitData });
+            } finally {
+              tgSwitchInFlight = false;
+            }
+            return;
+          }
+        }
+
         // Resolve unified permanent UID if this provider was transferred or merged into another account
         const hasGoogle = (user.providerData || []).some((p) => p.providerId === 'google.com');
         if (hasGoogle) {
@@ -741,11 +793,16 @@
         }
         const cred = await signInWithCustomToken(auth, data.customToken);
         const fullName = [data.user && data.user.firstName, data.user && data.user.lastName].filter(Boolean).join(' ').trim();
-        if (fullName && cred.user) {
-          await updateProfile(cred.user, {
-            displayName: fullName.slice(0, 60),
-            photoURL: (data.user && data.user.photoUrl) || undefined,
-          }).catch(() => {});
+        const isTgPrimary = Boolean(cred && cred.user && String(cred.user.uid || '').startsWith('tg_'));
+        if (fullName && cred.user && (isTgPrimary || !cred.user.displayName)) {
+          const patch = { displayName: fullName.slice(0, 60) };
+          if (data.user && data.user.photoUrl && (isTgPrimary || !cred.user.photoURL)) {
+            patch.photoURL = data.user.photoUrl;
+          }
+          await updateProfile(cred.user, patch).catch(() => {});
+        }
+        if (data.user && data.user.telegramId) {
+          try { sessionStorage.setItem('admxtv_tg_active_id_v1', String(data.user.telegramId)); } catch (_) {}
         }
       } catch (err) {
         setError((err && err.message) || 'Telegram Sign-In failed.');
@@ -811,17 +868,19 @@
       }
     };
 
-    // Detect Telegram Mini App WebView and auto-login silently
+    // Detect Telegram Mini App WebView and auto-login (or auto-switch account if Telegram user changed)
     const tgWebApp = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-    if (tgWebApp && typeof tgWebApp.initData === 'string' && tgWebApp.initData.length > 0) {
-      tgWebApp.ready();
+    const activeTgInitData = getAuthTgInitData();
+    if (activeTgInitData) {
+      if (tgWebApp && typeof tgWebApp.ready === 'function') tgWebApp.ready();
       switchToTab('telegram');
       tgWebAppBtn.classList.remove('hidden');
       tgWebAppBtn.addEventListener('click', () => {
-        completeTelegramExchange({ mode: 'webapp', initData: tgWebApp.initData });
+        const freshInit = getAuthTgInitData() || activeTgInitData;
+        completeTelegramExchange({ mode: 'webapp', initData: freshInit });
       });
       if (!oidcError && !(oidcCode && oidcState) && !auth.currentUser) {
-        completeTelegramExchange({ mode: 'webapp', initData: tgWebApp.initData });
+        completeTelegramExchange({ mode: 'webapp', initData: activeTgInitData });
       }
     }
 

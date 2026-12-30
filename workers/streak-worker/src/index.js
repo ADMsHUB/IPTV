@@ -473,7 +473,14 @@ export async function handleRequest(request, env = {}, ctx = null) {
 
     try {
       // Resolve existing permanent Firebase UID if this Telegram ID is already linked to an account
-      const permanentUid = await resolvePermanentUidForTelegram(fs, verified.user);
+      let permanentUid = await resolvePermanentUidForTelegram(fs, verified.user);
+      const resolvedUserSnap = await fs.getDocument(`users/${permanentUid}`).catch(() => ({ exists: false }));
+      if (resolvedUserSnap.exists) {
+        const rud = resolvedUserSnap.data() || {};
+        if (rud.status === 'merged' && typeof rud.mergedIntoUid === 'string' && rud.mergedIntoUid.trim()) {
+          permanentUid = rud.mergedIntoUid.trim();
+        }
+      }
 
       // Enforce admin registrationEnabled switch on brand-new Telegram accounts (admins & existing users still allowed)
       const [platformCfg, existingProfile, adminDoc] = await Promise.all([

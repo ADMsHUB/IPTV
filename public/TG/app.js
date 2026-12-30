@@ -199,7 +199,118 @@
   let checkingIn = false;
   let unsubs = [];
 
-  const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  // Multi-account Telegram WebApp detection & auth guard state
+  let activeTelegramId = '';
+  let tgAuthInFlight = false;
+  let tgAuthPendingForce = false;
+  let tgAuthVerifiedForId = '';
+  let tgAuthRetryCount = 0;
+  let tgAuthRetryTimer = null;
+  let authCheckSeq = 0;
+  let lastVerifiedTgMeta = null;
+
+  const ACTIVE_TG_ID_SESSION_KEY = 'admxtv_tg_active_id_v1';
+  const TG_USER_CACHE_PREFIX = 'admxtv_tg_user_v2:';
+
+  function getTg() {
+    return window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  }
+
+  function extractInitDataFromUrl() {
+    try {
+      const sources = [
+        String(window.location.hash || '').replace(/^#/, ''),
+        String(window.location.search || '').replace(/^\?/, ''),
+      ];
+      for (const raw of sources) {
+        if (!raw || !raw.includes('tgWebAppData=')) continue;
+        const p = new URLSearchParams(raw);
+        const val = p.get('tgWebAppData') || '';
+        if (val && val.includes('hash=')) return val;
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  function getLiveInitData() {
+    const webapp = getTg();
+    if (webapp && typeof webapp.initData === 'string' && webapp.initData.trim().length > 0) {
+      return webapp.initData.trim();
+    }
+    return extractInitDataFromUrl();
+  }
+
+  function parseUserFromInitData(initDataRaw) {
+    if (!initDataRaw) return null;
+    try {
+      const params = new URLSearchParams(initDataRaw);
+      const rawUser = params.get('user');
+      if (!rawUser) return null;
+      const parsed = JSON.parse(rawUser);
+      if (parsed && parsed.id != null && /^[0-9]{1,20}$/.test(String(parsed.id))) {
+        return parsed;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function getActiveTelegramUser() {
+    const webapp = getTg();
+    if (webapp && webapp.initDataUnsafe && webapp.initDataUnsafe.user && webapp.initDataUnsafe.user.id != null) {
+      return webapp.initDataUnsafe.user;
+    }
+    return parseUserFromInitData(getLiveInitData());
+  }
+
+  function getActiveTelegramId() {
+    const u = getActiveTelegramUser();
+    const id = u && u.id != null ? String(u.id).trim() : '';
+    return /^[0-9]{1,20}$/.test(id) ? id : '';
+  }
+
+  function scopedStorageKey(baseKey) {
+    const tgId = activeTelegramId || getActiveTelegramId();
+    return tgId ? `${baseKey}:tg_${tgId}` : baseKey;
+  }
+
+  function getCachedTgUserForId(tgId) {
+    if (!tgId) return null;
+    try {
+      const raw = sessionStorage.getItem(`${TG_USER_CACHE_PREFIX}${tgId}`);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && String(parsed.telegramId || '') === String(tgId) ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function setCachedTgUserForId(tgId, user) {
+    if (!tgId || !user) return;
+    try {
+      sessionStorage.setItem(`${TG_USER_CACHE_PREFIX}${tgId}`, JSON.stringify(user));
+      sessionStorage.setItem(ACTIVE_TG_ID_SESSION_KEY, String(tgId));
+      // Remove legacy shared key so it can never leak across accounts
+      sessionStorage.removeItem('admxtv_tg_user');
+    } catch (_) {}
+  }
+
+  function clearCachedTgUserForId(tgId) {
+    try {
+      if (tgId) sessionStorage.removeItem(`${TG_USER_CACHE_PREFIX}${tgId}`);
+      sessionStorage.removeItem('admxtv_tg_user');
+    } catch (_) {}
+  }
+
+  function getLastAutoVerifiedTgId() {
+    try {
+      return String(sessionStorage.getItem(ACTIVE_TG_ID_SESSION_KEY) || '').trim();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  const tg = getTg();
 
   function t(key) {
     return (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
@@ -207,11 +318,12 @@
 
   function haptic(type = 'light') {
     try {
-      if (tg && tg.HapticFeedback) {
+      const webapp = getTg();
+      if (webapp && webapp.HapticFeedback) {
         if (type === 'success' || type === 'warning' || type === 'error') {
-          tg.HapticFeedback.notificationOccurred(type);
-        } else if (tg.HapticFeedback.impactOccurred) {
-          tg.HapticFeedback.impactOccurred(type);
+          webapp.HapticFeedback.notificationOccurred(type);
+        } else if (webapp.HapticFeedback.impactOccurred) {
+          webapp.HapticFeedback.impactOccurred(type);
         }
       }
     } catch (_) {}
@@ -243,13 +355,14 @@
     if (!clean) return;
     haptic('light');
     try {
-      if (tg) {
-        if (isTelegramLink && typeof tg.openTelegramLink === 'function' && /^https:\/\/t\.me\//i.test(clean)) {
-          tg.openTelegramLink(clean);
+      const webapp = getTg();
+      if (webapp) {
+        if (isTelegramLink && typeof webapp.openTelegramLink === 'function' && /^https:\/\/t\.me\//i.test(clean)) {
+          webapp.openTelegramLink(clean);
           return;
         }
-        if (typeof tg.openLink === 'function') {
-          tg.openLink(clean);
+        if (typeof webapp.openLink === 'function') {
+          webapp.openLink(clean);
           return;
         }
       }
@@ -258,41 +371,62 @@
   }
 
   function storageGet(key) {
+    const localKey = scopedStorageKey(key);
+    const hasTgAccount = Boolean(activeTelegramId || getActiveTelegramId());
     return new Promise((resolve) => {
       try {
-        if (tg && tg.CloudStorage && typeof tg.CloudStorage.getItem === 'function') {
-          tg.CloudStorage.getItem(key, (err, val) => {
+        const webapp = getTg();
+        if (webapp && webapp.CloudStorage && typeof webapp.CloudStorage.getItem === 'function') {
+          webapp.CloudStorage.getItem(key, (err, val) => {
             if (!err && typeof val === 'string' && val.length > 0) {
               resolve(val);
               return;
             }
-            try { resolve(localStorage.getItem(key) || ''); } catch (_) { resolve(''); }
+            try {
+              const scoped = localStorage.getItem(localKey) || '';
+              if (scoped) {
+                resolve(scoped);
+                return;
+              }
+              // Never fall back to unscoped shared key when an active Telegram account is known
+              resolve(hasTgAccount ? '' : (localStorage.getItem(key) || ''));
+            } catch (_) {
+              resolve('');
+            }
           });
           return;
         }
       } catch (_) {}
-      try { resolve(localStorage.getItem(key) || ''); } catch (_) { resolve(''); }
+      try {
+        const scoped = localStorage.getItem(localKey) || '';
+        resolve(scoped || (hasTgAccount ? '' : (localStorage.getItem(key) || '')));
+      } catch (_) {
+        resolve('');
+      }
     });
   }
 
   function storageSet(key, value) {
     const str = String(value == null ? '' : value);
-    try { localStorage.setItem(key, str); } catch (_) {}
+    const localKey = scopedStorageKey(key);
+    try { localStorage.setItem(localKey, str); } catch (_) {}
     try {
-      if (tg && tg.CloudStorage && typeof tg.CloudStorage.setItem === 'function' && str.length <= 4000) {
-        tg.CloudStorage.setItem(key, str, () => {});
+      const webapp = getTg();
+      if (webapp && webapp.CloudStorage && typeof webapp.CloudStorage.setItem === 'function' && str.length <= 4000) {
+        webapp.CloudStorage.setItem(key, str, () => {});
       }
     } catch (_) {}
   }
 
   function applyTelegramChrome() {
-    if (!tg) return;
+    const webapp = getTg();
+    if (!webapp) return;
     try {
-      tg.ready();
-      tg.expand();
-      if (typeof tg.disableVerticalSwipes === 'function') tg.disableVerticalSwipes();
-      if (typeof tg.setHeaderColor === 'function') tg.setHeaderColor('#070d25');
-      if (typeof tg.setBackgroundColor === 'function') tg.setBackgroundColor('#070d25');
+      webapp.ready();
+      webapp.expand();
+      if (typeof webapp.disableVerticalSwipes === 'function') webapp.disableVerticalSwipes();
+      if (typeof webapp.setHeaderColor === 'function') webapp.setHeaderColor('#070d25');
+      if (typeof webapp.setBackgroundColor === 'function') webapp.setBackgroundColor('#070d25');
     } catch (_) {}
   }
 
@@ -369,37 +503,50 @@
   }
 
   function initTelegramUserPreview() {
-    if (!tg || !tg.initDataUnsafe || !tg.initDataUnsafe.user) return;
-    const u = tg.initDataUnsafe.user;
+    const u = getActiveTelegramUser();
+    if (!u) return;
     const fullName = [u.first_name, u.last_name].filter(Boolean).join(' ').trim() || 'Telegram User';
     const greet = document.getElementById('user-greeting');
     const pName = document.getElementById('profileName');
     const pSub = document.getElementById('profileSub');
     if (greet) greet.textContent = `Hello, ${(u.first_name || fullName).slice(0, 26)}!`;
     if (pName) pName.textContent = fullName;
-    if (pSub) pSub.textContent = u.username ? `@${u.username} · Telegram Account` : 'Telegram Account';
+    if (pSub) {
+      pSub.textContent = u.username
+        ? `@${u.username} · TG ${u.id}`
+        : `Telegram Account · ID ${u.id}`;
+    }
     updateAvatarSlot(document.getElementById('topUserAvatar'), fullName, u.photo_url);
     updateAvatarSlot(document.getElementById('profileAvatar'), fullName, u.photo_url);
   }
 
   function showVerifiedUser(user, badgeLabel = 'VERIFIED') {
     if (!user) return;
-    const display = user.firstName || (user.username ? `@${user.username}` : user.uid || 'Member');
+    const fullName = [user.firstName, user.lastName].filter(Boolean).join(' ').trim();
+    const display = fullName || user.firstName || (user.username ? `@${user.username}` : user.uid || 'Member');
+    const greetName = user.firstName || display;
     const greet = document.getElementById('user-greeting');
     const pName = document.getElementById('profileName');
     const pSub = document.getElementById('profileSub');
     const badge = document.getElementById('accountBadge');
     const tgBtn = document.getElementById('btnTgSignIn');
 
-    if (greet) greet.textContent = `Hello, ${String(display).slice(0, 26)}!`;
+    if (greet) greet.textContent = `Hello, ${String(greetName).slice(0, 26)}!`;
     if (pName) pName.textContent = display;
-    if (pSub) pSub.textContent = user.username ? `@${user.username} · ID ${String(user.uid || '').slice(0, 14)}` : `Signed in · ${String(user.uid || '').slice(0, 18)}`;
+    if (pSub) {
+      const tgLabel = user.telegramId ? `TG ${String(user.telegramId).slice(0, 20)}` : `ID ${String(user.uid || '').slice(0, 14)}`;
+      pSub.textContent = user.username
+        ? `@${user.username} · ${tgLabel}`
+        : `Signed in · ${tgLabel}`;
+    }
     if (badge) {
       badge.textContent = badgeLabel;
       badge.className = 'badge';
     }
     if (tgBtn) {
-      tgBtn.textContent = 'Re-verify Telegram Session';
+      tgBtn.textContent = lang === 'bn'
+        ? 'টেলিগ্রাম অ্যাকাউন্ট রিফ্রেশ / সিংক করুন'
+        : 'Refresh / Sync Active Telegram Account';
     }
     updateAvatarSlot(document.getElementById('topUserAvatar'), display, user.photoUrl);
     updateAvatarSlot(document.getElementById('profileAvatar'), display, user.photoUrl);
@@ -1228,9 +1375,10 @@
   }
 
   function loadGuestTimer() {
+    localActiveSec = 0;
     try {
       const today = toUtcDateKey();
-      const raw = localStorage.getItem(STORAGE_KEYS.guestTimer);
+      const raw = localStorage.getItem(scopedStorageKey(STORAGE_KEYS.guestTimer));
       if (!raw) return;
       const parsed = JSON.parse(raw);
       if (parsed && parsed.utcDate === today) {
@@ -1241,7 +1389,7 @@
 
   function saveGuestTimer() {
     try {
-      localStorage.setItem(STORAGE_KEYS.guestTimer, JSON.stringify({
+      localStorage.setItem(scopedStorageKey(STORAGE_KEYS.guestTimer), JSON.stringify({
         utcDate: toUtcDateKey(),
         seconds: localActiveSec,
       }));
@@ -1395,25 +1543,89 @@
     }
   }
 
-  function onFirebaseUserChanged(user) {
+  function resetActiveUserState() {
     clearListeners();
-    currentFbUser = user;
-    window.__ADMXTV_FB_USER__ = user;
-    window.dispatchEvent(new CustomEvent('admxtv:auth-state', { detail: { user } }));
+    currentFbUser = null;
+    streakDoc = null;
+    entitlementDoc = null;
+    rewardList = [];
+    serverSessionId = '';
+    window.__ADMXTV_FB_USER__ = null;
+    window.dispatchEvent(new CustomEvent('admxtv:auth-state', { detail: { user: null } }));
+  }
+
+  async function onFirebaseUserChanged(user) {
+    const seq = ++authCheckSeq;
+    clearListeners();
 
     if (!user) {
-      streakDoc = null;
-      entitlementDoc = null;
-      rewardList = [];
-      serverSessionId = '';
+      resetActiveUserState();
+      initTelegramUserPreview();
       renderStreakUi();
       return;
     }
 
+    // Multi-account safety guard: verify restored Firebase user matches the active Telegram account
+    const liveTgId = getActiveTelegramId();
+    if (liveTgId) {
+      let claimTgId = '';
+      try {
+        const tokenResult = await user.getIdTokenResult();
+        if (seq !== authCheckSeq) return;
+        const rawClaim = tokenResult && tokenResult.claims ? tokenResult.claims.telegramId : '';
+        claimTgId = rawClaim != null ? String(rawClaim).trim() : '';
+      } catch (_) {}
+      if (seq !== authCheckSeq) return;
+
+      const uidTgMatch = String(user.uid || '').startsWith('tg_') ? String(user.uid).slice(3) : '';
+      const lastAutoTgId = getLastAutoVerifiedTgId();
+      const mismatchedByClaim = Boolean(claimTgId && claimTgId !== liveTgId);
+      const mismatchedByUid = Boolean(uidTgMatch && uidTgMatch !== liveTgId);
+      const mismatchedByLastAuto = Boolean(!claimTgId && lastAutoTgId && lastAutoTgId !== liveTgId);
+
+      if (mismatchedByClaim || mismatchedByUid || mismatchedByLastAuto) {
+        resetActiveUserState();
+        initTelegramUserPreview();
+        renderStreakUi();
+        tgAuthVerifiedForId = '';
+        if (fbAuth) {
+          try {
+            const authM = await import('https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js');
+            if (seq === authCheckSeq && fbAuth.currentUser && fbAuth.currentUser.uid === user.uid) {
+              await authM.signOut(fbAuth).catch(() => {});
+            }
+          } catch (_) {}
+        }
+        if (seq === authCheckSeq) {
+          signInWithTelegramMiniApp({ silent: true, force: true });
+        }
+        return;
+      }
+
+      if (claimTgId === liveTgId || uidTgMatch === liveTgId) {
+        tgAuthVerifiedForId = liveTgId;
+        try { sessionStorage.setItem(ACTIVE_TG_ID_SESSION_KEY, liveTgId); } catch (_) {}
+      }
+    }
+
+    if (seq !== authCheckSeq) return;
+
+    currentFbUser = user;
+    window.__ADMXTV_FB_USER__ = user;
+    window.dispatchEvent(new CustomEvent('admxtv:auth-state', { detail: { user } }));
+
+    const tgUserMeta = (lastVerifiedTgMeta && (!liveTgId || String(lastVerifiedTgMeta.telegramId || '') === liveTgId))
+      ? lastVerifiedTgMeta
+      : getCachedTgUserForId(liveTgId);
+
+    const activeTgInfo = getActiveTelegramUser();
     showVerifiedUser({
       uid: user.uid,
-      firstName: user.displayName || user.email || 'Member',
-      photoUrl: user.photoURL || '',
+      telegramId: liveTgId || (tgUserMeta && tgUserMeta.telegramId) || '',
+      username: (tgUserMeta && tgUserMeta.username) || (activeTgInfo && activeTgInfo.username) || '',
+      firstName: user.displayName || (tgUserMeta && tgUserMeta.firstName) || (activeTgInfo && activeTgInfo.first_name) || user.email || 'Member',
+      lastName: (tgUserMeta && tgUserMeta.lastName) || (activeTgInfo && activeTgInfo.last_name) || '',
+      photoUrl: user.photoURL || (tgUserMeta && tgUserMeta.photoUrl) || (activeTgInfo && activeTgInfo.photo_url) || '',
     }, 'SYNCED');
 
     if (fbDb && fsMod) {
@@ -1577,11 +1789,13 @@
       if (!ctx) return false;
       const cred = await ctx.authMod.signInWithCustomToken(ctx.fbAuth, customToken);
       const fullName = [user && user.firstName, user && user.lastName].filter(Boolean).join(' ').trim();
-      if (fullName && cred.user) {
-        await ctx.authMod.updateProfile(cred.user, {
-          displayName: fullName.slice(0, 60),
-          photoURL: (user && user.photoUrl) || undefined,
-        }).catch(() => {});
+      const isTgPrimary = Boolean(cred && cred.user && String(cred.user.uid || '').startsWith('tg_'));
+      if (cred && cred.user && (isTgPrimary || !cred.user.displayName) && fullName) {
+        const patch = { displayName: fullName.slice(0, 60) };
+        if (user && user.photoUrl && (isTgPrimary || !cred.user.photoURL)) {
+          patch.photoURL = user.photoUrl;
+        }
+        await ctx.authMod.updateProfile(cred.user, patch).catch(() => {});
       }
       return true;
     } catch (_) {
@@ -1589,68 +1803,19 @@
     }
   }
 
-  async function signInWithTelegramMiniApp({ silent = false } = {}) {
-    if (!silent) haptic('light');
-    const badge = document.getElementById('accountBadge');
-    const pSub = document.getElementById('profileSub');
-    const btn = document.getElementById('btnTgSignIn');
-
-    if (!tg || !tg.initData) {
-      if (!silent) {
-        if (badge) {
-          badge.textContent = 'BROWSER';
-          badge.className = 'badge warn';
-        }
-        notify('Open inside Telegram for instant login, or use Email / Google.');
-      }
-      return;
+  async function waitForTelegramInitData(maxWaitMs = 1500) {
+    let initData = getLiveInitData();
+    if (initData) return initData;
+    const deadline = Date.now() + maxWaitMs;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 120));
+      initData = getLiveInitData();
+      if (initData) return initData;
     }
-
-    if (btn) btn.disabled = true;
-    if (badge) badge.textContent = silent ? 'AUTO-LOGIN' : 'VERIFYING';
-
-    try {
-      const res = await fetch(`${API_BASE}/auth/telegram`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'webapp', initData: tg.initData }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok || !data.user) {
-        throw new Error(data.error || `HTTP ${res.status}`);
-      }
-      const fbSynced = await signIntoFirebaseWithCustomToken(data.customToken, data.user);
-      try { sessionStorage.setItem('admxtv_tg_user', JSON.stringify(data.user)); } catch (_) {}
-      showVerifiedUser(data.user, fbSynced ? 'SYNCED' : 'TELEGRAM');
-      if (!silent) {
-        haptic('success');
-        notify('Telegram session verified!');
-      }
-    } catch (err) {
-      if (badge) {
-        badge.textContent = 'RETRY';
-        badge.className = 'badge err';
-      }
-      if (pSub && !silent) pSub.textContent = (err && err.message) || 'Tap to retry Telegram login';
-    } finally {
-      if (btn) btn.disabled = false;
-    }
+    return '';
   }
 
-  document.addEventListener('DOMContentLoaded', async () => {
-    applyTelegramChrome();
-    initTelegramUserPreview();
-    loadGuestTimer();
-
-    if (tg && typeof tg.onEvent === 'function') {
-      tg.onEvent('themeChanged', applyTelegramChrome);
-      if (tg.BackButton) {
-        tg.onEvent('backButtonClicked', () => {
-          if (activePage !== 'live') go('live');
-        });
-      }
-    }
-
+  async function reloadAccountScopedPreferences() {
     const [savedLang, savedFavs, savedRecent, savedPlaylist] = await Promise.all([
       storageGet(STORAGE_KEYS.lang),
       storageGet(STORAGE_KEYS.favs),
@@ -1658,29 +1823,197 @@
       storageGet(STORAGE_KEYS.playlist),
     ]);
 
+    const activeUser = getActiveTelegramUser();
     if (savedLang === 'bn' || savedLang === 'en') {
       lang = savedLang;
-    } else if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && String(tg.initDataUnsafe.user.language_code || '').startsWith('bn')) {
+    } else if (activeUser && String(activeUser.language_code || '').startsWith('bn')) {
       lang = 'bn';
+    } else {
+      lang = 'en';
     }
 
+    favorites = [];
     try {
       const pf = JSON.parse(savedFavs || '[]');
       if (Array.isArray(pf)) favorites = pf.filter((f) => f && safeUrl(f.url));
     } catch (_) {}
 
+    recentHistory = [];
     try {
       const pr = JSON.parse(savedRecent || '[]');
       if (Array.isArray(pr)) recentHistory = pr.filter((r) => r && safeUrl(r.url));
     } catch (_) {}
 
+    loadGuestTimer();
     updateFavMetrics();
     applyTranslations();
+    return savedPlaylist || '';
+  }
+
+  async function handlePossibleTelegramAccountSwitch() {
+    const liveTgId = getActiveTelegramId();
+    if (!liveTgId) return;
+    if (activeTelegramId && activeTelegramId !== liveTgId) {
+      // User switched Telegram accounts inside the same WebView session
+      activeTelegramId = liveTgId;
+      tgAuthVerifiedForId = '';
+      tgAuthRetryCount = 0;
+      lastVerifiedTgMeta = null;
+      resetActiveUserState();
+      applyTelegramChrome();
+      initTelegramUserPreview();
+      await reloadAccountScopedPreferences();
+      await signInWithTelegramMiniApp({ silent: true, force: true });
+      return;
+    }
+    if (!activeTelegramId) {
+      activeTelegramId = liveTgId;
+    }
+    if (tgAuthVerifiedForId !== liveTgId || !currentFbUser) {
+      await signInWithTelegramMiniApp({ silent: true });
+    }
+  }
+
+  async function signInWithTelegramMiniApp({ silent = false, force = false } = {}) {
+    if (!silent) haptic('light');
+    const badge = document.getElementById('accountBadge');
+    const pSub = document.getElementById('profileSub');
+    const btn = document.getElementById('btnTgSignIn');
+
+    const initData = getLiveInitData();
+    if (!initData) {
+      if (!silent) {
+        if (badge) {
+          badge.textContent = 'BROWSER';
+          badge.className = 'badge warn';
+        }
+        notify('Open inside Telegram for instant login, or use Email / Google.');
+      }
+      return false;
+    }
+
+    const liveTgId = getActiveTelegramId();
+    if (liveTgId) activeTelegramId = liveTgId;
+
+    if (!force && liveTgId && tgAuthVerifiedForId === liveTgId && currentFbUser) {
+      return true;
+    }
+
+    if (tgAuthInFlight) {
+      if (force) tgAuthPendingForce = true;
+      return false;
+    }
+
+    clearTimeout(tgAuthRetryTimer);
+    tgAuthInFlight = true;
+    if (btn) btn.disabled = true;
+    if (badge) {
+      badge.textContent = silent ? 'AUTO-LOGIN' : 'VERIFYING';
+      badge.className = 'badge';
+    }
+
+    const attemptTgId = liveTgId;
+    let shouldRetry = false;
+    let success = false;
 
     try {
-      const cached = sessionStorage.getItem('admxtv_tg_user');
-      if (cached) showVerifiedUser(JSON.parse(cached), 'TELEGRAM');
-    } catch (_) {}
+      const res = await fetch(`${API_BASE}/auth/telegram`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'webapp', initData }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok || !data.user || !data.customToken) {
+        shouldRetry = res.status >= 500 || res.status === 429 || res.status === 0;
+        const err = new Error(data.error || `HTTP ${res.status}`);
+        err.status = res.status;
+        throw err;
+      }
+
+      // Guard against account switch happening mid-flight
+      const postTgId = getActiveTelegramId();
+      if (attemptTgId && postTgId && postTgId !== attemptTgId) {
+        tgAuthPendingForce = true;
+        return false;
+      }
+
+      const verifiedTgId = String(data.user.telegramId || attemptTgId || '').trim();
+      lastVerifiedTgMeta = data.user;
+      if (verifiedTgId) {
+        activeTelegramId = verifiedTgId;
+        tgAuthVerifiedForId = verifiedTgId;
+        setCachedTgUserForId(verifiedTgId, data.user);
+      }
+
+      const fbSynced = await signIntoFirebaseWithCustomToken(data.customToken, data.user);
+      showVerifiedUser(data.user, fbSynced ? 'SYNCED' : 'TELEGRAM');
+      tgAuthRetryCount = 0;
+      success = true;
+      if (!silent) {
+        haptic('success');
+        notify(lang === 'bn' ? 'টেলিগ্রাম অ্যাকাউন্ট সফলভাবে লগইন হয়েছে!' : 'Telegram account signed in!');
+      }
+    } catch (err) {
+      const isNetworkErr = !err || err.status === undefined;
+      if (isNetworkErr) shouldRetry = true;
+      if (err && err.status === 401 && attemptTgId) {
+        clearCachedTgUserForId(attemptTgId);
+      }
+      if (badge) {
+        badge.textContent = 'RETRY';
+        badge.className = 'badge err';
+      }
+      if (pSub && !silent) pSub.textContent = (err && err.message) || 'Tap to retry Telegram login';
+      if (silent && shouldRetry && tgAuthRetryCount < 2) {
+        tgAuthRetryCount += 1;
+        tgAuthRetryTimer = setTimeout(() => {
+          signInWithTelegramMiniApp({ silent: true, force: true });
+        }, 1200 * tgAuthRetryCount);
+      }
+    } finally {
+      tgAuthInFlight = false;
+      if (btn) btn.disabled = false;
+      if (tgAuthPendingForce) {
+        tgAuthPendingForce = false;
+        setTimeout(() => signInWithTelegramMiniApp({ silent: true, force: true }), 50);
+      }
+    }
+    return success;
+  }
+
+  document.addEventListener('DOMContentLoaded', async () => {
+    applyTelegramChrome();
+    activeTelegramId = getActiveTelegramId();
+    initTelegramUserPreview();
+
+    const webapp = getTg();
+    if (webapp && typeof webapp.onEvent === 'function') {
+      webapp.onEvent('themeChanged', applyTelegramChrome);
+      webapp.onEvent('activated', () => { handlePossibleTelegramAccountSwitch(); });
+      if (webapp.BackButton) {
+        webapp.onEvent('backButtonClicked', () => {
+          if (activePage !== 'live') go('live');
+        });
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) handlePossibleTelegramAccountSwitch();
+    });
+    window.addEventListener('focus', () => {
+      handlePossibleTelegramAccountSwitch();
+    });
+    window.addEventListener('pageshow', () => {
+      handlePossibleTelegramAccountSwitch();
+    });
+
+    const savedPlaylist = await reloadAccountScopedPreferences();
+
+    // Only hydrate cached Telegram profile when it matches the exact active Telegram account ID
+    if (activeTelegramId) {
+      const cached = getCachedTgUserForId(activeTelegramId);
+      if (cached) showVerifiedUser(cached, 'TELEGRAM');
+    }
 
     // Bottom Navigation & Quick Tiles
     document.querySelectorAll('.nav').forEach((btn) => {
@@ -1796,7 +2129,7 @@
     });
 
     // Streak, Auth & Server actions
-    document.getElementById('btnTgSignIn')?.addEventListener('click', () => signInWithTelegramMiniApp({ silent: false }));
+    document.getElementById('btnTgSignIn')?.addEventListener('click', () => signInWithTelegramMiniApp({ silent: false, force: true }));
     document.getElementById('btnVerifyCheckIn')?.addEventListener('click', performCheckIn);
     document.getElementById('btnModeAuto')?.addEventListener('click', () => setClaimMode('auto'));
     document.getElementById('btnModeManual')?.addEventListener('click', () => setClaimMode('manual'));
@@ -1896,7 +2229,16 @@
     pingServers();
     ensureFirebase();
 
-    if (tg && typeof tg.initData === 'string' && tg.initData.length > 0) {
+    // Auto-login immediately using the active Telegram account (waits briefly if SDK injects late)
+    const bootInitData = await waitForTelegramInitData(1500);
+    if (bootInitData) {
+      const bootedTgId = getActiveTelegramId();
+      if (bootedTgId && bootedTgId !== activeTelegramId) {
+        activeTelegramId = bootedTgId;
+        applyTelegramChrome();
+        initTelegramUserPreview();
+        await reloadAccountScopedPreferences();
+      }
       signInWithTelegramMiniApp({ silent: true });
     }
   });
