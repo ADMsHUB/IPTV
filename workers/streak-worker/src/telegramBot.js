@@ -35,12 +35,26 @@ import {
   buildSecretaryMenu,
   handleSecretaryCallback,
   handleManagedBotUpdate,
+  handleManagedBotCreatedMessage,
+  handleConnectManagedBotCommand,
+  handleManagedBotWebhookUpdate,
+  verifyManagedBotWebhookSecret,
+  connectManagedBotWebhook,
   buildMyBotsView,
   handleManagedBotCallback,
   handlePeerBotMessage,
 } from './telegramModes.js';
 
-export { ALL_ALLOWED_UPDATES, ENABLED_BOT_MODES };
+export {
+  ALL_ALLOWED_UPDATES,
+  ENABLED_BOT_MODES,
+  verifyManagedBotWebhookSecret,
+  connectManagedBotWebhook,
+};
+
+export async function dispatchManagedBotWebhookUpdate(botId, update, env, fs, opts = {}) {
+  return handleManagedBotWebhookUpdate(botId, update, env, fs, tgApi, opts);
+}
 
 export const MINI_APP_URL = 'https://axtv.xup.workers.dev/TG/';
 const MINI_APP_TV_URL = 'https://axtv.xup.workers.dev/TG/?tab=tv';
@@ -85,6 +99,7 @@ export const BOT_COMMANDS = [
   { command: 'secretary', description: 'Secretary / Chat Automation settings' },
   { command: 'newbot', description: 'Create your own managed bot via @ABsTVBOT' },
   { command: 'mybots', description: 'View & create your managed child bots' },
+  { command: 'connectbot', description: 'Connect or re-sync an existing managed bot' },
   { command: 'guard', description: 'Group Guard join-request queue (Admin)' },
   { command: 'help', description: 'View all commands & guide' },
   { command: 'id', description: 'Show your Telegram Chat ID' },
@@ -548,12 +563,15 @@ export async function getTelegramWebhookStatus(env, expectedUrl = 'https://ipxtv
     return { ok: false, reason: info.reason || 'unavailable' };
   }
   const r = info.result;
+  const allowedUpdates = Array.isArray(r.allowed_updates) ? r.allowed_updates : [];
   return {
     ok: true,
     urlMatches: String(r.url || '') === expectedUrl,
     hasUrl: Boolean(r.url),
     pendingUpdateCount: Number(r.pending_update_count || 0),
     maxConnections: Number(r.max_connections || 0),
+    allowedUpdates,
+    managedBotSubscribed: allowedUpdates.length === 0 || allowedUpdates.includes('managed_bot'),
     lastErrorDate: Number(r.last_error_date || 0) || null,
     lastErrorMessage: r.last_error_message ? String(r.last_error_message).slice(0, 180) : null,
   };
@@ -580,10 +598,25 @@ export async function registerTelegramWebhook(env, webhookUrl = 'https://ipxtv.x
     }
     payload.secret_token = secret;
   }
-  const wh = await tgApi(env, 'setWebhook', payload);
+  let wh = await tgApi(env, 'setWebhook', payload);
+  let fallbackUsed = false;
+  if (!wh.ok && /allowed_updates|update type|guest_message|managed_bot/i.test(String(wh.reason || ''))) {
+    // Retry without experimental optional update types so webhook sync & managed_bot stay active
+    const safeUpdates = ALL_ALLOWED_UPDATES.filter((u) => u !== 'guest_message');
+    wh = await tgApi(env, 'setWebhook', { ...payload, allowed_updates: safeUpdates });
+    fallbackUsed = true;
+    if (!wh.ok && /managed_bot|allowed_updates|update type/i.test(String(wh.reason || ''))) {
+      wh = await tgApi(env, 'setWebhook', {
+        url: payload.url,
+        max_connections: payload.max_connections,
+        drop_pending_updates: false,
+        ...(payload.secret_token ? { secret_token: payload.secret_token } : {}),
+      });
+    }
+  }
   const cmd = await registerTelegramCommands(env);
   const status = await getTelegramWebhookStatus(env, webhookUrl);
-  return { ok: wh.ok && cmd.ok, webhook: wh, commands: cmd, status };
+  return { ok: wh.ok && cmd.ok, webhook: wh, commands: cmd, status, fallbackUsed };
 }
 
 function resolveReplyButton(rawText) {
@@ -822,7 +855,26 @@ export async function handleTelegramUpdate(update, env, fs) {
 
   // Handle bot slash commands & persistent reply-keyboard button taps
   const message = update.message;
-  if (!message || !message.chat || typeof message.text !== 'string') {
+  if (!message || !message.chat) {
+    return { ok: true, ignored: true };
+  }
+
+  // Native service message sent when a user finishes creating a managed bot
+  if (message.managed_bot_created) {
+    return handleManagedBotCreatedMessage(message, env, fs, tgApi);
+  }
+
+  // Allow owners to forward any message from their child bot in DM to auto-connect it
+  if (message.chat.type === 'private' && message.from && !message.from.is_bot) {
+    const fwdBot = (message.forward_origin && message.forward_origin.sender_user && message.forward_origin.sender_user.is_bot)
+      ? message.forward_origin.sender_user
+      : (message.forward_from && message.forward_from.is_bot ? message.forward_from : null);
+    if (fwdBot && fwdBot.id) {
+      return handleConnectManagedBotCommand(message.from, String(fwdBot.id), env, fs, tgApi);
+    }
+  }
+
+  if (typeof message.text !== 'string') {
     return { ok: true, ignored: true };
   }
 
@@ -1019,6 +1071,9 @@ export async function handleTelegramUpdate(update, env, fs) {
     const mbView = await buildMyBotsView(message.from || { id: senderId, first_name: firstName }, env, fs, { lang });
     text = mbView.text;
     replyMarkup = mbView.replyMarkup;
+  } else if (rawCmd === '/connectbot') {
+    const botIdArg = (rawText.split(/\s+/)[1] || '').trim();
+    return handleConnectManagedBotCommand(message.from || { id: senderId, first_name: firstName }, botIdArg, env, fs, tgApi);
   } else if (rawCmd === '/guard') {
     if (!admin) {
       text = lang === 'en'

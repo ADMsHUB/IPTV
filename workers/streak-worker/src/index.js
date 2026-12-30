@@ -16,7 +16,9 @@ import {
   registerTelegramWebhook,
   verifyWebhookSecret,
   ALL_ALLOWED_UPDATES,
-  ENABLED_BOT_MODES
+  ENABLED_BOT_MODES,
+  dispatchManagedBotWebhookUpdate,
+  verifyManagedBotWebhookSecret
 } from './telegramBot.js';
 import {
   verifyGuardJoinFromMiniApp,
@@ -713,6 +715,30 @@ export async function handleRequest(request, env = {}, ctx = null) {
     ]);
 
     return jsonResponse({ ok: true, ...suggestion, bots }, 200, corsHeaders);
+  }
+
+  // POST /telegram/managed-webhook/:botId — Receives updates for child bots managed by @ABsTVBOT
+  if (request.method === 'POST' && /^\/telegram\/managed-webhook\/[0-9]{1,20}$/.test(route)) {
+    const botId = route.split('/').pop();
+    const secretOk = await verifyManagedBotWebhookSecret(request, botId, env);
+    if (!secretOk) {
+      return jsonResponse({ ok: false, error: 'Invalid managed bot webhook secret.' }, 401, corsHeaders);
+    }
+    const parsedBody = await readJsonBody(request);
+    if (parsedBody.error) {
+      return jsonResponse({ ok: false, error: parsedBody.error }, parsedBody.status, corsHeaders);
+    }
+    try {
+      const result = await dispatchManagedBotWebhookUpdate(botId, parsedBody.value, env, fs);
+      return jsonResponse(
+        { ok: true, handled: result.handled || null, ignored: Boolean(result.ignored), delivered: result.ok !== false },
+        200,
+        corsHeaders
+      );
+    } catch (err) {
+      console.error('managed bot webhook error:', err && err.message ? err.message : err);
+      return jsonResponse({ ok: true, handled: null, delivered: false }, 200, corsHeaders);
+    }
   }
 
   if (request.method === 'POST' && route === '/telegram/webhook') {

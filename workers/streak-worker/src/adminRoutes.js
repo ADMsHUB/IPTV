@@ -1250,7 +1250,11 @@ export async function handleAdminRoute({
     if (denied) return denied;
     const webhookUrl = String(env.TELEGRAM_WEBHOOK_URL || 'https://ipxtv.xup.workers.dev/telegram/webhook').trim();
     const res = await registerTelegramWebhook(env, webhookUrl);
-    return jsonResponse({ ok: res.ok, webhookUrl, webhook: res.webhook, commands: res.commands }, res.ok ? 200 : 400, corsHeaders);
+    return jsonResponse(
+      { ok: res.ok, webhookUrl, webhook: res.webhook, commands: res.commands, status: res.status || null, fallbackUsed: Boolean(res.fallbackUsed) },
+      res.ok ? 200 : 400,
+      corsHeaders
+    );
   }
 
   return jsonResponse({ ok: false, error: 'Admin route not found.' }, 404, corsHeaders);

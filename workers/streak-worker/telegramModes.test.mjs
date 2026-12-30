@@ -13,6 +13,7 @@ import {
   sanitizeBotUsernamePrefix,
   buildManagedBotCandidate,
   findAvailableManagedBotUsername,
+  deriveManagedBotWebhookSecret,
 } from './src/telegramModes.js';
 import { handleRequest } from './src/index.js';
 
@@ -459,4 +460,122 @@ test('POST /api/telegram/managed-bots/suggest returns 401 without Telegram initD
   );
   assert.equal(res.status, 401);
 });
+
+test('Managed bot auto-connects child webhook via transient getManagedBotToken without storing raw token', async () => {
+  const childToken = '7002:CHILD_SECRET_TOKEN_1234567890';
+  const calls = [];
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    if (u.startsWith('https://api.telegram.org/')) {
+      const botPart = u.split('/bot')[1] || '';
+      const method = botPart.split('/')[1] || '';
+      const isChild = botPart.startsWith(`${childToken}/`);
+      const body = init && init.body ? JSON.parse(init.body) : {};
+      calls.push({ isChild, method, body });
+      if (method === 'getManagedBotToken') {
+        return new Response(JSON.stringify({ ok: true, result: { token: childToken } }), { status: 200 });
+      }
+      if (method === 'getMe' && isChild) {
+        return new Response(JSON.stringify({ ok: true, result: { id: 7002, is_bot: true, username: 'AR1SLAMx1Bot', first_name: 'AR1SLAM Bot' } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
+    }
+    return new Response('<html>available</html>', { status: 200 });
+  };
+  const fs = createMemoryFs();
+  const env = { TELEGRAM_BOT_TOKEN: '123:MANAGER_TOKEN_1234567890', TELEGRAM_WEBHOOK_SECRET: 'mgr_wh_secret_abc' };
+
+  try {
+    // 1. managed_bot using "owner" field (and not "user") still connects cleanly
+    const evRes = await handleTelegramUpdate(
+      {
+        managed_bot: {
+          owner: { id: 8001, first_name: 'AR1SLAM', username: 'AR1SLAM' },
+          bot: { id: 7002, username: 'AR1SLAMx1Bot', first_name: 'AR1SLAM Bot' },
+        },
+      },
+      env,
+      fs
+    );
+    assert.equal(evRes.handled, 'managed_bot');
+    assert.equal(evRes.webhookConnected, true);
+
+    const saved = fs.store.get('tgManagedBots/7002');
+    assert.equal(saved.webhookConnected, true);
+    assert.equal(JSON.stringify(saved).includes(childToken), false, 'child token must never be stored in Firestore');
+    const childWh = calls.find((c) => c.isChild && c.method === 'setWebhook');
+    assert.ok(childWh, 'must register webhook on child bot');
+    assert.equal(childWh.body.url, 'https://ipxtv.xup.workers.dev/telegram/managed-webhook/7002');
+    const expectedSecret = await deriveManagedBotWebhookSecret('7002', env);
+    assert.equal(childWh.body.secret_token, expectedSecret);
+
+    // 2. Child webhook endpoint enforces derived HMAC secret
+    const badWh = await handleRequest(
+      new Request('https://ipxtv.xup.workers.dev/telegram/managed-webhook/7002', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-telegram-bot-api-secret-token': 'wrong' },
+        body: JSON.stringify({ message: { chat: { id: 9 }, from: { id: 9 }, text: '/start' } }),
+      }),
+      env
+    );
+    assert.equal(badWh.status, 401);
+
+    const okWh = await handleRequest(
+      new Request('https://ipxtv.xup.workers.dev/telegram/managed-webhook/7002', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-telegram-bot-api-secret-token': expectedSecret },
+        body: JSON.stringify({ message: { chat: { id: 99 }, from: { id: 99 }, text: '/start' } }),
+      }),
+      env
+    );
+    assert.equal(okWh.status, 200);
+    const okJson = await okWh.json();
+    assert.equal(okJson.handled, 'managed_child:/start');
+    assert.ok(calls.some((c) => c.isChild && c.method === 'sendMessage' && c.body.chat_id === 99));
+
+    // 3. Non-owner cannot trigger mb:sync
+    const denied = await handleTelegramUpdate(
+      { callback_query: { id: 'sync_bad', from: { id: 9999 }, data: 'mb:sync:7002:en' } },
+      env,
+      fs
+    );
+    assert.equal(denied.denied, true);
+
+    // 4. message.managed_bot_created service message also connects cleanly
+    const createdRes = await handleTelegramUpdate(
+      {
+        message: {
+          message_id: 50,
+          chat: { id: 8001, type: 'private' },
+          from: { id: 8001, first_name: 'AR1SLAM', username: 'AR1SLAM' },
+          managed_bot_created: { bot: { id: 7002, username: 'AR1SLAMx1Bot', first_name: 'AR1SLAM Bot' } },
+        },
+      },
+      env,
+      fs
+    );
+    assert.equal(createdRes.handled, 'managed_bot');
+    assert.equal(createdRes.webhookConnected, true);
+
+    // 5. /connectbot reconnects an existing managed bot by ID
+    const connRes = await handleTelegramUpdate(
+      {
+        message: {
+          message_id: 51,
+          chat: { id: 8001, type: 'private' },
+          from: { id: 8001, first_name: 'AR1SLAM', username: 'AR1SLAM' },
+          text: '/connectbot 7002',
+        },
+      },
+      env,
+      fs
+    );
+    assert.equal(connRes.handled, 'managed_bot');
+    assert.equal(connRes.webhookConnected, true);
+  } finally {
+    globalThis.fetch = orig;
+  }
+});
+
 

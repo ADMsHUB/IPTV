@@ -899,6 +899,158 @@ export async function findAvailableManagedBotUsername({
   };
 }
 
+function safeErrorReason(err) {
+  return String(err || 'unknown_error')
+    .replace(/[0-9]{6,}:[A-Za-z0-9_-]{20,}/g, '[redacted]')
+    .slice(0, 120);
+}
+
+function resolveWebhookBaseUrl(env) {
+  const raw = String((env && env.TELEGRAM_WEBHOOK_URL) || 'https://ipxtv.xup.workers.dev/telegram/webhook').trim();
+  try {
+    const u = new URL(raw);
+    if (u.protocol === 'https:') return u.origin;
+  } catch (_) {}
+  return 'https://ipxtv.xup.workers.dev';
+}
+
+function timingSafeEqualStr(a, b) {
+  const sa = String(a || '');
+  const sb = String(b || '');
+  if (!sa || sa.length !== sb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < sa.length; i += 1) {
+    diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+export async function deriveManagedBotWebhookSecret(botId, env) {
+  const cleanId = cleanUserId(botId);
+  const master = String((env && (env.TELEGRAM_WEBHOOK_SECRET || env.TELEGRAM_BOT_TOKEN)) || '').trim();
+  if (!cleanId || !master) return '';
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(master),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(`managed_bot_webhook:${cleanId}`));
+  const bytes = new Uint8Array(sig);
+  let hex = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    hex += bytes[i].toString(16).padStart(2, '0');
+  }
+  return hex.slice(0, 48);
+}
+
+export async function verifyManagedBotWebhookSecret(request, botId, env) {
+  const expected = await deriveManagedBotWebhookSecret(botId, env);
+  if (!expected) return false;
+  const provided = String((request && request.headers && request.headers.get('x-telegram-bot-api-secret-token')) || '').trim();
+  return timingSafeEqualStr(provided, expected);
+}
+
+export async function fetchManagedBotTokenTransient(botId, env, tgApi) {
+  const cleanId = cleanUserId(botId);
+  if (!cleanId || typeof tgApi !== 'function') return { ok: false, reason: 'invalid_bot_id' };
+  const res = await tgApi(env, 'getManagedBotToken', { user_id: Number(cleanId) });
+  if (!res || !res.ok) {
+    return { ok: false, reason: safeErrorReason((res && res.reason) || 'token_unavailable') };
+  }
+  const rawToken = typeof res.result === 'string'
+    ? res.result
+    : (res.result && typeof res.result.token === 'string' ? res.result.token : '');
+  const trimmed = rawToken.trim();
+  if (!trimmed || !/^[0-9]+:[A-Za-z0-9_-]{20,}$/.test(trimmed)) {
+    return { ok: false, reason: 'empty_managed_token' };
+  }
+  return { ok: true, token: trimmed };
+}
+
+async function callChildBotApi(childToken, method, payload, fetchFn = fetch) {
+  try {
+    const res = await fetchFn(`https://api.telegram.org/bot${childToken}/${method}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload || {}),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok) {
+      return { ok: false, reason: safeErrorReason((json && json.description) || `http_${res.status}`) };
+    }
+    return { ok: true, result: json.result };
+  } catch (err) {
+    return { ok: false, reason: safeErrorReason((err && err.message) || 'network_error') };
+  }
+}
+
+export async function connectManagedBotWebhook(botId, env, fs, tgApi, opts = {}) {
+  const cleanId = cleanUserId(botId);
+  if (!cleanId) return { ok: false, webhookConnected: false, reason: 'invalid_bot_id' };
+  const fetchFn = opts.fetchFn || fetch;
+
+  const tokRes = await fetchManagedBotTokenTransient(cleanId, env, tgApi);
+  if (!tokRes.ok) {
+    if (fs && fs.configured) {
+      await fs.setDocument(
+        `tgManagedBots/${cleanId}`,
+        { webhookConnected: false, webhookError: tokRes.reason, updatedAtMs: Date.now() },
+        { merge: true, serverTimestampFields: ['updatedAt'] }
+      ).catch(() => {});
+    }
+    return { ok: false, webhookConnected: false, reason: tokRes.reason };
+  }
+
+  const webhookUrl = `${resolveWebhookBaseUrl(env)}/telegram/managed-webhook/${cleanId}`;
+  const secretToken = await deriveManagedBotWebhookSecret(cleanId, env);
+  const whPayload = {
+    url: webhookUrl,
+    allowed_updates: ['message', 'callback_query'],
+    max_connections: 20,
+    drop_pending_updates: false,
+  };
+  if (secretToken) whPayload.secret_token = secretToken;
+
+  const whRes = await callChildBotApi(tokRes.token, 'setWebhook', whPayload, fetchFn);
+  if (whRes.ok) {
+    await callChildBotApi(tokRes.token, 'setMyCommands', {
+      commands: [
+        { command: 'start', description: 'Open ADMxTV menu' },
+        { command: 'watch', description: 'Watch Live TV' },
+        { command: 'apps', description: 'Download ADMxTV apps' },
+        { command: 'status', description: 'Check live server status' },
+        { command: 'newbot', description: 'Create your own managed bot' },
+        { command: 'help', description: 'View available commands' },
+      ],
+    }, fetchFn).catch(() => {});
+  }
+
+  const patch = {
+    webhookConnected: Boolean(whRes.ok),
+    webhookError: whRes.ok ? '' : safeErrorReason(whRes.reason),
+    updatedAtMs: Date.now(),
+  };
+  if (whRes.ok) patch.lastConnectedAtMs = Date.now();
+
+  if (fs && fs.configured) {
+    await fs.setDocument(
+      `tgManagedBots/${cleanId}`,
+      patch,
+      { merge: true, serverTimestampFields: ['updatedAt'] }
+    ).catch(() => {});
+  }
+
+  return {
+    ok: Boolean(whRes.ok),
+    webhookConnected: Boolean(whRes.ok),
+    webhookUrl,
+    reason: whRes.ok ? '' : safeErrorReason(whRes.reason),
+  };
+}
+
 export async function listUserManagedBots(ownerUserId, fs) {
   if (!fs || !fs.configured || !ownerUserId) return [];
   try {
@@ -924,6 +1076,8 @@ export async function listUserManagedBots(ownerUserId, fs) {
         firstName: String(b.firstName || 'Managed Bot').slice(0, 64),
         status: String(b.status || 'active').slice(0, 24),
         createdVia: String(b.createdVia || 'managed_bot').slice(0, 32),
+        webhookConnected: Boolean(b.webhookConnected),
+        webhookError: String(b.webhookError || '').slice(0, 120),
         updatedAtMs: Number(b.updatedAtMs || 0),
       }));
   } catch (_) {
@@ -931,9 +1085,10 @@ export async function listUserManagedBots(ownerUserId, fs) {
   }
 }
 
-export async function handleManagedBotUpdate(ev, env, fs, tgApi) {
-  if (!ev || !ev.bot || !ev.user) return { ok: true, ignored: true };
-  const ownerId = cleanUserId(ev.user.id);
+export async function handleManagedBotUpdate(ev, env, fs, tgApi, opts = {}) {
+  const ownerObj = ev && (ev.user || ev.owner);
+  if (!ev || !ev.bot || !ownerObj) return { ok: true, ignored: true };
+  const ownerId = cleanUserId(ownerObj.id);
   const botId = cleanUserId(ev.bot.id);
   const botUsername = String(ev.bot.username || '').replace(/^@/, '').slice(0, 64);
   const botFirstName = String(ev.bot.first_name || 'Managed Bot').slice(0, 64);
@@ -956,6 +1111,18 @@ export async function handleManagedBotUpdate(ev, env, fs, tgApi) {
     ).catch(() => {});
   }
 
+  // Immediately fetch child token transiently in memory & connect child webhook
+  const conn = await connectManagedBotWebhook(botId, env, fs, tgApi, opts);
+
+  const buttons = [];
+  if (botUsername && BOT_USERNAME_REGEX.test(botUsername)) {
+    buttons.push([{ text: `🤖 Open @${botUsername}`, url: `https://t.me/${botUsername}` }]);
+  }
+  buttons.push([
+    { text: conn.webhookConnected ? '🔄 Re-sync Bot' : '🔄 Retry Connect', callback_data: `mb:sync:${botId}:bn` },
+    { text: '📋 My Bots', callback_data: 'mb:newname:1:bn' },
+  ]);
+
   await tgApi(env, 'sendMessage', {
     chat_id: ownerId,
     text: [
@@ -963,13 +1130,134 @@ export async function handleManagedBotUpdate(ev, env, fs, tgApi) {
       `━━━━━━━━━━━━━━━━━━━━━━`,
       `Name: <b>${escHtml(botFirstName)}</b>`,
       botUsername ? `Handle: @${escHtml(botUsername)}` : `Bot ID: <code>${escHtml(botId)}</code>`,
+      conn.webhookConnected
+        ? `Status: ✅ <b>Connected &amp; Live</b>`
+        : `Status: ⚠️ <b>Webhook pending</b> (<code>${escHtml(conn.reason || 'retry')}</code>)`,
       ``,
-      `Use /mybots to view your managed bots or create another one.`,
+      conn.webhookConnected
+        ? `Your bot is now connected to @${escHtml(cleanBotHandle(env))} and ready for /start.`
+        : `Tap <b>Retry Connect</b> below or run <code>/connectbot ${escHtml(botId)}</code>.`,
     ].join('\n'),
     parse_mode: 'HTML',
+    reply_markup: { inline_keyboard: buttons },
   }).catch(() => {});
 
-  return { ok: true, handled: 'managed_bot', botId };
+  return { ok: true, handled: 'managed_bot', botId, webhookConnected: conn.webhookConnected };
+}
+
+export async function handleManagedBotCreatedMessage(message, env, fs, tgApi, opts = {}) {
+  const created = message && message.managed_bot_created;
+  if (!created || !created.bot || !message.from) return { ok: true, ignored: true };
+  return handleManagedBotUpdate({ bot: created.bot, user: message.from }, env, fs, tgApi, opts);
+}
+
+export async function handleConnectManagedBotCommand(senderUser, botIdInput, env, fs, tgApi, opts = {}) {
+  const ownerId = cleanUserId(senderUser && senderUser.id);
+  const botId = cleanUserId(botIdInput);
+  const fetchFn = opts.fetchFn || fetch;
+  if (!ownerId) return { ok: false, handled: '/connectbot' };
+  if (!botId) {
+    await tgApi(env, 'sendMessage', {
+      chat_id: ownerId,
+      text: [
+        `🔗 <b>Connect an Existing Managed Bot</b>`,
+        `━━━━━━━━━━━━━━━━━━━━━━`,
+        `If you created a bot before webhook sync, send:`,
+        `<code>/connectbot &lt;bot_id&gt;</code>`,
+        `or simply <b>forward any message</b> from your child bot here.`,
+      ].join('\n'),
+      parse_mode: 'HTML',
+    }).catch(() => {});
+    return { ok: true, handled: '/connectbot_help' };
+  }
+
+  // Telegram enforces ownership: getManagedBotToken only succeeds if @ABsTVBOT truly manages this bot
+  const tokRes = await fetchManagedBotTokenTransient(botId, env, tgApi);
+  if (!tokRes.ok) {
+    await tgApi(env, 'sendMessage', {
+      chat_id: ownerId,
+      text: [
+        `⚠️ <b>Bot Could Not Be Connected</b>`,
+        `Bot ID <code>${escHtml(botId)}</code> is not managed by @${escHtml(cleanBotHandle(env))} yet (<code>${escHtml(tokRes.reason)}</code>).`,
+        ``,
+        `Make sure you created it via <code>/newbot</code> and Bot Management Mode is enabled for @${escHtml(cleanBotHandle(env))}.`,
+      ].join('\n'),
+      parse_mode: 'HTML',
+    }).catch(() => {});
+    return { ok: false, handled: '/connectbot', reason: tokRes.reason };
+  }
+
+  const meRes = await callChildBotApi(tokRes.token, 'getMe', {}, fetchFn);
+  const botObj = (meRes.ok && meRes.result) ? meRes.result : { id: Number(botId), first_name: 'Managed Bot' };
+  return handleManagedBotUpdate({ bot: botObj, user: senderUser }, env, fs, tgApi, opts);
+}
+
+export async function handleManagedBotWebhookUpdate(botId, update, env, fs, tgApi, opts = {}) {
+  const cleanId = cleanUserId(botId);
+  if (!cleanId || !update || typeof update !== 'object') return { ok: true, ignored: true };
+  const message = update.message;
+  if (!message || !message.chat || typeof message.text !== 'string') return { ok: true, ignored: true };
+  if (message.from && message.from.is_bot) return { ok: true, ignored: true };
+
+  const tokRes = await fetchManagedBotTokenTransient(cleanId, env, tgApi);
+  if (!tokRes.ok) return { ok: false, reason: tokRes.reason };
+
+  let meta = {};
+  if (fs && fs.configured) {
+    const snap = await fs.getDocument(`tgManagedBots/${cleanId}`).catch(() => null);
+    if (snap && snap.exists && snap.data) meta = snap.data();
+  }
+  const botTitle = String(meta.firstName || 'ADMxTV Bot').slice(0, 64);
+  const managerHandle = cleanBotHandle(env);
+  const rawCmd = message.text.trim().split(/\s+/)[0].toLowerCase().split('@')[0];
+
+  let text = '';
+  if (rawCmd === '/watch' || rawCmd === '/live') {
+    text = `📺 <b>${escHtml(botTitle)} — Live TV</b>\nWatch Live TV, Sports &amp; Movies inside Telegram or Web Player.`;
+  } else if (rawCmd === '/apps' || rawCmd === '/download') {
+    text = `📱 <b>ADMxTV Apps</b>\nDownload official Android, Android TV, Windows, macOS, Linux &amp; iOS apps:\n${APPS_URL}`;
+  } else if (rawCmd === '/status') {
+    text = `📡 <b>ADMxTV Server Status</b>\nLive status &amp; uptime:\n${STATUS_URL}`;
+  } else if (rawCmd === '/newbot') {
+    text = `🤖 Create your own managed bot via @${escHtml(managerHandle)} using /newbot.`;
+  } else if (rawCmd === '/id') {
+    text = `🆔 <b>Your Telegram Chat ID:</b> <code>${escHtml(String(message.chat.id))}</code>`;
+  } else if (rawCmd === '/help') {
+    text = [
+      `📖 <b>${escHtml(botTitle)} Commands</b>`,
+      `/start — Welcome menu`,
+      `/watch — Watch Live TV`,
+      `/apps — Download apps`,
+      `/status — Server status`,
+      `/newbot — Create your own bot`,
+      `/id — Show Chat ID`,
+    ].join('\n');
+  } else {
+    text = [
+      `👋 <b>Welcome to ${escHtml(botTitle)}!</b>`,
+      `Powered by @${escHtml(managerHandle)} · ADMxTV`,
+      ``,
+      `Tap below to watch Live TV, download apps, or explore the Mini App.`,
+    ].join('\n');
+  }
+
+  const sendRes = await callChildBotApi(tokRes.token, 'sendMessage', {
+    chat_id: message.chat.id,
+    text,
+    parse_mode: 'HTML',
+    disable_web_page_preview: true,
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '📺 Open ADMxTV Mini App', url: `https://t.me/${managerHandle}?startapp=live` }],
+        [
+          { text: '🌐 Web Player', url: WEB_PLAYER_URL },
+          { text: '🤖 Main Bot', url: `https://t.me/${managerHandle}` },
+        ],
+      ],
+    },
+  }, opts.fetchFn || fetch);
+
+  return { ok: sendRes.ok, handled: `managed_child:${rawCmd || 'text'}`, botId: cleanId };
 }
 
 export async function buildMyBotsView(fromUser, env, fs, opts = {}) {
@@ -1006,22 +1294,30 @@ export async function buildMyBotsView(fromUser, env, fs, opts = {}) {
     ``,
   ];
 
+  const reconnectRows = [];
   if (bots.length === 0) {
     lines.push(
       lang === 'en'
-        ? `No managed bots linked yet. Tap <b>Create My Bot</b> below to launch Telegram Bot Management.`
-        : `এখনো কোনো ম্যানেজড বট যুক্ত নেই। নিচের <b>Create My Bot</b> বাটনে ট্যাপ করে তৈরি করুন।`
+        ? `No managed bots linked yet. Tap <b>Create @${escHtml(suggestion.username)}</b> below — or use <code>/connectbot</code> if you already created one.`
+        : `এখনো কোনো ম্যানেজড বট যুক্ত নেই। নিচের <b>Create @${escHtml(suggestion.username)}</b> বাটনে ট্যাপ করুন — আগে তৈরি করে থাকলে <code>/connectbot</code> দিন।`
     );
   } else {
     lines.push(`<b>Your Managed Bots (${bots.length})</b>`);
     for (const b of bots) {
-      lines.push(`• <b>${escHtml(b.firstName || 'Bot')}</b>${b.botUsername ? ` (@${escHtml(b.botUsername)})` : ''} — <code>${escHtml(b.status || 'active')}</code>`);
+      const connLabel = b.webhookConnected ? '✅ Connected' : '⚠️ Pending';
+      lines.push(`• <b>${escHtml(b.firstName || 'Bot')}</b>${b.botUsername ? ` (@${escHtml(b.botUsername)})` : ''} — ${connLabel}`);
+      if (!b.webhookConnected && reconnectRows.length < 3) {
+        reconnectRows.push([
+          { text: `🔄 Connect ${b.botUsername ? `@${b.botUsername}` : b.botId}`, callback_data: `mb:sync:${b.botId}:${lang}` },
+        ]);
+      }
     }
   }
 
   const replyMarkup = {
     inline_keyboard: [
       [{ text: `➕ Create @${suggestion.username}`, url: suggestion.createUrl }],
+      ...reconnectRows,
       [
         { text: '🔄 New Name', callback_data: `mb:newname:${nextStart}:${lang}` },
         { text: '📺 Mini App', web_app: { url: `${MINI_APP_URL}?tab=mybots` } },
@@ -1036,6 +1332,41 @@ export async function buildMyBotsView(fromUser, env, fs, opts = {}) {
 export async function handleManagedBotCallback(cq, env, fs, tgApi, opts = {}) {
   const parts = String((cq && cq.data) || '').split(':');
   const op = parts[1] || '';
+  if (op === 'sync') {
+    const botId = cleanUserId(parts[2]);
+    const lang = parts[3] === 'en' ? 'en' : 'bn';
+    const callerId = cleanUserId(cq.from && cq.from.id);
+    if (!botId || !callerId) {
+      await tgApi(env, 'answerCallbackQuery', { callback_query_id: cq.id, text: 'Invalid bot ID.', show_alert: true });
+      return { ok: false, ignored: true };
+    }
+    if (fs && fs.configured) {
+      const snap = await fs.getDocument(`tgManagedBots/${botId}`).catch(() => null);
+      const data = snap && snap.exists && snap.data ? snap.data() : null;
+      if (data && data.ownerUserId && String(data.ownerUserId) !== callerId) {
+        await tgApi(env, 'answerCallbackQuery', { callback_query_id: cq.id, text: 'Only the bot owner can reconnect this bot.', show_alert: true });
+        return { ok: false, denied: true };
+      }
+    }
+    const conn = await connectManagedBotWebhook(botId, env, fs, tgApi, opts);
+    await tgApi(env, 'answerCallbackQuery', {
+      callback_query_id: cq.id,
+      text: conn.webhookConnected ? '✅ Bot webhook connected!' : `⚠️ ${conn.reason || 'Could not connect'}`,
+      show_alert: !conn.webhookConnected,
+    });
+    if (cq.message && cq.message.chat && cq.message.message_id) {
+      const view = await buildMyBotsView(cq.from || {}, env, fs, { lang, fetchFn: opts.fetchFn || fetch });
+      await tgApi(env, 'editMessageText', {
+        chat_id: cq.message.chat.id,
+        message_id: cq.message.message_id,
+        text: view.text,
+        parse_mode: 'HTML',
+        reply_markup: view.replyMarkup,
+      }).catch(() => {});
+    }
+    return { ok: conn.ok, handled: 'mb:sync', botId, webhookConnected: conn.webhookConnected };
+  }
+
   if (op !== 'newname') {
     await tgApi(env, 'answerCallbackQuery', { callback_query_id: cq.id });
     return { ok: true, ignored: true };

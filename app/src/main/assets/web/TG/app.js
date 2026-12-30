@@ -464,7 +464,8 @@
       title.textContent = b.firstName || 'Managed Bot';
       const sub = document.createElement('small');
       sub.className = 'muted';
-      sub.textContent = b.botUsername ? `@${b.botUsername} · ${b.status || 'active'}` : `ID ${b.botId} · ${b.status || 'active'}`;
+      const connLabel = b.webhookConnected ? 'Connected' : 'Pending connect';
+      sub.textContent = b.botUsername ? `@${b.botUsername} · ${connLabel}` : `ID ${b.botId} · ${connLabel}`;
       grow.appendChild(title);
       grow.appendChild(sub);
       row.appendChild(grow);
