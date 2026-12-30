@@ -1117,3 +1117,95 @@ test("Live chat XP leaderboard enforces auth-bound writes, +1..+15 anti-cheat bo
   await assertSucceeds(aliceXpRef.delete());
 });
 
+test("Live chat supports immutable replies and auth-bound per-user emoji reactions", async () => {
+  const guestDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const chKey = "ch_0123456789abcdef0123456789abcdef";
+  const aliceMsgRef = aliceDb.collection("live_chat_rooms").doc(chKey).collection("messages").doc("msg_orig_1");
+  const bobReplyRef = bobDb.collection("live_chat_rooms").doc(chKey).collection("messages").doc("msg_reply_1");
+  const t1 = new Date(Date.now() - 1000);
+
+  await assertSucceeds(
+    aliceMsgRef.set({
+      userId: ALICE_UID,
+      senderName: "Alice",
+      text: "Great goal!",
+      channelName: "T Sports HD",
+      platform: "android",
+      createdAt: t1,
+    })
+  );
+
+  // Valid reply by Bob with optional reply metadata
+  await assertSucceeds(
+    bobReplyRef.set({
+      userId: BOB_UID,
+      senderName: "Bob",
+      text: "Totally agree!",
+      channelName: "T Sports HD",
+      platform: "web",
+      replyToId: "msg_orig_1",
+      replyToName: "Alice",
+      replyToText: "Great goal!",
+      createdAt: t1,
+    })
+  );
+
+  // Guest cannot react
+  await assertFails(
+    guestDb.collection("live_chat_rooms").doc(chKey).collection("messages").doc("msg_orig_1").update({
+      reactionUsers: { guest_1: "❤️" },
+    })
+  );
+
+  // Bob can add his own allowed reaction on Alice's message
+  await assertSucceeds(
+    bobDb.collection("live_chat_rooms").doc(chKey).collection("messages").doc("msg_orig_1").update({
+      reactionUsers: { [BOB_UID]: "❤️" },
+    })
+  );
+
+  // Alice can add her own reaction without touching Bob's
+  await assertSucceeds(
+    aliceMsgRef.update({
+      reactionUsers: { [BOB_UID]: "❤️", [ALICE_UID]: "🔥" },
+    })
+  );
+
+  // Bob cannot modify Alice's reaction entry
+  await assertFails(
+    bobDb.collection("live_chat_rooms").doc(chKey).collection("messages").doc("msg_orig_1").update({
+      reactionUsers: { [BOB_UID]: "❤️", [ALICE_UID]: "😂" },
+    })
+  );
+
+  // Bob cannot send arbitrary non-allowlisted reaction string
+  await assertFails(
+    bobDb.collection("live_chat_rooms").doc(chKey).collection("messages").doc("msg_orig_1").update({
+      reactionUsers: { [BOB_UID]: "spam_emoji", [ALICE_UID]: "🔥" },
+    })
+  );
+
+  // Bob cannot combine reaction update with text edit
+  await assertFails(
+    bobDb.collection("live_chat_rooms").doc(chKey).collection("messages").doc("msg_orig_1").update({
+      text: "Tampered",
+      reactionUsers: { [BOB_UID]: "😂", [ALICE_UID]: "🔥" },
+    })
+  );
+
+  // Bob can change and remove his own reaction
+  await assertSucceeds(
+    bobDb.collection("live_chat_rooms").doc(chKey).collection("messages").doc("msg_orig_1").update({
+      reactionUsers: { [BOB_UID]: "🎉", [ALICE_UID]: "🔥" },
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("live_chat_rooms").doc(chKey).collection("messages").doc("msg_orig_1").update({
+      reactionUsers: { [ALICE_UID]: "🔥" },
+    })
+  );
+});
+
+

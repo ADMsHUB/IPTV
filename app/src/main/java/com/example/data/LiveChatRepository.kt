@@ -33,6 +33,10 @@ data class LiveChatMessage(
     val channelName: String = "",
     val platform: String = "android",
     val senderPhotoUrl: String? = null,
+    val replyToId: String? = null,
+    val replyToName: String? = null,
+    val replyToText: String? = null,
+    val reactionUsers: Map<String, String> = emptyMap(),
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 
@@ -136,7 +140,8 @@ class LiveChatRepository(
         userId: String,
         senderName: String,
         senderPhotoUrl: String?,
-        rawText: String
+        rawText: String,
+        replyTo: LiveChatMessage? = null
     ): Result<Int> {
         val firestore = db ?: return Result.failure(
             IllegalStateException("Live Chat requires Firebase Firestore configuration.")
@@ -170,6 +175,16 @@ class LiveChatRepository(
         if (safePhoto != null) {
             payload["senderPhotoUrl"] = safePhoto
         }
+        if (replyTo != null && replyTo.id.isNotBlank()) {
+            val cleanReplyId = replyTo.id.trim().take(MAX_REPLY_ID_LENGTH)
+            val cleanReplyName = replyTo.senderName.trim().ifBlank { "Viewer" }.take(MAX_SENDER_LENGTH)
+            val cleanReplyText = replyTo.text.trim().take(MAX_REPLY_TEXT_LENGTH)
+            if (cleanReplyId.isNotEmpty() && cleanReplyName.isNotEmpty() && cleanReplyText.isNotEmpty()) {
+                payload["replyToId"] = cleanReplyId
+                payload["replyToName"] = cleanReplyName
+                payload["replyToText"] = cleanReplyText
+            }
+        }
 
         return try {
             firestore.collection("live_chat_rooms")
@@ -195,6 +210,62 @@ class LiveChatRepository(
             throw e
         } catch (e: Exception) {
             runCatching { handleFirestoreError(e, OperationType.CREATE, path) }
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleReaction(
+        channel: Channel,
+        messageId: String,
+        userId: String,
+        emoji: String
+    ): Result<Unit> {
+        val firestore = db ?: return Result.failure(
+            IllegalStateException("Firebase Firestore is not configured.")
+        )
+        val cleanId = messageId.trim()
+        val cleanUid = userId.trim()
+        if (cleanUid.isEmpty()) {
+            return Result.failure(IllegalStateException("Please sign in with Google to react."))
+        }
+        if (cleanId.isEmpty() || emoji !in ALLOWED_REACTIONS) {
+            return Result.failure(IllegalArgumentException("Invalid reaction."))
+        }
+        val key = ChannelStatsUtils.channelKey(channel.streamUrl, channel.name)
+        val path = "live_chat_rooms/$key/messages/$cleanId"
+        val msgRef = firestore.collection("live_chat_rooms")
+            .document(key)
+            .collection("messages")
+            .document(cleanId)
+
+        return try {
+            firestore.runTransaction { transaction ->
+                val snap = transaction.get(msgRef)
+                if (!snap.exists()) return@runTransaction
+                val rawMap = snap.get("reactionUsers") as? Map<*, *>
+                val nextMap = mutableMapOf<String, String>()
+                rawMap?.forEach { (k, v) ->
+                    val keyStr = k as? String
+                    val valStr = v as? String
+                    if (!keyStr.isNullOrBlank() && valStr in ALLOWED_REACTIONS) {
+                        nextMap[keyStr] = valStr!!
+                    }
+                }
+                if (nextMap[cleanUid] == emoji) {
+                    nextMap.remove(cleanUid)
+                } else {
+                    if (!nextMap.containsKey(cleanUid) && nextMap.size >= MAX_REACTIONS_PER_MESSAGE) {
+                        return@runTransaction
+                    }
+                    nextMap[cleanUid] = emoji
+                }
+                transaction.update(msgRef, mapOf("reactionUsers" to nextMap))
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            runCatching { handleFirestoreError(e, OperationType.UPDATE, path) }
             Result.failure(e)
         }
     }
@@ -288,6 +359,12 @@ class LiveChatRepository(
         private const val MAX_SENDER_LENGTH = 60
         private const val MAX_CHANNEL_LENGTH = 160
         private const val MAX_PHOTO_URL_LENGTH = 500
+        private const val MAX_REPLY_ID_LENGTH = 100
+        private const val MAX_REPLY_TEXT_LENGTH = 120
+        private const val MAX_REACTIONS_PER_MESSAGE = 200
+
+        val ALLOWED_REACTIONS = listOf("❤️", "😂", "🎉", "😲", "💯", "👍", "🔥", "👏")
+        val QUICK_REACTIONS = listOf("❤️", "😂", "🎉", "😲", "💯")
 
         fun computeXpDelta(cleanText: String): Int =
             if (cleanText.length >= 25) BONUS_XP_LONG_MESSAGE else BASE_XP_PER_MESSAGE

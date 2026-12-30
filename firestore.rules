@@ -815,10 +815,19 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Per-channel Real-Time Live Chat rooms (immutable messages, auth-bound writes, bounded reads)
+    // Per-channel Real-Time Live Chat rooms (immutable message content, replies, auth-bound reactions)
+    function isValidLiveChatEmoji(emoji) {
+      return emoji is string &&
+             emoji in ['❤️', '😂', '🎉', '😲', '💯', '👍', '🔥', '👏'];
+    }
+
     function isValidLiveChatMessage(data) {
       return data.keys().hasAll(['userId', 'senderName', 'text', 'channelName', 'platform', 'createdAt']) &&
-             data.keys().hasOnly(['userId', 'senderName', 'text', 'channelName', 'platform', 'senderPhotoUrl', 'createdAt']) &&
+             data.keys().hasOnly([
+               'userId', 'senderName', 'text', 'channelName', 'platform',
+               'senderPhotoUrl', 'createdAt',
+               'replyToId', 'replyToName', 'replyToText'
+             ]) &&
              isSignedIn() &&
              data.userId is string &&
              data.userId == request.auth.uid &&
@@ -838,8 +847,37 @@ service cloud.firestore {
                data.senderPhotoUrl.size() <= 500 &&
                data.senderPhotoUrl.matches('^https://.*')
              )) &&
+             (!('replyToId' in data) || (
+               data.replyToId is string &&
+               data.replyToId.size() >= 1 &&
+               data.replyToId.size() <= 100
+             )) &&
+             (!('replyToName' in data) || (
+               data.replyToName is string &&
+               data.replyToName.size() >= 1 &&
+               data.replyToName.size() <= 60
+             )) &&
+             (!('replyToText' in data) || (
+               data.replyToText is string &&
+               data.replyToText.size() >= 1 &&
+               data.replyToText.size() <= 120
+             )) &&
              data.createdAt is timestamp &&
              data.createdAt <= request.time;
+    }
+
+    function isValidLiveChatReactionUpdate() {
+      let prevMap = existing().get('reactionUsers', {});
+      let nextMap = incoming().reactionUsers;
+      return isSignedIn() &&
+             incoming().diff(existing()).affectedKeys().hasOnly(['reactionUsers']) &&
+             nextMap is map &&
+             nextMap.size() <= 200 &&
+             nextMap.diff(prevMap).affectedKeys().hasOnly([request.auth.uid]) &&
+             (
+               !(request.auth.uid in nextMap) ||
+               isValidLiveChatEmoji(nextMap[request.auth.uid])
+             );
     }
 
     match /live_chat_rooms/{channelKey}/messages/{messageId} {
@@ -850,7 +888,9 @@ service cloud.firestore {
       allow create: if isValidChannelKey(channelKey) &&
                        isValidId(messageId) &&
                        isValidLiveChatMessage(incoming());
-      allow update: if false;
+      allow update: if isValidChannelKey(channelKey) &&
+                       isValidId(messageId) &&
+                       isValidLiveChatReactionUpdate();
       allow delete: if isValidChannelKey(channelKey) &&
                        isValidId(messageId) &&
                        isSignedIn() &&

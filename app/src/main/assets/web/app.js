@@ -6431,6 +6431,366 @@ let liveChatMessagesCache = [];
 let liveChatLeaderboardCache = [];
 let liveChatRankMap = new Map();
 let liveChatXpFlashTimer = null;
+let liveChatReplyTarget = null;
+let isLiveChatEmojiOpen = false;
+let isLiveChatQuickReactOpen = false;
+let liveChatEmojiCategory = 'featured';
+let liveChatEmojiSearch = '';
+let liveChatActiveReactMsgId = '';
+
+const LIVE_CHAT_ALLOWED_REACTIONS = ['❤️', '😂', '🎉', '😲', '💯', '👍', '🔥', '👏'];
+const LIVE_CHAT_QUICK_REACTIONS = ['❤️', '😂', '🎉', '😲', '💯'];
+const LIVE_CHAT_EMOJI_CATEGORIES = [
+  { id: 'featured', label: 'Featured', icon: 'fas fa-star' },
+  { id: 'smileys', label: 'Smileys', icon: 'far fa-smile' },
+  { id: 'reactions', label: 'Reactions', icon: 'far fa-thumbs-up' },
+  { id: 'sports', label: 'Sports', icon: 'fas fa-futbol' },
+  { id: 'party', label: 'Party', icon: 'fas fa-birthday-cake' },
+  { id: 'animals', label: 'Animals', icon: 'fas fa-paw' },
+  { id: 'objects', label: 'Objects', icon: 'far fa-lightbulb' }
+];
+const LIVE_CHAT_EMOJI_CATALOG = [
+  ['❤️', 'red heart love', 'featured'],
+  ['😂', 'laughing tears joy funny', 'featured'],
+  ['🎉', 'party popper celebration', 'featured'],
+  ['😲', 'astonished wow surprised', 'featured'],
+  ['💯', 'hundred perfect 100', 'featured'],
+  ['🔥', 'fire lit hot', 'featured'],
+  ['👍', 'thumbs up like ok', 'featured'],
+  ['👏', 'clap applause bravo', 'featured'],
+  ['🙌', 'raised hands yay', 'featured'],
+  ['😍', 'heart eyes love', 'featured'],
+  ['🤩', 'star struck amazing', 'featured'],
+  ['😭', 'crying sobbing sad', 'featured'],
+  ['🤣', 'rofl laughing hard', 'featured'],
+  ['🙏', 'pray please thanks', 'featured'],
+  ['👑', 'crown king queen top', 'featured'],
+  ['🚀', 'rocket launch hype', 'featured'],
+  ['😀', 'grinning smile happy', 'smileys'],
+  ['😄', 'happy smile eyes', 'smileys'],
+  ['😁', 'beaming grin', 'smileys'],
+  ['😊', 'blush warm smile', 'smileys'],
+  ['😉', 'wink playful', 'smileys'],
+  ['😎', 'sunglasses cool', 'smileys'],
+  ['🥳', 'party face birthday', 'smileys'],
+  ['😜', 'tongue wink silly', 'smileys'],
+  ['🤔', 'thinking hmm', 'smileys'],
+  ['😴', 'sleeping zzz tired', 'smileys'],
+  ['😱', 'screaming shocked', 'smileys'],
+  ['🥺', 'pleading puppy eyes', 'smileys'],
+  ['😇', 'halo angel innocent', 'smileys'],
+  ['🤯', 'mind blown exploding', 'smileys'],
+  ['😤', 'triumph steam', 'smileys'],
+  ['😬', 'grimace awkward', 'smileys'],
+  ['👎', 'thumbs down dislike', 'reactions'],
+  ['👌', 'ok hand nice', 'reactions'],
+  ['✌️', 'victory peace', 'reactions'],
+  ['🤝', 'handshake deal', 'reactions'],
+  ['💪', 'muscle strong flex', 'reactions'],
+  ['🫶', 'heart hands love', 'reactions'],
+  ['👋', 'wave hello hi bye', 'reactions'],
+  ['🫡', 'salute respect', 'reactions'],
+  ['💖', 'sparkling heart', 'reactions'],
+  ['💙', 'blue heart', 'reactions'],
+  ['💚', 'green heart', 'reactions'],
+  ['💛', 'yellow heart', 'reactions'],
+  ['💜', 'purple heart', 'reactions'],
+  ['🖤', 'black heart', 'reactions'],
+  ['⚡', 'lightning energy zap', 'reactions'],
+  ['✨', 'sparkles shine', 'reactions'],
+  ['⚽', 'football soccer goal', 'sports'],
+  ['🏏', 'cricket bat ball six', 'sports'],
+  ['🏀', 'basketball dunk', 'sports'],
+  ['🏆', 'trophy winner champion', 'sports'],
+  ['🥇', 'gold medal first', 'sports'],
+  ['🥈', 'silver medal second', 'sports'],
+  ['🥉', 'bronze medal third', 'sports'],
+  ['🎯', 'target bullseye', 'sports'],
+  ['🥊', 'boxing fight', 'sports'],
+  ['🎮', 'gaming controller', 'sports'],
+  ['🎾', 'tennis ball', 'sports'],
+  ['🏐', 'volleyball', 'sports'],
+  ['🎊', 'confetti ball', 'party'],
+  ['🎂', 'birthday cake', 'party'],
+  ['🎁', 'gift present', 'party'],
+  ['🎈', 'balloon', 'party'],
+  ['🎶', 'music notes song', 'party'],
+  ['🎵', 'music note', 'party'],
+  ['🎤', 'microphone sing', 'party'],
+  ['📺', 'television tv live', 'party'],
+  ['🎬', 'clapper movie', 'party'],
+  ['🍿', 'popcorn watch', 'party'],
+  ['🌟', 'glowing star', 'party'],
+  ['💥', 'boom explosion', 'party'],
+  ['🐯', 'tiger roar', 'animals'],
+  ['🦁', 'lion king', 'animals'],
+  ['🐶', 'dog puppy', 'animals'],
+  ['🐱', 'cat kitty', 'animals'],
+  ['🐼', 'panda cute', 'animals'],
+  ['🦅', 'eagle fly', 'animals'],
+  ['🐐', 'goat greatest', 'animals'],
+  ['🐸', 'frog', 'animals'],
+  ['🦊', 'fox', 'animals'],
+  ['🐧', 'penguin', 'animals'],
+  ['💡', 'bulb idea', 'objects'],
+  ['💎', 'gem diamond', 'objects'],
+  ['🔔', 'bell notify', 'objects'],
+  ['📌', 'pin', 'objects'],
+  ['🎧', 'headphones audio', 'objects'],
+  ['📱', 'phone mobile', 'objects'],
+  ['☕', 'coffee tea', 'objects'],
+  ['🍕', 'pizza food', 'objects'],
+  ['🌙', 'moon night', 'objects'],
+  ['🌈', 'rainbow', 'objects'],
+  ['🇧🇩', 'bangladesh flag bd', 'objects'],
+  ['🇮🇳', 'india flag', 'objects']
+];
+
+function syncLiveChatSendButtonVisibility() {
+  const input = document.getElementById('liveChatInput');
+  const sendBtn = document.getElementById('liveChatSendBtn');
+  if (!sendBtn) return;
+  const hasText = Boolean(input && input.value.trim().length > 0);
+  sendBtn.hidden = !hasText && !isLiveChatSending;
+}
+
+function setLiveChatReplyTarget(msg) {
+  const activeUser = resolveLiveChatUser();
+  if (!activeUser || !activeUser.uid) {
+    setLiveChatError('Sign in to reply to messages.');
+    return;
+  }
+  if (!msg || !msg.id) return;
+  liveChatReplyTarget = {
+    id: String(msg.id).slice(0, 100),
+    senderName: String(msg.senderName || 'Viewer').trim().slice(0, 60) || 'Viewer',
+    text: String(msg.text || '').trim().slice(0, 120)
+  };
+  liveChatActiveReactMsgId = '';
+  const bar = document.getElementById('liveChatReplyBar');
+  const nameEl = document.getElementById('liveChatReplyName');
+  const snipEl = document.getElementById('liveChatReplySnippet');
+  const input = document.getElementById('liveChatInput');
+  if (nameEl) nameEl.textContent = `Replying to ${liveChatReplyTarget.senderName}`;
+  if (snipEl) snipEl.textContent = liveChatReplyTarget.text;
+  if (bar) bar.hidden = false;
+  if (input) {
+    input.placeholder = 'Reply...';
+    input.focus();
+  }
+}
+
+function clearLiveChatReplyTarget() {
+  liveChatReplyTarget = null;
+  const bar = document.getElementById('liveChatReplyBar');
+  const input = document.getElementById('liveChatInput');
+  if (bar) bar.hidden = true;
+  if (input) input.placeholder = 'Chat...';
+}
+
+function setLiveChatQuickReactOpen(open) {
+  isLiveChatQuickReactOpen = Boolean(open);
+  const menu = document.getElementById('liveChatQuickReactMenu');
+  const btn = document.getElementById('liveChatHeartBtn');
+  if (menu) {
+    menu.hidden = !isLiveChatQuickReactOpen;
+    menu.classList.toggle('with-picker', isLiveChatEmojiOpen);
+  }
+  if (btn) {
+    btn.classList.toggle('active', isLiveChatQuickReactOpen);
+    btn.setAttribute('aria-expanded', isLiveChatQuickReactOpen ? 'true' : 'false');
+    const icon = btn.querySelector('i');
+    if (icon) icon.className = isLiveChatQuickReactOpen ? 'fas fa-heart' : 'far fa-heart';
+  }
+  if (isLiveChatQuickReactOpen) setLiveChatEmojiOpen(false);
+}
+
+function setLiveChatEmojiOpen(open) {
+  isLiveChatEmojiOpen = Boolean(open);
+  const picker = document.getElementById('liveChatEmojiPicker');
+  const btn = document.getElementById('liveChatEmojiBtn');
+  const menu = document.getElementById('liveChatQuickReactMenu');
+  if (picker) picker.hidden = !isLiveChatEmojiOpen;
+  if (btn) {
+    btn.classList.toggle('active', isLiveChatEmojiOpen);
+    btn.setAttribute('aria-expanded', isLiveChatEmojiOpen ? 'true' : 'false');
+  }
+  if (menu) menu.classList.toggle('with-picker', isLiveChatEmojiOpen);
+  if (isLiveChatEmojiOpen) {
+    if (isLiveChatQuickReactOpen) setLiveChatQuickReactOpen(false);
+    renderLiveChatEmojiPicker();
+  }
+}
+
+function renderLiveChatEmojiTabs() {
+  const tabsEl = document.getElementById('liveChatEmojiTabs');
+  if (!tabsEl) return;
+  const frag = document.createDocumentFragment();
+  LIVE_CHAT_EMOJI_CATEGORIES.forEach((cat) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'live-chat-emoji-tab' + (!liveChatEmojiSearch && liveChatEmojiCategory === cat.id ? ' active' : '');
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-label', cat.label);
+    btn.setAttribute('aria-selected', !liveChatEmojiSearch && liveChatEmojiCategory === cat.id ? 'true' : 'false');
+    btn.title = cat.label;
+    const ico = document.createElement('i');
+    ico.className = cat.icon;
+    ico.setAttribute('aria-hidden', 'true');
+    btn.appendChild(ico);
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      liveChatEmojiCategory = cat.id;
+      liveChatEmojiSearch = '';
+      const searchEl = document.getElementById('liveChatEmojiSearch');
+      if (searchEl) searchEl.value = '';
+      renderLiveChatEmojiPicker();
+    });
+    frag.appendChild(btn);
+  });
+  tabsEl.replaceChildren(frag);
+}
+
+function renderLiveChatEmojiPicker() {
+  renderLiveChatEmojiTabs();
+  const gridEl = document.getElementById('liveChatEmojiGrid');
+  if (!gridEl) return;
+  const q = liveChatEmojiSearch.trim().toLowerCase();
+  const items = q
+    ? LIVE_CHAT_EMOJI_CATALOG.filter(([emoji, name]) => name.includes(q) || emoji.includes(q))
+    : LIVE_CHAT_EMOJI_CATALOG.filter(([, , cat]) => cat === liveChatEmojiCategory);
+
+  if (!items.length) {
+    const empty = document.createElement('div');
+    empty.className = 'live-chat-emoji-empty';
+    empty.textContent = 'No matching emotes';
+    gridEl.replaceChildren(empty);
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  items.forEach(([emoji, name]) => {
+    const cell = document.createElement('button');
+    cell.type = 'button';
+    cell.className = 'live-chat-emoji-cell';
+    cell.setAttribute('aria-label', name.split(' ')[0]);
+    cell.title = name.split(' ')[0];
+    cell.textContent = emoji;
+    cell.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      insertLiveChatEmoji(emoji);
+    });
+    frag.appendChild(cell);
+  });
+  gridEl.replaceChildren(frag);
+}
+
+function insertLiveChatEmoji(emoji) {
+  const input = document.getElementById('liveChatInput');
+  if (!input) return;
+  const start = typeof input.selectionStart === 'number' ? input.selectionStart : input.value.length;
+  const end = typeof input.selectionEnd === 'number' ? input.selectionEnd : input.value.length;
+  const next = input.value.slice(0, start) + emoji + input.value.slice(end);
+  if (next.length > 300) return;
+  input.value = next;
+  const cursor = start + emoji.length;
+  try { input.setSelectionRange(cursor, cursor); } catch (_) {}
+  syncLiveChatSendButtonVisibility();
+  input.focus();
+}
+
+function buildLiveChatQuickReactMenu() {
+  const menu = document.getElementById('liveChatQuickReactMenu');
+  if (!menu) return;
+  const frag = document.createDocumentFragment();
+  LIVE_CHAT_QUICK_REACTIONS.forEach((emoji) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'live-chat-quick-react-btn';
+    btn.setAttribute('role', 'menuitem');
+    btn.setAttribute('aria-label', `React ${emoji}`);
+    btn.textContent = emoji;
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      spawnLiveChatFloatingBurst(emoji);
+    });
+    frag.appendChild(btn);
+  });
+  menu.replaceChildren(frag);
+}
+
+function spawnLiveChatFloatingBurst(emoji) {
+  const layer = document.getElementById('liveChatFloatingBursts');
+  if (!layer) return;
+  const span = document.createElement('span');
+  span.className = 'live-chat-burst-emoji';
+  span.textContent = emoji;
+  const driftX = (Math.random() * 34 - 17).toFixed(1) + 'px';
+  span.style.setProperty('--drift-x', driftX);
+  layer.appendChild(span);
+  setTimeout(() => {
+    if (span.parentNode) span.parentNode.removeChild(span);
+  }, 1550);
+  if (layer.childNodes.length > 16) {
+    layer.removeChild(layer.firstChild);
+  }
+}
+
+async function toggleLiveChatReaction(roomKey, messageId, emoji) {
+  const activeUser = resolveLiveChatUser();
+  if (!activeUser || !activeUser.uid) {
+    setLiveChatError('Sign in to react to messages.');
+    return;
+  }
+  if (!roomKey || !messageId || !LIVE_CHAT_ALLOWED_REACTIONS.includes(emoji)) return;
+  liveChatActiveReactMsgId = '';
+  try {
+    const ready = await ensureFirebaseInitialized();
+    if (!ready || !fbSdk || !fbDb) return;
+    const { fsMod } = fbSdk;
+    const uid = String(activeUser.uid);
+    const msgRef = fsMod.doc(fbDb, 'live_chat_rooms', roomKey, 'messages', messageId);
+
+    const buildNextMap = (raw) => {
+      const next = {};
+      if (raw && typeof raw === 'object') {
+        Object.keys(raw).forEach((k) => {
+          const val = raw[k];
+          if (k && typeof val === 'string' && LIVE_CHAT_ALLOWED_REACTIONS.includes(val)) {
+            next[k] = val;
+          }
+        });
+      }
+      if (next[uid] === emoji) {
+        delete next[uid];
+      } else {
+        if (!Object.prototype.hasOwnProperty.call(next, uid) && Object.keys(next).length >= 200) {
+          return null;
+        }
+        next[uid] = emoji;
+      }
+      return next;
+    };
+
+    if (typeof fsMod.runTransaction === 'function') {
+      await fsMod.runTransaction(fbDb, async (tx) => {
+        const snap = await tx.get(msgRef);
+        if (!snap.exists()) return;
+        const nextMap = buildNextMap((snap.data() || {}).reactionUsers);
+        if (nextMap === null) return;
+        tx.update(msgRef, { reactionUsers: nextMap });
+      });
+    } else {
+      const snap = await fsMod.getDoc(msgRef);
+      if (!snap.exists()) return;
+      const nextMap = buildNextMap((snap.data() || {}).reactionUsers);
+      if (nextMap === null) return;
+      await fsMod.updateDoc(msgRef, { reactionUsers: nextMap });
+    }
+  } catch (_) {
+    setLiveChatError('Could not update reaction.');
+  }
+}
 
 function resolveLiveChatUser() {
   if (typeof fbUser !== 'undefined' && fbUser && fbUser.uid) return fbUser;
@@ -6502,6 +6862,12 @@ function updateLiveChatAuthUi() {
     signInBarEl.hidden = signedIn;
     signInBarEl.style.display = signedIn ? 'none' : 'flex';
   }
+  if (!signedIn) {
+    clearLiveChatReplyTarget();
+    setLiveChatEmojiOpen(false);
+    setLiveChatQuickReactOpen(false);
+  }
+  syncLiveChatSendButtonVisibility();
   updateLiveChatXpPillUi();
 }
 
@@ -6675,6 +7041,9 @@ function renderLiveChatMessages(items) {
     const row = document.createElement('div');
     row.className = 'live-chat-msg' + (isMine ? ' is-mine' : '');
 
+    const mainRow = document.createElement('div');
+    mainRow.className = 'live-chat-msg-main';
+
     const avatar = document.createElement('div');
     avatar.className = 'live-chat-avatar';
     const rawPhoto = typeof msg.senderPhotoUrl === 'string' ? msg.senderPhotoUrl.trim() : '';
@@ -6702,7 +7071,6 @@ function renderLiveChatMessages(items) {
     const nameEl = document.createElement('span');
     nameEl.className = 'live-chat-sender';
     nameEl.textContent = senderName;
-
     meta.appendChild(nameEl);
 
     const rank = liveChatRankMap.get(msg.userId);
@@ -6725,31 +7093,134 @@ function renderLiveChatMessages(items) {
     timeEl.textContent = formatLiveChatTime(msg.createdAt);
 
     meta.append(platEl, timeEl);
+    body.appendChild(meta);
+
+    if (msg.replyToName && msg.replyToText) {
+      const quote = document.createElement('div');
+      quote.className = 'live-chat-reply-quote';
+      const replyIcon = document.createElement('i');
+      replyIcon.className = 'fas fa-reply';
+      replyIcon.setAttribute('aria-hidden', 'true');
+      const quoteTxt = document.createElement('span');
+      quoteTxt.textContent = `${msg.replyToName}: ${msg.replyToText}`;
+      quote.append(replyIcon, quoteTxt);
+      body.appendChild(quote);
+    }
 
     const textEl = document.createElement('div');
     textEl.className = 'live-chat-text';
     textEl.textContent = String(msg.text || '');
+    body.appendChild(textEl);
 
-    body.append(meta, textEl);
-    row.append(avatar, body);
+    const reactionUsers = msg.reactionUsers && typeof msg.reactionUsers === 'object' ? msg.reactionUsers : {};
+    const myReaction = currentUid && typeof reactionUsers[currentUid] === 'string' ? reactionUsers[currentUid] : '';
+    const counts = new Map();
+    Object.values(reactionUsers).forEach((emoji) => {
+      if (typeof emoji === 'string' && LIVE_CHAT_ALLOWED_REACTIONS.includes(emoji)) {
+        counts.set(emoji, (counts.get(emoji) || 0) + 1);
+      }
+    });
 
-    if (isMine && msg.id && liveChatRoomKey) {
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'live-chat-delete-btn';
-      delBtn.setAttribute('aria-label', 'Delete message');
-      delBtn.title = 'Delete message';
-      const delIcon = document.createElement('i');
-      delIcon.className = 'far fa-trash-alt';
-      delIcon.setAttribute('aria-hidden', 'true');
-      delBtn.appendChild(delIcon);
+    if (counts.size > 0) {
+      const reactsRow = document.createElement('div');
+      reactsRow.className = 'live-chat-reactions-row';
       const targetKey = liveChatRoomKey;
       const targetId = msg.id;
-      delBtn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        deleteLiveChatMessage(targetKey, targetId);
+      counts.forEach((count, emoji) => {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'live-chat-reaction-pill' + (myReaction === emoji ? ' is-mine' : '');
+        pill.setAttribute('aria-label', `${emoji} ${count} reactions`);
+        pill.textContent = `${emoji} ${count}`;
+        pill.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          if (targetKey && targetId) toggleLiveChatReaction(targetKey, targetId, emoji);
+        });
+        reactsRow.appendChild(pill);
       });
-      row.appendChild(delBtn);
+      body.appendChild(reactsRow);
+    }
+
+    mainRow.append(avatar, body);
+    row.appendChild(mainRow);
+
+    if (msg.id && liveChatRoomKey) {
+      const actions = document.createElement('div');
+      actions.className = 'live-chat-msg-actions';
+      const targetKey = liveChatRoomKey;
+      const targetId = msg.id;
+
+      const reactBtn = document.createElement('button');
+      reactBtn.type = 'button';
+      reactBtn.className = 'live-chat-action-btn' + (liveChatActiveReactMsgId === targetId ? ' active' : '');
+      reactBtn.setAttribute('aria-label', 'React to message');
+      reactBtn.title = 'React';
+      const reactIco = document.createElement('i');
+      reactIco.className = 'far fa-smile';
+      reactIco.setAttribute('aria-hidden', 'true');
+      reactBtn.appendChild(reactIco);
+      reactBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (!resolveLiveChatUser()) {
+          setLiveChatError('Sign in to react to messages.');
+          return;
+        }
+        liveChatActiveReactMsgId = liveChatActiveReactMsgId === targetId ? '' : targetId;
+        renderLiveChatMessages(liveChatMessagesCache);
+      });
+      actions.appendChild(reactBtn);
+
+      const replyBtn = document.createElement('button');
+      replyBtn.type = 'button';
+      replyBtn.className = 'live-chat-action-btn';
+      replyBtn.setAttribute('aria-label', 'Reply to message');
+      replyBtn.title = 'Reply';
+      const replyIco = document.createElement('i');
+      replyIco.className = 'fas fa-reply';
+      replyIco.setAttribute('aria-hidden', 'true');
+      replyBtn.appendChild(replyIco);
+      replyBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        setLiveChatReplyTarget(msg);
+      });
+      actions.appendChild(replyBtn);
+
+      if (isMine) {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'live-chat-action-btn delete';
+        delBtn.setAttribute('aria-label', 'Delete message');
+        delBtn.title = 'Delete message';
+        const delIcon = document.createElement('i');
+        delIcon.className = 'far fa-trash-alt';
+        delIcon.setAttribute('aria-hidden', 'true');
+        delBtn.appendChild(delIcon);
+        delBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          deleteLiveChatMessage(targetKey, targetId);
+        });
+        actions.appendChild(delBtn);
+      }
+
+      row.appendChild(actions);
+
+      if (liveChatActiveReactMsgId === targetId) {
+        const picker = document.createElement('div');
+        picker.className = 'live-chat-inline-react-picker';
+        LIVE_CHAT_ALLOWED_REACTIONS.forEach((emoji) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'live-chat-inline-react-btn' + (myReaction === emoji ? ' is-mine' : '');
+          btn.setAttribute('aria-label', `React ${emoji}`);
+          btn.textContent = emoji;
+          btn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            toggleLiveChatReaction(targetKey, targetId, emoji);
+          });
+          picker.appendChild(btn);
+        });
+        row.appendChild(picker);
+      }
     }
 
     frag.appendChild(row);
@@ -6864,6 +7335,10 @@ async function refreshLiveChatRoomForActiveChannel() {
             senderPhotoUrl: typeof data.senderPhotoUrl === 'string' ? data.senderPhotoUrl : '',
             text: String(data.text || ''),
             platform: String(data.platform || 'web'),
+            replyToId: typeof data.replyToId === 'string' ? data.replyToId : '',
+            replyToName: typeof data.replyToName === 'string' ? data.replyToName : '',
+            replyToText: typeof data.replyToText === 'string' ? data.replyToText : '',
+            reactionUsers: data.reactionUsers && typeof data.reactionUsers === 'object' ? data.reactionUsers : {},
             createdAt: data.createdAt || null
           });
         });
@@ -6996,8 +7471,15 @@ async function sendLiveChatMessage(rawText) {
     if (safePhoto) {
       payload.senderPhotoUrl = safePhoto;
     }
+    if (liveChatReplyTarget && liveChatReplyTarget.id && liveChatReplyTarget.senderName && liveChatReplyTarget.text) {
+      payload.replyToId = liveChatReplyTarget.id.slice(0, 100);
+      payload.replyToName = liveChatReplyTarget.senderName.slice(0, 60);
+      payload.replyToText = liveChatReplyTarget.text.slice(0, 120);
+    }
     await fsMod.setDoc(fsMod.doc(fbDb, 'live_chat_rooms', key, 'messages', msgId), payload);
     if (inputEl) inputEl.value = '';
+    clearLiveChatReplyTarget();
+    setLiveChatEmojiOpen(false);
     if (isLiveChatLeaderboardOpen) setLiveChatLeaderboardOpen(false);
     const xpDelta = computeLiveChatXpDelta(text);
     awardLiveChatXp(key, activeUser, senderName, safePhoto, xpDelta)
@@ -7008,6 +7490,7 @@ async function sendLiveChatMessage(rawText) {
   } finally {
     isLiveChatSending = false;
     if (sendBtn) sendBtn.disabled = false;
+    syncLiveChatSendButtonVisibility();
   }
 }
 
@@ -7046,6 +7529,10 @@ function setLiveChatOpen(open) {
     refreshLiveChatRoomForActiveChannel();
   } else {
     clearLiveChatSubscription();
+    clearLiveChatReplyTarget();
+    setLiveChatEmojiOpen(false);
+    setLiveChatQuickReactOpen(false);
+    liveChatActiveReactMsgId = '';
     setLiveChatError('');
   }
 }
@@ -7058,7 +7545,12 @@ function bindLiveChatEvents() {
   const input = document.getElementById('liveChatInput');
   const signInBtn = document.getElementById('liveChatSignInBtn');
   const overlay = document.getElementById('liveChatOverlay');
+  const emojiBtn = document.getElementById('liveChatEmojiBtn');
+  const emojiSearch = document.getElementById('liveChatEmojiSearch');
+  const heartBtn = document.getElementById('liveChatHeartBtn');
+  const replyCancelBtn = document.getElementById('liveChatReplyCancelBtn');
 
+  buildLiveChatQuickReactMenu();
   updateLiveChatAuthUi();
   window.addEventListener('admxtv:auth-state', () => {
     updateLiveChatAuthUi();
@@ -7082,14 +7574,44 @@ function bindLiveChatEvents() {
   overlay?.addEventListener('click', (e) => {
     e.stopPropagation();
   });
+  emojiBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setLiveChatEmojiOpen(!isLiveChatEmojiOpen);
+  });
+  emojiSearch?.addEventListener('input', (e) => {
+    e.stopPropagation();
+    liveChatEmojiSearch = e.target.value || '';
+    renderLiveChatEmojiPicker();
+  });
+  emojiSearch?.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape') setLiveChatEmojiOpen(false);
+  });
+  heartBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setLiveChatQuickReactOpen(!isLiveChatQuickReactOpen);
+  });
+  replyCancelBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    clearLiveChatReplyTarget();
+  });
   form?.addEventListener('submit', (e) => {
     e.preventDefault();
     if (input) sendLiveChatMessage(input.value);
   });
+  input?.addEventListener('input', () => {
+    syncLiveChatSendButtonVisibility();
+  });
   input?.addEventListener('keydown', (e) => {
     e.stopPropagation();
     if (e.key === 'Escape') {
-      setLiveChatOpen(false);
+      if (isLiveChatEmojiOpen) {
+        setLiveChatEmojiOpen(false);
+      } else if (isLiveChatQuickReactOpen) {
+        setLiveChatQuickReactOpen(false);
+      } else {
+        setLiveChatOpen(false);
+      }
     }
   });
   signInBtn?.addEventListener('click', (e) => {
