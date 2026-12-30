@@ -19,6 +19,27 @@ import {
   applySupportStatus
 } from './supportRoutes.js';
 import { completeTelegramLinkFromBot } from './accountRoutes.js';
+import {
+  ALL_ALLOWED_UPDATES,
+  ENABLED_BOT_MODES,
+  handleInlineQuery,
+  handleChosenInlineResult,
+  handleGuestMessage,
+  handleChatJoinRequest,
+  handleGuardCallback,
+  buildGuardQueueSummary,
+  handleBusinessConnection,
+  handleBusinessMessage,
+  handleEditedBusinessMessage,
+  handleDeletedBusinessMessages,
+  buildSecretaryMenu,
+  handleSecretaryCallback,
+  handleManagedBotUpdate,
+  buildMyBotsMessage,
+  handlePeerBotMessage,
+} from './telegramModes.js';
+
+export { ALL_ALLOWED_UPDATES, ENABLED_BOT_MODES };
 
 export const MINI_APP_URL = 'https://axtv.xup.workers.dev/TG/';
 const MINI_APP_TV_URL = 'https://axtv.xup.workers.dev/TG/?tab=tv';
@@ -60,6 +81,9 @@ export const BOT_COMMANDS = [
   { command: 'ref', description: 'Refer & Earn Rewards (Invite link)' },
   { command: 'lang', description: 'Switch language (বাংলা / English)' },
   { command: 'support', description: 'Contact Support (send message to team)' },
+  { command: 'secretary', description: 'Secretary / Chat Automation settings' },
+  { command: 'mybots', description: 'View your managed child bots' },
+  { command: 'guard', description: 'Group Guard join-request queue (Admin)' },
   { command: 'help', description: 'View all commands & guide' },
   { command: 'id', description: 'Show your Telegram Chat ID' },
 ];
@@ -242,11 +266,16 @@ export function buildHelpMessage(isAdmin = false, lang = 'bn') {
       `/status — Live status &amp; latency check`,
       `/streak — Daily Watch Streak &amp; Ad-Free rules`,
       `/support — Send a message to the ADMxTV Support Team`,
+      `/secretary — Configure Secretary / Chat Automation triggers`,
+      `/mybots — View bots created under Bot Management Mode`,
       `/lang — Switch language (English / বাংলা)`,
       `/id — Show your Telegram Chat ID`,
       `/help — Show this command guide`,
+      ``,
+      `<b>Modes Enabled:</b> Inline (@ABsTVBOT), Guest Chat, Guard Gate, Secretary, Bot Management &amp; Bot-to-Bot (/ping, /status).`,
     ];
     if (isAdmin) {
+      lines.push(`/guard — View Group Guard join-request queue (Admin only)`);
       lines.push(`/admin — Admin Overview &amp; Control Center (Admin only)`);
     }
     return lines.join('\n');
@@ -261,11 +290,16 @@ export function buildHelpMessage(isAdmin = false, lang = 'bn') {
     `/status — সব সার্ভারের লাইভ স্ট্যাটাস ও লেটেন্সি`,
     `/streak — Daily Watch Streak ও Ad-Free রিওয়ার্ড নিয়ম`,
     `/support — সাপোর্ট টিমে সরাসরি মেসেজ পাঠান`,
+    `/secretary — Secretary / অটো-রিপ্লাই সেটিংস`,
+    `/mybots — Bot Management-এ যুক্ত বট তালিকা`,
     `/lang — ভাষা পরিবর্তন (বাংলা / English)`,
     `/id — আপনার Telegram Chat ID দেখুন`,
     `/help — এই নির্দেশিকা বার্তাটি`,
+    ``,
+    `<b>চালু থাকা মোডসমূহ:</b> Inline (@ABsTVBOT), Guest Chat, Guard Gate, Secretary, Bot Management ও Bot-to-Bot (/ping, /status)।`,
   ];
   if (isAdmin) {
+    lines.push(`/guard — গ্রুপ Guard জয়েন রিকোয়েস্ট কিউ (শুধু অ্যাডমিন)`);
     lines.push(`/admin — অ্যাডমিন ওভারভিউ ও Control Center (শুধু অ্যাডমিন)`);
   }
   return lines.join('\n');
@@ -524,7 +558,7 @@ export async function getTelegramWebhookStatus(env, expectedUrl = 'https://ipxtv
 export async function registerTelegramWebhook(env, webhookUrl = 'https://ipxtv.xup.workers.dev/telegram/webhook') {
   const payload = {
     url: webhookUrl,
-    allowed_updates: ['message', 'callback_query'],
+    allowed_updates: ALL_ALLOWED_UPDATES,
     max_connections: 40,
     drop_pending_updates: false,
   };
@@ -617,6 +651,36 @@ export async function handleTelegramUpdate(update, env, fs) {
   if (!update || typeof update !== 'object') {
     return { ok: true, ignored: true };
   }
+
+  // Fast routes for Telegram Mode Settings updates (Inline, Guest Chat, Guard, Secretary, Bot Management)
+  if (update.inline_query) {
+    return handleInlineQuery(update.inline_query, env, fs, tgApi);
+  }
+  if (update.chosen_inline_result) {
+    return handleChosenInlineResult(update.chosen_inline_result, env, fs);
+  }
+  if (update.guest_message) {
+    return handleGuestMessage(update.guest_message, env, fs, tgApi);
+  }
+  if (update.chat_join_request) {
+    return handleChatJoinRequest(update.chat_join_request, env, fs, tgApi);
+  }
+  if (update.business_connection) {
+    return handleBusinessConnection(update.business_connection, env, fs, tgApi);
+  }
+  if (update.business_message) {
+    return handleBusinessMessage(update.business_message, env, fs, tgApi);
+  }
+  if (update.edited_business_message) {
+    return handleEditedBusinessMessage(update.edited_business_message);
+  }
+  if (update.deleted_business_messages) {
+    return handleDeletedBusinessMessages(update.deleted_business_messages);
+  }
+  if (update.managed_bot) {
+    return handleManagedBotUpdate(update.managed_bot, env, fs, tgApi);
+  }
+
   const platformFlags = await loadBotPlatformFlags(fs);
 
   // Handle inline keyboard button taps
@@ -676,6 +740,18 @@ export async function handleTelegramUpdate(update, env, fs) {
         return { ok: res.ok, handled: rawData };
       }
       return { ok: true, ignored: true };
+    }
+
+    if (parts[0] === 'guard') {
+      if (parts[1] === 'noop') {
+        await tgApi(env, 'answerCallbackQuery', { callback_query_id: cq.id });
+        return { ok: true, handled: 'guard_noop' };
+      }
+      return handleGuardCallback(cq, env, fs, tgApi, isAuthorizedSupportResponder);
+    }
+
+    if (parts[0] === 'sec') {
+      return handleSecretaryCallback(cq, env, fs, tgApi);
     }
 
     const toast = action === 'cmd:lang'
@@ -740,6 +816,11 @@ export async function handleTelegramUpdate(update, env, fs) {
   const message = update.message;
   if (!message || !message.chat || typeof message.text !== 'string') {
     return { ok: true, ignored: true };
+  }
+
+  // Bot-to-Bot Communication Mode (loop-guarded peer bot handler)
+  if (message.from && message.from.is_bot === true) {
+    return handlePeerBotMessage(message, env, fs, tgApi);
   }
 
   const chatId = message.chat.id;
@@ -922,6 +1003,22 @@ export async function handleTelegramUpdate(update, env, fs) {
     }
     text = buildSupportPromptMessage(lang);
     replyMarkup = buildSupportCancelKeyboard(lang);
+  } else if (rawCmd === '/secretary') {
+    const secView = await buildSecretaryMenu(String(senderId), fs);
+    text = secView.text;
+    replyMarkup = secView.replyMarkup;
+  } else if (rawCmd === '/mybots') {
+    text = await buildMyBotsMessage(String(senderId), fs);
+    replyMarkup = buildBackToMenuKeyboard(lang);
+  } else if (rawCmd === '/guard') {
+    if (!admin) {
+      text = lang === 'en'
+        ? '⛔ This command is restricted to the verified ADMxTV Admin.'
+        : '⛔ এই কমান্ডটি শুধু অনুমোদিত ADMxTV অ্যাডমিনের জন্য সংরক্ষিত।';
+    } else {
+      text = await buildGuardQueueSummary(fs);
+    }
+    replyMarkup = buildBackToMenuKeyboard(lang);
   } else if (rawCmd === '/id') {
     text = `🆔 <b>আপনার Telegram Chat ID:</b> <code>${escHtml(String(chatId))}</code>`;
     replyMarkup = buildBackToMenuKeyboard(lang);

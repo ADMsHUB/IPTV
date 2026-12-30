@@ -14,8 +14,11 @@ import { sendTelegramAlert } from './telegram.js';
 import {
   handleTelegramUpdate,
   registerTelegramWebhook,
-  verifyWebhookSecret
+  verifyWebhookSecret,
+  ALL_ALLOWED_UPDATES,
+  ENABLED_BOT_MODES
 } from './telegramBot.js';
+import { verifyGuardJoinFromMiniApp } from './telegramModes.js';
 import {
   verifyTelegramLoginWidget,
   verifyTelegramWebAppInitData,
@@ -594,11 +597,50 @@ export async function handleRequest(request, env = {}, ctx = null) {
         service: 'ADMxTV Telegram Bot Webhook (ipxtv)',
         mode: '24/7-cloudflare-worker',
         methodRequired: 'POST',
-        telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN)
+        telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN),
+        modes: ENABLED_BOT_MODES,
+        allowedUpdatesCount: ALL_ALLOWED_UPDATES.length
       },
       200,
       corsHeaders
     );
+  }
+
+  // POST /api/telegram/guard/verify — Verifies signed Mini App initData and approves pending Guard Mode join request
+  if (request.method === 'POST' && route === '/api/telegram/guard/verify') {
+    const botToken = String(env.TELEGRAM_BOT_TOKEN || '').trim();
+    if (!botToken) {
+      return jsonResponse({ ok: false, error: 'Telegram bot is not configured.' }, 503, corsHeaders);
+    }
+    const parsedBody = await readJsonBody(request);
+    if (parsedBody.error) {
+      return jsonResponse({ ok: false, error: parsedBody.error }, parsedBody.status, corsHeaders);
+    }
+    const verified = await verifyTelegramWebAppInitData(parsedBody.value && parsedBody.value.initData, botToken);
+    if (!verified.ok) {
+      return jsonResponse({ ok: false, code: 'INVALID_INIT_DATA', error: verified.error }, 401, corsHeaders);
+    }
+    const guardTgApi = async (e, method, payload) => {
+      const tok = String((e && e.TELEGRAM_BOT_TOKEN) || '').trim();
+      if (!tok) return { ok: false, reason: 'telegram_not_configured' };
+      try {
+        const res = await fetch(`https://api.telegram.org/bot${tok}/${method}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.ok) return { ok: false, reason: String((json && json.description) || `http_${res.status}`) };
+        return { ok: true, result: json.result };
+      } catch (_) {
+        return { ok: false, reason: 'network_error' };
+      }
+    };
+    const result = await verifyGuardJoinFromMiniApp(fs, env, {
+      chatId: parsedBody.value && parsedBody.value.chatId,
+      verifiedUser: verified.user
+    }, guardTgApi);
+    return jsonResponse(result, result.ok ? 200 : (result.status || 400), corsHeaders);
   }
 
   if (request.method === 'POST' && route === '/telegram/webhook') {

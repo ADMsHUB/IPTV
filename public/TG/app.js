@@ -2208,10 +2208,61 @@
       }
     });
 
-    // Handle Bot deep-links (?tab=tv, ?tab=apps, ?tab=streak, ?tab=rewards, or startapp=ref_CODE)
+    // Handle Bot deep-links (?tab=tv, ?tab=apps, ?tab=streak, ?tab=rewards, ?tab=guard, or startapp=ref_CODE)
     const params = new URLSearchParams(window.location.search);
     const tabParam = (params.get('tab') || params.get('page') || '').toLowerCase();
     const startParam = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || params.get('startapp') || '';
+    const guardChatId = (params.get('chat') || '').trim();
+    if (tabParam === 'guard' && /^-?[0-9]{1,20}$/.test(guardChatId)) {
+      const guardCard = document.getElementById('guardGateCard');
+      const guardBadge = document.getElementById('guardGateBadge');
+      const guardStatus = document.getElementById('guardGateStatus');
+      const guardVerifyBtn = document.getElementById('btnGuardVerify');
+      const guardDismissBtn = document.getElementById('btnGuardDismiss');
+      if (guardCard) guardCard.hidden = false;
+      guardDismissBtn?.addEventListener('click', () => {
+        if (guardCard) guardCard.hidden = true;
+      });
+      guardVerifyBtn?.addEventListener('click', async () => {
+        const initData = getLiveInitData();
+        if (!initData) {
+          if (guardStatus) guardStatus.textContent = 'Open this link inside Telegram to verify your join request.';
+          return;
+        }
+        guardVerifyBtn.disabled = true;
+        if (guardBadge) guardBadge.textContent = 'VERIFYING';
+        try {
+          const res = await fetch(`${API_BASE}/api/telegram/guard/verify`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chatId: guardChatId, initData }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            throw new Error(data.error || `HTTP ${res.status}`);
+          }
+          if (guardBadge) {
+            guardBadge.textContent = 'APPROVED';
+            guardBadge.className = 'badge';
+          }
+          if (guardStatus) {
+            guardStatus.textContent = data.alreadyApproved
+              ? `Already approved for ${data.chatTitle || 'the group'}!`
+              : `Approved! Welcome to ${data.chatTitle || 'the group'}.`;
+          }
+          haptic('success');
+          notify('Group join request approved!');
+        } catch (err) {
+          if (guardBadge) {
+            guardBadge.textContent = 'ERROR';
+            guardBadge.className = 'badge err';
+          }
+          if (guardStatus) guardStatus.textContent = (err && err.message) || 'Verification failed.';
+          haptic('error');
+          guardVerifyBtn.disabled = false;
+        }
+      });
+    }
     if (getChannelSlugFromHash()) go('live');
     else if (tabParam === 'home') go('home');
     else if (tabParam === 'tv' || tabParam === 'live') go('live');
