@@ -164,6 +164,10 @@ fun NativePlayerStage(
         }
     }
 
+    LaunchedEffect(isFullscreen) {
+        controlsVisible = true
+    }
+
     LaunchedEffect(gestureFlashText) {
         if (gestureFlashText != null) {
             delay(900L)
@@ -877,9 +881,9 @@ fun NativePlayerStage(
             )
         }
 
-        // Right-edge compact Live Chat tab (tap or swipe right-to-left to open)
+        // Right-edge compact Live Chat tab (auto-hides after inactivity; swipe right-to-left anytime)
         AnimatedVisibility(
-            visible = !isPinLocked && !isLiveChatOpen && !isSuggestionsOpen && (controlsVisible || isFullscreen),
+            visible = !isPinLocked && !isLiveChatOpen && !isSuggestionsOpen && controlsVisible,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier

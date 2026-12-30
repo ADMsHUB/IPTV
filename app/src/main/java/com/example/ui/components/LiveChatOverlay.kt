@@ -56,8 +56,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -87,10 +89,10 @@ fun LiveChatEdgeTab(
 ) {
     Surface(
         onClick = onClick,
-        color = Color(0xCC0B1224),
+        color = Color(0x880B1224),
         shape = RoundedCornerShape(topStart = 999.dp, bottomStart = 999.dp),
-        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.45f)),
-        shadowElevation = 6.dp,
+        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.42f)),
+        shadowElevation = 4.dp,
         modifier = modifier
             .height(48.dp)
             .testTag("live_chat_edge_tab")
@@ -203,16 +205,17 @@ fun LiveChatOverlay(
         Surface(
             color = Color.Transparent,
             shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp),
-            border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.28f)),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
             modifier = Modifier
                 .fillMaxHeight()
                 .widthIn(min = 260.dp, max = 340.dp)
                 .fillMaxWidth(0.84f)
                 .background(
-                    Brush.verticalGradient(
+                    Brush.horizontalGradient(
                         colors = listOf(
-                            Color(0xE80A1022),
-                            Color(0xF5070B18)
+                            Color.Transparent,
+                            Color(0x47050A18),
+                            Color(0x73050A18)
                         )
                     ),
                     shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
@@ -232,12 +235,19 @@ fun LiveChatOverlay(
                 .imePadding()
                 .testTag("live_chat_overlay")
         ) {
+            val readableShadow = remember {
+                Shadow(
+                    color = Color.Black.copy(alpha = 0.9f),
+                    offset = Offset(0f, 1.5f),
+                    blurRadius = 4f
+                )
+            }
             Column(modifier = Modifier.fillMaxSize()) {
                 // Header
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xCC0D1630))
+                        .background(Color(0x3D050A18))
                         .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -255,12 +265,12 @@ fun LiveChatOverlay(
                             )
                             Text(
                                 text = "Live Chat",
-                                style = MaterialTheme.typography.titleSmall,
+                                style = MaterialTheme.typography.titleSmall.copy(shadow = readableShadow),
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
                             Surface(
-                                color = ElectricCyan.copy(alpha = 0.16f),
+                                color = ElectricCyan.copy(alpha = 0.22f),
                                 shape = RoundedCornerShape(999.dp)
                             ) {
                                 Text(
@@ -274,8 +284,8 @@ fun LiveChatOverlay(
                         }
                         Text(
                             text = channel?.name ?: "Select a channel",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted,
+                            style = MaterialTheme.typography.labelSmall.copy(shadow = readableShadow),
+                            color = Color.White.copy(alpha = 0.8f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -327,8 +337,8 @@ fun LiveChatOverlay(
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     text = "No messages yet. Say hello!",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextMuted
+                                    style = MaterialTheme.typography.bodySmall.copy(shadow = readableShadow),
+                                    color = Color.White.copy(alpha = 0.85f)
                                 )
                             }
                         }
@@ -375,8 +385,8 @@ fun LiveChatOverlay(
 
                 // Composer or Sign-In Gate
                 Surface(
-                    color = Color(0xD90B132B),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
+                    color = Color(0x4A050A18),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     if (currentUserId.isNullOrBlank()) {
@@ -430,8 +440,10 @@ fun LiveChatOverlay(
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedTextColor = Color.White,
                                     unfocusedTextColor = Color.White,
-                                    focusedBorderColor = ElectricCyan,
-                                    unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
+                                    focusedContainerColor = Color(0x52000000),
+                                    unfocusedContainerColor = Color(0x3D000000),
+                                    focusedBorderColor = ElectricCyan.copy(alpha = 0.85f),
+                                    unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
                                     cursorColor = ElectricCyan
                                 ),
                                 modifier = Modifier
@@ -487,12 +499,20 @@ private fun LiveChatMessageRow(
         else -> "WEB"
     }
 
+    val textShadow = remember {
+        Shadow(
+            color = Color.Black.copy(alpha = 0.9f),
+            offset = Offset(0f, 1.5f),
+            blurRadius = 4f
+        )
+    }
+
     Surface(
-        color = if (isMine) ElectricCyan.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.06f),
+        color = if (isMine) Color(0x59042C36) else Color(0x4D000000),
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(
             width = 1.dp,
-            color = if (isMine) ElectricCyan.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.08f)
+            color = if (isMine) ElectricCyan.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.12f)
         ),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -506,7 +526,7 @@ private fun LiveChatMessageRow(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(if (isMine) ElectricCyan.copy(alpha = 0.3f) else Color(0xFF1F2B4D)),
+                    .background(if (isMine) ElectricCyan.copy(alpha = 0.35f) else Color(0x881F2B4D)),
                 contentAlignment = Alignment.Center
             ) {
                 val photo = message.senderPhotoUrl
@@ -536,29 +556,29 @@ private fun LiveChatMessageRow(
                 ) {
                     Text(
                         text = message.senderName,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(shadow = textShadow),
                         fontWeight = FontWeight.Bold,
-                        color = if (isMine) ElectricCyan else Color(0xFFE2E8F0),
+                        color = if (isMine) ElectricCyan else Color(0xFFF1F5F9),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     Text(
                         text = platformBadge,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(shadow = textShadow),
                         color = LiveEmerald,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         text = timeText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted
+                        style = MaterialTheme.typography.labelSmall.copy(shadow = textShadow),
+                        color = Color.White.copy(alpha = 0.72f)
                     )
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = message.text,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(shadow = textShadow),
                     color = Color.White
                 )
             }

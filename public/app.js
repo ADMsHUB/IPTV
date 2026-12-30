@@ -5478,6 +5478,7 @@ function setupEvents() {
     }, 2400);
   }
   playerBox.addEventListener('mousemove', showControlsTimed);
+  playerBox.addEventListener('touchstart', showControlsTimed, { passive: true });
   playerBox.classList.add('hide-overlays');
 
   let tapCount = 0;
