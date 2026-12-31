@@ -441,130 +441,6 @@
     } catch (_) {}
   }
 
-  const managedBotState = {
-    suggestion: null,
-    startFrom: 1,
-    exclude: [],
-    loading: false,
-  };
-
-  function renderManagedBotsList(bots) {
-    const listEl = document.getElementById('myBotsList');
-    if (!listEl) return;
-    listEl.textContent = '';
-    if (!Array.isArray(bots) || bots.length === 0) return;
-
-    bots.forEach((b) => {
-      if (!b || !b.botId) return;
-      const row = document.createElement('div');
-      row.className = 'setting-row';
-      const grow = document.createElement('div');
-      grow.className = 'grow';
-      const title = document.createElement('b');
-      title.textContent = b.firstName || 'Managed Bot';
-      const sub = document.createElement('small');
-      sub.className = 'muted';
-      const connLabel = b.webhookConnected ? 'Connected' : 'Pending connect';
-      sub.textContent = b.botUsername ? `@${b.botUsername} · ${connLabel}` : `ID ${b.botId} · ${connLabel}`;
-      grow.appendChild(title);
-      grow.appendChild(sub);
-      row.appendChild(grow);
-
-      if (b.botUsername && /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(b.botUsername)) {
-        const openBtn = document.createElement('button');
-        openBtn.type = 'button';
-        openBtn.className = 'textbtn';
-        openBtn.textContent = 'Open';
-        openBtn.addEventListener('click', () => openExternalUrl(`https://t.me/${b.botUsername}`, true));
-        row.appendChild(openBtn);
-      }
-      listEl.appendChild(row);
-    });
-  }
-
-  async function loadManagedBotSuggestion({ next = false } = {}) {
-    const badgeEl = document.getElementById('myBotAvailBadge');
-    const handleEl = document.getElementById('myBotSuggestedHandle');
-    const metaEl = document.getElementById('myBotSuggestedMeta');
-    const createBtn = document.getElementById('btnCreateManagedBot');
-    const nextBtn = document.getElementById('btnNextManagedBot');
-    if (!handleEl || managedBotState.loading) return;
-
-    const initData = getLiveInitData();
-    let idToken = '';
-    try {
-      if (currentFbUser && typeof currentFbUser.getIdToken === 'function') {
-        idToken = await currentFbUser.getIdToken();
-      }
-    } catch (_) {}
-
-    if (!initData && !idToken) {
-      if (badgeEl) {
-        badgeEl.textContent = 'SIGN IN';
-        badgeEl.className = 'badge';
-      }
-      handleEl.textContent = 'Sign in to generate your bot handle';
-      if (metaEl) metaEl.textContent = 'Open inside Telegram or sign in above to claim your <Username>x<Num>Bot.';
-      if (createBtn) createBtn.disabled = true;
-      return;
-    }
-
-    if (next && managedBotState.suggestion) {
-      if (managedBotState.suggestion.username) {
-        managedBotState.exclude = [...managedBotState.exclude.slice(-8), managedBotState.suggestion.username];
-      }
-      managedBotState.startFrom = Math.min(99999, (Number(managedBotState.suggestion.number) || 1) + 1);
-    }
-
-    managedBotState.loading = true;
-    if (badgeEl) badgeEl.textContent = 'CHECKING';
-    if (nextBtn) nextBtn.disabled = true;
-
-    try {
-      const headers = { 'Content-Type': 'application/json' };
-      if (idToken) headers.Authorization = `Bearer ${idToken}`;
-      const res = await fetch(`${API_BASE}/api/telegram/managed-bots/suggest`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          initData: initData || '',
-          startFrom: managedBotState.startFrom,
-          exclude: managedBotState.exclude,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || `HTTP ${res.status}`);
-      }
-      managedBotState.suggestion = data;
-      if (badgeEl) {
-        badgeEl.textContent = data.availability === 'available' ? 'AVAILABLE' : 'READY';
-        badgeEl.className = 'badge';
-      }
-      handleEl.textContent = `@${data.username}`;
-      if (metaEl) {
-        metaEl.textContent = `${data.displayName} · via @${data.managerBot || 'ABsTVBOT'}`;
-      }
-      if (createBtn) {
-        createBtn.textContent = `➕ Create @${data.username}`;
-        createBtn.disabled = false;
-      }
-      renderManagedBotsList(data.bots || []);
-      if (next) haptic('light');
-    } catch (err) {
-      if (badgeEl) {
-        badgeEl.textContent = 'RETRY';
-        badgeEl.className = 'badge err';
-      }
-      handleEl.textContent = 'Could not check availability right now';
-      if (metaEl) metaEl.textContent = (err && err.message) || 'Please try again.';
-      if (createBtn) createBtn.disabled = true;
-    } finally {
-      managedBotState.loading = false;
-      if (nextBtn) nextBtn.disabled = false;
-    }
-  }
-
   function go(pageId, scrollTargetId = '') {
     const valid = ['home', 'live', 'saved', 'rewards', 'profile'].includes(pageId) ? pageId : 'live';
     activePage = valid;
@@ -582,7 +458,6 @@
     if (valid === 'profile') {
       initDeviceSpotlight();
       pingServers();
-      loadManagedBotSuggestion();
     }
     if (scrollTargetId) {
       setTimeout(() => {
@@ -2392,25 +2267,12 @@
     else if (tabParam === 'home') go('home');
     else if (tabParam === 'tv' || tabParam === 'live') go('live');
     else if (tabParam === 'apps') go('profile', 'appsHub');
-    else if (tabParam === 'mybots' || tabParam === 'newbot') go('profile', 'myBotsHub');
     else if (tabParam === 'streak' || tabParam === 'rewards' || /^ref_/i.test(startParam) || params.has('ref')) {
       go('rewards');
       if (tgReferralUi && tabParam === 'streak') tgReferralUi.setSubTab('streak');
     } else if (tabParam === 'saved') go('saved');
     else if (tabParam === 'profile') go('profile');
     else go('live');
-
-    document.getElementById('btnCreateManagedBot')?.addEventListener('click', () => {
-      const url = managedBotState.suggestion && managedBotState.suggestion.createUrl;
-      if (url && /^https:\/\/t\.me\/newbot\//i.test(url)) {
-        openExternalUrl(url, true);
-      } else {
-        loadManagedBotSuggestion({ next: false });
-      }
-    });
-    document.getElementById('btnNextManagedBot')?.addEventListener('click', () => {
-      loadManagedBotSuggestion({ next: true });
-    });
 
     const startPlaylist = savedPlaylist || 'live';
     loadPlaylist(startPlaylist);

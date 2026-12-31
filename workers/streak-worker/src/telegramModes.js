@@ -1320,7 +1320,7 @@ export async function buildMyBotsView(fromUser, env, fs, opts = {}) {
       ...reconnectRows,
       [
         { text: '🔄 New Name', callback_data: `mb:newname:${nextStart}:${lang}` },
-        { text: '📺 Mini App', web_app: { url: `${MINI_APP_URL}?tab=mybots` } },
+        { text: '📺 Mini App', web_app: { url: MINI_APP_URL } },
       ],
       [{ text: lang === 'en' ? '⬅️ Menu' : '⬅️ মেনু', callback_data: `cmd:home:${lang}` }],
     ],
