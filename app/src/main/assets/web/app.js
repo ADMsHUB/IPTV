@@ -762,13 +762,32 @@ async function loadCustomPlaylist(playlist) {
   }
 }
 
+function updateCategoryCounts() {
+  const nodes = document.querySelectorAll('#categoryList .cat-count[data-cat-count]');
+  if (!nodes.length) return;
+  const savedPlaylistId = currentPlaylistId;
+  currentPlaylistId = null;
+  try {
+    nodes.forEach((badge) => {
+      const cat = badge.getAttribute('data-cat-count');
+      if (!cat) return;
+      const list = getCategoryChannels(cat);
+      badge.textContent = String(Array.isArray(list) ? list.length : 0);
+    });
+  } finally {
+    currentPlaylistId = savedPlaylistId;
+  }
+}
+
 function updateFavoritesCountUi() {
   const countEl = document.getElementById('myFavoritesCount');
-  if (!countEl) return;
-  const favCount = (fbUser && fbSyncState === 'synced' && cloudFavoriteChannels.length > 0)
-    ? cloudFavoriteChannels.length
-    : favorites.length;
-  countEl.textContent = String(favCount);
+  if (countEl) {
+    const favCount = (fbUser && fbSyncState === 'synced' && cloudFavoriteChannels.length > 0)
+      ? cloudFavoriteChannels.length
+      : favorites.length;
+    countEl.textContent = String(favCount);
+  }
+  updateCategoryCounts();
 }
 
 function renderCustomPlaylists() {
@@ -1231,6 +1250,7 @@ function renderChannels(list, page = 1) {
   const paginationEl = document.getElementById('paginationContainer');
   const countEl = document.getElementById('totalChannelCount');
   if (countEl) countEl.textContent = sortedList.length;
+  updateCategoryCounts();
 
   if (sortedList.length === 0) {
     currentPageItems = [];

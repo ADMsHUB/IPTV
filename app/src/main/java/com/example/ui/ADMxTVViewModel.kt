@@ -594,6 +594,41 @@ class ADMxTVViewModel(
         }
     }
 
+    fun categoryCounts(state: ADMxTVUiState): Map<ChannelCategory, Int> {
+        val livePool = state.liveChannels + state.mainChannels
+        val allCatalog = (livePool + state.movieChannels + state.customPlaylistChannels.values.flatten())
+            .distinctBy { it.name.lowercase() }
+        val favCount = if (state.cloudFavorites.isNotEmpty()) {
+            state.cloudFavorites.size
+        } else {
+            allCatalog.count { ch -> state.favorites.any { it.equals(ch.name, ignoreCase = true) } }
+        }
+        val histCount = state.recentNames.count { recentName ->
+            allCatalog.any { it.name.equals(recentName, ignoreCase = true) }
+        }
+        return ChannelCategory.entries.associateWith { cat ->
+            when (cat) {
+                ChannelCategory.LIVE -> livePool.size
+                ChannelCategory.MOVIES -> state.movieChannels.size
+                ChannelCategory.FAVORITES -> favCount
+                ChannelCategory.HISTORY -> histCount
+                else -> {
+                    val key = cat.key.lowercase()
+                    livePool.count { ch ->
+                        ch.group.lowercase().contains(key) ||
+                            (key == "bangla" && (
+                                ch.name.lowercase().contains("bangla") ||
+                                    ch.group.lowercase().contains("bd") ||
+                                    ch.name.lowercase().contains("somoy") ||
+                                    ch.name.lowercase().contains("jamuna") ||
+                                    ch.name.lowercase().contains("channel i")
+                                ))
+                    }
+                }
+            }
+        }
+    }
+
     fun fullCatalog(): List<Channel> {
         val s = uiState.value
         val customAll = s.customPlaylistChannels.values.flatten()

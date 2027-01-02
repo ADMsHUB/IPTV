@@ -181,7 +181,14 @@
   let ghLoaded = false;
   let tgHomeDash = null;
   let tgReferralUi = null;
+  let tgLiveChat = null;
   let pendingHashApplied = false;
+  let sortMode = 'default';
+  let autoPlayEnabled = true;
+  let isCheckingHealth = false;
+  const streamHealthMap = new Map();
+  let streamStatusSeeded = false;
+  const AUTO_PLAY_KEY = 'admxtv_tg_autoplay_v1';
 
   // Firebase + Streak state
   let fbInitPromise = null;
@@ -620,6 +627,7 @@
     }
     storageSet(STORAGE_KEYS.favs, JSON.stringify(favorites));
     updateFavMetrics();
+    updateWebCategoryCounts();
     renderPopular();
     renderChannels();
     renderSaved();
@@ -637,6 +645,7 @@
     recentHistory = recentHistory.slice(0, 12);
     storageSet(STORAGE_KEYS.recent, JSON.stringify(recentHistory));
     updateResumeButton();
+    updateWebCategoryCounts();
     renderSaved();
   }
 
@@ -724,12 +733,27 @@
 
     const logoBox = makeLogoBox(ch);
 
+    const health = streamHealthMap.get(ch.url) || '';
+    const isHd = /\b(hd|fhd|1080p?|4k|uhd)\b/i.test(String(ch.name || ''));
+    if (isHd) {
+      const hdTag = document.createElement('span');
+      hdTag.className = 'ch-hd-badge';
+      hdTag.textContent = /\b(4k|uhd)\b/i.test(String(ch.name || '')) ? '4K' : 'HD';
+      card.appendChild(hdTag);
+    }
+
     const title = document.createElement('b');
     title.textContent = ch.name;
 
     const pill = document.createElement('span');
-    pill.className = 'status';
-    pill.textContent = `● ${ch.group}`;
+    pill.className = 'status' + (health === 'live' ? ' is-live' : health === 'offline' ? ' is-offline' : health === 'maintenance' ? ' is-maintenance' : '');
+    const dot = document.createElement('span');
+    dot.className = 'ch-dot' + (health ? ` ${health}` : '');
+    const label = document.createElement('span');
+    const healthTxt = health === 'live' ? 'LIVE' : health === 'offline' ? 'OFF' : health === 'maintenance' ? 'MAINT' : '';
+    label.textContent = healthTxt ? `${healthTxt} · ${ch.group}` : ch.group;
+    pill.appendChild(dot);
+    pill.appendChild(label);
 
     const watchBtn = document.createElement('button');
     watchBtn.type = 'button';
@@ -828,6 +852,8 @@
     if (qualPill) qualPill.hidden = true;
     updateFavMetrics();
     updateResumeButton();
+    updateNowWatchingBar(ch, 'Loading stream…');
+    if (tgLiveChat) tgLiveChat.setChannel(ch);
 
     if (hlsInstance) {
       try { hlsInstance.destroy(); } catch (_) {}
@@ -883,6 +909,7 @@
 
     renderPopular();
     renderChannels();
+    renderUpNextQueue();
   }
 
   function zapChannel(delta) {
@@ -995,13 +1022,266 @@
     }
   }
 
+  function updateWebCategoryCounts() {
+    document.querySelectorAll('#playlistBar .cat-count[data-cat-count]').forEach((badge) => {
+      const cat = badge.getAttribute('data-cat-count');
+      if (!cat) return;
+      const list = getWebCategoryChannels(cat);
+      badge.textContent = String(Array.isArray(list) ? list.length : 0);
+    });
+  }
+
+  function applySortMode(list) {
+    if (sortMode === 'name') {
+      return [...list].sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+    }
+    if (sortMode === 'name-desc') {
+      return [...list].sort((a, b) => String(b.name || '').localeCompare(String(a.name || '')));
+    }
+    return list;
+  }
+
+  function updateHealthSummaryUi() {
+    const liveEl = document.getElementById('tgShsLive');
+    const offEl = document.getElementById('tgShsOff');
+    const maintEl = document.getElementById('tgShsMaint');
+    const subset = filteredChannels.slice(0, Math.min(renderLimit, 60));
+    let live = 0;
+    let off = 0;
+    let maint = 0;
+    for (const ch of subset) {
+      const st = streamHealthMap.get(ch.url);
+      if (st === 'live') live += 1;
+      else if (st === 'offline') off += 1;
+      else if (st === 'maintenance') maint += 1;
+    }
+    if (liveEl) liveEl.textContent = String(live);
+    if (offEl) offEl.textContent = String(off);
+    if (maintEl) maintEl.textContent = String(maint);
+  }
+
+  function updateNowWatchingBar(ch, statusText = '') {
+    const bar = document.getElementById('tgNowWatchingBar');
+    if (!bar) return;
+    if (!ch) {
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+    const logoEl = document.getElementById('tgNwLogo');
+    const pillEl = document.getElementById('tgNwTypePill');
+    const nameEl = document.getElementById('tgNwName');
+    const grpEl = document.getElementById('tgNwGroup');
+    const stEl = document.getElementById('tgNwStatusText');
+    if (logoEl) {
+      logoEl.src = ch.logo || '../assets/icon-192.png';
+      logoEl.onerror = () => { logoEl.src = '../assets/icon-192.png'; };
+    }
+    if (pillEl) pillEl.textContent = ch.isMovie ? 'VOD' : 'LIVE';
+    if (nameEl) nameEl.textContent = ch.name || 'Live Channel';
+    if (grpEl) grpEl.textContent = ch.group || 'Live TV';
+    if (stEl) stEl.textContent = statusText || (ch.isMovie ? 'Movie stream ready' : 'Streaming via adaptive HLS');
+  }
+
+  function renderUpNextQueue() {
+    const listEl = document.getElementById('tgUpNextList');
+    if (!listEl) return;
+    const pool = filteredChannels.length > 0 ? filteredChannels : allChannels;
+    listEl.textContent = '';
+    if (!pool || pool.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'up-next-empty';
+      empty.textContent = 'No upcoming channels in this view';
+      listEl.appendChild(empty);
+      return;
+    }
+    let activeIdx = currentChannel ? pool.findIndex((c) => c.url === currentChannel.url) : 0;
+    if (activeIdx < 0) activeIdx = 0;
+    const maxQueue = Math.min(8, pool.length);
+    const frag = document.createDocumentFragment();
+    for (let offset = 0; offset < maxQueue; offset += 1) {
+      const ch = pool[(activeIdx + offset) % pool.length];
+      const isCur = Boolean(currentChannel && ch.url === currentChannel.url && offset === 0);
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'up-next-item' + (isCur ? ' active' : '');
+
+      const thumb = document.createElement('div');
+      thumb.className = 'up-next-thumb';
+      thumb.style.background = `linear-gradient(145deg, ${colorForName(ch.name)}, #050816)`;
+      if (ch.logo) {
+        const img = document.createElement('img');
+        img.src = ch.logo;
+        img.alt = ch.name;
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.referrerPolicy = 'no-referrer';
+        img.onerror = () => {
+          img.remove();
+          thumb.textContent = String(ch.name || 'TV').slice(0, 2).toUpperCase();
+        };
+        thumb.appendChild(img);
+      } else {
+        thumb.textContent = String(ch.name || 'TV').slice(0, 2).toUpperCase();
+      }
+
+      const meta = document.createElement('div');
+      meta.className = 'up-next-meta';
+      const name = document.createElement('div');
+      name.className = 'up-next-name';
+      name.textContent = ch.name;
+      const sub = document.createElement('div');
+      sub.className = 'up-next-sub';
+      const dot = document.createElement('span');
+      const st = streamHealthMap.get(ch.url) || '';
+      dot.className = 'up-next-status-dot' + (st ? ` ${st}` : '');
+      const grp = document.createElement('span');
+      grp.textContent = ch.group || 'Live TV';
+      sub.appendChild(dot);
+      sub.appendChild(grp);
+      meta.appendChild(name);
+      meta.appendChild(sub);
+
+      row.appendChild(thumb);
+      row.appendChild(meta);
+      if (isCur) {
+        const eq = document.createElement('div');
+        eq.className = 'eq-bars';
+        eq.setAttribute('aria-hidden', 'true');
+        eq.appendChild(document.createElement('span'));
+        eq.appendChild(document.createElement('span'));
+        eq.appendChild(document.createElement('span'));
+        row.appendChild(eq);
+      }
+      row.addEventListener('click', () => playChannel(ch));
+      frag.appendChild(row);
+    }
+    listEl.appendChild(frag);
+  }
+
+  async function seedStreamStatusFromSnapshot() {
+    if (streamStatusSeeded) return;
+    streamStatusSeeded = true;
+    try {
+      const res = await fetch('../data/stream-status.json', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      const map = data && (data.channels || data.statuses || data.items);
+      if (Array.isArray(map)) {
+        for (const item of map) {
+          if (!item || !item.url) continue;
+          const s = String(item.status || '').toLowerCase();
+          if (s === 'live' || s === 'offline' || s === 'maintenance') {
+            streamHealthMap.set(item.url, s);
+          }
+        }
+      } else if (map && typeof map === 'object') {
+        for (const [u, val] of Object.entries(map)) {
+          const s = String(typeof val === 'string' ? val : (val && val.status) || '').toLowerCase();
+          if (s === 'live' || s === 'offline' || s === 'maintenance') {
+            streamHealthMap.set(u, s);
+          }
+        }
+      }
+      updateHealthSummaryUi();
+      renderChannels();
+    } catch (_) {}
+  }
+
+  async function probeSingleStreamUrl(url) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    try {
+      await fetch(url, { method: 'HEAD', mode: 'no-cors', signal: controller.signal, cache: 'no-store' });
+      return 'live';
+    } catch (err) {
+      if (err && err.name === 'AbortError') return 'maintenance';
+      return 'offline';
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function checkVisibleStreamsHealth() {
+    if (isCheckingHealth) return;
+    const targets = filteredChannels.slice(0, 18);
+    if (targets.length === 0) return;
+    isCheckingHealth = true;
+    const btn = document.getElementById('btnTgCheckStatus');
+    const lbl = document.getElementById('tgCheckLabel');
+    if (btn) btn.classList.add('is-polling');
+    if (lbl) lbl.textContent = 'Checking';
+    try {
+      const batchSize = 6;
+      for (let i = 0; i < targets.length; i += batchSize) {
+        const batch = targets.slice(i, i + batchSize);
+        const results = await Promise.all(batch.map((ch) => probeSingleStreamUrl(ch.url)));
+        batch.forEach((ch, idx) => {
+          streamHealthMap.set(ch.url, results[idx]);
+        });
+      }
+      notify(lang === 'bn' ? 'স্ট্রীম স্ট্যাটাস আপডেট হয়েছে' : 'Stream status updated');
+    } finally {
+      isCheckingHealth = false;
+      if (btn) btn.classList.remove('is-polling');
+      if (lbl) lbl.textContent = 'Check';
+      updateHealthSummaryUi();
+      renderChannels();
+      renderUpNextQueue();
+    }
+  }
+
+  function openTgEpgModal() {
+    const modal = document.getElementById('tgEpgModal');
+    const body = document.getElementById('tgEpgModalBody');
+    if (!modal || !body) return;
+    body.textContent = '';
+    const pool = filteredChannels.length > 0 ? filteredChannels.slice(0, 40) : allChannels.slice(0, 40);
+    if (pool.length === 0) {
+      const p = document.createElement('p');
+      p.className = 'muted';
+      p.textContent = 'Channels are still loading. Try again shortly.';
+      body.appendChild(p);
+    } else {
+      const frag = document.createDocumentFragment();
+      for (const ch of pool) {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'epg-guide-row';
+        const left = document.createElement('div');
+        const st = streamHealthMap.get(ch.url) || 'unknown';
+        const b = document.createElement('strong');
+        b.textContent = ch.name;
+        const sm = document.createElement('small');
+        sm.textContent = `${ch.group || 'Live TV'} · ${st === 'live' ? 'Live Now' : st === 'offline' ? 'Offline' : st === 'maintenance' ? 'Maintenance' : 'Tap to tune in'}`;
+        left.appendChild(b);
+        left.appendChild(sm);
+        const badge = document.createElement('span');
+        badge.className = 'badge' + (st === 'offline' ? ' err' : st === 'maintenance' ? ' warn' : '');
+        badge.textContent = st === 'offline' ? 'OFF' : st === 'maintenance' ? 'MAINT' : 'LIVE';
+        row.appendChild(left);
+        row.appendChild(badge);
+        row.addEventListener('click', () => {
+          modal.hidden = true;
+          playChannel(ch);
+        });
+        frag.appendChild(row);
+      }
+      body.appendChild(frag);
+    }
+    modal.hidden = false;
+  }
+
   function renderChannels() {
     const list = document.getElementById('allchannels');
     const pill = document.getElementById('liveCountPill');
     const heroTag = document.getElementById('heroChannelCountTag');
     const loadMoreBtn = document.getElementById('btnLoadMore');
-    const query = String((document.getElementById('search') || {}).value || '').trim().toLowerCase();
+    const searchEl = document.getElementById('search');
+    const clearBtn = document.getElementById('btnClearSearch');
+    const query = String((searchEl && searchEl.value) || '').trim().toLowerCase();
 
+    if (clearBtn) clearBtn.hidden = query.length === 0;
     if (heroTag && allChannels.length > 0) {
       heroTag.textContent = `● ${allChannels.length} Live Channels`;
     }
@@ -1010,11 +1290,12 @@
       ? dedupeChannelsByUrl([...allChannels, ...movieChannels])
       : getWebCategoryChannels(activeWebCategory);
 
-    filteredChannels = basePool.filter((c) => {
+    const matched = basePool.filter((c) => {
       if (!query && activeCategory !== 'ALL' && c.group !== activeCategory) return false;
       if (!query) return true;
       return c.name.toLowerCase().includes(query) || String(c.group || '').toLowerCase().includes(query);
     });
+    filteredChannels = applySortMode(matched);
 
     if (pill) {
       if (activeWebCategory === 'movies' && !moviesLoaded && !query) {
@@ -1023,6 +1304,9 @@
         pill.textContent = `${filteredChannels.length} ${activeWebCategory === 'movies' ? 'movies' : 'live'}`;
       }
     }
+    updateWebCategoryCounts();
+    updateHealthSummaryUi();
+    renderUpNextQueue();
     if (!list) return;
 
     const slice = filteredChannels.slice(0, renderLimit);
@@ -2054,6 +2338,8 @@
     if (tgSearchInput) {
       let tgSearchTimer = null;
       tgSearchInput.addEventListener('input', () => {
+        const clearBtn = document.getElementById('btnClearSearch');
+        if (clearBtn) clearBtn.hidden = tgSearchInput.value.trim().length === 0;
         clearTimeout(tgSearchTimer);
         tgSearchTimer = setTimeout(() => {
           tgSearchTimer = null;
@@ -2067,7 +2353,76 @@
           renderChannels();
         }
       });
+      document.getElementById('btnClearSearch')?.addEventListener('click', () => {
+        tgSearchInput.value = '';
+        renderChannels();
+        tgSearchInput.focus();
+      });
     }
+
+    // Auto-Play toggle persistence
+    const autoPlayToggle = document.getElementById('tgAutoPlayToggle');
+    if (autoPlayToggle) {
+      try {
+        const savedAp = localStorage.getItem(AUTO_PLAY_KEY);
+        if (savedAp === '0' || savedAp === 'false') autoPlayEnabled = false;
+      } catch (_) {}
+      autoPlayToggle.checked = autoPlayEnabled;
+      autoPlayToggle.addEventListener('change', () => {
+        autoPlayEnabled = Boolean(autoPlayToggle.checked);
+        try { localStorage.setItem(AUTO_PLAY_KEY, autoPlayEnabled ? '1' : '0'); } catch (_) {}
+      });
+    }
+
+    // Sort dropdown menu
+    const sortBtn = document.getElementById('btnTgSort');
+    const sortMenu = document.getElementById('tgSortMenu');
+    const sortLabel = document.getElementById('tgSortLabel');
+    if (sortBtn && sortMenu) {
+      sortBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const nextHidden = !sortMenu.hidden;
+        sortMenu.hidden = nextHidden;
+        sortBtn.setAttribute('aria-expanded', String(!nextHidden));
+      });
+      sortMenu.querySelectorAll('.sort-option').forEach((opt) => {
+        opt.addEventListener('click', () => {
+          sortMode = opt.dataset.sort || 'default';
+          sortMenu.querySelectorAll('.sort-option').forEach((o) => o.classList.toggle('active', o === opt));
+          if (sortLabel) sortLabel.textContent = sortMode === 'name' ? 'A–Z' : sortMode === 'name-desc' ? 'Z–A' : 'Sort';
+          sortMenu.hidden = true;
+          sortBtn.setAttribute('aria-expanded', 'false');
+          renderChannels();
+        });
+      });
+      document.addEventListener('click', () => {
+        if (!sortMenu.hidden) {
+          sortMenu.hidden = true;
+          sortBtn.setAttribute('aria-expanded', 'false');
+        }
+      });
+    }
+
+    // TV Guide modal & Check Status controls
+    document.getElementById('btnTgEpgGuide')?.addEventListener('click', () => {
+      haptic('light');
+      openTgEpgModal();
+    });
+    document.getElementById('btnCloseTgEpg')?.addEventListener('click', () => {
+      const m = document.getElementById('tgEpgModal');
+      if (m) m.hidden = true;
+    });
+    document.getElementById('tgEpgModal')?.addEventListener('click', (ev) => {
+      if (ev.target && ev.target.id === 'tgEpgModal') ev.target.hidden = true;
+    });
+    document.getElementById('btnTgCheckStatus')?.addEventListener('click', () => {
+      haptic('light');
+      checkVisibleStreamsHealth();
+    });
+    document.getElementById('btnNwOpenChat')?.addEventListener('click', () => {
+      if (tgLiveChat) tgLiveChat.setOpen(!tgLiveChat.isOpen());
+    });
+
     document.getElementById('btnRefreshChannels')?.addEventListener('click', () => {
       haptic('light');
       loadPlaylist(activeWebCategory);
@@ -2099,6 +2454,9 @@
     if (videoEl) {
       ['play', 'playing', 'loadeddata'].forEach((evName) => {
         videoEl.addEventListener(evName, hidePlayerOverlay);
+      });
+      videoEl.addEventListener('ended', () => {
+        if (autoPlayEnabled) zapChannel(1);
       });
     }
     const muteBtn = document.getElementById('btnMute');
@@ -2276,8 +2634,20 @@
     else if (tabParam === 'profile') go('profile');
     else go('live');
 
+    if (window.ADMxTVTgLiveChat && typeof window.ADMxTVTgLiveChat.create === 'function') {
+      tgLiveChat = window.ADMxTVTgLiveChat.create({
+        overlayId: 'tgChatOverlay',
+        stageId: 'playerStage',
+        toggleBtnId: 'tgChatToggleBtn',
+        getFirebaseCtx: () => ({ fbDb, fsMod, user: currentFbUser }),
+        onRequestSignIn: () => go('profile'),
+        onToast: (msg) => notify(msg),
+      });
+    }
+
     const startPlaylist = savedPlaylist || 'live';
     loadPlaylist(startPlaylist);
+    seedStreamStatusFromSnapshot();
     loadTgStudioPlaylists();
     pingServers();
     ensureFirebase();

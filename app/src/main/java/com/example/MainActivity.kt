@@ -551,6 +551,18 @@ private fun ADMxTVMainScreen(
         viewModel.upNextChannels(uiState)
     }
 
+    val categoryCounts = remember(
+        uiState.liveChannels,
+        uiState.mainChannels,
+        uiState.movieChannels,
+        uiState.favorites,
+        uiState.cloudFavorites,
+        uiState.recentNames,
+        uiState.customPlaylistChannels
+    ) {
+        viewModel.categoryCounts(uiState)
+    }
+
     var isFsSuggestionsOpen by remember(uiState.isFullscreen) { mutableStateOf(false) }
     var isLiveChatOpen by remember { mutableStateOf(false) }
 
@@ -718,6 +730,7 @@ private fun ADMxTVMainScreen(
                         customPlaylists = uiState.customPlaylists,
                         recentChannels = recentChannels,
                         upNextChannels = upNextChannels,
+                        categoryCounts = categoryCounts,
                         favorites = uiState.favorites,
                         favoritesSyncStatus = uiState.favoritesSyncStatus,
                         playbackPositions = uiState.playbackPositions,
@@ -825,6 +838,7 @@ private fun ADMxTVMainScreen(
                         customPlaylists = uiState.customPlaylists,
                         recentChannels = recentChannels,
                         upNextChannels = upNextChannels,
+                        categoryCounts = categoryCounts,
                         favorites = uiState.favorites,
                         favoritesSyncStatus = uiState.favoritesSyncStatus,
                         playbackPositions = uiState.playbackPositions,

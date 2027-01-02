@@ -49,21 +49,26 @@ import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
@@ -160,6 +165,7 @@ fun ChannelBrowserPanel(
     customPlaylists: List<CustomPlaylist>,
     recentChannels: List<Channel>,
     upNextChannels: List<Channel> = emptyList(),
+    categoryCounts: Map<ChannelCategory, Int> = emptyMap(),
     favorites: List<String>,
     favoritesSyncStatus: FavoritesSyncUiState,
     playbackPositions: Map<String, PlaybackPosition>,
@@ -702,223 +708,321 @@ fun ChannelBrowserPanel(
             }
         }
 
-        // Category Chips + Sort + Refresh Toolbar
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        // Category Chips with icons & live counts (unified with /WEB/ and /TG/)
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 6.dp)
         ) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                items(ChannelCategory.entries) { cat ->
-                    val isSelected = selectedCategory == cat && activeCustomPlaylistId == null
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { onSelectCategory(cat) },
-                        label = {
+            items(ChannelCategory.entries) { cat ->
+                val isSelected = selectedCategory == cat && activeCustomPlaylistId == null
+                val count = categoryCounts[cat]
+                val catIcon = when (cat) {
+                    ChannelCategory.LIVE -> Icons.Default.LiveTv
+                    ChannelCategory.MOVIES -> Icons.Default.Movie
+                    ChannelCategory.SPORTS -> Icons.Default.EmojiEvents
+                    ChannelCategory.NEWS -> Icons.Default.Newspaper
+                    ChannelCategory.ENTERTAINMENT -> Icons.Default.Star
+                    ChannelCategory.KIDS -> Icons.Default.ChildCare
+                    ChannelCategory.REGIONAL -> Icons.Default.Public
+                    ChannelCategory.FAVORITES -> Icons.Default.Favorite
+                    ChannelCategory.HISTORY -> Icons.Default.History
+                }
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { onSelectCategory(cat) },
+                    label = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
                             Text(
                                 text = cat.label,
-                                style = MaterialTheme.typography.labelMedium
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
                             )
-                        },
-                        leadingIcon = when (cat) {
-                            ChannelCategory.LIVE -> {
-                                {
-                                    Icon(
-                                        Icons.Default.LiveTv,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp)
+                            if (count != null) {
+                                Surface(
+                                    color = if (isSelected) ObsidianBg.copy(alpha = 0.42f) else NeonViolet.copy(alpha = 0.2f),
+                                    shape = RoundedCornerShape(999.dp),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isSelected) Color.White.copy(alpha = 0.28f) else NeonViolet.copy(alpha = 0.35f)
+                                    )
+                                ) {
+                                    Text(
+                                        text = count.toString(),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = if (isSelected) Color.White else TextMuted,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                     )
                                 }
                             }
-                            ChannelCategory.MOVIES -> {
-                                {
-                                    Icon(
-                                        Icons.Default.Movie,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                            }
-                            ChannelCategory.FAVORITES -> {
-                                {
-                                    Icon(
-                                        Icons.Default.Favorite,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                            }
-                            ChannelCategory.HISTORY -> {
-                                {
-                                    Icon(
-                                        Icons.Default.History,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                            }
-                            else -> null
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = CardSlate,
-                            labelColor = TextMuted,
-                            iconColor = TextMuted,
-                            selectedContainerColor = NeonViolet,
-                            selectedLabelColor = Color.White,
-                            selectedLeadingIconColor = Color.White
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = isSelected,
-                            borderColor = CardBorder,
-                            selectedBorderColor = ElectricCyan
-                        ),
-                        modifier = Modifier.testTag("category_${cat.key}")
-                    )
-                }
+                        }
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = catIcon,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = CardSlate,
+                        labelColor = TextMuted,
+                        iconColor = ElectricCyan,
+                        selectedContainerColor = NeonViolet,
+                        selectedLabelColor = Color.White,
+                        selectedLeadingIconColor = Color.White
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = isSelected,
+                        borderColor = CardBorder,
+                        selectedBorderColor = ElectricCyan
+                    ),
+                    modifier = Modifier.testTag("category_${cat.key}")
+                )
             }
+        }
 
-            val badgePulseTransition = rememberInfiniteTransition(label = "tvGuideReminderBadgePulse")
-            val badgeScale by badgePulseTransition.animateFloat(
-                initialValue = 1f,
-                targetValue = 1.18f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 800, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "tvGuideBadgeScale"
-            )
-            val badgeHaloScale by badgePulseTransition.animateFloat(
-                initialValue = 1f,
-                targetValue = 1.85f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 1300, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "tvGuideHaloScale"
-            )
-            val badgeHaloAlpha by badgePulseTransition.animateFloat(
-                initialValue = 0.65f,
-                targetValue = 0f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 1300, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "tvGuideHaloAlpha"
-            )
-
-            Surface(
-                color = when {
-                    isPreShowAlertActive -> AmberGold.copy(alpha = 0.18f)
-                    epgProgramsByChannel.isNotEmpty() -> ElectricCyan.copy(alpha = 0.16f)
-                    else -> CardSlate
-                },
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(
-                    1.dp,
-                    when {
-                        isPreShowAlertActive -> AmberGold.copy(alpha = 0.85f)
-                        epgProgramsByChannel.isNotEmpty() -> ElectricCyan.copy(alpha = 0.65f)
-                        else -> CardBorder
-                    }
-                ),
+        // Unified Live Guide Header Bar (matches /WEB/ & /TG/: Live Guide + Live Now + Count + TV Guide + Sort + Check + Refresh)
+        val badgePulseTransition = rememberInfiniteTransition(label = "tvGuideReminderBadgePulse")
+        val badgeScale by badgePulseTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.18f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "tvGuideBadgeScale"
+        )
+        val badgeHaloScale by badgePulseTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.85f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1300, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "tvGuideHaloScale"
+        )
+        val badgeHaloAlpha by badgePulseTransition.animateFloat(
+            initialValue = 0.65f,
+            targetValue = 0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1300, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "tvGuideHaloAlpha"
+        )
+        Surface(
+            color = ElevatedSlate,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, CardBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .testTag("live_guide_header_card")
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
-                    .height(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onOpenEpgTimeline)
-                    .testTag("open_tv_guide_button")
+                    .fillMaxWidth()
+                    .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.padding(horizontal = 10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    if (isLoadingEpg) {
-                        CircularProgressIndicator(
+                    Text(
+                        text = "Live Guide",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Surface(
+                        color = NeonViolet.copy(alpha = 0.22f),
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, NeonViolet.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(BroadcastCrimson)
+                            )
+                            Text(
+                                text = "Live",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Surface(
+                        color = CardSlate,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, CardBorder)
+                    ) {
+                        Text(
+                            text = "${channels.size}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = ElectricCyan,
-                            strokeWidth = 1.6.dp,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.CalendarMonth,
-                            contentDescription = stringResource(R.string.tv_guide_label),
-                            tint = if (isPreShowAlertActive) AmberGold else ElectricCyan,
-                            modifier = Modifier.size(16.dp)
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
-                    Text(
-                        text = stringResource(R.string.tv_guide_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (activeReminderCount > 0 || isPreShowAlertActive) {
-                        Box(contentAlignment = Alignment.Center) {
-                            if (isPreShowAlertActive) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .graphicsLayer {
-                                            scaleX = badgeHaloScale
-                                            scaleY = badgeHaloScale
-                                        }
-                                        .alpha(badgeHaloAlpha)
-                                        .clip(CircleShape)
-                                        .border(1.5.dp, AmberGold, CircleShape)
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Surface(
+                        color = when {
+                            isPreShowAlertActive -> AmberGold.copy(alpha = 0.18f)
+                            epgProgramsByChannel.isNotEmpty() -> ElectricCyan.copy(alpha = 0.16f)
+                            else -> CardSlate
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            when {
+                                isPreShowAlertActive -> AmberGold.copy(alpha = 0.85f)
+                                epgProgramsByChannel.isNotEmpty() -> ElectricCyan.copy(alpha = 0.65f)
+                                else -> CardBorder
+                            }
+                        ),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onOpenEpgTimeline)
+                            .testTag("open_tv_guide_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp)
+                        ) {
+                            if (isLoadingEpg) {
+                                CircularProgressIndicator(
+                                    color = ElectricCyan,
+                                    strokeWidth = 1.6.dp,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.CalendarMonth,
+                                    contentDescription = stringResource(R.string.tv_guide_label),
+                                    tint = if (isPreShowAlertActive) AmberGold else ElectricCyan,
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
-                            Surface(
-                                color = AmberGold,
-                                shape = CircleShape,
-                                modifier = Modifier.graphicsLayer {
+                            Text(
+                                text = stringResource(R.string.tv_guide_label),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (activeReminderCount > 0 || isPreShowAlertActive) {
+                                Box(contentAlignment = Alignment.Center) {
                                     if (isPreShowAlertActive) {
-                                        scaleX = badgeScale
-                                        scaleY = badgeScale
+                                        Box(
+                                            modifier = Modifier
+                                                .size(20.dp)
+                                                .graphicsLayer {
+                                                    scaleX = badgeHaloScale
+                                                    scaleY = badgeHaloScale
+                                                }
+                                                .alpha(badgeHaloAlpha)
+                                                .clip(CircleShape)
+                                                .border(1.5.dp, AmberGold, CircleShape)
+                                        )
+                                    }
+                                    Surface(
+                                        color = AmberGold,
+                                        shape = CircleShape,
+                                        modifier = Modifier.graphicsLayer {
+                                            if (isPreShowAlertActive) {
+                                                scaleX = badgeScale
+                                                scaleY = badgeScale
+                                            }
+                                        }
+                                    ) {
+                                        Text(
+                                            text = if (activeReminderCount > 0) activeReminderCount.toString() else "!",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFF050816),
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                        )
                                     }
                                 }
-                            ) {
-                                Text(
-                                    text = if (activeReminderCount > 0) activeReminderCount.toString() else "!",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF050816),
-                                    fontWeight = FontWeight.ExtraBold,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                )
                             }
                         }
                     }
-                }
-            }
 
-            IconButton(
-                onClick = onCycleSort,
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("sort_button")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Sort,
-                    contentDescription = "Sort ${sortMode.label}",
-                    tint = if (sortMode == SortMode.DEFAULT) TextMuted else ElectricCyan
-                )
-            }
-            IconButton(
-                onClick = onRefresh,
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("refresh_channels_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Refresh,
-                    contentDescription = "Refresh playlists",
-                    tint = TextMuted
-                )
+                    IconButton(
+                        onClick = onCycleSort,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("sort_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Sort,
+                            contentDescription = "Sort ${sortMode.label}",
+                            tint = if (sortMode == SortMode.DEFAULT) TextMuted else ElectricCyan
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            onForcePollVisibleChannels(
+                                currentVisibleSubset.ifEmpty { channels.take(18) }
+                            )
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("live_guide_check_button")
+                    ) {
+                        if (isPollingStreams) {
+                            CircularProgressIndicator(
+                                color = ElectricCyan,
+                                strokeWidth = 1.8.dp,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Sensors,
+                                contentDescription = "Check visible stream status",
+                                tint = LiveEmerald
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onRefresh,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("refresh_channels_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Refresh playlists",
+                            tint = TextMuted
+                        )
+                    }
+                }
             }
         }
 
