@@ -657,6 +657,7 @@
     renderPopular();
     renderChannels();
     renderSaved();
+    if (fsSuggestOpen) renderFsSuggestions();
   }
 
   function pushRecent(ch) {
@@ -1142,6 +1143,416 @@
     renderPopular();
     renderChannels();
     renderUpNextQueue();
+    if (fsSuggestOpen) renderFsSuggestions();
+  }
+
+  /* =========================================================
+     SLIDE-UP SUGGESTED CHANNELS SHELF (Exact /WEB/ Parity)
+     ========================================================= */
+  let fsSuggestOpen = false;
+  let fsSuggestFilter = 'suggested';
+  let fsSuggestWheelCooldownUntil = 0;
+
+  function isPlayerFullscreen() {
+    return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  function safeSuggestLogoUrl(rawUrl) {
+    const val = String(rawUrl || '').trim();
+    if (!val) return '';
+    if (val.startsWith('data:image/')) return val;
+    try {
+      const parsed = new URL(val, window.location.href);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.href;
+    } catch (_) {}
+    return '';
+  }
+
+  function syncFsSuggestMount() {
+    const sheet = document.getElementById('fsSuggestSheet');
+    const shell = document.getElementById('playerShell');
+    if (!sheet || !shell) return;
+    if (isPlayerFullscreen()) {
+      if (sheet.parentElement !== shell) shell.appendChild(sheet);
+    } else if (sheet.parentElement !== document.body) {
+      document.body.appendChild(sheet);
+    }
+  }
+
+  function getFsSuggestedChannels(mode = fsSuggestFilter) {
+    const activeList = filteredChannels.length > 0 ? filteredChannels : allChannels;
+    const pool = [];
+    const seen = new Set();
+    const addPool = (arr) => {
+      if (!Array.isArray(arr)) return;
+      for (const ch of arr) {
+        if (!ch || !ch.url || seen.has(ch.url)) continue;
+        seen.add(ch.url);
+        pool.push(ch);
+      }
+    };
+    addPool(activeList);
+    addPool(allChannels);
+    addPool(movieChannels);
+
+    const activeUrl = (currentChannel && currentChannel.url) || '';
+    const activeGroup = String((currentChannel && currentChannel.group) || '').trim().toLowerCase();
+    const activeIsMovie = Boolean(currentChannel && currentChannel.isMovie);
+    const others = pool.filter((ch) => ch.url !== activeUrl);
+
+    if (mode === 'same') {
+      const same = activeGroup
+        ? others.filter((ch) => String(ch.group || '').trim().toLowerCase() === activeGroup)
+        : others.filter((ch) => Boolean(ch.isMovie) === activeIsMovie);
+      return same.slice(0, 36);
+    }
+    if (mode === 'favorites') {
+      const favUrls = new Set(favorites.map((f) => f.url));
+      const matched = pool.filter((ch) => favUrls.has(ch.url));
+      favorites.forEach((f) => {
+        if (f && f.url && !seen.has(f.url)) matched.push(f);
+      });
+      return matched.slice(0, 36);
+    }
+    if (mode === 'all') {
+      return pool.slice(0, 48);
+    }
+
+    const curIdx = activeList.findIndex((item) => item.url === activeUrl);
+    const ranked = others.map((ch, idx) => {
+      const grp = String(ch.group || '').trim().toLowerCase();
+      let score = 0;
+      if (activeGroup && grp === activeGroup) score += 100;
+      if (Boolean(ch.isMovie) === activeIsMovie) score += 30;
+      if (isFav(ch.url)) score += 25;
+      if (streamHealthMap.get(ch.url) === 'live') score += 18;
+      const listIdx = activeList.findIndex((item) => item.url === ch.url);
+      if (listIdx >= 0 && curIdx >= 0) {
+        const dist = Math.abs(listIdx - curIdx);
+        if (listIdx > curIdx && dist <= 8) score += 45 - dist * 3;
+        else if (dist <= 6) score += 20 - dist * 2;
+      }
+      return { ch, score, idx };
+    });
+    ranked.sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
+    return ranked.slice(0, 24).map((r) => r.ch);
+  }
+
+  function renderFsSuggestions() {
+    const track = document.getElementById('fsSuggestTrack');
+    const countEl = document.getElementById('fsSuggestCount');
+    if (!track) return;
+
+    const items = getFsSuggestedChannels(fsSuggestFilter);
+    if (countEl) countEl.textContent = String(items.length);
+
+    if (!items.length) {
+      const empty = document.createElement('div');
+      empty.className = 'fs-suggest-empty';
+      empty.textContent = fsSuggestFilter === 'favorites'
+        ? (lang === 'bn' ? 'এখনও কোনো পছন্দের চ্যানেল নেই — হার্ট আইকনে ট্যাপ করে যোগ করুন।' : 'No favorite channels yet — tap the heart icon on any channel.')
+        : (lang === 'bn' ? 'এই ক্যাটাগরিতে কোনো সাজেস্টেড চ্যানেল পাওয়া যায়নি।' : 'No suggested channels available in this category.');
+      track.replaceChildren(empty);
+      return;
+    }
+
+    const indexPool = allChannels.length > 0 ? allChannels : filteredChannels;
+    const frag = document.createDocumentFragment();
+    items.forEach((ch) => {
+      const realIdx = indexPool.findIndex((item) => item.url === ch.url);
+      const isPlaying = Boolean(currentChannel && currentChannel.url === ch.url);
+      const saved = isFav(ch.url);
+      const health = streamHealthMap.get(ch.url) || '';
+
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'fs-suggest-card' + (isPlaying ? ' active' : '');
+      card.dataset.url = ch.url;
+      card.setAttribute('aria-label', `Play ${ch.name || 'channel'}`);
+
+      const thumb = document.createElement('div');
+      thumb.className = 'fs-suggest-thumb' + (ch.isMovie ? ' is-movie' : '');
+
+      const initials = String(ch.name || 'TV')
+        .replace(/[^A-Za-z0-9\u0980-\u09FF ]/g, ' ')
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((w) => w.charAt(0).toUpperCase())
+        .join('') || 'TV';
+
+      const appendInitials = () => {
+        if (thumb.querySelector('.fs-suggest-initials')) return;
+        const fb = document.createElement('span');
+        fb.className = 'fs-suggest-initials';
+        fb.textContent = initials;
+        thumb.appendChild(fb);
+      };
+
+      const logoUrl = safeSuggestLogoUrl(ch.logo);
+      if (logoUrl) {
+        const img = document.createElement('img');
+        img.src = logoUrl;
+        img.alt = String(ch.name || 'Channel');
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.referrerPolicy = 'no-referrer';
+        img.addEventListener('error', () => {
+          img.remove();
+          appendInitials();
+        }, { once: true });
+        thumb.appendChild(img);
+      } else {
+        appendInitials();
+      }
+
+      const topPill = document.createElement('span');
+      const pillCls = isPlaying
+        ? 'playing'
+        : (ch.isMovie ? 'movie' : (health === 'live' ? 'live' : (health === 'maintenance' ? 'maintenance' : '')));
+      topPill.className = 'fs-suggest-pill-top' + (pillCls ? ` ${pillCls}` : '');
+      topPill.textContent = isPlaying
+        ? 'PLAYING'
+        : (ch.isMovie ? 'VOD' : (health === 'live' ? 'LIVE' : (health === 'maintenance' ? 'MAINT' : 'OFFLINE')));
+
+      const botPill = document.createElement('span');
+      botPill.className = 'fs-suggest-pill-bottom';
+      botPill.textContent = String(ch.group || (ch.isMovie ? 'Movie' : 'Live TV'));
+
+      thumb.append(topPill, botPill);
+
+      const body = document.createElement('div');
+      body.className = 'fs-suggest-body';
+      const nameEl = document.createElement('div');
+      nameEl.className = 'fs-suggest-name';
+      nameEl.textContent = String(ch.name || 'Channel');
+
+      const metaEl = document.createElement('div');
+      metaEl.className = 'fs-suggest-meta';
+      const numLabel = realIdx >= 0 ? `#${realIdx + 1}` : (ch.isMovie ? 'VOD' : 'TV');
+      metaEl.textContent = [numLabel, ch.group || 'General', saved ? '★ Favorite' : ''].filter(Boolean).join(' • ');
+
+      body.append(nameEl, metaEl);
+      card.append(thumb, body);
+
+      card.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        haptic('light');
+        playChannel(ch);
+        if (!isPlayerFullscreen()) {
+          setFsSuggestOpen(false);
+        } else {
+          renderFsSuggestions();
+        }
+      });
+
+      frag.appendChild(card);
+    });
+
+    track.replaceChildren(frag);
+  }
+
+  function setFsSuggestOpen(open, options = {}) {
+    const shell = document.getElementById('playerShell');
+    const sheet = document.getElementById('fsSuggestSheet');
+    const handle = document.getElementById('fsSuggestHandle');
+    const backdrop = document.getElementById('fsSuggestBackdrop');
+    const expandBtn = document.getElementById('fsSuggestExpandBtn');
+    if (!shell || !sheet || !handle) return;
+
+    syncFsSuggestMount();
+    const shouldOpen = Boolean(open);
+    fsSuggestOpen = shouldOpen;
+
+    if (shouldOpen) {
+      closeAllPlayerMenus();
+      if (tgLiveChat && tgLiveChat.isOpen()) tgLiveChat.setOpen(false);
+      renderFsSuggestions();
+    }
+
+    shell.classList.toggle('fs-suggest-open', shouldOpen);
+    sheet.classList.toggle('open', shouldOpen);
+    if (backdrop) backdrop.classList.toggle('open', shouldOpen && !isPlayerFullscreen());
+    handle.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+    sheet.setAttribute('aria-hidden', shouldOpen ? 'false' : 'true');
+    if (backdrop) backdrop.setAttribute('aria-hidden', shouldOpen && !isPlayerFullscreen() ? 'false' : 'true');
+
+    if (!shouldOpen) {
+      sheet.classList.remove('is-expanded');
+      if (expandBtn) expandBtn.setAttribute('aria-pressed', 'false');
+    } else if (options.expandGrid === true) {
+      sheet.classList.add('is-expanded');
+      if (expandBtn) expandBtn.setAttribute('aria-pressed', 'true');
+    }
+  }
+
+  function bindFsSuggestionsEvents() {
+    const shell = document.getElementById('playerShell');
+    const stage = document.getElementById('playerStage');
+    const handle = document.getElementById('fsSuggestHandle');
+    const sheet = document.getElementById('fsSuggestSheet');
+    const backdrop = document.getElementById('fsSuggestBackdrop');
+    const track = document.getElementById('fsSuggestTrack');
+    const closeBtn = document.getElementById('fsSuggestCloseBtn');
+    const expandBtn = document.getElementById('fsSuggestExpandBtn');
+    const prevBtn = document.getElementById('fsSuggestPrevBtn');
+    const nextBtn = document.getElementById('fsSuggestNextBtn');
+    const grabber = document.getElementById('fsSuggestGrabber');
+    const header = document.getElementById('fsSuggestHeader');
+    if (!shell || !stage || !handle || !sheet || !track) return;
+
+    syncFsSuggestMount();
+
+    const onFsChange = () => {
+      syncFsSuggestMount();
+      if (backdrop) {
+        const showBd = fsSuggestOpen && !isPlayerFullscreen();
+        backdrop.classList.toggle('open', showBd);
+        backdrop.setAttribute('aria-hidden', showBd ? 'false' : 'true');
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+
+    handle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      haptic('light');
+      setFsSuggestOpen(!fsSuggestOpen);
+    });
+    closeBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setFsSuggestOpen(false);
+    });
+    grabber?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setFsSuggestOpen(false);
+    });
+    backdrop?.addEventListener('click', () => setFsSuggestOpen(false));
+    sheet.addEventListener('click', (e) => e.stopPropagation());
+
+    expandBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const next = !sheet.classList.contains('is-expanded');
+      sheet.classList.toggle('is-expanded', next);
+      expandBtn.setAttribute('aria-pressed', next ? 'true' : 'false');
+    });
+
+    prevBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      track.scrollBy({ left: -Math.max(240, track.clientWidth * 0.72), behavior: 'smooth' });
+    });
+    nextBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      track.scrollBy({ left: Math.max(240, track.clientWidth * 0.72), behavior: 'smooth' });
+    });
+
+    sheet.querySelectorAll('[data-fs-filter]').forEach((chip) => {
+      chip.addEventListener('click', (e) => {
+        e.stopPropagation();
+        fsSuggestFilter = chip.getAttribute('data-fs-filter') || 'suggested';
+        sheet.querySelectorAll('[data-fs-filter]').forEach((c) => c.classList.toggle('active', c === chip));
+        track.scrollLeft = 0;
+        track.scrollTop = 0;
+        renderFsSuggestions();
+      });
+    });
+
+    // Touch swipe-up on video stage opens Suggested Channels (both normal view & fullscreen)
+    let stageTouchX = 0;
+    let stageTouchY = 0;
+    let stageTouchIgnore = false;
+    stage.addEventListener('touchstart', (ev) => {
+      if (!ev.touches || ev.touches.length !== 1) return;
+      const t = ev.target;
+      stageTouchIgnore = Boolean(t && t.closest && t.closest('#fsSuggestSheet, #tgChatOverlay, #tgControlsBar, #qualityMenu, #speedPopup, #audioTrackMenu, #ccMenu, #volumeBox, input'));
+      stageTouchX = ev.touches[0].clientX;
+      stageTouchY = ev.touches[0].clientY;
+    }, { passive: true });
+    stage.addEventListener('touchend', (ev) => {
+      if (stageTouchIgnore || !ev.changedTouches || ev.changedTouches.length !== 1) return;
+      const dx = ev.changedTouches[0].clientX - stageTouchX;
+      const dy = ev.changedTouches[0].clientY - stageTouchY;
+      if (Math.abs(dy) < 42 || Math.abs(dy) < Math.abs(dx) * 1.35) return;
+      if (dy < -42 && !fsSuggestOpen) {
+        haptic('light');
+        setFsSuggestOpen(true);
+      } else if (dy > 42 && fsSuggestOpen) {
+        setFsSuggestOpen(false);
+      }
+    }, { passive: true });
+
+    // Touch swipe-down on sheet grabber/header (or top of scrolled track) collapses or closes
+    let sheetTouchX = 0;
+    let sheetTouchY = 0;
+    let sheetTouchOnHeader = false;
+    sheet.addEventListener('touchstart', (ev) => {
+      if (!ev.touches || ev.touches.length !== 1) return;
+      sheetTouchX = ev.touches[0].clientX;
+      sheetTouchY = ev.touches[0].clientY;
+      sheetTouchOnHeader = Boolean(ev.target && ev.target.closest && (ev.target.closest('#fsSuggestGrabber') || ev.target.closest('#fsSuggestHeader')));
+    }, { passive: true });
+    sheet.addEventListener('touchend', (ev) => {
+      if (!fsSuggestOpen || !ev.changedTouches || ev.changedTouches.length !== 1) return;
+      const dx = ev.changedTouches[0].clientX - sheetTouchX;
+      const dy = ev.changedTouches[0].clientY - sheetTouchY;
+      if (Math.abs(dy) < 42 || Math.abs(dy) < Math.abs(dx) * 1.25) return;
+      const isExpanded = sheet.classList.contains('is-expanded');
+      if (sheetTouchOnHeader && dy < -42 && !isExpanded) {
+        sheet.classList.add('is-expanded');
+        expandBtn?.setAttribute('aria-pressed', 'true');
+      } else if (dy > 42 && (sheetTouchOnHeader || track.scrollTop <= 0)) {
+        if (isExpanded) {
+          sheet.classList.remove('is-expanded');
+          expandBtn?.setAttribute('aria-pressed', 'false');
+        } else {
+          setFsSuggestOpen(false);
+        }
+      }
+    }, { passive: true });
+
+    // Mouse wheel down on player reveals suggestions; wheel up closes cleanly
+    shell.addEventListener('wheel', (e) => {
+      if (!isPlayerFullscreen()) return;
+      const now = Date.now();
+      const inSheet = Boolean(e.target && e.target.closest && e.target.closest('#fsSuggestSheet'));
+      if (!fsSuggestOpen && e.deltaY > 16) {
+        e.preventDefault();
+        if (now < fsSuggestWheelCooldownUntil) return;
+        fsSuggestWheelCooldownUntil = now + 260;
+        setFsSuggestOpen(true);
+        return;
+      }
+      if (fsSuggestOpen) {
+        if (inSheet && sheet.classList.contains('is-expanded')) {
+          if (e.deltaY < -20 && track.scrollTop <= 0 && now >= fsSuggestWheelCooldownUntil) {
+            e.preventDefault();
+            fsSuggestWheelCooldownUntil = now + 260;
+            sheet.classList.remove('is-expanded');
+            expandBtn?.setAttribute('aria-pressed', 'false');
+          }
+          return;
+        }
+        if (e.deltaY > 28 && !sheet.classList.contains('is-expanded') && now >= fsSuggestWheelCooldownUntil) {
+          e.preventDefault();
+          fsSuggestWheelCooldownUntil = now + 280;
+          sheet.classList.add('is-expanded');
+          expandBtn?.setAttribute('aria-pressed', 'true');
+          return;
+        }
+        if (e.deltaY < -18 && track.scrollTop <= 0 && now >= fsSuggestWheelCooldownUntil) {
+          e.preventDefault();
+          fsSuggestWheelCooldownUntil = now + 260;
+          setFsSuggestOpen(false);
+        }
+      }
+    }, { passive: false });
+
+    // Close Suggested Channels with Escape key
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && fsSuggestOpen) {
+        setFsSuggestOpen(false);
+      }
+    });
   }
 
   let controlsHideTimer = null;
@@ -1736,6 +2147,7 @@
       updateHealthSummaryUi();
       renderChannels();
       renderUpNextQueue();
+      if (fsSuggestOpen) renderFsSuggestions();
     }
   }
 
@@ -3553,6 +3965,7 @@
       if (currentChannel) playChannel(currentChannel, { updateHash: false });
     });
     document.getElementById('liveChatEdgeTab')?.addEventListener('click', () => {
+      if (fsSuggestOpen) setFsSuggestOpen(false);
       if (tgLiveChat) tgLiveChat.setOpen(!tgLiveChat.isOpen());
     });
 
@@ -3998,6 +4411,8 @@
         onToast: (msg) => notify(msg),
       });
     }
+
+    bindFsSuggestionsEvents();
 
     const startPlaylist = savedPlaylist || 'live';
     loadPlaylist(startPlaylist);
