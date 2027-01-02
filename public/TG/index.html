@@ -4,62 +4,86 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="admxtv-depth" content="1">
-  <meta name="theme-color" content="#070d25">
+  <meta name="theme-color" content="#050816">
   <title>ADMxTV — Telegram Mini App</title>
-  <meta name="description" content="Official ADMxTV Telegram Mini App designed by @ABsUP (@ABsUPs) with Live TV, Sports, Movies, Multi-Platform Apps, Watch Streak & Live Server Status.">
+  <meta name="description" content="Official ADMxTV Telegram Mini App designed by @ABsUP (@ABsUPs) with unified Web Live TV interface, Sports, Movies, Live Chat, Apps, Watch Streak & Live Server Status.">
   <link rel="icon" type="image/png" href="../assets/icon-512.png">
   <link rel="preconnect" href="https://telegram.org" crossorigin>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
-  <link rel="stylesheet" href="./styles.css?v=1.3.0">
+  <link rel="stylesheet" href="./styles.css?v=2.0.0">
   <link rel="stylesheet" href="../home-dashboard.css?v=1.1.0">
   <link rel="stylesheet" href="../referral-ui.css?v=1.0.0">
 </head>
-<body>
+<body class="neon-dashboard-body tg-web-unified">
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <div class="app">
-    <!-- Top Header -->
-    <header class="top">
-      <div class="brand">
-        <div class="logo" aria-hidden="true">
-          <picture>
-            <source srcset="../assets/tg-bot-avatar.webp" type="image/webp">
-            <img src="../assets/tg-bot-avatar.jpg" alt="ADMxTV" class="logo-img" id="brandAvatarImg" width="44" height="44" decoding="async">
-          </picture>
-          <span class="logo-mark" id="brandAvatarFallback" hidden>A▶</span>
+  <!-- Sticky Glassmorphic Neon Top Bar (Matches /WEB/ Header) -->
+  <header class="app-header">
+    <div class="header-container">
+      <a href="#live" class="header-logo-area" id="brandReloadLink" title="ADMxTV Telegram Mini App">
+        <picture>
+          <source srcset="../assets/admxtv-logo-sm.webp" type="image/webp">
+          <img alt="ADMxTV" class="logo-img" id="brandAvatarImg" src="../assets/tg-bot-avatar.webp" decoding="async">
+        </picture>
+        <div class="brand-copy">
+          <span class="logo-text">ADM<span class="logo-accent">x</span>TV</span>
+          <span class="logo-sub" data-i18n="subtitle">Live &bull; Movies &bull; More</span>
         </div>
-        <div>
-          <h1>ADMxTV <span class="verify-tick" title="Official ADMxTV Mini App">✓</span></h1>
-          <small data-i18n="subtitle">Telegram Mini App · Live</small>
+        <span class="header-badge">TG</span>
+      </a>
+
+      <div class="header-right">
+        <div class="header-search-wrap" id="headerSearchWrap">
+          <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m21 21-4.35-4.35M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16Z"/></svg>
+          <input class="header-search-input" id="headerChannelSearch" type="search" placeholder="Search channels..." autocomplete="off" aria-label="Quick channel search">
         </div>
-      </div>
 
-      <div class="top-right">
-        <button type="button" class="lang-btn" id="btn-lang-toggle" aria-label="Switch language">
-          <span id="lang-label">EN</span>
-        </button>
-        <button type="button" class="pill server-pill" id="topServerPill" aria-label="Live server status">
-          <span class="pill-dot" id="topServerDot"></span>
-          <span id="topServerText" data-i18n="checking_server">Checking…</span>
-        </button>
-      </div>
-    </header>
+        <a href="../APPs/" target="_blank" rel="noopener noreferrer" class="header-btn icon-circle" title="Download Companion Apps" aria-label="Download Apps">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+        </a>
 
-    <!-- User Summary Bar -->
-    <div class="userbar">
-      <div class="avatar" id="topUserAvatar">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 12a4.2 4.2 0 1 0 0-8.4 4.2 4.2 0 0 0 0 8.4Zm0 2.1c-4 0-7.5 2-7.5 4.8v1.1h15v-1.1c0-2.8-3.5-4.8-7.5-4.8Z"/></svg>
+        <button class="header-btn" id="sleepOpenBtn" type="button" title="Sleep Timer" aria-label="Sleep Timer">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
+          <span class="hide-sm" id="sleepBtnLabel">Timer</span>
+        </button>
+
+        <button class="header-btn primary" id="addPlaylistBtn" type="button" title="Add Playlist or Play URL" aria-label="Add Playlist">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
+          <span class="hide-sm">Add</span>
+        </button>
+
+        <button class="header-btn icon-circle" id="headerSettingsBtn" type="button" title="Playback &amp; App Settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1l2-1.6-2-3.4-2.4.8a7.2 7.2 0 0 0-1.7-1L14.8 3h-5.6l-.4 2.8a7.2 7.2 0 0 0-1.7 1l-2.4-.8-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2l-2 1.6 2 3.4 2.4-.8a7.2 7.2 0 0 0 1.7 1l.4 2.8h5.6l.4-2.8a7.2 7.2 0 0 0 1.7-1l2.4.8 2-3.4-2-1.6c.07-.33.1-.66.1-1Z"/></svg>
+        </button>
+
+        <button class="header-btn cloud-btn" id="headerAccountBtn" type="button" title="Account &amp; Sync" aria-label="Account and Sync">
+          <span class="cloud-avatar-dot">
+            <span id="topUserAvatar" class="cloud-avatar-inner">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 12a4.2 4.2 0 1 0 0-8.4 4.2 4.2 0 0 0 0 8.4Zm0 2.1c-4 0-7.5 2-7.5 4.8v1.1h15v-1.1c0-2.8-3.5-4.8-7.5-4.8Z"/></svg>
+            </span>
+            <span class="sync-indicator-dot" id="topServerDot"></span>
+          </span>
+          <span id="headerAccountLabel">Sign In</span>
+        </button>
       </div>
-      <div class="grow">
-        <strong id="user-greeting">Hello, Guest!</strong>
-        <div class="muted" id="user-streak-line">Watch streak: <span id="streak">0</span> days</div>
-      </div>
-      <button type="button" class="points-btn" id="topAdFreeBtn" aria-label="View Watch Streak and Ad-Free status">
-        <span class="pts-val" id="points">0:00</span>
-        <span class="muted" id="pointsSub" data-i18n="today_active">Active</span>
-      </button>
+    </div>
+  </header>
+
+  <div class="app main-container">
+    <!-- Hidden legacy status anchors kept synced for TG handlers & accessibility -->
+    <div class="tg-meta-anchors" hidden>
+      <span id="user-greeting">Hello, Guest!</span>
+      <span id="streak">0</span>
+      <span id="points">0:00</span>
+      <span id="pointsSub">Active</span>
+      <button type="button" id="topAdFreeBtn">Ad-Free</button>
+      <button type="button" id="topServerPill"><span id="topServerText">Checking…</span></button>
+      <button type="button" id="btn-lang-toggle"><span id="lang-label">EN</span></button>
     </div>
 
     <main>
@@ -76,143 +100,160 @@
         </div>
       </section>
 
-      <!-- PAGE 1: HOME (Analytics Dashboard; Live Stream Hub card removed) -->
+      <!-- PAGE 1: HOME (Analytics Dashboard) -->
       <section class="page" id="home" data-page="home">
         <div id="tgHomeDashboard"></div>
         <div hidden>
-        <div class="hero">
-          <div class="pill hero-live-pill">
-            <span class="live-dot"></span>
-            <span data-i18n="hero_pill">LIVE TV · HLS PLAYER</span>
-          </div>
-          <h2><span data-i18n="hero_title_1">Live TV.</span><br><span class="hero-accent" data-i18n="hero_title_2">Anywhere. Anytime.</span></h2>
-          <p data-i18n="hero_desc">Watch live channels, sports, movies and entertainment right inside Telegram.</p>
-          <div class="tagrow">
-            <span class="tag" id="heroChannelCountTag">Live Channels</span>
-            <span class="tag" data-i18n="tag_fast">Fast HLS Player</span>
-            <span class="tag" data-i18n="tag_hd">Adaptive Quality</span>
-          </div>
-          <div class="hero-actions">
-            <button type="button" class="cta" id="btnHeroWatch">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>
-              <span data-i18n="open_live_tv">Open Live TV</span>
-            </button>
-            <a href="../WEB/" target="_blank" rel="noopener noreferrer" class="hero-web-link" id="openFullWebHome" data-i18n="full_web">Full Web ↗</a>
-          </div>
-          <div class="hero-art" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm5-4 3 3 3-3"/></svg>
-          </div>
-        </div>
-
-        <div class="section quick">
-          <button type="button" class="tile" id="tileSaved">
-            <span class="ico pink">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 20.5s-7.5-4.7-9.3-9A5.4 5.4 0 0 1 12 6.3a5.4 5.4 0 0 1 9.3 5.2c-1.8 4.3-9.3 9-9.3 9Z"/></svg>
-            </span>
-            <b data-i18n="tile_favs">Favorites</b>
-            <small id="tileFavCount">0 saved channels</small>
-          </button>
-
-          <button type="button" class="tile" id="tileStreak">
-            <span class="ico amber">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.7 2.3a.7.7 0 0 0-1.1.3C10.5 5 9 6.6 7.5 8.1 5.6 10 4.5 12 4.5 14.5a7.5 7.5 0 0 0 15 0c0-3.3-1.8-6.4-4.7-8.7-.4-.3-1 .1-.9.6.2 1.2-.3 2.5-1.4 3.1.2-2.2.3-5-.8-7.2Z"/></svg>
-            </span>
-            <b data-i18n="tile_streak">Watch Streak</b>
-            <small id="tileStreakSub">Daily UTC rewards</small>
-          </button>
-
-          <button type="button" class="tile" id="tileApps">
-            <span class="ico cyan">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
-            </span>
-            <b data-i18n="tile_apps">Apps &amp; Builds</b>
-            <small id="tileAppsSub">Android, PC &amp; iOS</small>
-          </button>
-
-          <button type="button" class="tile" id="tileStatus">
-            <span class="ico green">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 12.55a11 11 0 0 1 14.08 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></svg>
-            </span>
-            <b data-i18n="tile_status">Server Status</b>
-            <small id="tileStatusSub">Live infrastructure</small>
-          </button>
-        </div>
-
-        <div class="section">
-          <div class="sectionhead">
-            <h3 data-i18n="popular_channels">Popular Live Channels</h3>
-            <button type="button" class="textbtn" id="btnViewAllPopular" data-i18n="view_all">View All →</button>
-          </div>
-          <div class="channels" id="popular"></div>
-        </div>
-
-        <div class="section reward" id="homeStreakCard">
-          <div class="gift" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path fill="currentColor" d="M20 7h-2.18A3 3 0 0 0 15 3a2.94 2.94 0 0 0-3 2.09A2.94 2.94 0 0 0 9 3a3 3 0 0 0-2.82 4H4a2 2 0 0 0-2 2v3h20V9a2 2 0 0 0-2-2Zm-9 0H9a1 1 0 1 1 2 0Zm4 0h-2a1 1 0 1 1 2 0ZM3 14v5a2 2 0 0 0 2 2h6v-7H3Zm10 0v7h6a2 2 0 0 0 2-2v-5h-8Z"/></svg>
-          </div>
-          <div class="grow">
-            <b id="homeStreakTitle" data-i18n="home_streak_title">Daily Watch Streak</b>
-            <div class="muted" id="homeStreakDesc">Watch 5 minutes today (UTC) to unlock stacked Ad-Free rewards.</div>
-          </div>
-          <button type="button" id="btnHomeStreakAction" data-i18n="open_streak">Open Streak</button>
-        </div>
+          <span id="heroChannelCountTag">Live Channels</span>
+          <span id="tileFavCount">0 saved channels</span>
+          <span id="tileStreakSub">Daily UTC rewards</span>
+          <span id="tileAppsSub">Android, PC &amp; iOS</span>
+          <span id="tileStatusSub">Live infrastructure</span>
+          <span id="homeStreakDesc">Watch 5 minutes today (UTC) to unlock stacked Ad-Free rewards.</span>
+          <div id="popular"></div>
+          <button type="button" id="btnHeroWatch">Open Live TV</button>
+          <button type="button" id="btnViewAllPopular">View All</button>
+          <button type="button" id="tileSaved">Favorites</button>
+          <button type="button" id="tileStreak">Streak</button>
+          <button type="button" id="tileApps">Apps</button>
+          <button type="button" id="tileStatus">Status</button>
+          <button type="button" id="btnHomeStreakAction">Open Streak</button>
         </div>
       </section>
 
-      <!-- PAGE 2: LIVE TV (Default — Unified /WEB/ 3-Row Layout) -->
+      <!-- PAGE 2: LIVE TV (Default — Exact /WEB/ Visual & Feature Parity) -->
       <section class="page active" id="live" data-page="live">
-        <!-- ROW 1: HERO STAGE (Player + Translucent Live Chat Overlay) + UP NEXT QUEUE -->
+        <!-- ROW 1: HERO STAGE (Player + Broadcast Bar + Up Next Queue) -->
         <div class="hero-stage-grid">
-          <div class="player-shell" id="playerShell">
-            <div class="player-stage" id="playerStage">
-              <video id="video-player" playsinline controls preload="none"></video>
-              <div class="stage-badges">
-                <span class="stream-pill" id="streamStatePill">READY</span>
-                <span class="stream-pill subtle" id="streamQualityPill" hidden>HLS</span>
-              </div>
-              <div class="player-overlay" id="player-overlay">
-                <div class="play-ring" aria-hidden="true">
-                  <svg viewBox="0 0 24 24"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>
+          <div class="hero-player-col">
+            <div class="video-player-container" id="playerShell">
+              <div class="player-stage" id="playerStage">
+                <video id="video-player" playsinline preload="none"></video>
+
+                <div class="stage-badges">
+                  <span class="stream-pill" id="streamStatePill">READY</span>
+                  <span class="stream-pill subtle" id="streamQualityPill" hidden>HLS</span>
                 </div>
-                <p id="overlayPrompt" data-i18n="select_to_watch">Tap any live channel below to start streaming</p>
-                <button type="button" class="cta compact-cta" id="btnResumeRecent" hidden></button>
+
+                <div class="sleep-badge" id="playerSleepBadge" hidden>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
+                  <span id="playerSleepCountdown"></span>
+                </div>
+
+                <div class="player-overlay" id="player-overlay">
+                  <div class="play-ring" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>
+                  </div>
+                  <p id="overlayPrompt" data-i18n="select_to_watch">Tap any live channel below to start streaming</p>
+                  <button type="button" class="cta compact-cta" id="btnResumeRecent" hidden></button>
+                </div>
+
+                <!-- Translucent Live Chat Edge Tab + Slide-Over Overlay -->
+                <button type="button" class="live-chat-edge-tab" id="liveChatEdgeTab" aria-label="Open Live Chat" title="Swipe left or tap for Live Chat">
+                  <span class="live-chat-edge-dot" aria-hidden="true"></span>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                  <span>Chat</span>
+                </button>
+                <aside class="tg-chat-overlay" id="tgChatOverlay" aria-label="Live Chat" aria-hidden="true"></aside>
+
+                <!-- Sleek /WEB/-style Player Controls Bar -->
+                <div class="custom-controls" id="tgControlsBar">
+                  <div class="controls-row">
+                    <button type="button" class="control-btn" id="btnPrevCh" aria-label="Previous channel" title="Previous Channel">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+                    </button>
+                    <button type="button" class="control-btn" id="btnPlayPause" aria-label="Play or pause" title="Play / Pause">
+                      <svg id="playPauseIcon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>
+                    </button>
+                    <button type="button" class="control-btn" id="btnNextCh" aria-label="Next channel" title="Next Channel">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16 6h2v12h-2zm-10 12 8.5-6L6 6z"/></svg>
+                    </button>
+                    <button type="button" class="control-btn" id="btnReloadStream" aria-label="Reload stream" title="Reload Stream">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg>
+                    </button>
+                    <div class="live-text" id="liveIndicator"><span class="live-dot"></span> LIVE</div>
+                    <div class="spacer"></div>
+                    <button type="button" class="control-btn" id="tgChatToggleBtn" aria-label="Toggle Live Chat overlay" title="Live Chat">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                    </button>
+                    <button type="button" class="control-btn" id="btnFavCurrent" aria-label="Toggle favorite channel" title="Favorite">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M12 20.5s-7.5-4.7-9.3-9A5.4 5.4 0 0 1 12 6.3a5.4 5.4 0 0 1 9.3 5.2c-1.8 4.3-9.3 9-9.3 9Z"/></svg>
+                    </button>
+                    <button type="button" class="control-btn" id="btnPip" aria-label="Picture in Picture" title="Picture-in-Picture">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" d="M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Zm9 6h7v5h-7z"/></svg>
+                    </button>
+                    <button type="button" class="control-btn" id="btnMute" aria-label="Mute or unmute" title="Mute / Unmute">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M11 5 6 9H3v6h3l5 4V5Zm4.5 3.5a5 5 0 0 1 0 7"/></svg>
+                    </button>
+                    <button type="button" class="control-btn" id="btnFullscreen" aria-label="Fullscreen" title="Fullscreen">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/></svg>
+                    </button>
+                  </div>
+                </div>
               </div>
-              <aside class="tg-chat-overlay" id="tgChatOverlay" aria-label="Live Chat" aria-hidden="true"></aside>
             </div>
 
-            <div class="player-bar">
-              <div class="grow">
-                <b id="np-name" data-i18n="no_channel">No channel selected</b>
-                <small class="muted" id="np-meta" data-i18n="choose_channel">Choose a playlist or search below</small>
+            <!-- Now Playing + Audience Stats + Live Translate + Notify Bar (Matches /WEB/) -->
+            <div class="now-playing-bar">
+              <div class="now-playing-info">
+                <span class="now-playing-label" id="nowPlayingBadge">LIVE</span>
+                <span id="np-name" data-i18n="no_channel">Select a channel to start streaming</span>
+                <small class="np-meta-hidden" id="np-meta" hidden>Choose a playlist or search below</small>
               </div>
-              <div class="actionrow">
-                <button type="button" class="ctrl-btn" id="btnPrevCh" aria-label="Previous channel">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
-                </button>
-                <button type="button" class="ctrl-btn" id="btnNextCh" aria-label="Next channel">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16 6h2v12h-2zm-10 12 8.5-6L6 6z"/></svg>
-                </button>
-                <button type="button" class="ctrl-btn" id="tgChatToggleBtn" aria-label="Toggle Live Chat overlay" title="Live Chat (or swipe left on video)">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                </button>
-                <button type="button" class="ctrl-btn" id="btnFavCurrent" aria-label="Toggle favorite channel">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M12 20.5s-7.5-4.7-9.3-9A5.4 5.4 0 0 1 12 6.3a5.4 5.4 0 0 1 9.3 5.2c-1.8 4.3-9.3 9-9.3 9Z"/></svg>
-                </button>
-                <button type="button" class="ctrl-btn" id="btnMute" aria-label="Mute or unmute">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M11 5 6 9H3v6h3l5 4V5Zm4.5 3.5a5 5 0 0 1 0 7"/></svg>
-                </button>
-                <button type="button" class="ctrl-btn" id="btnPip" aria-label="Picture in Picture">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" d="M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Zm9 6h7v5h-7z"/></svg>
-                </button>
-                <button type="button" class="ctrl-btn" id="btnFullscreen" aria-label="Fullscreen">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/></svg>
+              <div class="now-playing-actions">
+                <div class="now-playing-stats-wrap" id="nowPlayingStatsWrap">
+                  <button class="now-playing-stats-pill" id="nowPlayingStatsBtn" type="button" aria-expanded="false" aria-controls="viewerStatsPopover" title="Real-time viewer statistics">
+                    <span class="stats-live-dot" id="statsLiveDot"></span>
+                    <span id="statsWatchingText">-- Watching</span>
+                    <span class="stats-sep">&bull;</span>
+                    <span id="statsViewsText">-- Views</span>
+                    <svg class="stats-caret" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                  <div class="viewer-stats-popover" id="viewerStatsPopover" role="dialog" aria-label="Channel Viewer Statistics" hidden>
+                    <div class="vsp-header">
+                      <div>
+                        <div class="vsp-kicker"><span class="stats-live-dot"></span> AUDIENCE TELEMETRY</div>
+                        <div class="vsp-title" id="vspChannelName">Select a channel</div>
+                      </div>
+                      <button class="vsp-close-btn" id="vspCloseBtn" type="button" aria-label="Close statistics">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M18 6 6 18M6 6l12 12"/></svg>
+                      </button>
+                    </div>
+                    <div class="vsp-grid">
+                      <div class="vsp-metric">
+                        <span class="vsp-label">Watching Now</span>
+                        <span class="vsp-val emerald" id="vspActiveViewers">--</span>
+                      </div>
+                      <div class="vsp-metric">
+                        <span class="vsp-label">Total Views</span>
+                        <span class="vsp-val cyan" id="vspTotalViews">--</span>
+                      </div>
+                      <div class="vsp-metric">
+                        <span class="vsp-label">Peak Viewers</span>
+                        <span class="vsp-val gold" id="vspPeakViewers">--</span>
+                      </div>
+                      <div class="vsp-metric">
+                        <span class="vsp-label">Stream Type</span>
+                        <span class="vsp-val" id="vspMediaType">LIVE</span>
+                      </div>
+                    </div>
+                    <div class="vsp-footer" id="vspSyncFooter">Real-time Firestore Audience Sync</div>
+                  </div>
+                </div>
+                <a class="mini-action-btn translate-btn" id="liveTranslateBtn" href="../WEB/" target="_blank" rel="noopener noreferrer" title="Open Live Voice Translation in Full Web Player">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/></svg>
+                  <span>Live Translate</span>
+                </a>
+                <button class="mini-action-btn channel-notify-btn" id="channelNotifyBtn" type="button" aria-pressed="false" title="Toggle notifications for this channel">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                  <span id="channelNotifyLabel">Notify</span>
                 </button>
               </div>
             </div>
           </div>
 
-          <!-- Up Next Queue Panel -->
-          <aside class="up-next-panel glass-panel" id="tgUpNextPanel" aria-label="Up Next Queue">
+          <!-- Up Next Queue Panel (Vertical list on both Mobile & Desktop, matching /WEB/) -->
+          <aside class="up-next-panel glass-panel" id="tgUpNextPanel" aria-label="Up Next Playlist">
             <div class="up-next-header">
               <div class="up-next-title-wrap">
                 <span class="up-next-icon" aria-hidden="true">
@@ -232,77 +273,103 @@
           </aside>
         </div>
 
-        <!-- ROW 2: SEARCH + ICON/COUNT CATEGORY BAR + TICKER -->
+        <!-- ROW 2: SEARCH + VOICE MIC + AI FIND + CATEGORIES + TICKER (Matches /WEB/) -->
         <section class="discovery-toolbar glass-panel" aria-label="Channel discovery and categories">
           <div class="discovery-top-row">
-            <div class="search-input-wrap">
-              <svg class="search-lead-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m21 21-4.35-4.35M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16Z"/></svg>
-              <input class="search" id="search" type="search" placeholder="Search channels or categories..." autocomplete="off" aria-label="Search channels">
-              <button type="button" class="search-clear-btn" id="btnClearSearch" aria-label="Clear search" hidden>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M18 6 6 18M6 6l12 12"/></svg>
+            <div class="search-container">
+              <div class="search-input-wrap">
+                <svg class="search-lead-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m21 21-4.35-4.35M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16Z"/></svg>
+                <input class="search-input" id="search" type="search" placeholder="Search channels or categories..." autocomplete="off" aria-label="Search channels">
+                <button type="button" class="search-clear-btn" id="btnClearSearch" aria-label="Clear search" hidden>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M18 6 6 18M6 6l12 12"/></svg>
+                </button>
+                <button type="button" class="voice-search-btn" id="voiceSearchBtn" aria-label="Voice channel search" title="Voice channel search">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>
+                </button>
+              </div>
+              <button type="button" class="ai-search-btn" id="aiSearchBtn" title="Smart AI Channel Finder">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m12 2 1.6 4.4L18 8l-4.4 1.6L12 14l-1.6-4.4L6 8l4.4-1.6L12 2Zm7 11 .9 2.1L22 16l-2.1.9L19 19l-.9-2.1L16 16l2.1-.9L19 13ZM5 15l.7 1.8L7.5 17.5l-1.8.7L5 20l-.7-1.8L2.5 17.5l1.8-.7L5 15Z"/></svg>
+                <span>AI Find</span>
+              </button>
+              <button type="button" class="search-btn" id="searchBtn" title="Search" aria-label="Search">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="m21 21-4.35-4.35M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16Z"/></svg>
               </button>
             </div>
 
-            <div class="filters cat-pill-bar" id="playlistBar" role="tablist" aria-label="Channel categories">
-              <button type="button" class="filter active" data-web-cat="live">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm5-4 3 3 3-3"/></svg>
-                <span data-i18n="cat_live">Live</span>
-                <span class="cat-count" data-cat-count="live">0</span>
-              </button>
-              <button type="button" class="filter" data-web-cat="movies">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 4h16v16H4zM8 4v16M16 4v16M4 12h16M4 8h4M16 8h4M4 16h4M16 16h4"/></svg>
-                <span data-i18n="cat_movies">Movies</span>
-                <span class="cat-count" data-cat-count="movies">0</span>
-              </button>
-              <button type="button" class="filter" data-web-cat="Sports">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4ZM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg>
-                <span data-i18n="cat_sports">Sports</span>
-                <span class="cat-count" data-cat-count="Sports">0</span>
-              </button>
-              <button type="button" class="filter" data-web-cat="News">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 5h16v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5Zm4 4h8M8 13h8M8 17h5"/></svg>
-                <span data-i18n="cat_news">News</span>
-                <span class="cat-count" data-cat-count="News">0</span>
-              </button>
-              <button type="button" class="filter" data-web-cat="Entertainment">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m12 2 2.9 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14l-5-4.87 7.1-1.01L12 2Z"/></svg>
-                <span data-i18n="cat_ent">Entertainment</span>
-                <span class="cat-count" data-cat-count="Entertainment">0</span>
-              </button>
-              <button type="button" class="filter" data-web-cat="Kids">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M8.5 14.5s1.3 2 3.5 2 3.5-2 3.5-2M9 10h.01M15 10h.01"/></svg>
-                <span data-i18n="cat_kids">Kids</span>
-                <span class="cat-count" data-cat-count="Kids">0</span>
-              </button>
-              <button type="button" class="filter" data-web-cat="Bangla">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
-                <span data-i18n="cat_regional">Regional</span>
-                <span class="cat-count" data-cat-count="Bangla">0</span>
-              </button>
-              <button type="button" class="filter" data-web-cat="favorites">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 20.5s-7.5-4.7-9.3-9A5.4 5.4 0 0 1 12 6.3a5.4 5.4 0 0 1 9.3 5.2c-1.8 4.3-9.3 9-9.3 9Z"/></svg>
-                <span data-i18n="cat_favs">Favorites</span>
-                <span class="cat-count" data-cat-count="favorites">0</span>
-              </button>
-              <button type="button" class="filter" data-web-cat="history">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 2"/></svg>
-                <span data-i18n="cat_history">History</span>
-                <span class="cat-count" data-cat-count="history">0</span>
+            <nav class="category-nav" aria-label="Channel categories">
+              <div class="filters cat-pill-bar" id="playlistBar" role="tablist">
+                <button type="button" class="filter active" data-web-cat="live">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm5-4 3 3 3-3"/></svg>
+                  <span data-i18n="cat_live">Live</span>
+                  <span class="cat-count" data-cat-count="live">0</span>
+                </button>
+                <button type="button" class="filter" data-web-cat="movies">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 4h16v16H4zM8 4v16M16 4v16M4 12h16M4 8h4M16 8h4M4 16h4M16 16h4"/></svg>
+                  <span data-i18n="cat_movies">Movies</span>
+                  <span class="cat-count" data-cat-count="movies">0</span>
+                </button>
+                <button type="button" class="filter" data-web-cat="Sports">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4ZM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg>
+                  <span data-i18n="cat_sports">Sports</span>
+                  <span class="cat-count" data-cat-count="Sports">0</span>
+                </button>
+                <button type="button" class="filter" data-web-cat="News">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 5h16v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5Zm4 4h8M8 13h8M8 17h5"/></svg>
+                  <span data-i18n="cat_news">News</span>
+                  <span class="cat-count" data-cat-count="News">0</span>
+                </button>
+                <button type="button" class="filter" data-web-cat="Entertainment">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m12 2 2.9 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14l-5-4.87 7.1-1.01L12 2Z"/></svg>
+                  <span data-i18n="cat_ent">Entertainment</span>
+                  <span class="cat-count" data-cat-count="Entertainment">0</span>
+                </button>
+                <button type="button" class="filter" data-web-cat="Kids">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M8.5 14.5s1.3 2 3.5 2 3.5-2 3.5-2M9 10h.01M15 10h.01"/></svg>
+                  <span data-i18n="cat_kids">Kids</span>
+                  <span class="cat-count" data-cat-count="Kids">0</span>
+                </button>
+                <button type="button" class="filter" data-web-cat="Bangla">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+                  <span data-i18n="cat_regional">Regional</span>
+                  <span class="cat-count" data-cat-count="Bangla">0</span>
+                </button>
+                <button type="button" class="filter" data-web-cat="favorites">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 20.5s-7.5-4.7-9.3-9A5.4 5.4 0 0 1 12 6.3a5.4 5.4 0 0 1 9.3 5.2c-1.8 4.3-9.3 9-9.3 9Z"/></svg>
+                  <span data-i18n="cat_favs">Favorites</span>
+                  <span class="cat-count" data-cat-count="favorites">0</span>
+                </button>
+                <button type="button" class="filter" data-web-cat="history">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 2"/></svg>
+                  <span data-i18n="cat_history">History</span>
+                  <span class="cat-count" data-cat-count="history">0</span>
+                </button>
+              </div>
+            </nav>
+          </div>
+
+          <!-- Inline Smart AI Find Result Banner -->
+          <div class="ai-result-banner" id="aiResultBanner" hidden>
+            <div class="ai-result-head">
+              <span class="ai-result-badge">AI FIND</span>
+              <span class="ai-result-title" id="aiResultTitle">Smart recommendations</span>
+              <button type="button" class="ai-result-close" id="aiResultCloseBtn" aria-label="Close AI Find results">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M18 6 6 18M6 6l12 12"/></svg>
               </button>
             </div>
+            <div class="ai-result-body" id="aiResultBody"></div>
           </div>
 
           <div class="info-ticker-container">
             <div class="info-label">LIVE GUIDE</div>
             <div class="ticker-wrap">
               <div class="info-ticker-text">
-                Welcome to ADMxTV &bull; Real-time Live / Offline / Maintenance stream badges &bull; Swipe left on video for Live Chat &bull; TV Guide, Sort, Check &amp; Auto-Play ready
+                Welcome to ADMxTV (Ad-Free Edition) &bull; Real-time Live / Offline / Maintenance stream badges &bull; Buffer-optimized HLS, FLV &amp; MP4 playback &bull; Swipe left on video for Live Chat &bull; TV Guide, Voice Search &amp; Auto-Play ready
               </div>
             </div>
           </div>
         </section>
 
-        <!-- ROW 3: LIVE GUIDE CARD -->
+        <!-- ROW 3: LIVE GUIDE CARD + NOW WATCHING + POSTER GRID + PAGINATION (Matches /WEB/) -->
         <div class="live-guide-card glass-panel">
           <div class="live-guide-header">
             <div class="live-guide-title-group">
@@ -311,18 +378,20 @@
               </span>
               <h2 data-i18n="live_tv_heading">Live Guide</h2>
               <span class="live-now-badge"><span class="live-dot"></span> Live Now</span>
-              <span class="channel-stats-pill" id="liveCountPill">Loading…</span>
-              <span class="stream-health-summary" id="tgHealthSummary" title="Stream health check summary">
+              <span class="channel-stats-pill"><span id="liveCountPill">0</span> Channels</span>
+              <span class="stream-health-summary" id="tgHealthSummary" title="Real-time stream polling summary (auto-updates every 60s)">
                 <span class="shs-dot live"></span><span id="tgShsLive">0</span> Live
                 <span class="shs-sep">&bull;</span>
                 <span class="shs-dot offline"></span><span id="tgShsOff">0</span> Off
                 <span class="shs-sep">&bull;</span>
                 <span class="shs-dot maintenance"></span><span id="tgShsMaint">0</span> Maint
+                <span class="shs-sep">&bull;</span>
+                <span class="shs-sync-age" id="tgShsSyncAge">Auto 60s</span>
               </span>
             </div>
 
             <div class="sidebar-btns">
-              <button type="button" class="sidebar-btn epg-guide-btn" id="btnTgEpgGuide" title="Open TV Guide">
+              <button type="button" class="sidebar-btn epg-guide-btn" id="btnTgEpgGuide" title="Interactive TV Guide">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/></svg>
                 <span>TV Guide</span>
               </button>
@@ -337,16 +406,21 @@
                   <button type="button" class="sort-option" data-sort="name-desc">Name Z–A</button>
                 </div>
               </div>
-              <button type="button" class="sidebar-btn" id="btnTgCheckStatus" title="Check visible stream status">
+              <button type="button" class="sidebar-btn" id="btnTgCheckStatus" title="Re-check visible stream status">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 20a8 8 0 1 0-8-8M12 16a4 4 0 1 0-4-4m4 0h.01"/></svg>
                 <span id="tgCheckLabel">Check</span>
               </button>
               <button type="button" class="sidebar-btn icon-only" id="btnRefreshChannels" aria-label="Reload channels" title="Reload channels">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg>
               </button>
+              <button type="button" class="view-all-link-btn" id="liveGuideViewAllBtn">
+                <span id="liveGuideViewAllLabel">View All</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6"/></svg>
+              </button>
             </div>
           </div>
 
+          <!-- NOW WATCHING Showcase Box (Exact /WEB/ Design) -->
           <div class="live-guide-now-watching" id="tgNowWatchingBar" hidden>
             <div class="lgnw-thumb-wrap">
               <img id="tgNwLogo" src="../assets/icon-192.png" alt="" decoding="async">
@@ -359,28 +433,68 @@
             </div>
             <div class="lgnw-epg-panel">
               <div class="lgnw-epg-now-row">
-                <span class="lgnw-epg-tag now">LIVE</span>
-                <span class="lgnw-epg-title" id="tgNwStatusText">Streaming via adaptive HLS</span>
+                <span class="lgnw-epg-tag now">NOW</span>
+                <span class="lgnw-epg-title" id="tgNwStatusText">Live Broadcast &bull; Streaming ready</span>
+                <span class="lgnw-epg-time" id="tgNwTimeText">LIVE NOW</span>
               </div>
-              <button type="button" class="lgnw-chat-shortcut" id="btnNwOpenChat">Chat</button>
+              <div class="lgnw-epg-progress"><div class="lgnw-epg-progress-fill" id="tgNwProgressFill" style="width:100%"></div></div>
+              <div class="lgnw-epg-next-row">
+                <span class="lgnw-epg-tag next">NEXT</span>
+                <span class="lgnw-epg-next-title" id="tgNwNextTitle">Open TV Guide for upcoming schedule</span>
+                <button type="button" class="lgnw-chat-shortcut" id="btnNwOpenChat">Chat</button>
+              </div>
             </div>
           </div>
 
+          <!-- Sub-group filter chips (hidden when empty or favs/history) -->
           <div class="filters sub-filters" id="filters"></div>
-          <div class="channels" id="allchannels"></div>
+
+          <!-- Exact /WEB/ Poster Channel Grid (2 cols mobile, 3 tablet, 4 desktop, 24/page) -->
+          <div class="channel-grid" id="allchannels"></div>
+
+          <!-- Exact /WEB/ Pagination Bar (< 1/14 > # Go) -->
+          <div class="pagination-container show" id="paginationContainer">
+            <button class="page-btn" id="prevPageBtn" type="button" title="Previous Page" aria-label="Previous Page">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <span class="page-info" id="pageInfo">1/1</span>
+            <button class="page-btn" id="nextPageBtn" type="button" title="Next Page" aria-label="Next Page">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <input type="number" class="jump-input" id="jumpInput" min="1" placeholder="#" aria-label="Jump to page">
+            <button class="jump-btn" id="jumpBtn" type="button">Go</button>
+          </div>
           <button type="button" class="secondary load-more-btn" id="btnLoadMore" hidden data-i18n="load_more">Show More Channels</button>
         </div>
 
-        <!-- Compact TV Guide Modal -->
-        <div class="tg-modal-backdrop" id="tgEpgModal" hidden role="dialog" aria-modal="true" aria-labelledby="tgEpgModalTitle">
-          <div class="tg-modal-sheet glass-panel">
-            <div class="tg-modal-head">
-              <h3 id="tgEpgModalTitle">TV Guide</h3>
-              <button type="button" class="tg-chat-icon-btn" id="btnCloseTgEpg" aria-label="Close TV Guide">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M18 6 6 18M6 6l12 12"/></svg>
-              </button>
+        <!-- Lower Personal Row: Continue Watching + My Playlists (Matches /WEB/) -->
+        <div class="personal-row-grid">
+          <div class="continue-section glass-panel" id="continueWatchingSection">
+            <div class="section-header-row">
+              <div class="section-title">Continue Watching <span class="section-count" id="continueWatchingCount">0</span></div>
+              <button class="section-clear-btn" id="tgClearContinueBtn" type="button">Clear</button>
             </div>
-            <div class="tg-modal-body" id="tgEpgModalBody"></div>
+            <div class="continue-scroll" id="tgContinueScroll"></div>
+          </div>
+
+          <div class="custom-playlists-section glass-panel" id="customPlaylistsSection">
+            <div class="section-header-row">
+              <div class="section-title">My Playlists</div>
+              <button class="view-all-link-btn" id="myPlaylistsAddBtn" type="button">+ Add Playlist</button>
+            </div>
+            <div class="my-playlists-wrap">
+              <button type="button" class="favorites-summary-card" id="myFavoritesSummaryCard">
+                <div class="fav-summary-icon">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 20.5s-7.5-4.7-9.3-9A5.4 5.4 0 0 1 12 6.3a5.4 5.4 0 0 1 9.3 5.2c-1.8 4.3-9.3 9-9.3 9Z"/></svg>
+                </div>
+                <div class="fav-summary-meta">
+                  <div class="fav-summary-name">My Favorites</div>
+                  <div class="fav-summary-count"><span id="myFavoritesCount">0</span> items</div>
+                </div>
+                <svg class="fav-summary-arrow" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6"/></svg>
+              </button>
+              <div class="custom-playlists-scroll" id="customPlaylistsScroll"></div>
+            </div>
           </div>
         </div>
       </section>
@@ -391,7 +505,7 @@
           <h3 data-i18n="saved_channels">Saved Channels</h3>
           <span class="badge" id="favCountBadge">0 SAVED</span>
         </div>
-        <div class="channels" id="savedchannels"></div>
+        <div class="channel-grid" id="savedchannels"></div>
         <p class="muted empty-note" id="empty">Tap the heart on any channel to save it here. Synced via Telegram CloudStorage.</p>
 
         <div class="section">
@@ -475,7 +589,7 @@
       <section class="page" id="profile" data-page="profile">
         <div class="profilebox">
           <div class="avatar lg" id="profileAvatar">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 12a4.2 4.2 0 1 0 0-8.4 4.2 4.2 0 0 0 0 8.4Zm0 2.1c-4 0-7.5 2-7.5 4.8v1.1h15v-1.1c0-2.8-3.5-4.8-7.5-4.8Z"/></svg>
+            <img src="../assets/tg-bot-avatar.webp" alt="ADMxTV" width="76" height="76" decoding="async">
           </div>
           <h2 id="profileName">Guest Viewer</h2>
           <p class="muted" id="profileSub">Auto-signs in inside Telegram • Or link Google / Email</p>
@@ -618,10 +732,126 @@
       </section>
     </main>
 
-    <footer>
-      ADMxTV · Official Telegram Mini App<br>
-      Design by <a href="https://t.me/ABsUPs" target="_blank" rel="noopener noreferrer" id="footerCreatorLink">@ABsUP (@ABsUPs)</a>
+    <!-- Portal Footer (Matches /WEB/) -->
+    <footer class="custom-footer">
+      <div class="footer-brand-left">
+        <img src="../assets/admxtv-logo-sm.webp" alt="ADMxTV" class="footer-mini-logo">
+        <strong>ADM<span>x</span>TV</strong>
+        <span class="footer-divider">|</span>
+        <span class="footer-tagline">Your Ultimate IPTV Experience</span>
+      </div>
+      <div class="footer-text">
+        <a href="../" target="_blank" rel="noopener noreferrer">Home</a> &bull;
+        <a href="../APPs/" target="_blank" rel="noopener noreferrer">Apps</a> &bull;
+        <a href="../RoadMap/" target="_blank" rel="noopener noreferrer">Roadmap</a> &bull;
+        <a href="../Status/" target="_blank" rel="noopener noreferrer">Status</a> &bull;
+        <a href="../Studio/" target="_blank" rel="noopener noreferrer">Studio</a> &bull;
+        <a href="../PrivacyPolicy/" target="_blank" rel="noopener noreferrer">Privacy</a> &bull;
+        <a href="../TermsAndConditions/" target="_blank" rel="noopener noreferrer">Terms</a> &bull;
+        <a href="../DMCA/" target="_blank" rel="noopener noreferrer">DMCA</a>
+      </div>
+      <div class="footer-love-pill">
+        Made with <span class="footer-heart" aria-label="love">&hearts;</span> for TV Lovers &bull;
+        <a href="https://t.me/ABsUPs" target="_blank" rel="noopener noreferrer" id="footerCreatorLink">@ABsUP</a>
+      </div>
     </footer>
+  </div>
+
+  <!-- Compact TV Guide Modal -->
+  <div class="tg-modal-backdrop" id="tgEpgModal" hidden role="dialog" aria-modal="true" aria-labelledby="tgEpgModalTitle">
+    <div class="tg-modal-sheet glass-panel">
+      <div class="tg-modal-head">
+        <h3 id="tgEpgModalTitle">TV Guide</h3>
+        <button type="button" class="tg-chat-icon-btn" id="btnCloseTgEpg" aria-label="Close TV Guide">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <input type="search" class="form-input epg-modal-search" id="tgEpgSearchInput" placeholder="Filter channels in TV Guide..." autocomplete="off">
+      <div class="tg-modal-body" id="tgEpgModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Sleep Timer Modal (Matches /WEB/) -->
+  <div class="tg-modal-backdrop" id="sleepModal" hidden role="dialog" aria-modal="true" aria-label="Sleep Timer">
+    <div class="sleep-modal-box">
+      <div class="sleep-modal-title">Sleep Timer</div>
+      <div class="sleep-options">
+        <button type="button" class="sleep-opt" data-min="5">5m</button>
+        <button type="button" class="sleep-opt" data-min="10">10m</button>
+        <button type="button" class="sleep-opt" data-min="15">15m</button>
+        <button type="button" class="sleep-opt" data-min="30">30m</button>
+        <button type="button" class="sleep-opt" data-min="60">1h</button>
+        <button type="button" class="sleep-opt" data-min="0">Off</button>
+      </div>
+      <button type="button" class="sleep-cancel" id="sleepCancel">Close</button>
+    </div>
+  </div>
+
+  <!-- Playlist / Play URL / Settings Modal (Matches /WEB/) -->
+  <div class="tg-modal-backdrop" id="addPlaylistModal" hidden role="dialog" aria-modal="true" aria-labelledby="playlistSettingsModalTitle">
+    <div class="modal-box">
+      <div class="modal-header-row">
+        <div class="modal-header-title" id="playlistSettingsModalTitle">Playlist &amp; Settings</div>
+        <button type="button" class="modal-close-icon-btn" id="closeModalHeaderBtn" aria-label="Close Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-tabs">
+        <button type="button" class="modal-tab active" data-tab="playlist">Playlist</button>
+        <button type="button" class="modal-tab" data-tab="single">Play URL</button>
+        <button type="button" class="modal-tab" data-tab="settings">Settings</button>
+      </div>
+
+      <div id="tabPlaylist">
+        <div class="form-group">
+          <label class="form-label" for="playlistName">Playlist Name *</label>
+          <input type="text" class="form-input" id="playlistName" placeholder="My IPTV Channels">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="playlistUrl">M3U Playlist URL *</label>
+          <input type="url" class="form-input" id="playlistUrl" placeholder="https://example.com/playlist.m3u">
+        </div>
+        <button type="button" class="modal-btn" id="savePlaylistBtn">Add Playlist</button>
+      </div>
+
+      <div id="tabSingle" hidden>
+        <div class="form-group">
+          <label class="form-label" for="singleUrl">Direct Stream URL *</label>
+          <input type="url" class="form-input" id="singleUrl" placeholder="Paste .m3u8, .flv, or .mp4 link">
+          <div class="form-hint">Supports HLS (.m3u8) and direct MP4/FLV streams.</div>
+        </div>
+        <button type="button" class="modal-btn" id="playSingleBtn">Play Stream</button>
+      </div>
+
+      <div id="tabSettings" hidden>
+        <button type="button" class="setting-toggle" id="settingsLangToggle">
+          <span>Language (English / বাংলা)</span>
+          <span class="setting-badge" id="settingsLangStatus">EN</span>
+        </button>
+        <button type="button" class="setting-toggle" id="settingsAutoPlayToggle">
+          <span>Auto-play next channel</span>
+          <span class="setting-badge" id="settingsAutoPlayStatus">ON</span>
+        </button>
+        <button type="button" class="setting-toggle" id="settingsMinimalPlayerToggle">
+          <span>Minimal / Slim Player Mode</span>
+          <span class="setting-badge" id="settingsMinimalPlayerStatus">OFF</span>
+        </button>
+        <button type="button" class="setting-toggle" id="settingsClearHistoryBtn">
+          <span>Clear watch history</span>
+          <span class="setting-badge">CLEAR</span>
+        </button>
+        <a class="setting-toggle" href="../PrivacyPolicy/" target="_blank" rel="noopener noreferrer">
+          <span>Privacy Policy</span>
+          <span class="setting-badge">OPEN</span>
+        </a>
+        <a class="setting-toggle" href="../TermsAndConditions/" target="_blank" rel="noopener noreferrer">
+          <span>Terms &amp; Conditions</span>
+          <span class="setting-badge">OPEN</span>
+        </a>
+      </div>
+
+      <button type="button" class="modal-btn secondary" id="cancelPlaylistBtn">Close</button>
+    </div>
   </div>
 
   <!-- Floating 5-Tab Bottom Navigation (Live TV Default) -->
@@ -661,7 +891,7 @@
   <script src="../home-dashboard.js?v=1.1.0" defer></script>
   <script src="../referral-ui.js?v=1.0.0" defer></script>
   <script src="./live-chat.js?v=1.0.0" defer></script>
-  <script src="./app.js?v=1.4.0" defer></script>
+  <script src="./app.js?v=2.0.0" defer></script>
   <script src="../runtime-config.js?v=1.0.0" defer></script>
 </body>
 </html>
