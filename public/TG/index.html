@@ -15,7 +15,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
-  <link rel="stylesheet" href="./styles.css?v=2.0.0">
+  <link rel="stylesheet" href="./styles.css?v=2.1.0">
   <link rel="stylesheet" href="../home-dashboard.css?v=1.1.0">
   <link rel="stylesheet" href="../referral-ui.css?v=1.0.0">
 </head>
@@ -128,11 +128,17 @@
           <div class="hero-player-col">
             <div class="video-player-container" id="playerShell">
               <div class="player-stage" id="playerStage">
-                <video id="video-player" playsinline preload="none"></video>
+                <video id="video-player" playsinline crossorigin="anonymous" preload="none"></video>
 
+                <!-- Top overlays matching /WEB/ -->
                 <div class="stage-badges">
                   <span class="stream-pill" id="streamStatePill">READY</span>
                   <span class="stream-pill subtle" id="streamQualityPill" hidden>HLS</span>
+                </div>
+
+                <div class="buffering-indicator" id="bufferingIndicator" hidden>
+                  <svg class="spin-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M12 3a9 9 0 1 1-9 9"/></svg>
+                  <span>Optimizing buffer…</span>
                 </div>
 
                 <div class="sleep-badge" id="playerSleepBadge" hidden>
@@ -140,6 +146,33 @@
                   <span id="playerSleepCountdown"></span>
                 </div>
 
+                <div class="channel-osd" id="channelOsd" aria-live="polite">
+                  <span id="osdNumber">#1</span>
+                  <span class="channel-osd-name" id="osdName">Live Channel</span>
+                </div>
+
+                <!-- Error recovery overlay matching /WEB/ -->
+                <div class="player-error-display" id="errorDisplay" hidden>
+                  <div class="error-text" id="errorDisplayText">Stream Unavailable</div>
+                  <div class="error-actions">
+                    <button type="button" class="error-btn-primary" id="errorTryNextBtn">Next Channel</button>
+                    <button type="button" class="error-btn-secondary" id="errorReloadBtn">Retry</button>
+                  </div>
+                </div>
+
+                <!-- Watermark matching /WEB/ bottom-left pill -->
+                <div id="watermark" class="player-watermark">
+                  <div class="glass-brand"><div class="brand-main-text">ADMxTV</div></div>
+                </div>
+
+                <!-- Double-tap skip zones (VOD) + central tap target -->
+                <div class="skip-zone left" id="skipLeft"></div>
+                <div class="skip-zone right" id="skipRight"></div>
+                <div class="skip-seconds left" id="skipSecondsLeft">−10s</div>
+                <div class="skip-seconds right" id="skipSecondsRight">+10s</div>
+                <div id="tapZone" aria-hidden="true"></div>
+
+                <!-- Ready / Idle Poster Overlay -->
                 <div class="player-overlay" id="player-overlay">
                   <div class="play-ring" aria-hidden="true">
                     <svg viewBox="0 0 24 24"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>
@@ -147,6 +180,12 @@
                   <p id="overlayPrompt" data-i18n="select_to_watch">Tap any live channel below to start streaming</p>
                   <button type="button" class="cta compact-cta" id="btnResumeRecent" hidden></button>
                 </div>
+
+                <!-- Popover Menus for Quality, Speed, Audio Tracks & Subtitles -->
+                <div id="qualityMenu" class="quality-menu" role="menu" aria-label="Stream quality"></div>
+                <div id="speedPopup" class="speed-popup" role="menu" aria-label="Playback speed"></div>
+                <div id="audioTrackMenu" class="track-menu" role="menu" aria-label="Audio tracks"></div>
+                <div id="ccMenu" class="track-menu" role="menu" aria-label="Subtitles"></div>
 
                 <!-- Translucent Live Chat Edge Tab + Slide-Over Overlay -->
                 <button type="button" class="live-chat-edge-tab" id="liveChatEdgeTab" aria-label="Open Live Chat" title="Swipe left or tap for Live Chat">
@@ -156,8 +195,22 @@
                 </button>
                 <aside class="tg-chat-overlay" id="tgChatOverlay" aria-label="Live Chat" aria-hidden="true"></aside>
 
-                <!-- Sleek /WEB/-style Player Controls Bar -->
-                <div class="custom-controls" id="tgControlsBar">
+                <!-- Exact /WEB/ Video Controls System -->
+                <div class="custom-controls show-controls" id="tgControlsBar">
+                  <div class="progress-container" id="progressContainer">
+                    <div class="progress-bar-wrapper" id="progressBarWrapper">
+                      <div class="progress-bar-bg"></div>
+                      <div class="progress-bar-buffered" id="progressBuffered"></div>
+                      <div class="progress-bar-fill" id="progressFill"></div>
+                      <div class="progress-bar-thumb" id="progressThumb"></div>
+                      <div class="seek-preview" id="seekPreview">00:00</div>
+                    </div>
+                    <div class="time-display">
+                      <span class="time-current" id="currentTime">00:00</span>
+                      <span id="durationTime">00:00</span>
+                    </div>
+                  </div>
+
                   <div class="controls-row">
                     <button type="button" class="control-btn" id="btnPrevCh" aria-label="Previous channel" title="Previous Channel">
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
@@ -171,20 +224,43 @@
                     <button type="button" class="control-btn" id="btnReloadStream" aria-label="Reload stream" title="Reload Stream">
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg>
                     </button>
-                    <div class="live-text" id="liveIndicator"><span class="live-dot"></span> LIVE</div>
-                    <div class="spacer"></div>
-                    <button type="button" class="control-btn" id="tgChatToggleBtn" aria-label="Toggle Live Chat overlay" title="Live Chat">
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                    <button type="button" class="live-text" id="liveIndicator" title="Jump to Live Edge">
+                      <span class="live-dot"></span>
+                      <span id="liveIndicatorText">LIVE</span>
                     </button>
-                    <button type="button" class="control-btn" id="btnFavCurrent" aria-label="Toggle favorite channel" title="Favorite">
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M12 20.5s-7.5-4.7-9.3-9A5.4 5.4 0 0 1 12 6.3a5.4 5.4 0 0 1 9.3 5.2c-1.8 4.3-9.3 9-9.3 9Z"/></svg>
+
+                    <div class="spacer"></div>
+
+                    <button type="button" class="control-btn movie-only-btn" id="audioTrackBtn" hidden aria-label="Audio tracks" title="Audio Tracks">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 18v-6a9 9 0 0 1 18 0v6M3 18a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3m18 5a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
+                    </button>
+                    <button type="button" class="control-btn movie-only-btn" id="ccBtn" hidden aria-label="Subtitles" title="Subtitles">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M10 10.2a2 2 0 1 0 0 3.6m6-3.6a2 2 0 1 0 0 3.6"/></svg>
+                    </button>
+                    <button type="button" class="control-btn movie-only-btn" id="speedBtn" hidden aria-label="Playback speed" title="Playback Speed">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 14l4-4M4.9 19a9 9 0 1 1 14.2 0"/></svg>
+                    </button>
+                    <button type="button" class="control-btn" id="screenshotBtn" aria-label="Capture screenshot" title="Capture Screenshot">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 4 7.5 6H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-2.5L15 4H9Zm3 5a4 4 0 1 1 0 8 4 4 0 0 1 0-8Zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></svg>
+                    </button>
+                    <button type="button" class="control-btn" id="screenSizeBtn" aria-label="Aspect ratio" title="Aspect Ratio">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
                     </button>
                     <button type="button" class="control-btn" id="btnPip" aria-label="Picture in Picture" title="Picture-in-Picture">
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" d="M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Zm9 6h7v5h-7z"/></svg>
                     </button>
-                    <button type="button" class="control-btn" id="btnMute" aria-label="Mute or unmute" title="Mute / Unmute">
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M11 5 6 9H3v6h3l5 4V5Zm4.5 3.5a5 5 0 0 1 0 7"/></svg>
+                    <button type="button" class="control-btn" id="qualityBtn" aria-label="Stream quality" title="Stream Quality">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 6h9m4 0h3M15 4v4M4 12h3m4 0h9M9 10v4M4 18h11m4 0h1M17 16v4"/></svg>
                     </button>
+                    <button type="button" class="control-btn" id="playerSettingsTriggerBtn" aria-label="Playback settings" title="Playback Settings">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1l2-1.6-2-3.4-2.4.8a7.2 7.2 0 0 0-1.7-1L14.8 3h-5.6l-.4 2.8a7.2 7.2 0 0 0-1.7 1l-2.4-.8-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2l-2 1.6 2 3.4 2.4-.8a7.2 7.2 0 0 0 1.7 1l.4 2.8h5.6l.4-2.8a7.2 7.2 0 0 0 1.7-1l2.4.8 2-3.4-2-1.6c.07-.33.1-.66.1-1Z"/></svg>
+                    </button>
+                    <div class="volume-box" id="volumeBox">
+                      <button type="button" class="control-btn" id="btnMute" aria-label="Mute or unmute" title="Mute / Unmute">
+                        <svg id="muteIcon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M11 5 6 9H3v6h3l5 4V5Zm4.5 3.5a5 5 0 0 1 0 7m2.8-9.8a9 9 0 0 1 0 12.6"/></svg>
+                      </button>
+                      <input id="volumeSlider" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume">
+                    </div>
                     <button type="button" class="control-btn" id="btnFullscreen" aria-label="Fullscreen" title="Fullscreen">
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/></svg>
                     </button>
@@ -193,7 +269,7 @@
               </div>
             </div>
 
-            <!-- Now Playing + Audience Stats + Live Translate + Notify Bar (Matches /WEB/) -->
+            <!-- Now Playing + Audience Stats + Live Translate + Favorite + Chat + Notify Bar (Matches /WEB/) -->
             <div class="now-playing-bar">
               <div class="now-playing-info">
                 <span class="now-playing-label" id="nowPlayingBadge">LIVE</span>
@@ -240,6 +316,14 @@
                     <div class="vsp-footer" id="vspSyncFooter">Real-time Firestore Audience Sync</div>
                   </div>
                 </div>
+                <button type="button" class="mini-action-btn" id="btnFavCurrent" aria-label="Toggle favorite channel" title="Save to Favorites">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M12 20.5s-7.5-4.7-9.3-9A5.4 5.4 0 0 1 12 6.3a5.4 5.4 0 0 1 9.3 5.2c-1.8 4.3-9.3 9-9.3 9Z"/></svg>
+                  <span class="hide-sm">Save</span>
+                </button>
+                <button type="button" class="mini-action-btn" id="tgChatToggleBtn" aria-label="Toggle Live Chat overlay" title="Open Live Chat">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                  <span class="hide-sm">Chat</span>
+                </button>
                 <a class="mini-action-btn translate-btn" id="liveTranslateBtn" href="../WEB/" target="_blank" rel="noopener noreferrer" title="Open Live Voice Translation in Full Web Player">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/></svg>
                   <span>Live Translate</span>
@@ -891,7 +975,7 @@
   <script src="../home-dashboard.js?v=1.1.0" defer></script>
   <script src="../referral-ui.js?v=1.0.0" defer></script>
   <script src="./live-chat.js?v=1.0.0" defer></script>
-  <script src="./app.js?v=2.0.0" defer></script>
+  <script src="./app.js?v=2.1.0" defer></script>
   <script src="../runtime-config.js?v=1.0.0" defer></script>
 </body>
 </html>

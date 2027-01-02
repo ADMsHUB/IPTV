@@ -1038,11 +1038,15 @@
     const translateBtn = document.getElementById('liveTranslateBtn');
     const statePill = document.getElementById('streamStatePill');
     const qualPill = document.getElementById('streamQualityPill');
+    const errorDisplay = document.getElementById('errorDisplay');
+    const bufferingEl = document.getElementById('bufferingIndicator');
 
     if (npName) npName.textContent = ch.name;
     if (npMeta) npMeta.textContent = `${ch.group} · Loading stream…`;
     if (npBadge) npBadge.textContent = ch.isMovie ? 'VOD' : 'LIVE';
     if (translateBtn) translateBtn.setAttribute('href', `../WEB/#${slugifyChannelName(ch.name)}`);
+    if (errorDisplay) errorDisplay.hidden = true;
+    if (bufferingEl) bufferingEl.hidden = false;
     if (overlay) {
       overlay.classList.add('hidden');
       overlay.hidden = true;
@@ -1052,6 +1056,10 @@
       statePill.className = 'stream-pill';
     }
     if (qualPill) qualPill.hidden = true;
+    syncVodControlsVisibility(Boolean(ch.isMovie));
+    showChannelOsd(ch);
+    revealPlayerControls(true);
+    closeAllPlayerMenus();
     updateFavMetrics();
     updateNotifyButtonUi();
     updateResumeButton();
@@ -1063,6 +1071,9 @@
       try { hlsInstance.destroy(); } catch (_) {}
       hlsInstance = null;
     }
+    renderQualityMenu([]);
+    renderAudioTrackMenu([]);
+    renderSubtitleMenu([]);
 
     let recoverTries = 0;
     if (window.Hls && window.Hls.isSupported() && /\.m3u8(\?|$)/i.test(ch.url)) {
@@ -1073,15 +1084,25 @@
         const levels = (data && data.levels) || [];
         const maxH = levels.reduce((m, l) => Math.max(m, Number(l.height || 0)), 0);
         if (statePill) {
-          statePill.textContent = '● LIVE';
-          statePill.className = 'stream-pill live';
+          statePill.textContent = ch.isMovie ? 'VOD' : 'LIVE';
+          statePill.className = ch.isMovie ? 'stream-pill' : 'stream-pill live';
         }
         if (qualPill) {
-          qualPill.textContent = maxH ? `${maxH}p HLS` : 'HLS';
+          qualPill.textContent = maxH ? `${maxH}p` : 'HLS';
           qualPill.hidden = false;
         }
+        if (bufferingEl) bufferingEl.hidden = true;
         if (npMeta) npMeta.textContent = `${ch.group} · ${maxH ? `${maxH}p Live` : 'Live Stream'}`;
+        renderQualityMenu(levels);
+        renderAudioTrackMenu(hlsInstance.audioTracks || []);
+        renderSubtitleMenu(hlsInstance.subtitleTracks || []);
         video.play().catch(() => {});
+      });
+      hlsInstance.on(window.Hls.Events.AUDIO_TRACKS_UPDATED, (_, data) => {
+        renderAudioTrackMenu((data && data.audioTracks) || []);
+      });
+      hlsInstance.on(window.Hls.Events.SUBTITLE_TRACKS_UPDATED, (_, data) => {
+        renderSubtitleMenu((data && data.subtitleTracks) || []);
       });
       hlsInstance.on(window.Hls.Events.ERROR, (_, data) => {
         if (!data || !data.fatal) return;
@@ -1095,18 +1116,25 @@
           hlsInstance.recoverMediaError();
           return;
         }
+        if (bufferingEl) bufferingEl.hidden = true;
         if (statePill) {
           statePill.textContent = 'UNAVAILABLE';
           statePill.className = 'stream-pill';
         }
-        if (npMeta) npMeta.textContent = 'Stream unavailable — try Next or Full Web.';
+        if (errorDisplay) {
+          const txt = document.getElementById('errorDisplayText');
+          if (txt) txt.textContent = `${ch.name} is temporarily unavailable`;
+          errorDisplay.hidden = false;
+        }
+        if (npMeta) npMeta.textContent = 'Stream unavailable — try Next or Retry.';
       });
     } else if (video) {
       video.src = ch.url;
       video.play().catch(() => {});
+      if (bufferingEl) bufferingEl.hidden = true;
       if (statePill) {
-        statePill.textContent = '● LIVE';
-        statePill.className = 'stream-pill live';
+        statePill.textContent = ch.isMovie ? 'VOD' : 'LIVE';
+        statePill.className = ch.isMovie ? 'stream-pill' : 'stream-pill live';
       }
       if (npMeta) npMeta.textContent = `${ch.group} · Direct Stream`;
     }
@@ -1114,6 +1142,266 @@
     renderPopular();
     renderChannels();
     renderUpNextQueue();
+  }
+
+  let controlsHideTimer = null;
+  let osdHideTimer = null;
+  let aspectModeIdx = 0;
+  const ASPECT_MODES = [
+    { fit: 'contain', label: 'Aspect: Fit' },
+    { fit: 'cover', label: 'Aspect: Zoom (Fill)' },
+    { fit: 'fill', label: 'Aspect: Stretch' },
+  ];
+
+  function closeAllPlayerMenus() {
+    ['qualityMenu', 'speedPopup', 'audioTrackMenu', 'ccMenu'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('active');
+    });
+  }
+
+  function anyPlayerMenuOpen() {
+    return ['qualityMenu', 'speedPopup', 'audioTrackMenu', 'ccMenu'].some((id) => {
+      const el = document.getElementById(id);
+      return Boolean(el && el.classList.contains('active'));
+    });
+  }
+
+  function revealPlayerControls(keepOpen = false) {
+    const bar = document.getElementById('tgControlsBar');
+    if (!bar) return;
+    bar.classList.add('show-controls');
+    clearTimeout(controlsHideTimer);
+    const vid = document.getElementById('video-player');
+    if (keepOpen || !vid || vid.paused || anyPlayerMenuOpen()) return;
+    controlsHideTimer = setTimeout(() => {
+      if (!vid.paused && !anyPlayerMenuOpen()) {
+        bar.classList.remove('show-controls');
+      }
+    }, 3500);
+  }
+
+  function formatPlayerTime(sec) {
+    const s = Math.max(0, Math.floor(Number(sec) || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const rem = s % 60;
+    if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+    return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  }
+
+  function syncVodControlsVisibility(isVod) {
+    const stage = document.getElementById('playerStage');
+    const prog = document.getElementById('progressContainer');
+    const liveInd = document.getElementById('liveIndicator');
+    const liveLbl = document.getElementById('liveIndicatorText');
+    if (stage) stage.classList.toggle('has-progress', Boolean(isVod));
+    if (prog) prog.classList.toggle('show', Boolean(isVod));
+    if (liveInd) liveInd.hidden = Boolean(isVod);
+    if (liveLbl) liveLbl.textContent = 'LIVE';
+    ['audioTrackBtn', 'ccBtn', 'speedBtn'].forEach((id) => {
+      const b = document.getElementById(id);
+      if (b) b.hidden = !isVod;
+    });
+  }
+
+  function showChannelOsd(ch) {
+    const osd = document.getElementById('channelOsd');
+    const numEl = document.getElementById('osdNumber');
+    const nameEl = document.getElementById('osdName');
+    if (!osd || !ch) return;
+    const pool = filteredChannels.length > 0 ? filteredChannels : allChannels;
+    const idx = pool.findIndex((c) => c.url === ch.url);
+    if (numEl) numEl.textContent = `#${idx >= 0 ? idx + 1 : 1}`;
+    if (nameEl) nameEl.textContent = ch.name || 'Live Channel';
+    osd.classList.remove('show');
+    void osd.offsetWidth;
+    osd.classList.add('show');
+    clearTimeout(osdHideTimer);
+    osdHideTimer = setTimeout(() => osd.classList.remove('show'), 2600);
+  }
+
+  function updateMuteIcon(muted, volume) {
+    const icon = document.getElementById('muteIcon');
+    const btn = document.getElementById('btnMute');
+    if (btn) btn.classList.toggle('is-muted', Boolean(muted || volume === 0));
+    if (!icon) return;
+    icon.textContent = '';
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '2');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    if (muted || volume === 0) {
+      path.setAttribute('d', 'M11 5 6 9H3v6h3l5 4V5Zm11 4-6 6m0-6 6 6');
+    } else if (volume < 0.5) {
+      path.setAttribute('d', 'M11 5 6 9H3v6h3l5 4V5Zm4.5 3.5a5 5 0 0 1 0 7');
+    } else {
+      path.setAttribute('d', 'M11 5 6 9H3v6h3l5 4V5Zm4.5 3.5a5 5 0 0 1 0 7m2.8-9.8a9 9 0 0 1 0 12.6');
+    }
+    icon.appendChild(path);
+  }
+
+  function renderQualityMenu(levels) {
+    const menu = document.getElementById('qualityMenu');
+    if (!menu) return;
+    menu.textContent = '';
+    const title = document.createElement('div');
+    title.className = 'track-menu-title';
+    title.textContent = 'Stream Quality';
+    menu.appendChild(title);
+
+    const makeOpt = (label, bitrateText, active, onClick) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'quality-option' + (active ? ' active-q' : '');
+      const l = document.createElement('span');
+      l.textContent = label;
+      btn.appendChild(l);
+      if (bitrateText) {
+        const br = document.createElement('span');
+        br.className = 'q-bitrate';
+        br.textContent = bitrateText;
+        btn.appendChild(br);
+      }
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        onClick();
+        closeAllPlayerMenus();
+      });
+      return btn;
+    };
+
+    const currentLevel = hlsInstance ? hlsInstance.currentLevel : -1;
+    menu.appendChild(makeOpt('Auto (Adaptive)', 'HLS', currentLevel === -1, () => {
+      if (hlsInstance) hlsInstance.currentLevel = -1;
+      const qp = document.getElementById('streamQualityPill');
+      if (qp) qp.textContent = 'AUTO';
+      renderQualityMenu(hlsInstance ? hlsInstance.levels : []);
+      notify('Quality: Auto');
+    }));
+
+    if (Array.isArray(levels) && levels.length > 0) {
+      levels.forEach((lv, idx) => {
+        const lbl = lv.height ? `${lv.height}p` : `Level ${idx + 1}`;
+        const br = lv.bitrate ? `${Math.round(lv.bitrate / 1000)}k` : '';
+        menu.appendChild(makeOpt(lbl, br, currentLevel === idx, () => {
+          if (hlsInstance) hlsInstance.currentLevel = idx;
+          const qp = document.getElementById('streamQualityPill');
+          if (qp) { qp.textContent = lbl; qp.hidden = false; }
+          renderQualityMenu(hlsInstance ? hlsInstance.levels : []);
+          notify(`Quality: ${lbl}`);
+        }));
+      });
+    } else {
+      const hint = document.createElement('div');
+      hint.style.cssText = 'padding:6px 11px;font-size:11px;color:#94a3b8;';
+      hint.textContent = 'Single bitrate stream';
+      menu.appendChild(hint);
+    }
+  }
+
+  function renderSpeedMenu() {
+    const menu = document.getElementById('speedPopup');
+    const vid = document.getElementById('video-player');
+    if (!menu || !vid) return;
+    menu.textContent = '';
+    const title = document.createElement('div');
+    title.className = 'track-menu-title';
+    title.textContent = 'Playback Speed';
+    menu.appendChild(title);
+    [0.5, 0.75, 1, 1.25, 1.5, 2].forEach((rate) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'speed-opt' + (Math.abs(vid.playbackRate - rate) < 0.01 ? ' active' : '');
+      btn.textContent = rate === 1 ? 'Normal (1×)' : `${rate}×`;
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        vid.playbackRate = rate;
+        closeAllPlayerMenus();
+        notify(`Speed: ${rate}×`);
+      });
+      menu.appendChild(btn);
+    });
+  }
+
+  function renderAudioTrackMenu(tracks) {
+    const menu = document.getElementById('audioTrackMenu');
+    if (!menu) return;
+    menu.textContent = '';
+    const title = document.createElement('div');
+    title.className = 'track-menu-title';
+    title.textContent = 'Audio Tracks';
+    menu.appendChild(title);
+    if (!Array.isArray(tracks) || tracks.length === 0) {
+      const empty = document.createElement('div');
+      empty.style.cssText = 'padding:6px 11px;font-size:11px;color:#94a3b8;';
+      empty.textContent = 'Default audio track';
+      menu.appendChild(empty);
+      return;
+    }
+    const activeIdx = hlsInstance ? hlsInstance.audioTrack : 0;
+    tracks.forEach((tr, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'track-option' + (activeIdx === idx ? ' active-track' : '');
+      btn.textContent = tr.name || tr.lang || `Audio ${idx + 1}`;
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (hlsInstance) hlsInstance.audioTrack = idx;
+        renderAudioTrackMenu(hlsInstance ? hlsInstance.audioTracks : []);
+        closeAllPlayerMenus();
+        notify(`Audio: ${btn.textContent}`);
+      });
+      menu.appendChild(btn);
+    });
+  }
+
+  function renderSubtitleMenu(tracks) {
+    const menu = document.getElementById('ccMenu');
+    if (!menu) return;
+    menu.textContent = '';
+    const title = document.createElement('div');
+    title.className = 'track-menu-title';
+    title.textContent = 'Subtitles';
+    menu.appendChild(title);
+    const activeIdx = hlsInstance ? hlsInstance.subtitleTrack : -1;
+    const offBtn = document.createElement('button');
+    offBtn.type = 'button';
+    offBtn.className = 'track-option' + (activeIdx === -1 ? ' active-track' : '');
+    offBtn.textContent = 'Off';
+    offBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (hlsInstance) hlsInstance.subtitleTrack = -1;
+      closeAllPlayerMenus();
+      notify('Subtitles: Off');
+    });
+    menu.appendChild(offBtn);
+    if (Array.isArray(tracks)) {
+      tracks.forEach((tr, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'track-option' + (activeIdx === idx ? ' active-track' : '');
+        btn.textContent = tr.name || tr.lang || `Subtitle ${idx + 1}`;
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          if (hlsInstance) hlsInstance.subtitleTrack = idx;
+          closeAllPlayerMenus();
+          notify(`Subtitles: ${btn.textContent}`);
+        });
+        menu.appendChild(btn);
+      });
+    }
+  }
+
+  function showSkipFeedback(dir) {
+    const el = document.getElementById(dir === 'left' ? 'skipSecondsLeft' : 'skipSecondsRight');
+    if (!el) return;
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
+    setTimeout(() => el.classList.remove('show'), 860);
   }
 
   function zapChannel(delta) {
@@ -3250,12 +3538,24 @@
 
     const videoEl = document.getElementById('video-player');
     const overlayEl = document.getElementById('player-overlay');
+    const playerStageEl = document.getElementById('playerStage');
+    const playerShellEl = document.getElementById('playerShell');
+    const bufferingEl = document.getElementById('bufferingIndicator');
     const hidePlayerOverlay = () => {
       if (overlayEl) {
         overlayEl.classList.add('hidden');
         overlayEl.hidden = true;
       }
     };
+
+    document.getElementById('errorTryNextBtn')?.addEventListener('click', () => zapChannel(1));
+    document.getElementById('errorReloadBtn')?.addEventListener('click', () => {
+      if (currentChannel) playChannel(currentChannel, { updateHash: false });
+    });
+    document.getElementById('liveChatEdgeTab')?.addEventListener('click', () => {
+      if (tgLiveChat) tgLiveChat.setOpen(!tgLiveChat.isOpen());
+    });
+
     document.getElementById('btnPlayPause')?.addEventListener('click', () => {
       if (!videoEl) return;
       haptic('light');
@@ -3265,26 +3565,244 @@
       }
       if (videoEl.paused) videoEl.play().catch(() => {});
       else videoEl.pause();
+      revealPlayerControls();
     });
+
+    document.getElementById('liveIndicator')?.addEventListener('click', () => {
+      haptic('light');
+      if (videoEl && Number.isFinite(videoEl.duration) && videoEl.duration > 0) {
+        videoEl.currentTime = Math.max(0, videoEl.duration - 2);
+        videoEl.play().catch(() => {});
+      } else if (currentChannel) {
+        playChannel(currentChannel, { updateHash: false });
+      }
+      notify('Synced to Live Edge');
+    });
+
+    // Screenshot capture button
+    document.getElementById('screenshotBtn')?.addEventListener('click', () => {
+      haptic('light');
+      if (!videoEl || !videoEl.videoWidth || !videoEl.videoHeight) {
+        notify('Play a video stream first to capture a screenshot');
+        return;
+      }
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = videoEl.videoWidth;
+        canvas.height = videoEl.videoHeight;
+        canvas.getContext('2d').drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/png');
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = `admxtv-${slugifyChannelName((currentChannel && currentChannel.name) || 'snapshot')}.png`;
+        a.click();
+        notify('Screenshot saved!');
+      } catch (_) {
+        notify('Screenshot blocked by stream CORS policy');
+      }
+    });
+
+    // Aspect Ratio toggle
+    document.getElementById('screenSizeBtn')?.addEventListener('click', () => {
+      if (!videoEl) return;
+      haptic('light');
+      aspectModeIdx = (aspectModeIdx + 1) % ASPECT_MODES.length;
+      const mode = ASPECT_MODES[aspectModeIdx];
+      videoEl.style.objectFit = mode.fit;
+      notify(mode.label);
+    });
+
+    // Popover Menu toggles: Quality, Speed, Audio Tracks, Subtitles
+    const bindMenuToggle = (btnId, menuId, onOpen) => {
+      document.getElementById(btnId)?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        haptic('light');
+        const menu = document.getElementById(menuId);
+        if (!menu) return;
+        const willOpen = !menu.classList.contains('active');
+        closeAllPlayerMenus();
+        if (willOpen) {
+          if (onOpen) onOpen();
+          menu.classList.add('active');
+          revealPlayerControls(true);
+        } else {
+          revealPlayerControls();
+        }
+      });
+    };
+    bindMenuToggle('qualityBtn', 'qualityMenu', () => renderQualityMenu(hlsInstance ? hlsInstance.levels : []));
+    bindMenuToggle('speedBtn', 'speedPopup', renderSpeedMenu);
+    bindMenuToggle('audioTrackBtn', 'audioTrackMenu', () => renderAudioTrackMenu(hlsInstance ? hlsInstance.audioTracks : []));
+    bindMenuToggle('ccBtn', 'ccMenu', () => renderSubtitleMenu(hlsInstance ? hlsInstance.subtitleTracks : []));
+
+    document.getElementById('playerSettingsTriggerBtn')?.addEventListener('click', () => {
+      haptic('light');
+      closeAllPlayerMenus();
+      openAddPlaylistModal('settings');
+    });
+
+    document.addEventListener('click', (ev) => {
+      if (anyPlayerMenuOpen() && playerStageEl && !ev.target.closest('.quality-menu, .speed-popup, .track-menu, #qualityBtn, #speedBtn, #audioTrackBtn, #ccBtn')) {
+        closeAllPlayerMenus();
+      }
+    });
+
+    // Tap / Double-tap zones + idle auto-hide
+    const tapZone = document.getElementById('tapZone');
+    let lastTapMs = 0;
+    let lastTapSide = '';
+    if (tapZone && videoEl) {
+      tapZone.addEventListener('click', (ev) => {
+        const rect = tapZone.getBoundingClientRect();
+        const relX = (ev.clientX - rect.left) / Math.max(1, rect.width);
+        const now = Date.now();
+        const side = relX < 0.28 ? 'left' : relX > 0.72 ? 'right' : 'center';
+        if (side !== 'center' && side === lastTapSide && (now - lastTapMs) < 320 && currentChannel && currentChannel.isMovie) {
+          const delta = side === 'left' ? -10 : 10;
+          videoEl.currentTime = Math.max(0, Math.min(videoEl.duration || Infinity, (videoEl.currentTime || 0) + delta));
+          showSkipFeedback(side);
+          lastTapMs = 0;
+          return;
+        }
+        lastTapMs = now;
+        lastTapSide = side;
+        if (anyPlayerMenuOpen()) {
+          closeAllPlayerMenus();
+          return;
+        }
+        const bar = document.getElementById('tgControlsBar');
+        if (bar && bar.classList.contains('show-controls') && !videoEl.paused) {
+          bar.classList.remove('show-controls');
+        } else {
+          revealPlayerControls();
+        }
+      });
+    }
+    if (playerStageEl) {
+      playerStageEl.addEventListener('mousemove', () => revealPlayerControls());
+      playerStageEl.addEventListener('touchstart', () => revealPlayerControls(), { passive: true });
+    }
+
+    // VOD Progress / Seek Bar with drag & hover preview
+    const progWrap = document.getElementById('progressBarWrapper');
+    const progFill = document.getElementById('progressFill');
+    const progBuf = document.getElementById('progressBuffered');
+    const progThumb = document.getElementById('progressThumb');
+    const seekPreview = document.getElementById('seekPreview');
+    const curTimeEl = document.getElementById('currentTime');
+    const durTimeEl = document.getElementById('durationTime');
+    let isSeeking = false;
+
+    const seekAtClientX = (clientX) => {
+      if (!progWrap || !videoEl || !Number.isFinite(videoEl.duration) || videoEl.duration <= 0) return;
+      const rect = progWrap.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+      const target = ratio * videoEl.duration;
+      videoEl.currentTime = target;
+      const pct = `${ratio * 100}%`;
+      if (progFill) progFill.style.width = pct;
+      if (progThumb) progThumb.style.left = pct;
+      if (curTimeEl) curTimeEl.textContent = formatPlayerTime(target);
+    };
+
+    if (progWrap) {
+      progWrap.addEventListener('pointerdown', (ev) => {
+        isSeeking = true;
+        progWrap.classList.add('dragging');
+        progWrap.setPointerCapture?.(ev.pointerId);
+        seekAtClientX(ev.clientX);
+      });
+      progWrap.addEventListener('pointermove', (ev) => {
+        if (!videoEl || !Number.isFinite(videoEl.duration) || videoEl.duration <= 0) return;
+        const rect = progWrap.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+        if (seekPreview) {
+          seekPreview.style.display = 'block';
+          seekPreview.style.left = `${ratio * 100}%`;
+          seekPreview.textContent = formatPlayerTime(ratio * videoEl.duration);
+        }
+        if (isSeeking) seekAtClientX(ev.clientX);
+      });
+      progWrap.addEventListener('pointerup', () => {
+        isSeeking = false;
+        progWrap.classList.remove('dragging');
+      });
+      progWrap.addEventListener('pointerleave', () => {
+        if (seekPreview) seekPreview.style.display = 'none';
+      });
+    }
+
     if (videoEl) {
-      ['play', 'playing', 'loadeddata'].forEach((evName) => {
+      ['play', 'playing', 'loadeddata', 'canplay'].forEach((evName) => {
         videoEl.addEventListener(evName, () => {
           hidePlayerOverlay();
+          if (bufferingEl) bufferingEl.hidden = true;
           updatePlayPauseIcon(true);
+          revealPlayerControls();
         });
       });
-      videoEl.addEventListener('pause', () => updatePlayPauseIcon(false));
+      videoEl.addEventListener('waiting', () => {
+        if (bufferingEl && currentChannel) bufferingEl.hidden = false;
+      });
+      videoEl.addEventListener('pause', () => {
+        updatePlayPauseIcon(false);
+        revealPlayerControls(true);
+      });
       videoEl.addEventListener('ended', () => {
         updatePlayPauseIcon(false);
         if (autoPlayEnabled) zapChannel(1);
       });
+      videoEl.addEventListener('timeupdate', () => {
+        if (isSeeking || !Number.isFinite(videoEl.duration) || videoEl.duration <= 0) return;
+        const ratio = Math.max(0, Math.min(1, videoEl.currentTime / videoEl.duration));
+        const pct = `${ratio * 100}%`;
+        if (progFill) progFill.style.width = pct;
+        if (progThumb) progThumb.style.left = pct;
+        if (curTimeEl) curTimeEl.textContent = formatPlayerTime(videoEl.currentTime);
+        if (durTimeEl) durTimeEl.textContent = formatPlayerTime(videoEl.duration);
+        if (progBuf && videoEl.buffered && videoEl.buffered.length > 0) {
+          const end = videoEl.buffered.end(videoEl.buffered.length - 1);
+          progBuf.style.width = `${Math.min(100, (end / videoEl.duration) * 100)}%`;
+        }
+      });
     }
+
+    // Volume slider + Mute icon sync
     const muteBtn = document.getElementById('btnMute');
+    const volSlider = document.getElementById('volumeSlider');
+    const volBox = document.getElementById('volumeBox');
+    if (videoEl && volSlider) {
+      try {
+        const sv = localStorage.getItem('admxtv_tg_volume_v1');
+        if (sv !== null && Number.isFinite(Number(sv))) {
+          videoEl.volume = Math.max(0, Math.min(1, Number(sv)));
+          volSlider.value = String(videoEl.volume);
+        }
+      } catch (_) {}
+      updateMuteIcon(videoEl.muted, videoEl.volume);
+      volSlider.addEventListener('input', () => {
+        const v = Math.max(0, Math.min(1, Number(volSlider.value)));
+        videoEl.volume = v;
+        videoEl.muted = v === 0;
+        try { localStorage.setItem('admxtv_tg_volume_v1', String(v)); } catch (_) {}
+        updateMuteIcon(videoEl.muted, videoEl.volume);
+      });
+    }
     if (muteBtn && videoEl) {
       muteBtn.addEventListener('click', () => {
         haptic('light');
+        if (volBox && window.matchMedia && window.matchMedia('(hover: none)').matches && !volBox.classList.contains('open')) {
+          volBox.classList.add('open');
+          clearTimeout(volBox.__hideTimer);
+          volBox.__hideTimer = setTimeout(() => volBox.classList.remove('open'), 3200);
+          return;
+        }
         videoEl.muted = !videoEl.muted;
-        muteBtn.classList.toggle('is-muted', videoEl.muted);
+        if (!videoEl.muted && videoEl.volume === 0) {
+          videoEl.volume = 0.8;
+          if (volSlider) volSlider.value = '0.8';
+        }
+        updateMuteIcon(videoEl.muted, videoEl.volume);
       });
     }
     document.getElementById('btnPip')?.addEventListener('click', async () => {
@@ -3292,12 +3810,21 @@
       try {
         if (document.pictureInPictureElement) await document.exitPictureInPicture();
         else if (videoEl && typeof videoEl.requestPictureInPicture === 'function') await videoEl.requestPictureInPicture();
-      } catch (_) {}
+      } catch (_) {
+        notify('Picture-in-Picture is unavailable for this stream');
+      }
     });
     document.getElementById('btnFullscreen')?.addEventListener('click', () => {
       haptic('light');
-      if (videoEl && videoEl.requestFullscreen) videoEl.requestFullscreen().catch(() => {});
-      else if (videoEl && videoEl.webkitEnterFullscreen) videoEl.webkitEnterFullscreen();
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      } else if (playerShellEl && playerShellEl.requestFullscreen) {
+        playerShellEl.requestFullscreen().catch(() => {
+          if (videoEl && videoEl.webkitEnterFullscreen) videoEl.webkitEnterFullscreen();
+        });
+      } else if (videoEl && videoEl.webkitEnterFullscreen) {
+        videoEl.webkitEnterFullscreen();
+      }
     });
 
     document.getElementById('btnClearHistory')?.addEventListener('click', () => {
