@@ -691,6 +691,8 @@
       img.src = ch.logo;
       img.alt = ch.name;
       img.loading = 'lazy';
+      img.decoding = 'async';
+      img.referrerPolicy = 'no-referrer';
       img.onerror = () => {
         img.remove();
         box.textContent = initials;
